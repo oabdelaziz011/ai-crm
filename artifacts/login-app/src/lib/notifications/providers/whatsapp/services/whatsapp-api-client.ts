@@ -219,6 +219,10 @@ export type WhatsAppTemplatesProvisionResponse = {
   created: number;
   reused: number;
   failed: number;
+  /** True only when every requested purpose succeeded. */
+  ok: boolean;
+  /** True when some purposes failed and some succeeded. */
+  partial: boolean;
   purposes: Array<{
     purpose: string;
     action: string;
@@ -228,6 +232,16 @@ export type WhatsAppTemplatesProvisionResponse = {
     metaTemplateId: string | null;
     error: string | null;
     errorCode: string | null;
+    at?: string;
+    companyId?: string;
+  }>;
+  failures: Array<{
+    purpose: string;
+    metaTemplateName: string;
+    companyId: string;
+    at: string;
+    errorCode: string | null;
+    error: string | null;
   }>;
   templates: WhatsAppCompanyTemplateRow[];
 };

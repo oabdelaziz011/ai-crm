@@ -27,6 +27,11 @@ import {
   mapMetaWhatsAppTemplateStatus,
   normalizeWhatsAppTemplateLanguage,
 } from "@/lib/notifications/providers/whatsapp/services/whatsapp-template-meta-status";
+import {
+  sanitizeWhatsAppTemplateErrorCode,
+  sanitizeWhatsAppTemplateErrorMessage,
+} from "@/lib/notifications/providers/whatsapp/services/whatsapp-template-error-sanitize";
+import { assertDeliveryWorkerDispatchExamplesValid } from "@/lib/notifications/providers/whatsapp/services/whatsapp-dispatch-template-payload";
 
 export type ProvisionPurposeResult = {
   purpose: WhatsAppMessagePurpose;
@@ -37,6 +42,9 @@ export type ProvisionPurposeResult = {
   metaTemplateId: string | null;
   error: string | null;
   errorCode: string | null;
+  /** ISO timestamp when this purpose result was recorded. */
+  at: string;
+  companyId: string;
 };
 
 export type ProvisionCompanyWhatsAppTemplatesResult = {
@@ -46,7 +54,20 @@ export type ProvisionCompanyWhatsAppTemplatesResult = {
   created: number;
   reused: number;
   failed: number;
+  /** True only when every requested purpose succeeded (created or reused). */
+  ok: boolean;
+  /** True when at least one purpose failed and at least one succeeded. */
+  partial: boolean;
   purposes: ProvisionPurposeResult[];
+  /** Failed purposes only — for diagnostics / UI without implying others failed. */
+  failures: Array<{
+    purpose: WhatsAppMessagePurpose;
+    metaTemplateName: string;
+    companyId: string;
+    at: string;
+    errorCode: string | null;
+    error: string | null;
+  }>;
   sync: SyncCompanyWhatsAppTemplatesResult;
   templates: CompanyWhatsAppTemplateRecord[];
 };
@@ -54,6 +75,18 @@ export type ProvisionCompanyWhatsAppTemplatesResult = {
 function bodyExampleValues(purpose: WhatsAppMessagePurpose): string[] {
   const spec = WHATSAPP_PURPOSE_TEMPLATE_SPECS[purpose];
   return spec.variableKeys.map((key) => String(spec.examples[key] ?? `sample_${key}`));
+}
+
+function extractProvisionError(error: unknown): { message: string; code: string } {
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const rawCode =
+    error instanceof WhatsAppTemplateMetaClientError
+      ? error.code
+      : String((error as { code?: string })?.code ?? "provision_failed");
+  return {
+    message: sanitizeWhatsAppTemplateErrorMessage(rawMessage) ?? "provision_failed",
+    code: sanitizeWhatsAppTemplateErrorCode(rawCode) ?? "provision_failed",
+  };
 }
 
 export async function provisionCompanyWhatsAppTemplates(
@@ -98,6 +131,7 @@ export async function provisionCompanyWhatsAppTemplates(
   for (const purpose of purposes) {
     const spec = WHATSAPP_PURPOSE_TEMPLATE_SPECS[purpose];
     const metaName = spec.recommendedMetaName;
+    const purposeAt = new Date().toISOString();
     try {
       const existing = matchMetaTemplateForPurpose(purpose, listed, languageCode);
       if (existing) {
@@ -112,6 +146,8 @@ export async function provisionCompanyWhatsAppTemplates(
           category: existing.category ?? spec.category,
           recipient: spec.recipient,
           lastSyncedAt: syncedAt,
+          lastError: null,
+          lastErrorCode: null,
         });
         purposeResults.push({
           purpose,
@@ -122,8 +158,15 @@ export async function provisionCompanyWhatsAppTemplates(
           metaTemplateId: existing.id || null,
           error: null,
           errorCode: null,
+          at: purposeAt,
+          companyId,
         });
         continue;
+      }
+
+      const examples = bodyExampleValues(purpose);
+      if (purpose === "delivery_worker_dispatch") {
+        assertDeliveryWorkerDispatchExamplesValid(examples);
       }
 
       const createdMeta = await createMetaWhatsAppMessageTemplate({
@@ -135,7 +178,7 @@ export async function provisionCompanyWhatsAppTemplates(
         language: languageCode,
         category: spec.category,
         bodyText: spec.body,
-        bodyExampleValues: bodyExampleValues(purpose),
+        bodyExampleValues: examples,
         allowCategoryChange: true,
       });
 
@@ -150,6 +193,8 @@ export async function provisionCompanyWhatsAppTemplates(
         category: createdMeta.category ?? spec.category,
         recipient: spec.recipient,
         lastSyncedAt: syncedAt,
+        lastError: null,
+        lastErrorCode: null,
       });
       purposeResults.push({
         purpose,
@@ -160,6 +205,8 @@ export async function provisionCompanyWhatsAppTemplates(
         metaTemplateId: createdMeta.id || null,
         error: null,
         errorCode: null,
+        at: purposeAt,
+        companyId,
       });
 
       // Keep local list current for subsequent purpose matching / duplicate prevention.
@@ -198,6 +245,8 @@ export async function provisionCompanyWhatsAppTemplates(
             category: again.category ?? spec.category,
             recipient: spec.recipient,
             lastSyncedAt: syncedAt,
+            lastError: null,
+            lastErrorCode: null,
           });
           purposeResults.push({
             purpose,
@@ -208,17 +257,15 @@ export async function provisionCompanyWhatsAppTemplates(
             metaTemplateId: again.id || null,
             error: null,
             errorCode: null,
+            at: purposeAt,
+            companyId,
           });
           continue;
         }
       }
 
       failed += 1;
-      const message = error instanceof Error ? error.message : String(error);
-      const errorCode =
-        error instanceof WhatsAppTemplateMetaClientError
-          ? error.code
-          : (error as { code?: string })?.code ?? "provision_failed";
+      const { message, code } = extractProvisionError(error);
       await upsertCompanyWhatsAppTemplate(client, {
         companyId,
         purposeKey: purpose,
@@ -230,7 +277,7 @@ export async function provisionCompanyWhatsAppTemplates(
         recipient: spec.recipient,
         lastSyncedAt: syncedAt,
         lastError: message,
-        lastErrorCode: String(errorCode),
+        lastErrorCode: code,
       }).catch(() => {
         /* preserve primary error */
       });
@@ -242,7 +289,9 @@ export async function provisionCompanyWhatsAppTemplates(
         metaStatus: "NOT_CREATED",
         metaTemplateId: null,
         error: message,
-        errorCode: String(errorCode),
+        errorCode: code,
+        at: purposeAt,
+        companyId,
       });
     }
   }
@@ -264,6 +313,19 @@ export async function provisionCompanyWhatsAppTemplates(
   });
 
   const templates = await listCompanyWhatsAppTemplates(client, companyId);
+  const failures = purposeResults
+    .filter((p) => p.action === "failed")
+    .map((p) => ({
+      purpose: p.purpose,
+      metaTemplateName: p.metaTemplateName,
+      companyId: p.companyId,
+      at: p.at,
+      errorCode: p.errorCode,
+      error: p.error,
+    }));
+  const ok = failed === 0;
+  const partial = failed > 0 && created + reused > 0;
+
   return {
     companyId,
     languageCode,
@@ -271,7 +333,10 @@ export async function provisionCompanyWhatsAppTemplates(
     created,
     reused,
     failed,
+    ok,
+    partial,
     purposes: purposeResults,
+    failures,
     sync,
     templates,
   };

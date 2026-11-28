@@ -194,4 +194,227 @@ describe("whatsapp-template-provisioning", () => {
       false,
     );
   });
+
+  it("preserves sanitized Meta error on dispatch create failure and reports partial accurately", async () => {
+    const companyId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+    const { client, rowsByCompany } = createFakeClient();
+    const listed: MetaListedWhatsAppTemplate[] = [
+      {
+        id: "approved-1",
+        name: "valueor_order_confirmed",
+        language: "en_US",
+        status: "APPROVED",
+        category: "UTILITY",
+      },
+    ];
+
+    const result = await provisionCompanyWhatsAppTemplates(client, {
+      companyId,
+      accessToken: "token-with-secret-EAAabc123TOKEN",
+      businessAccountId: "waba",
+      purposes: ["delivery_worker_dispatch", "customer_order_status_confirmed"],
+      listedTemplates: listed,
+      fetchFn: async (_url, init) => {
+        if (String(init?.method ?? "GET") === "GET") {
+          return new Response(JSON.stringify({ data: listed }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            error: {
+              message: "Invalid parameter: example phone (Bearer EAAabc123TOKEN leaked)",
+              code: 100,
+            },
+          }),
+          { status: 400 },
+        );
+      },
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.partial, true);
+    assert.equal(result.failed, 1);
+    assert.equal(result.reused, 1);
+    assert.equal(result.failures.length, 1);
+    assert.equal(result.failures[0]?.purpose, "delivery_worker_dispatch");
+    assert.ok(result.failures[0]?.error);
+    assert.doesNotMatch(result.failures[0]!.error!, /EAAabc123TOKEN/);
+    assert.ok(result.failures[0]?.at);
+    assert.equal(result.failures[0]?.companyId, companyId);
+
+    const dispatchRow = (rowsByCompany.get(companyId) ?? []).find(
+      (r) => r.purpose_key === "delivery_worker_dispatch",
+    );
+    assert.equal(dispatchRow?.meta_status, "NOT_CREATED");
+    assert.ok(dispatchRow?.last_error);
+    assert.doesNotMatch(String(dispatchRow?.last_error), /EAAabc123TOKEN/);
+
+    const confirmedRow = (rowsByCompany.get(companyId) ?? []).find(
+      (r) => r.purpose_key === "customer_order_status_confirmed",
+    );
+    assert.equal(confirmedRow?.meta_status, "APPROVED");
+    assert.equal(confirmedRow?.last_error, null);
+  });
+
+  it("clears obsolete last_error after successful dispatch create", async () => {
+    const companyId = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+    const { client, rowsByCompany } = createFakeClient();
+    rowsByCompany.set(companyId, [
+      {
+        id: "row-1",
+        company_id: companyId,
+        purpose_key: "delivery_worker_dispatch",
+        language_code: "en_US",
+        meta_template_name: "valueor_delivery_worker_dispatch",
+        meta_template_id: null,
+        meta_status: "NOT_CREATED",
+        category: "UTILITY",
+        recipient: "worker",
+        last_synced_at: "2026-01-01T00:00:00.000Z",
+        last_error: "prior Meta failure",
+        last_error_code: "meta_invalid_parameter",
+        created_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+
+    const listed: MetaListedWhatsAppTemplate[] = [];
+    const result = await provisionCompanyWhatsAppTemplates(client, {
+      companyId,
+      accessToken: "token",
+      businessAccountId: "waba",
+      purposes: ["delivery_worker_dispatch"],
+      listedTemplates: listed,
+      fetchFn: async (_url, init) => {
+        if (String(init?.method ?? "GET") === "GET") {
+          return new Response(JSON.stringify({ data: listed }), { status: 200 });
+        }
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          name?: string;
+          components?: Array<{ example?: { body_text?: string[][] } }>;
+        };
+        assert.equal(body.name, "valueor_delivery_worker_dispatch");
+        const phone = body.components?.[0]?.example?.body_text?.[0]?.[3];
+        assert.match(String(phone), /^\+[1-9]\d{7,14}$/);
+        listed.push({
+          id: "new-dispatch",
+          name: "valueor_delivery_worker_dispatch",
+          language: "en_US",
+          status: "PENDING",
+          category: "UTILITY",
+        });
+        return new Response(
+          JSON.stringify({ id: "new-dispatch", status: "PENDING", category: "UTILITY" }),
+          { status: 200 },
+        );
+      },
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.partial, false);
+    assert.equal(result.created, 1);
+    assert.equal(result.failed, 0);
+    const row = (rowsByCompany.get(companyId) ?? []).find(
+      (r) => r.purpose_key === "delivery_worker_dispatch",
+    );
+    assert.ok(row?.meta_status === "PENDING" || row?.meta_status === "APPROVED");
+    assert.equal(row?.last_error, null);
+    assert.equal(row?.last_error_code, null);
+  });
+
+  it("does not modify other purpose DB rows when provisioning dispatch only", async () => {
+    const companyId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    const { client, rowsByCompany } = createFakeClient();
+    const approvedSnapshot = {
+      id: "row-approved",
+      company_id: companyId,
+      purpose_key: "customer_order_status_confirmed",
+      language_code: "en_US",
+      meta_template_name: "valueor_order_confirmed",
+      meta_template_id: "meta-approved",
+      meta_status: "APPROVED",
+      category: "UTILITY",
+      recipient: "customer",
+      last_synced_at: "2026-01-01T00:00:00.000Z",
+      last_error: null,
+      last_error_code: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+    const pendingSnapshot = {
+      id: "row-pending",
+      company_id: companyId,
+      purpose_key: "customer_order_status_cancelled",
+      language_code: "en_US",
+      meta_template_name: "valueor_order_cancelled",
+      meta_template_id: "meta-pending",
+      meta_status: "PENDING",
+      category: "UTILITY",
+      recipient: "customer",
+      last_synced_at: "2026-01-01T00:00:00.000Z",
+      last_error: null,
+      last_error_code: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+    rowsByCompany.set(companyId, [
+      { ...approvedSnapshot },
+      { ...pendingSnapshot },
+    ]);
+
+    const listed: MetaListedWhatsAppTemplate[] = [];
+    await provisionCompanyWhatsAppTemplates(client, {
+      companyId,
+      accessToken: "token",
+      businessAccountId: "waba",
+      purposes: ["delivery_worker_dispatch"],
+      listedTemplates: listed,
+      fetchFn: async (_url, init) => {
+        if (String(init?.method ?? "GET") === "GET") {
+          return new Response(JSON.stringify({ data: listed }), { status: 200 });
+        }
+        listed.push({
+          id: "new-d",
+          name: "valueor_delivery_worker_dispatch",
+          language: "en_US",
+          status: "PENDING",
+          category: "UTILITY",
+        });
+        return new Response(
+          JSON.stringify({ id: "new-d", status: "PENDING", category: "UTILITY" }),
+          { status: 200 },
+        );
+      },
+    });
+
+    const approved = (rowsByCompany.get(companyId) ?? []).find(
+      (r) => r.purpose_key === "customer_order_status_confirmed",
+    );
+    const pending = (rowsByCompany.get(companyId) ?? []).find(
+      (r) => r.purpose_key === "customer_order_status_cancelled",
+    );
+    assert.deepEqual(
+      {
+        meta_status: approved?.meta_status,
+        meta_template_id: approved?.meta_template_id,
+        last_error: approved?.last_error,
+      },
+      {
+        meta_status: "APPROVED",
+        meta_template_id: "meta-approved",
+        last_error: null,
+      },
+    );
+    assert.deepEqual(
+      {
+        meta_status: pending?.meta_status,
+        meta_template_id: pending?.meta_template_id,
+        last_error: pending?.last_error,
+      },
+      {
+        meta_status: "PENDING",
+        meta_template_id: "meta-pending",
+        last_error: null,
+      },
+    );
+  });
 });

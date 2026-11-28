@@ -4,6 +4,7 @@ import {
   getWhatsAppPurposeCatalogForApi,
   listCompanyWhatsAppTemplates,
   matchMetaTemplateForPurpose,
+  resolveCompanyWhatsAppTemplateByMetaName,
   resolveCompanyWhatsAppTemplateForPurpose,
   syncCompanyWhatsAppTemplatesFromMeta,
 } from "./whatsapp-company-templates";
@@ -265,6 +266,68 @@ describe("whatsapp-company-templates", () => {
         err instanceof WhatsAppTemplateSetupError &&
         err.code === "WHATSAPP_TEMPLATE_SETUP_PENDING",
     );
+  });
+
+  it("legacy meta-name lookup fails closed on language mismatch (no cross-language APPROVED inherit)", async () => {
+    const companyA = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    const { client } = createFakeClient({
+      existingRows: [
+        {
+          id: "1",
+          company_id: companyA,
+          purpose_key: "appointment_created",
+          language_code: "en_US",
+          meta_template_name: "appointment_confirmation",
+          meta_template_id: "tpl-en",
+          meta_status: "APPROVED",
+          category: "UTILITY",
+          recipient: null,
+          last_synced_at: null,
+          last_error: null,
+          last_error_code: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "2",
+          company_id: companyA,
+          purpose_key: "appointment_created",
+          language_code: "ar",
+          meta_template_name: "appointment_confirmation",
+          meta_template_id: "tpl-ar",
+          meta_status: "PENDING",
+          category: "UTILITY",
+          recipient: null,
+          last_synced_at: null,
+          last_error: null,
+          last_error_code: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    const arRow = await resolveCompanyWhatsAppTemplateByMetaName(client, {
+      companyId: companyA,
+      metaTemplateName: "appointment_confirmation",
+      languageCode: "ar",
+    });
+    assert.equal(arRow?.languageCode, "ar");
+    assert.equal(arRow?.metaStatus, "PENDING");
+
+    const missingLang = await resolveCompanyWhatsAppTemplateByMetaName(client, {
+      companyId: companyA,
+      metaTemplateName: "appointment_confirmation",
+      languageCode: "fr",
+    });
+    assert.equal(missingLang, null);
+
+    const otherCompany = await resolveCompanyWhatsAppTemplateByMetaName(client, {
+      companyId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      metaTemplateName: "appointment_confirmation",
+      languageCode: "en_US",
+    });
+    assert.equal(otherCompany, null);
   });
 
   it("scopes list reads by company_id", async () => {

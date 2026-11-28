@@ -191,11 +191,13 @@ export async function resolveCompanyWhatsAppTemplateByMetaName(
 
   if (rows.length === 0) return null;
 
+  // When a language is requested, require an exact language match — never inherit
+  // APPROVED status from another language variant of the same Meta name.
   if (input.languageCode) {
-    const match = rows.find((r) =>
-      whatsappTemplateLanguagesMatch(r.languageCode, input.languageCode!),
+    return (
+      rows.find((r) => whatsappTemplateLanguagesMatch(r.languageCode, input.languageCode!)) ??
+      null
     );
-    if (match) return match;
   }
 
   const approved = rows.find((r) => isMetaApprovedTemplateStatus(r.metaStatus));

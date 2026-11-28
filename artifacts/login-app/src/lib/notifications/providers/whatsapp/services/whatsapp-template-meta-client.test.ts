@@ -123,6 +123,61 @@ describe("whatsapp-template-meta-client", () => {
     );
   });
 
+  it("preserves Meta Invalid parameter diagnostics without leaking tokens", async () => {
+    const { createMetaWhatsAppMessageTemplate, formatMetaTemplateGraphError } = await import(
+      "./whatsapp-template-meta-client.ts"
+    );
+    const formatted = formatMetaTemplateGraphError(
+      {
+        message: "Invalid parameter",
+        code: 100,
+        error_subcode: 2388299,
+        error_user_msg: "Variables cannot be at the start or end of the template.",
+        error_data: { details: "Leading or trailing parameters not allowed" },
+      },
+      400,
+    );
+    assert.match(formatted, /Invalid parameter/);
+    assert.match(formatted, /Variables cannot be at the start or end/);
+    assert.match(formatted, /subcode=2388299/);
+    assert.match(formatted, /Leading or trailing parameters/);
+
+    await assert.rejects(
+      () =>
+        createMetaWhatsAppMessageTemplate({
+          accessToken: "token",
+          businessAccountId: "waba",
+          name: "valueor_delivery_worker_dispatch",
+          language: "en_US",
+          category: "UTILITY",
+          bodyText: "Total {{1}}.",
+          bodyExampleValues: ["125 EGP"],
+          maxAttempts: 1,
+          fetchFn: async () =>
+            new Response(
+              JSON.stringify({
+                error: {
+                  message: "Invalid parameter",
+                  code: 100,
+                  error_subcode: 2388299,
+                  error_user_msg: "Variables cannot be at the start or end of the template.",
+                  error_data: {
+                    details: "Bearer EAAabc123SECRET should never appear",
+                  },
+                },
+              }),
+              { status: 400 },
+            ),
+        }),
+      (err: unknown) =>
+        err instanceof WhatsAppTemplateMetaClientError &&
+        err.code === "meta_graph_failed" &&
+        /Invalid parameter/.test(err.message) &&
+        /Variables cannot be at the start or end/.test(err.message) &&
+        /subcode=2388299/.test(err.message),
+    );
+  });
+
   it("creates a template with BODY example payload", async () => {
     const { createMetaWhatsAppMessageTemplate } = await import(
       "./whatsapp-template-meta-client.ts"

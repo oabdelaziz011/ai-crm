@@ -20,4 +20,15 @@ describe("whatsapp-template-error-sanitize", () => {
     assert.equal(sanitizeWhatsAppTemplateErrorCode(""), null);
     assert.equal(sanitizeWhatsAppTemplateErrorCode("meta_invalid_parameter"), "meta_invalid_parameter");
   });
+
+  it("keeps actionable Invalid parameter diagnostics while redacting secrets", () => {
+    const cleaned = sanitizeWhatsAppTemplateErrorMessage(
+      "Invalid parameter | Variables cannot be at the start or end of the template. | subcode=2388299 | Bearer EAAabc123secrettokenXYZ",
+    );
+    assert.ok(cleaned);
+    assert.match(cleaned!, /Invalid parameter/);
+    assert.match(cleaned!, /Variables cannot be at the start or end/);
+    assert.match(cleaned!, /subcode=2388299/);
+    assert.doesNotMatch(cleaned!, /EAAabc123secrettokenXYZ/);
+  });
 });

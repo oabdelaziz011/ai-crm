@@ -41,7 +41,7 @@ Set `approvalStatus` to `approved` **only after** Meta shows APPROVED. Never set
 | Purpose | Recommended Meta name | Language | Category | Recipient | Body | Variables (examples) |
 |---|---|---|---|---|---|---|
 | connection_test | `hello_world` (existing) | en_US | UTILITY | customer | Meta default Hello World | none |
-| delivery_worker_dispatch | `valueor_delivery_worker_dispatch` | en_US | UTILITY | **worker** | `New delivery assignment {{1}}. Customer {{2}}. Address {{3}}. Phone {{4}}. Total {{5}}.` | SO-20261128-001 / Omar / Nasr City, Cairo / +2010… / 125 EGP |
+| delivery_worker_dispatch | `valueor_delivery_worker_dispatch` | en_US | UTILITY | **worker** | `New delivery assignment for order {{1}}. Customer {{2}}. Address {{3}}. Phone {{4}}. Total {{5}}. Please proceed with this delivery.` (must not end on a variable) | SO-20261128-001 / Omar / Nasr City, Cairo / +201001234567 / 125 EGP |
 | delivery_worker_cancellation | `valueor_delivery_worker_cancellation` | en_US | UTILITY | **worker** | `Delivery cancelled for order {{1}}. Customer {{2}}. Do not deliver.` | SO-… / Omar |
 | customer_order_status_pending_approval | `valueor_order_pending_approval` | en_US | UTILITY | customer | `Hi {{1}}, we received order {{2}}. It is pending team approval. We will update you once it is confirmed.` | Omar / SO-… |
 | customer_order_status_confirmed | `valueor_order_confirmed` | en_US | UTILITY | customer | `Hi {{1}}, order {{2}} is confirmed. We are preparing it for delivery.` | Omar / SO-… |

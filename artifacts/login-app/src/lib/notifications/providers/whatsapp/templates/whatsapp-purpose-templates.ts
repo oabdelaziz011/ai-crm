@@ -82,7 +82,8 @@ export const WHATSAPP_PURPOSE_TEMPLATE_SPECS: Record<
       orderNumber: "SO-20261128-001",
       customerName: "Omar",
       deliveryAddress: "Nasr City, Cairo",
-      customerPhone: "+2010xxxxxxx",
+      // Fictional E.164 sample only — never a real customer/employee number.
+      customerPhone: "+201001234567",
       totalAmount: "125 EGP",
     },
     recipient: "worker",

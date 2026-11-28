@@ -88,6 +88,15 @@ describe("WhatsApp message templates panel UI contracts", () => {
     assert.match(panel, /WHATSAPP_TRANSACTIONAL_PURPOSES\[0\]/);
   });
 
+  it("surfaces partial provision failures without calling overall success toast", () => {
+    assert.match(panel, /provisionPartial/);
+    assert.match(panel, /provisionFailureDetail/);
+    assert.match(panel, /result\.failed\s*>\s*0/);
+    assert.match(panel, /result\.partial/);
+    assert.match(panel, /whatsapp-template-row-error-/);
+    assert.match(panel, /data-purpose-failed/);
+  });
+
   it("gates template admin on WABA + token, not outbound messaging enabled", () => {
     assert.match(panel, /hasBusinessAccountId && hasAccessToken/);
     assert.match(panel, /messagingDisabledAdminOk/);

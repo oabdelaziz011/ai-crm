@@ -149,13 +149,33 @@ export function WhatsAppMessageTemplatesPanel({
       const result = await provisionMutation.mutateAsync({
         purposes: selectedPurposes,
       });
+      const summary = t("notifications.whatsapp.settings.messageTemplates.provisionSummary", {
+        created: result.created,
+        reused: result.reused,
+        failed: result.failed,
+      });
+      if (result.failed > 0) {
+        const failedNames =
+          result.failures?.map((f) => f.metaTemplateName).filter(Boolean).join(", ") ||
+          result.purposes
+            .filter((p) => p.action === "failed")
+            .map((p) => p.metaTemplateName)
+            .join(", ");
+        toast({
+          title: result.partial
+            ? t("notifications.whatsapp.settings.messageTemplates.provisionPartial")
+            : t("notifications.whatsapp.settings.messageTemplates.provisionFailed"),
+          description: t("notifications.whatsapp.settings.messageTemplates.provisionFailureDetail", {
+            summary,
+            failedNames: failedNames || "—",
+          }),
+          variant: "destructive",
+        });
+        return;
+      }
       toast({
         title: t("notifications.whatsapp.settings.messageTemplates.provisionSuccess"),
-        description: t("notifications.whatsapp.settings.messageTemplates.provisionSummary", {
-          created: result.created,
-          reused: result.reused,
-          failed: result.failed,
-        }),
+        description: summary,
       });
     } catch (error) {
       toast({
@@ -376,27 +396,46 @@ export function WhatsAppMessageTemplatesPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {templates.map((row) => (
-                    <tr key={row.id} className="border-t align-top">
-                      <td className="px-3 py-2 font-mono text-xs">{row.metaTemplateName}</td>
-                      <td className="px-3 py-2">{row.purposeKey}</td>
-                      <td className="px-3 py-2">{row.languageCode}</td>
-                      <td className="px-3 py-2">{row.recipient ?? "—"}</td>
-                      <td className="px-3 py-2">
-                        <span
-                          className={`inline-flex rounded px-2 py-0.5 text-xs font-medium ${statusTone(row.metaStatus)}`}
+                  {templates.map((row) => {
+                    const hasPurposeError = Boolean(row.lastError);
+                    return (
+                      <tr
+                        key={row.id}
+                        className={`border-t align-top ${hasPurposeError ? "bg-rose-500/5" : ""}`}
+                        data-testid={
+                          hasPurposeError
+                            ? `whatsapp-template-row-error-${row.purposeKey}`
+                            : `whatsapp-template-row-${row.purposeKey}`
+                        }
+                        data-purpose-failed={hasPurposeError ? "true" : "false"}
+                      >
+                        <td className="px-3 py-2 font-mono text-xs">{row.metaTemplateName}</td>
+                        <td className="px-3 py-2">{row.purposeKey}</td>
+                        <td className="px-3 py-2">{row.languageCode}</td>
+                        <td className="px-3 py-2">{row.recipient ?? "—"}</td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={`inline-flex rounded px-2 py-0.5 text-xs font-medium ${statusTone(row.metaStatus)}`}
+                          >
+                            {row.metaStatus}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 whitespace-nowrap">
+                          {formatDateTime(row.lastSyncedAt, i18n.language)}
+                        </td>
+                        <td
+                          className="px-3 py-2 text-destructive max-w-[14rem] break-words"
+                          data-testid={
+                            hasPurposeError
+                              ? `whatsapp-template-error-${row.purposeKey}`
+                              : undefined
+                          }
                         >
-                          {row.metaStatus}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        {formatDateTime(row.lastSyncedAt, i18n.language)}
-                      </td>
-                      <td className="px-3 py-2 text-destructive max-w-[14rem] break-words">
-                        {row.lastError ?? "—"}
-                      </td>
-                    </tr>
-                  ))}
+                          {row.lastError ?? "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -293,6 +293,15 @@ export async function syncCompanyWhatsAppTemplatesFromMeta(
   let notCreated = 0;
   let approved = 0;
 
+  // Preserve prior NOT_CREATED diagnostics across sync (do not wipe last_error).
+  const existingRows = await listCompanyWhatsAppTemplates(client, companyId);
+  const existingByKey = new Map(
+    existingRows.map((row) => [
+      `${row.purposeKey}|${normalizeWhatsAppTemplateLanguage(row.languageCode)}`,
+      row,
+    ]),
+  );
+
   for (const purpose of purposes) {
     const spec = WHATSAPP_PURPOSE_TEMPLATE_SPECS[purpose];
     const languageCode = normalizeWhatsAppTemplateLanguage(
@@ -305,6 +314,12 @@ export async function syncCompanyWhatsAppTemplatesFromMeta(
     if (metaStatus === "NOT_CREATED") notCreated += 1;
     if (isMetaApprovedTemplateStatus(metaStatus)) approved += 1;
 
+    const existing = existingByKey.get(`${purpose}|${languageCode}`);
+    // Clear errors only after Meta confirms the template exists (any non-NOT_CREATED).
+    // Remaining NOT_CREATED keeps sanitized last_error from provision failures.
+    const lastError = match ? null : (existing?.lastError ?? null);
+    const lastErrorCode = match ? null : (existing?.lastErrorCode ?? null);
+
     await upsertCompanyWhatsAppTemplate(client, {
       companyId,
       purposeKey: purpose,
@@ -315,8 +330,8 @@ export async function syncCompanyWhatsAppTemplatesFromMeta(
       category: match?.category ?? spec.category,
       recipient: spec.recipient,
       lastSyncedAt: syncedAt,
-      lastError: null,
-      lastErrorCode: null,
+      lastError,
+      lastErrorCode,
     });
     upserted += 1;
   }

@@ -182,6 +182,121 @@ describe("whatsapp-company-templates", () => {
     );
   });
 
+  it("preserves NOT_CREATED last_error across Sync when Meta still has no template", async () => {
+    const companyId = "33333333-3333-3333-3333-333333333333";
+    const priorError = "Meta create failed: invalid example (sanitized)";
+    const priorCode = "meta_invalid_parameter";
+    const { client, rowsByCompany } = createFakeClient({
+      existingRows: [
+        {
+          id: "1",
+          company_id: companyId,
+          purpose_key: "delivery_worker_dispatch",
+          language_code: "en_US",
+          meta_template_name: "valueor_delivery_worker_dispatch",
+          meta_template_id: null,
+          meta_status: "NOT_CREATED",
+          category: "UTILITY",
+          recipient: "worker",
+          last_synced_at: "2026-01-01T00:00:00.000Z",
+          last_error: priorError,
+          last_error_code: priorCode,
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "2",
+          company_id: companyId,
+          purpose_key: "customer_order_status_confirmed",
+          language_code: "en_US",
+          meta_template_name: "valueor_order_confirmed",
+          meta_template_id: "tpl-ok",
+          meta_status: "APPROVED",
+          category: "UTILITY",
+          recipient: "customer",
+          last_synced_at: "2026-01-01T00:00:00.000Z",
+          last_error: null,
+          last_error_code: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    await syncCompanyWhatsAppTemplatesFromMeta(client, {
+      companyId,
+      accessToken: "token",
+      businessAccountId: "waba",
+      purposes: ["delivery_worker_dispatch", "customer_order_status_confirmed"],
+      listedTemplates: [
+        {
+          id: "tpl-ok",
+          name: "valueor_order_confirmed",
+          language: "en_US",
+          status: "APPROVED",
+          category: "UTILITY",
+        },
+      ],
+    });
+
+    const rows = rowsByCompany.get(companyId) ?? [];
+    const dispatch = rows.find((r) => r.purpose_key === "delivery_worker_dispatch");
+    assert.equal(dispatch?.meta_status, "NOT_CREATED");
+    assert.equal(dispatch?.last_error, priorError);
+    assert.equal(dispatch?.last_error_code, priorCode);
+
+    const confirmed = rows.find((r) => r.purpose_key === "customer_order_status_confirmed");
+    assert.equal(confirmed?.meta_status, "APPROVED");
+    assert.equal(confirmed?.last_error, null);
+  });
+
+  it("clears last_error when Sync finds the template on Meta after prior NOT_CREATED", async () => {
+    const companyId = "44444444-4444-4444-4444-444444444444";
+    const { client, rowsByCompany } = createFakeClient({
+      existingRows: [
+        {
+          id: "1",
+          company_id: companyId,
+          purpose_key: "delivery_worker_dispatch",
+          language_code: "en_US",
+          meta_template_name: "valueor_delivery_worker_dispatch",
+          meta_template_id: null,
+          meta_status: "NOT_CREATED",
+          category: "UTILITY",
+          recipient: "worker",
+          last_synced_at: "2026-01-01T00:00:00.000Z",
+          last_error: "obsolete error",
+          last_error_code: "old",
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+
+    await syncCompanyWhatsAppTemplatesFromMeta(client, {
+      companyId,
+      accessToken: "token",
+      businessAccountId: "waba",
+      purposes: ["delivery_worker_dispatch"],
+      listedTemplates: [
+        {
+          id: "tpl-new",
+          name: "valueor_delivery_worker_dispatch",
+          language: "en_US",
+          status: "PENDING",
+          category: "UTILITY",
+        },
+      ],
+    });
+
+    const dispatch = (rowsByCompany.get(companyId) ?? []).find(
+      (r) => r.purpose_key === "delivery_worker_dispatch",
+    );
+    assert.equal(dispatch?.meta_status, "PENDING");
+    assert.equal(dispatch?.last_error, null);
+    assert.equal(dispatch?.last_error_code, null);
+  });
+
   it("prevents duplicate purpose/language rows via upsert conflict key", async () => {
     const companyId = "11111111-1111-1111-1111-111111111111";
     const { client, rowsByCompany } = createFakeClient();

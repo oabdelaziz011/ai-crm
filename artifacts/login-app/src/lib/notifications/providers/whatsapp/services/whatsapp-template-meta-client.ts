@@ -77,6 +77,43 @@ function assertCredentials(accessToken: string, businessAccountId: string): void
   }
 }
 
+/** Build a single actionable Meta create/list error string without tokens. */
+export function formatMetaTemplateGraphError(
+  error:
+    | {
+        message?: string;
+        code?: number;
+        error_subcode?: number;
+        error_user_title?: string;
+        error_user_msg?: string;
+        error_data?: { details?: string; messaging_product?: string };
+        fbtrace_id?: string;
+      }
+    | null
+    | undefined,
+  httpStatus: number,
+): string {
+  const parts: string[] = [];
+  const message = String(error?.message ?? "").trim();
+  if (message) parts.push(message);
+  const userMsg = String(error?.error_user_msg ?? "").trim();
+  if (userMsg && userMsg.toLowerCase() !== message.toLowerCase()) parts.push(userMsg);
+  const details = String(error?.error_data?.details ?? "").trim();
+  if (details && !parts.some((p) => p.toLowerCase().includes(details.toLowerCase()))) {
+    parts.push(details);
+  }
+  if (error?.error_subcode != null && Number.isFinite(error.error_subcode)) {
+    parts.push(`subcode=${error.error_subcode}`);
+  }
+  if (error?.code != null && Number.isFinite(error.code)) {
+    parts.push(`code=${error.code}`);
+  }
+  if (parts.length === 0) {
+    return `Meta template Graph call failed (${httpStatus})`;
+  }
+  return parts.join(" | ");
+}
+
 function mapGraphPermissionFailure(message: string, status: number, metaCode?: number): never {
   const lower = message.toLowerCase();
   if (
@@ -241,11 +278,19 @@ export async function createMetaWhatsAppMessageTemplate(
       id?: string;
       status?: string;
       category?: string;
-      error?: { message?: string; code?: number; error_subcode?: number };
+      error?: {
+        message?: string;
+        code?: number;
+        error_subcode?: number;
+        error_user_title?: string;
+        error_user_msg?: string;
+        error_data?: { details?: string; messaging_product?: string };
+        fbtrace_id?: string;
+      };
     };
     if (!response.ok) {
-      // Already exists is treated by caller after re-list; surface clearly here.
-      const message = body.error?.message ?? `Meta template create failed (${response.status})`;
+      // Prefer actionable Meta diagnostics (user msg / details / subcode) over bare "Invalid parameter".
+      const message = formatMetaTemplateGraphError(body.error, response.status);
       if (/already exists|duplicate/i.test(message)) {
         throw new WhatsAppTemplateMetaClientError(
           message,

@@ -85,6 +85,24 @@ export function assertDeliveryWorkerDispatchExamplesValid(
       );
     }
   }
+
+  // Meta: variables cannot lead or trail the body (punctuation-only suffix still counts as trailing).
+  if (whatsAppTemplateBodyEndsWithVariable(spec.body) || whatsAppTemplateBodyStartsWithVariable(spec.body)) {
+    throw new WhatsAppTemplateMetaClientError(
+      "delivery_worker_dispatch body must not start or end with a variable placeholder.",
+      "template_payload_invalid",
+      400,
+    );
+  }
+}
+
+/** True when body ends with {{n}} optionally followed only by whitespace/punctuation. */
+export function whatsAppTemplateBodyEndsWithVariable(body: string): boolean {
+  return /\{\{\d+\}\}[\s.!?…,;:]*$/u.test(String(body ?? "").trim());
+}
+
+export function whatsAppTemplateBodyStartsWithVariable(body: string): boolean {
+  return /^\{\{\d+\}\}/u.test(String(body ?? "").trim());
 }
 
 /** Structured Meta create shape for inspection/tests (no network). */

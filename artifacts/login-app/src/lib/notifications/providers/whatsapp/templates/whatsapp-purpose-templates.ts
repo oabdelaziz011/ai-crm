@@ -76,7 +76,9 @@ export const WHATSAPP_PURPOSE_TEMPLATE_SPECS: Record<
     language: "en_US",
     category: "UTILITY",
     header: null,
-    body: "New delivery assignment {{1}}. Customer {{2}}. Address {{3}}. Phone {{4}}. Total {{5}}.",
+    // Meta rejects bodies that end with a variable (even with trailing punctuation only).
+    // Keep five positional vars; end with fixed instructional text like other approved templates.
+    body: "New delivery assignment for order {{1}}. Customer {{2}}. Address {{3}}. Phone {{4}}. Total {{5}}. Please proceed with this delivery.",
     variableKeys: ["orderNumber", "customerName", "deliveryAddress", "customerPhone", "totalAmount"],
     examples: {
       orderNumber: "SO-20261128-001",

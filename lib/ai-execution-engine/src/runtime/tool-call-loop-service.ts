@@ -10420,6 +10420,14 @@ function formatProductLine(record: Record<string, unknown>): string {
   return name || sku;
 }
 
+/** Browse-list line: Name (SKU) plus listed catalog amount when the tool exposed one. */
+function formatCatalogOfferLine(record: Record<string, unknown>): string {
+  const title = formatProductLine(record);
+  const amount = formatProductAmountLine(record);
+  if (title && amount) return `${title} — ${amount}`;
+  return title;
+}
+
 /** Same Name (SKU) contract for offered-catalog clarifiers parsed from history. */
 function formatOfferedCatalogLine(item: { name: string; sku: string }): string {
   const name = item.name.trim();
@@ -10583,6 +10591,8 @@ function formatProductDetail(
 function productTaxIncluded(record: Record<string, unknown>): boolean | null {
   const tax = productRecord(record.tax);
   if (tax && typeof tax.included === "boolean") return tax.included;
+  const price = productRecord(record.price);
+  if (price && typeof price.taxIncluded === "boolean") return price.taxIncluded;
   return null;
 }
 
@@ -10732,9 +10742,10 @@ function formatProductFacing(
     if (specific) return typeDef?.notFound ?? "ملقتش منتج بالوصف ده. ابعت اسم المنتج أو رمزه.";
     return typeDef?.emptyList ?? "مفيش منتجات متاحة دلوقتي.";
   }
-  // Named-product hit: details only — never attach price/tax/photos unless the customer asked.
+  // Named-product hit: details card with listed catalog price (tool already hid prices when
+  // showProductPrices=false). Never invent amounts; not_listed / missing price omit the line.
   if (specific && products.length === 1) {
-    return formatProductDetail(products[0]!, { includePrice: false, language });
+    return formatProductDetail(products[0]!, { includePrice: true, language });
   }
   const intro =
     language === "en"
@@ -10766,7 +10777,7 @@ function formatProductFacing(
         ? "Es gibt weitere Ergebnisse. Senden Sie einen genaueren Namen oder eine Kategorie."
         : "في نتائج تانية كمان — لو حابب قولي اسم أو فئة أدق."
     : null;
-  return [intro, ...products.map((record) => `- ${formatProductLine(record)}`), nudge, more]
+  return [intro, ...products.map((record) => `- ${formatCatalogOfferLine(record)}`), nudge, more]
     .filter(Boolean)
     .join("\n");
 }
@@ -12171,7 +12182,7 @@ export class ToolCallLoopService {
               const cards = facingProducts
                 .slice(0, PRODUCT_DETAILS_MAX_IDS)
                 .map((record) =>
-                  formatProductDetail(record, { includePrice: wantsProductPrice, language: replyLanguage }),
+                  formatProductDetail(record, { includePrice: true, language: replyLanguage }),
                 );
               const note = unsupportedProductFactNote(latestCustomerText, replyLanguage);
               return {
@@ -12414,7 +12425,7 @@ export class ToolCallLoopService {
               if (wantsProductDetail) {
                 parts.push(
                   formatProductDetail(detail, {
-                    includePrice: wantsProductPrice,
+                    includePrice: true,
                     language: replyLanguage,
                   }),
                 );
@@ -12432,7 +12443,7 @@ export class ToolCallLoopService {
                 response: {
                   text:
                     parts.join("\n\n") ||
-                    formatProductDetail(detail, { includePrice: false, language: replyLanguage }),
+                    formatProductDetail(detail, { includePrice: true, language: replyLanguage }),
                   model: input.gatewayRequest.model ?? "unknown",
                   providerKey: input.gatewayRequest.providerKey ?? "unknown",
                   finishReason: "stop",

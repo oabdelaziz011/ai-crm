@@ -522,91 +522,45 @@ export function createSupabaseSalesOrderPorts(
     },
 
     async createSalesOrder(input) {
-      if (input.confirmationFingerprint) {
-        const { data: existing, error: existingError } = await client
-          .from("sales_orders")
-          .select("id, order_number, status, customer_id")
-          .eq("company_id", input.companyId)
-          .eq("confirmation_fingerprint", input.confirmationFingerprint)
-          .maybeSingle();
-        if (existingError) throw new Error(existingError.message);
-        if (existing) {
-          return {
-            orderId: String(existing.id),
-            orderNumber: String(existing.order_number),
-            status: String(existing.status),
-            customerId: existing.customer_id ? String(existing.customer_id) : input.customerId,
-            alreadyExisted: true,
-          };
-        }
-      }
-
-      const { data: order, error: orderError } = await client
-        .from("sales_orders")
-        .insert({
-          company_id: input.companyId,
-          order_number: input.orderNumber,
-          status: input.status,
-          payment_method: "cash_on_delivery",
-          customer_id: input.customerId,
-          customer_name: input.customerName,
-          customer_phone: input.customerPhone,
-          customer_email: input.customerEmail,
-          preferred_language: input.preferredLanguage,
-          conversation_id: input.conversationId,
-          delivery_zone_id: input.deliveryZoneId,
-          delivery_governorate: input.deliveryGovernorate,
-          delivery_city_area: input.deliveryCityArea,
-          delivery_address: input.deliveryAddress,
-          delivery_notes: input.deliveryNotes,
-          delivery_lat: input.deliveryLat,
-          delivery_lng: input.deliveryLng,
-          delivery_location_url: input.deliveryLocationUrl,
-          customer_secondary_phone: input.customerSecondaryPhone,
-          eta_min_snapshot: input.etaMinSnapshot,
-          eta_max_snapshot: input.etaMaxSnapshot,
-          eta_unit_snapshot: input.etaUnitSnapshot,
-          delivery_fee: input.deliveryFee,
-          subtotal: input.subtotal,
-          total_amount: input.totalAmount,
-          currency: input.currency,
-          require_human_approval: input.requireHumanApproval,
-          source_channel: input.sourceChannel,
-          payment_status: input.paymentStatus,
-          ai_employee_id: input.aiEmployeeId,
-          assigned_salesperson_id: input.assignedSalespersonId,
-          created_by_ai: input.createdByAi,
-          confirmation_fingerprint: input.confirmationFingerprint,
-          created_by: input.actorUserId,
-          updated_by: input.actorUserId,
-        })
-        .select("id, order_number, status, customer_id")
-        .single();
-      if (orderError) {
-        if (/confirmation_fingerprint|duplicate key/i.test(orderError.message)) {
-          const { data: raced } = await client
-            .from("sales_orders")
-            .select("id, order_number, status, customer_id")
-            .eq("company_id", input.companyId)
-            .eq("confirmation_fingerprint", input.confirmationFingerprint)
-            .maybeSingle();
-          if (raced) {
-            return {
-              orderId: String(raced.id),
-              orderNumber: String(raced.order_number),
-              status: String(raced.status),
-              customerId: raced.customer_id ? String(raced.customer_id) : input.customerId,
-              alreadyExisted: true,
-            };
-          }
-        }
-        throw new Error(orderError.message);
-      }
-
-      const orderId = String(order.id);
-      const itemRows = input.items.map((line, index) => ({
+      // Atomic RPC: header + items + status event in one transaction (migration 486).
+      // Fingerprint idempotency and unique-violation races are handled inside the function.
+      const orderPayload = {
         company_id: input.companyId,
-        order_id: orderId,
+        order_number: input.orderNumber,
+        status: input.status,
+        payment_method: "cash_on_delivery",
+        customer_id: input.customerId,
+        customer_name: input.customerName,
+        customer_phone: input.customerPhone,
+        customer_email: input.customerEmail,
+        preferred_language: input.preferredLanguage,
+        conversation_id: input.conversationId,
+        delivery_zone_id: input.deliveryZoneId,
+        delivery_governorate: input.deliveryGovernorate,
+        delivery_city_area: input.deliveryCityArea,
+        delivery_address: input.deliveryAddress,
+        delivery_notes: input.deliveryNotes,
+        delivery_lat: input.deliveryLat,
+        delivery_lng: input.deliveryLng,
+        delivery_location_url: input.deliveryLocationUrl,
+        customer_secondary_phone: input.customerSecondaryPhone,
+        eta_min_snapshot: input.etaMinSnapshot,
+        eta_max_snapshot: input.etaMaxSnapshot,
+        eta_unit_snapshot: input.etaUnitSnapshot,
+        delivery_fee: input.deliveryFee,
+        subtotal: input.subtotal,
+        total_amount: input.totalAmount,
+        currency: input.currency,
+        require_human_approval: input.requireHumanApproval,
+        source_channel: input.sourceChannel,
+        payment_status: input.paymentStatus,
+        ai_employee_id: input.aiEmployeeId,
+        assigned_salesperson_id: input.assignedSalespersonId,
+        created_by_ai: input.createdByAi,
+        confirmation_fingerprint: input.confirmationFingerprint,
+        created_by: input.actorUserId,
+      };
+      const itemsPayload = input.items.map((line, index) => ({
         product_id: line.productId,
         product_name: line.productName,
         product_sku: line.productSku,
@@ -615,27 +569,24 @@ export function createSupabaseSalesOrderPorts(
         line_total: line.lineTotal,
         sort_order: index,
       }));
-      const { error: itemsError } = await client.from("sales_order_items").insert(itemRows);
-      if (itemsError) throw new Error(itemsError.message);
 
-      const { error: eventError } = await client.from("sales_order_status_events").insert({
-        company_id: input.companyId,
-        order_id: orderId,
-        from_status: null,
-        to_status: input.status,
-        note: input.createdByAi
-          ? "Created by AI after explicit customer confirmation"
-          : "Sales order created",
-        changed_by: input.actorUserId,
+      const { data, error } = await client.rpc("sales_order_create_atomic", {
+        p_order: orderPayload,
+        p_items: itemsPayload,
       });
-      if (eventError) throw new Error(eventError.message);
+      if (error) throw new Error(error.message);
 
+      const row = (data ?? {}) as Record<string, unknown>;
+      const orderId = String(row.order_id ?? "");
+      if (!orderId) {
+        throw new Error("sales_order_create_atomic returned no order_id");
+      }
       return {
         orderId,
-        orderNumber: String(order.order_number),
-        status: String(order.status),
-        customerId: order.customer_id ? String(order.customer_id) : input.customerId,
-        alreadyExisted: false,
+        orderNumber: String(row.order_number ?? input.orderNumber),
+        status: String(row.status ?? input.status),
+        customerId: row.customer_id ? String(row.customer_id) : input.customerId,
+        alreadyExisted: row.already_existed === true,
       };
     },
 

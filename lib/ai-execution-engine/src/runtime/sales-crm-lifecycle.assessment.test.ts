@@ -3,8 +3,8 @@
  * (customer/lead/order) rather than mock-tool success without writes.
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
+import { buildSalesOrderConfirmationFingerprint } from "../../../ai-tool-router/src/tools/create-sales-order-from-conversation.js";
 
 type Customer = {
   id: string;
@@ -119,27 +119,30 @@ class InMemoryCrmStore {
   }
 
   orderFingerprint(input: {
-    companyId: string;
-    customerId: string;
+    conversationId: string;
+    phoneE164: string;
+    governorate: string;
+    zoneName: string;
+    deliveryAddress: string;
     items: OrderItem[];
   }): string {
-    const body = JSON.stringify({
-      companyId: input.companyId,
-      customerId: input.customerId,
-      items: input.items.map((i) => ({
-        productId: i.productId,
-        sku: i.sku,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        currency: i.currency,
-      })),
+    return buildSalesOrderConfirmationFingerprint({
+      conversationId: input.conversationId,
+      customerPhone: input.phoneE164,
+      governorate: input.governorate,
+      zoneName: input.zoneName,
+      deliveryAddress: input.deliveryAddress,
+      items: input.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
     });
-    return createHash("sha256").update(body).digest("hex");
   }
 
   createOrder(input: {
     companyId: string;
     customerId: string;
+    conversationId: string;
+    governorate: string;
+    zoneName: string;
+    deliveryAddress: string;
     leadId?: string | null;
     items: OrderItem[];
     customerConfirmed: boolean;
@@ -158,8 +161,11 @@ class InMemoryCrmStore {
       }
     }
     const fingerprint = this.orderFingerprint({
-      companyId: input.companyId,
-      customerId: input.customerId,
+      conversationId: input.conversationId,
+      phoneE164: customer.phoneE164,
+      governorate: input.governorate,
+      zoneName: input.zoneName,
+      deliveryAddress: input.deliveryAddress,
       items: input.items,
     });
     for (const existing of this.orders.values()) {
@@ -185,6 +191,13 @@ class InMemoryCrmStore {
 const COMPANY_A = "company-a";
 const COMPANY_B = "company-b";
 const PHONE = "+201011404109";
+const CONV = "conv-crm-lifecycle";
+const ORDER_CTX = {
+  conversationId: CONV,
+  governorate: "Cairo",
+  zoneName: "Nasr City",
+  deliveryAddress: "12 Test Street, Nasr City",
+};
 const SVW = {
   productId: "6ec22958-25ff-4d40-827d-fb1a96756e32",
   sku: "SVW-001",
@@ -244,6 +257,7 @@ describe("sales CRM lifecycle (in-memory persistence)", () => {
           companyId: COMPANY_A,
           customerId: second.customer.id,
           leadId: lead2.lead.id,
+          ...ORDER_CTX,
           items: [SVW],
           customerConfirmed: false,
         }),
@@ -256,6 +270,7 @@ describe("sales CRM lifecycle (in-memory persistence)", () => {
       companyId: COMPANY_A,
       customerId: second.customer.id,
       leadId: lead2.lead.id,
+      ...ORDER_CTX,
       items: [SVW],
       customerConfirmed: true,
     });
@@ -274,6 +289,7 @@ describe("sales CRM lifecycle (in-memory persistence)", () => {
       companyId: COMPANY_A,
       customerId: second.customer.id,
       leadId: lead2.lead.id,
+      ...ORDER_CTX,
       items: [SVW],
       customerConfirmed: true,
     });
@@ -320,6 +336,7 @@ describe("sales CRM lifecycle (in-memory persistence)", () => {
           companyId: COMPANY_B,
           customerId: a.customer.id,
           leadId: leadA.lead.id,
+          ...ORDER_CTX,
           items: [SVW],
           customerConfirmed: true,
         }),
@@ -346,5 +363,34 @@ describe("sales CRM lifecycle (in-memory persistence)", () => {
     assert.equal(store.leads.size, 1);
     assert.equal(store.findLeadForCustomer(COMPANY_A, customer.id)?.stage, "ready_to_buy");
     assert.equal(store.orders.size, 0);
+  });
+
+  it("different delivery addresses produce different fingerprints and orders", () => {
+    const store = new InMemoryCrmStore();
+    const { customer } = store.upsertCustomer({
+      companyId: COMPANY_A,
+      phoneE164: PHONE,
+      source: "whatsapp",
+    });
+    const first = store.createOrder({
+      companyId: COMPANY_A,
+      customerId: customer.id,
+      ...ORDER_CTX,
+      items: [SVW],
+      customerConfirmed: true,
+    });
+    const second = store.createOrder({
+      companyId: COMPANY_A,
+      customerId: customer.id,
+      ...ORDER_CTX,
+      deliveryAddress: "88 Another Road, Nasr City",
+      items: [SVW],
+      customerConfirmed: true,
+    });
+    assert.equal(first.created, true);
+    assert.equal(second.created, true);
+    assert.notEqual(first.order.fingerprint, second.order.fingerprint);
+    assert.notEqual(first.order.id, second.order.id);
+    assert.equal(store.orders.size, 2);
   });
 });

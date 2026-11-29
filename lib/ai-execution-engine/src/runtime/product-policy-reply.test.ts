@@ -390,7 +390,7 @@ describe("product and policy replies", () => {
     assert.match(result.text, /فاليواور سوفتوير سوليوشن/);
     assert.match(result.text, /الرمز: PRD-DSUD/);
     assert.match(result.text, /النوع: خدمة/);
-    assert.doesNotMatch(result.text, /السعر:|شامل الضريبة|1200 EGP/);
+    assert.match(result.text, /السعر: 1200 EGP/);
   });
 
   it("finds a product from its code", async () => {
@@ -421,7 +421,7 @@ describe("product and policy replies", () => {
       },
     ]);
     assert.match(result.text, /الوصف: منصة تشغيل للعيادات والمستشفيات/);
-    assert.doesNotMatch(result.text, /سعر فاليواور|السعر:|شامل الضريبة|1200 EGP/);
+    assert.match(result.text, /السعر: 1200 EGP/);
     assert.equal(
       result.toolExecutions.some(
         (row) => Array.isArray(row.output?.deliveryImages) && row.output.deliveryImages.length > 0,
@@ -524,7 +524,7 @@ describe("product and policy replies", () => {
       price: { status: "listed", amount: 99, currency: "EGP" },
     };
     const listed = await ask("ايه المنتجات", [noSku]);
-    assert.match(listed.text, /- منتج بدون رمز$/m);
+    assert.match(listed.text, /- منتج بدون رمز — 99 EGP$/m);
     assert.doesNotMatch(listed.text, /\(\s*\)/);
 
     // Name in the price ask (history without parseable SKU must not invent parentheses).
@@ -701,7 +701,7 @@ describe("product and policy replies", () => {
     assert.doesNotMatch(details.text, /الضريبة/);
   });
 
-  it("omits tax from details when price is not requested", async () => {
+  it("includes listed price and tax on details when the catalog recorded them", async () => {
     const result = await ask("عايز التفاصيل", [{ ...software, tax: { included: true } }], "", [
       {
         role: "assistant",
@@ -709,10 +709,11 @@ describe("product and policy replies", () => {
       },
     ]);
     assert.match(result.text, /الوصف: منصة تشغيل للعيادات والمستشفيات/);
-    assert.doesNotMatch(result.text, /شامل الضريبة|غير شامل الضريبة/);
+    assert.match(result.text, /السعر: 1200 EGP/);
+    assert.match(result.text, /السعر شامل الضريبة/);
   });
 
-  it("strips tax phrases embedded in the catalog description when price is not shown", async () => {
+  it("strips tax phrases embedded in the catalog description while listing the catalog price", async () => {
     const result = await ask(
       "عايز التفاصيل",
       [
@@ -730,8 +731,9 @@ describe("product and policy replies", () => {
         },
       ],
     );
-    assert.match(result.text, /الوصف:\s*منصة تشغيل للعيادات والمستشفيات/);
-    assert.doesNotMatch(result.text, /شامل الضريبة|غير شامل الضريبة/);
+    assert.match(result.text, /الوصف:\s*منصة تشغيل للعيادات والمستشفيات\n/);
+    assert.doesNotMatch(result.text, /الوصف:[^\n]*شامل الضريبة/);
+    assert.match(result.text, /السعر: 1200 EGP\nالسعر شامل الضريبة/);
   });
 
   it("keeps description line breaks and WhatsApp bold markers for the customer", async () => {
@@ -1162,5 +1164,69 @@ describe("product and policy replies", () => {
     assert.match(result.text, /من سياسة الشركة/);
     assert.match(result.text, /المواعيد تُلغى قبل 24 ساعة/);
     assert.doesNotMatch(result.text, /Cite sources/);
+  });
+
+  it("shows listed price, currency, and tax on the initial discovery card", async () => {
+    const widget = {
+      productId: "6ec22958-25ff-4d40-827d-fb1a96756e32",
+      name: "Sprint Verify Widget",
+      sku: "SVW-001",
+      productType: "product",
+      summary: "Verification widget",
+      description: "Hardware verification accessory",
+      price: { status: "listed", amount: 1500, currency: "USD", taxIncluded: true },
+      tax: { included: true },
+    };
+    const result = await ask("Hi, I want to buy the Sprint Verify Widget.", [widget]);
+    assert.match(result.text, /Sprint Verify Widget/);
+    assert.match(result.text, /SKU: SVW-001/);
+    assert.match(result.text, /Price: 1500 USD/);
+    assert.match(result.text, /The price includes tax\./);
+    assert.doesNotMatch(result.text, /Which product/i);
+  });
+
+  it("shows exclusive tax mode when the catalog records exclusive pricing", async () => {
+    const widget = {
+      productId: "p-ex",
+      name: "Sprint Verify Widget",
+      sku: "SVW-001",
+      productType: "product",
+      summary: "Verification widget",
+      price: { status: "listed", amount: 1500, currency: "USD", taxIncluded: false },
+      tax: { included: false },
+    };
+    const result = await ask("I want the Sprint Verify Widget", [widget]);
+    assert.match(result.text, /Price: 1500 USD/);
+    assert.match(result.text, /The price does not include tax\./);
+  });
+
+  it("hides amounts when search_products returned not_listed (showProductPrices=false)", async () => {
+    const hidden = {
+      productId: "p-1",
+      name: "Sprint Verify Widget",
+      sku: "SVW-001",
+      productType: "product",
+      summary: "Verification widget",
+      description: "Hardware verification accessory",
+      price: { status: "not_listed" },
+    };
+    const result = await ask("Hi, I want to buy the Sprint Verify Widget.", [hidden]);
+    assert.match(result.text, /Sprint Verify Widget/);
+    assert.match(result.text, /SKU: SVW-001/);
+    assert.doesNotMatch(result.text, /Price:|1500|USD|includes tax|السعر:/i);
+  });
+
+  it("does not fabricate a price when the catalog has no listed amount", async () => {
+    const incomplete = {
+      productId: "p-1",
+      name: "Sprint Verify Widget",
+      sku: "SVW-001",
+      productType: "product",
+      summary: "Verification widget",
+      price: { status: "listed", amount: "ask-sales", currency: "USD" },
+    };
+    const result = await ask("I want Sprint Verify Widget", [incomplete]);
+    assert.match(result.text, /Sprint Verify Widget/);
+    assert.doesNotMatch(result.text, /Price:|ask-sales|NaN/i);
   });
 });

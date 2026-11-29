@@ -74,6 +74,7 @@ describe("sales journey assessment (mock)", () => {
       allowedToolKeys: ["search_products", "get_product_details"],
     });
     assert.match(discovery.response.text, /Sprint Verify Widget|SVW-001/);
+    assert.match(discovery.response.text, /1500 USD/);
     assert.ok(queries.some((q) => /Sprint Verify|SVW-001/i.test(q)));
 
     const patch = buildProductEntityMemoryPatch({

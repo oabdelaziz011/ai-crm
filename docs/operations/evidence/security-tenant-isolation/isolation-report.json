@@ -1,5 +1,5 @@
 {
-  "executedAt": "2026-07-29T18:20:36.080Z",
+  "executedAt": "2026-11-29T15:50:40.216Z",
   "companyAlpha": {
     "id": "d0000010-0001-4001-8001-000000000001",
     "admin": "demo-alpha-admin@vaultos.local"
@@ -9,13 +9,19 @@
     "admin": "demo-beta-admin@vaultos.local"
   },
   "fixture": {
-    "customerId": "030afbb3-c90d-42af-a489-4d2bf072b96d",
-    "phone": "010949229228",
-    "email": "security-beta-49229228@vaultos.local"
+    "customerId": "ffd399fb-a5a2-47b2-94c3-3498cdae9725",
+    "phone": "010967438967",
+    "email": "security-beta-67438967@vaultos.local",
+    "salesOrderId": "82e8f856-8954-472c-bffa-366ee180bf88",
+    "salesOrderItemId": "b4eff613-af99-4813-a87c-6474f9c8b8f3"
   },
   "securityMatrix": [
     {
       "module": "CRM — Customers",
+      "pass": "PASS"
+    },
+    {
+      "module": "Sales Orders",
       "pass": "PASS"
     },
     {
@@ -58,7 +64,53 @@
         {
           "name": "List all (no foreign company_id)",
           "pass": true,
-          "detail": "Alpha=0 Beta=8; no foreign rows in Alpha list"
+          "detail": "Alpha=0 Beta=12; no foreign rows in Alpha list"
+        }
+      ]
+    },
+    {
+      "module": "Sales Orders",
+      "pass": true,
+      "checks": [
+        {
+          "name": "Order read by ID blocked cross-tenant",
+          "pass": true,
+          "detail": "No cross-tenant order by ID"
+        },
+        {
+          "name": "Order item read by ID blocked cross-tenant",
+          "pass": true,
+          "detail": "No cross-tenant item by ID"
+        },
+        {
+          "name": "Order list has no foreign company_id",
+          "pass": true,
+          "detail": "Alpha order list contains only Alpha company rows"
+        },
+        {
+          "name": "Order update blocked cross-tenant",
+          "pass": true,
+          "detail": "No rows updated for foreign order id"
+        },
+        {
+          "name": "Approval-style status update blocked cross-tenant",
+          "pass": true,
+          "detail": "No rows approved for foreign order id"
+        },
+        {
+          "name": "Fingerprint lookup blocked cross-tenant",
+          "pass": true,
+          "detail": "No cross-tenant fingerprint hit"
+        },
+        {
+          "name": "Delivery assignment update blocked cross-tenant",
+          "pass": true,
+          "detail": "No rows assigned for foreign order id"
+        },
+        {
+          "name": "Beta order state unchanged after Alpha probes",
+          "pass": true,
+          "detail": "status=pending_approval notes= worker="
         }
       ]
     },

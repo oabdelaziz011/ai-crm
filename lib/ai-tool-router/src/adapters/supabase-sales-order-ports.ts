@@ -522,7 +522,7 @@ export function createSupabaseSalesOrderPorts(
     },
 
     async createSalesOrder(input) {
-      // Atomic RPC: header + items + status event in one transaction (migration 484).
+      // Atomic RPC: header + items + status event in one transaction (migration 486).
       // Fingerprint idempotency and unique-violation races are handled inside the function.
       const orderPayload = {
         company_id: input.companyId,

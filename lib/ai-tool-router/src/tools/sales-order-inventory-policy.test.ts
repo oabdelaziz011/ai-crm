@@ -112,7 +112,7 @@ describe("sales order inventory policy", () => {
 
   it("atomic create RPC migration does not mutate product stock", () => {
     const sql = readFileSync(
-      resolve(root, "supabase/migrations/484_sales_order_create_atomic.sql"),
+      resolve(root, "supabase/migrations/486_sales_order_create_atomic.sql"),
       "utf8",
     );
     assert.doesNotMatch(sql, /stock_quantity|track_inventory|inventory/i);

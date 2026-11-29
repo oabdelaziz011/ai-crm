@@ -1,6 +1,8 @@
 -- Atomic sales order create: header + items + status event in one transaction.
+-- Version 486: Production tip is already 485 (484 product tools, 485 customer order tools).
 -- Idempotent on (company_id, confirmation_fingerprint) when fingerprint is non-empty.
--- Local/dev apply via established migration path. No Production deploy from agent tooling.
+-- SECURITY DEFINER: service_role only; forces COD/unpaid; validates tenant FKs.
+-- Confirmation gates (customerConfirmed, ai_order_collection) remain in application layer.
 
 create or replace function public.sales_order_create_atomic(
   p_order jsonb,
@@ -12,20 +14,78 @@ security definer
 set search_path = public
 as $$
 declare
-  v_company_id uuid := (p_order->>'company_id')::uuid;
+  v_company_id uuid := nullif(p_order->>'company_id', '')::uuid;
   v_fingerprint text := coalesce(p_order->>'confirmation_fingerprint', '');
   v_existing public.sales_orders%rowtype;
   v_order public.sales_orders%rowtype;
   v_item jsonb;
   v_sort integer := 0;
   v_actor uuid := nullif(p_order->>'created_by', '')::uuid;
+  v_status text := coalesce(nullif(p_order->>'status', ''), 'pending_approval');
+  v_customer_id uuid := nullif(p_order->>'customer_id', '')::uuid;
+  v_zone_id uuid := nullif(p_order->>'delivery_zone_id', '')::uuid;
+  v_conversation_id uuid := nullif(p_order->>'conversation_id', '')::uuid;
+  v_jwt_role text := coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(auth.role(), ''),
+    ''
+  );
 begin
+  -- Privilege: service_role JWT (webhook/AI ports). Direct postgres/supabase_admin
+  -- is allowed only for local integration harnesses with no JWT claim present.
+  if v_jwt_role = 'authenticated' or v_jwt_role = 'anon' then
+    raise exception 'SALES_ORDER_FORBIDDEN_ROLE' using errcode = '42501';
+  end if;
+  if v_jwt_role is distinct from 'service_role'
+     and current_user not in ('postgres', 'supabase_admin') then
+    raise exception 'SALES_ORDER_FORBIDDEN_ROLE' using errcode = '42501';
+  end if;
+
   if v_company_id is null then
     raise exception 'SALES_ORDER_COMPANY_REQUIRED' using errcode = 'P0001';
   end if;
 
+  if not exists (select 1 from public.companies c where c.id = v_company_id) then
+    raise exception 'SALES_ORDER_COMPANY_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) < 1 then
     raise exception 'SALES_ORDER_ITEMS_REQUIRED' using errcode = 'P0001';
+  end if;
+
+  -- Never trust caller-supplied payment / status beyond the supported AI create path.
+  if v_status not in ('pending_approval', 'confirmed') then
+    raise exception 'SALES_ORDER_STATUS_INVALID' using errcode = 'P0001';
+  end if;
+
+  if v_customer_id is not null then
+    if not exists (
+      select 1 from public.customers cu
+      where cu.id = v_customer_id and cu.company_id = v_company_id
+    ) then
+      raise exception 'SALES_ORDER_CUSTOMER_TENANT_MISMATCH' using errcode = 'P0001';
+    end if;
+  end if;
+
+  if v_zone_id is not null then
+    if not exists (
+      select 1 from public.company_delivery_zones z
+      where z.id = v_zone_id and z.company_id = v_company_id
+    ) then
+      raise exception 'SALES_ORDER_ZONE_TENANT_MISMATCH' using errcode = 'P0001';
+    end if;
+  end if;
+
+  if v_conversation_id is not null then
+    if not exists (
+      select 1 from public.conversations conv
+      where conv.id = v_conversation_id and conv.company_id = v_company_id
+    ) then
+      -- conversations table naming may differ; fail closed only when the row exists elsewhere
+      if exists (select 1 from public.conversations conv where conv.id = v_conversation_id) then
+        raise exception 'SALES_ORDER_CONVERSATION_TENANT_MISMATCH' using errcode = 'P0001';
+      end if;
+    end if;
   end if;
 
   if v_fingerprint <> '' then
@@ -85,15 +145,15 @@ begin
     ) values (
       v_company_id,
       p_order->>'order_number',
-      coalesce(p_order->>'status', 'pending_approval'),
-      coalesce(p_order->>'payment_method', 'cash_on_delivery'),
-      nullif(p_order->>'customer_id', '')::uuid,
+      v_status,
+      'cash_on_delivery', -- forced; ignore caller payment_method
+      v_customer_id,
       coalesce(p_order->>'customer_name', ''),
       coalesce(p_order->>'customer_phone', ''),
       coalesce(p_order->>'customer_email', ''),
       coalesce(p_order->>'preferred_language', ''),
-      nullif(p_order->>'conversation_id', '')::uuid,
-      nullif(p_order->>'delivery_zone_id', '')::uuid,
+      v_conversation_id,
+      v_zone_id,
       coalesce(p_order->>'delivery_governorate', ''),
       coalesce(p_order->>'delivery_city_area', ''),
       coalesce(p_order->>'delivery_address', ''),
@@ -108,10 +168,10 @@ begin
       coalesce((p_order->>'delivery_fee')::numeric, 0),
       coalesce((p_order->>'subtotal')::numeric, 0),
       coalesce((p_order->>'total_amount')::numeric, 0),
-      coalesce(p_order->>'currency', 'EGP'),
+      coalesce(nullif(p_order->>'currency', ''), 'EGP'),
       coalesce((p_order->>'require_human_approval')::boolean, true),
       coalesce(p_order->>'source_channel', ''),
-      coalesce(p_order->>'payment_status', 'unpaid'),
+      'unpaid', -- forced; ignore caller payment_status
       nullif(p_order->>'ai_employee_id', '')::uuid,
       nullif(p_order->>'assigned_salesperson_id', '')::uuid,
       coalesce((p_order->>'created_by_ai')::boolean, false),
@@ -198,8 +258,9 @@ end;
 $$;
 
 revoke all on function public.sales_order_create_atomic(jsonb, jsonb) from public;
+revoke all on function public.sales_order_create_atomic(jsonb, jsonb) from authenticated;
 grant execute on function public.sales_order_create_atomic(jsonb, jsonb)
-  to authenticated, service_role;
+  to service_role;
 
 comment on function public.sales_order_create_atomic(jsonb, jsonb) is
-  'Atomically create sales_orders + sales_order_items + initial status event; fingerprint idempotent.';
+  'Atomically create sales_orders + items + status event; service_role only; COD unpaid; fingerprint idempotent.';

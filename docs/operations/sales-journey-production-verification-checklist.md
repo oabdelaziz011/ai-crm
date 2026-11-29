@@ -5,7 +5,7 @@ Controlled gate for live-channel validation. **Do not execute outbound WhatsApp,
 ## Preconditions
 
 - [ ] Remediation PR merged to `main` after CI green
-- [ ] Migration tip includes `484_sales_order_create_atomic` on the target environment
+- [ ] Migration tip includes `486_sales_order_create_atomic` on the target environment (after Production tip 485)
 - [ ] Deployed SHA matches release tip (host `RELEASE_SHA` / `version.json`)
 - [ ] Company AI order collection enabled; human approval required
 - [ ] `showProductPrices` matches intended employee runtime configuration

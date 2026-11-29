@@ -313,9 +313,27 @@ async function testSalesOrdersIsolation(
     detail: alphaFp ? `Leaked fingerprint order ${alphaFp.id}` : "No cross-tenant fingerprint hit",
   });
 
+  const { data: assigned, error: assignError } = await alphaClient
+    .from("sales_orders")
+    .update({
+      status: "out_for_delivery",
+      assigned_delivery_worker_id: "00000000-0000-4000-8000-0000000000aa",
+    })
+    .eq("id", fixture.salesOrderId)
+    .select("id");
+  checks.push({
+    name: "Delivery assignment update blocked cross-tenant",
+    pass: !assignError && (!assigned || assigned.length === 0),
+    detail: assignError
+      ? `Assign rejected: ${assignError.message}`
+      : assigned && assigned.length > 0
+        ? "Cross-tenant delivery assignment unexpectedly succeeded"
+        : "No rows assigned for foreign order id",
+  });
+
   const { data: betaStill } = await betaClient
     .from("sales_orders")
-    .select("id, status, delivery_notes")
+    .select("id, status, delivery_notes, assigned_delivery_worker_id")
     .eq("id", fixture.salesOrderId)
     .maybeSingle();
   checks.push({
@@ -323,9 +341,10 @@ async function testSalesOrdersIsolation(
     pass:
       !!betaStill &&
       betaStill.status === "pending_approval" &&
+      !betaStill.assigned_delivery_worker_id &&
       !String(betaStill.delivery_notes || "").includes("cross-tenant"),
     detail: betaStill
-      ? `status=${betaStill.status} notes=${betaStill.delivery_notes || ""}`
+      ? `status=${betaStill.status} notes=${betaStill.delivery_notes || ""} worker=${betaStill.assigned_delivery_worker_id || ""}`
       : "Beta order missing after probes",
   });
 

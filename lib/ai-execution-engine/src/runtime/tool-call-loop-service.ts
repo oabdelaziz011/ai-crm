@@ -62,6 +62,16 @@ import {
 } from "./product-type-chat.js";
 import { trySalesConversationTurn } from "./sales-conversation-turn.js";
 import { catalogFocusSearchKey, resolveCatalogFollowUpQuery } from "./catalog-focus.js";
+import {
+  projectCatalogFocus,
+  resolveProductSearchQuery,
+  type ConversationEntityMemory,
+} from "./conversation-entity-memory.js";
+import {
+  planSemanticTurn,
+  resolveProductQueryFromPlan,
+  type SemanticTurnPlan,
+} from "./semantic-turn-planner.js";
 
 const MAX_TOOL_ITERATIONS = 4;
 
@@ -9382,6 +9392,11 @@ export type ToolCallLoopInput = {
    * for price/detail follow-ups.
    */
   catalogFocus?: import("./catalog-focus.js").ConversationCatalogFocus | null;
+  /**
+   * Unified conversation entity memory (product/order/booking/ticket).
+   * When present, catalogFocus is treated as a compatibility projection.
+   */
+  entityMemory?: ConversationEntityMemory | null;
 };
 
 export type ToolCallLoopResult = {
@@ -11433,13 +11448,57 @@ export class ToolCallLoopService {
       const wantsCatalogBatch = wantsMultiProductDetail || wantsMultiProductPrice;
       const wantsProductDetail =
         looksLikeProductDetailQuestion(latestCustomerText, sourceMessages) || wantsMultiProductDetail;
-      const hasCatalogFocus = Boolean(input.catalogFocus?.primary);
+      const entityMemory =
+        input.entityMemory ??
+        (input.catalogFocus
+          ? {
+              version: 1 as const,
+              updatedAt: input.catalogFocus.setAt ?? new Date().toISOString(),
+              workflow: "sales" as const,
+              product: {
+                ...(input.catalogFocus.primary ? { primary: input.catalogFocus.primary } : {}),
+                ...(input.catalogFocus.offered && input.catalogFocus.offered.length > 0
+                  ? { offered: input.catalogFocus.offered }
+                  : {}),
+              },
+              source: input.catalogFocus.source,
+            }
+          : null);
+      const catalogFocus =
+        projectCatalogFocus(entityMemory) ?? input.catalogFocus ?? null;
+      const hasCatalogFocus = Boolean(catalogFocus?.primary || (catalogFocus?.offered?.length ?? 0) > 0);
       const referentialFocusFollowUp =
         hasCatalogFocus && looksLikeReferentialCatalogFollowUp(latestCustomerText);
       const wantsProductPrice =
         looksLikeCatalogProductPriceQuestion(latestCustomerText, sourceMessages) ||
         wantsMultiProductPrice ||
         (hasCatalogFocus && looksLikeEvaluativePriceFollowUp(latestCustomerText));
+      let semanticPlan: SemanticTurnPlan | null = null;
+      if (productToolsOffered && this.deps.gateway) {
+        try {
+          semanticPlan = await planSemanticTurn({
+            gateway: this.deps.gateway,
+            utterance: latestCustomerText,
+            recentMessages: sourceMessages.map((message) => ({
+              role: message.role,
+              content: String(message.content ?? ""),
+            })),
+            entityMemory,
+            allowedToolKeys: input.allowedToolKeys,
+            providerKey: input.gatewayRequest.providerKey,
+            model: input.gatewayRequest.model,
+            companyId: input.ctx.companyId,
+            conversationId: input.conversationId,
+            userId: input.ctx.userId,
+          });
+        } catch {
+          semanticPlan = null;
+        }
+      }
+      const plannerFollowUp =
+        semanticPlan?.intent === "product_followup" ||
+        semanticPlan?.productRef === "primary" ||
+        semanticPlan?.productRef === "offered_index";
       const wantsSingleProduct =
         !wantsCatalogBatch &&
         !wantsProductCatalogIntro &&
@@ -11449,7 +11508,8 @@ export class ToolCallLoopService {
           wantsProductPhoto ||
           wantsUnsupportedFact ||
           wantsTaxInclusion ||
-          referentialFocusFollowUp);
+          referentialFocusFollowUp ||
+          plannerFollowUp);
       const explicitProductQuestion =
         looksLikeCurrentCatalogFactQuestion(latestCustomerText) ||
         looksLikeProductQuestion(latestCustomerText) ||
@@ -11458,13 +11518,23 @@ export class ToolCallLoopService {
         wantsProductCatalogIntro ||
         wantsCompare ||
         wantsUnsupportedFact ||
-        wantsTaxInclusion;
+        wantsTaxInclusion ||
+        plannerFollowUp;
       let productQuery =
         wantsCatalogBatch || wantsProductCatalogIntro
           ? ""
           : productQueryFromText(latestCustomerText, productTypeIntent);
       const offeredProducts = lastOfferedCatalogProducts(sourceMessages);
       const catalogHistory = offeredCatalogHistory(sourceMessages);
+      const memoryOffered =
+        entityMemory?.product?.offered && entityMemory.product.offered.length > 0
+          ? entityMemory.product.offered
+          : catalogHistory.length > offeredProducts.length
+            ? catalogHistory
+            : offeredProducts.length > 0
+              ? offeredProducts
+              : catalogHistory;
+      const memoryPrimary = entityMemory?.product?.primary ?? catalogFocus?.primary ?? null;
       const serviceMenuQuestion =
         /(?:الخدمات|خدمات|\bservices\b)/iu.test(latestCustomerText) &&
         !/(?:منتج|المنتج|سعر|price)/iu.test(latestCustomerText);
@@ -11485,7 +11555,9 @@ export class ToolCallLoopService {
         const labels = priorCatalogProductLabels(sourceMessages);
         if (labels.length === 1) {
           productQuery = labels[0]!;
-        } else if (labels.length > 1 || (offeredProducts.length === 0 && catalogHistory.length === 0)) {
+        } else if (memoryPrimary) {
+          productQuery = memoryPrimary.sku || memoryPrimary.name;
+        } else if (labels.length > 1 || (offeredProducts.length === 0 && catalogHistory.length === 0 && !hasCatalogFocus)) {
           return {
             response: {
               text: catalogFollowUpAsk(replyLanguage, labels),
@@ -11501,11 +11573,12 @@ export class ToolCallLoopService {
         }
       }
       if (looksLikePreviousProductRef(latestCustomerText) && productToolsOffered) {
+        // Prefer full catalog history for "previous product" disambiguation.
         const previousPool =
-          catalogHistory.length > 0 ? catalogHistory : offeredProducts.length > 0 ? offeredProducts : [];
+          catalogHistory.length > 0 ? catalogHistory : offeredProducts.length > 0 ? offeredProducts : memoryOffered;
         // Drop residual filler terms ("last", "asked") — previous-ref always wins over them.
         productQuery = "";
-        if (previousPool.length > 1) {
+        if (previousPool.length > 1 && !memoryPrimary) {
           return {
             response: {
               text: [
@@ -11522,18 +11595,119 @@ export class ToolCallLoopService {
             toolExecutions,
           };
         }
-        if (previousPool.length === 1) {
-          // Prefer sticky SKU over residual filler words ("plz", "asked", …).
+        if (memoryPrimary) {
+          productQuery = memoryPrimary.sku || memoryPrimary.name;
+        } else if (previousPool.length === 1) {
           productQuery = previousPool[0]!.sku || previousPool[0]!.name;
         }
       }
+
+      // LLM semantic plan (when available) drives entity resolution before residual tokens.
+      if (semanticPlan && productToolsOffered) {
+        const fromPlan = resolveProductQueryFromPlan(semanticPlan, entityMemory);
+        if (fromPlan && "clarify" in fromPlan) {
+          const labels = priorCatalogProductLabels(sourceMessages);
+          return {
+            response: {
+              text:
+                fromPlan.prompt?.trim() ||
+                catalogFollowUpAsk(replyLanguage, labels.length > 0 ? labels : memoryOffered.map((item) => item.sku || item.name)),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+        if (fromPlan && "query" in fromPlan && fromPlan.query) {
+          productQuery = fromPlan.query;
+        }
+      }
+
+      // P0 entity resolver: ordinal/comparative/context beat residual utterance queries.
+      // Only on follow-up / focused turns — do not hijack fresh discovery searches.
+      const shouldResolveEntityQuery =
+        productToolsOffered &&
+        !wantsCatalogBatch &&
+        !wantsProductCatalogIntro &&
+        !looksLikeProductRecommendationTurn(latestCustomerText) &&
+        (wantsSingleProduct ||
+          hasCatalogFocus ||
+          plannerFollowUp ||
+          Boolean(productQuery) ||
+          Boolean(catalogListOrdinal(latestCustomerText)) ||
+          looksLikePreviousProductRef(latestCustomerText) ||
+          wantsProductPrice ||
+          wantsProductDetail);
+      if (shouldResolveEntityQuery) {
+        const resolvePool =
+          memoryOffered.length > 0 ? memoryOffered : catalogHistory.length > 0 ? catalogHistory : offeredProducts;
+        let effectivePrimary = memoryPrimary;
+        if (!effectivePrimary && resolvePool.length > 0) {
+          const stickyPick = matchOfferedProductFromRecentUserTurns(sourceMessages, resolvePool);
+          if (stickyPick) effectivePrimary = stickyPick;
+        }
+        const stickyFallback = effectivePrimary
+          ? catalogFocusSearchKey(effectivePrimary)
+          : resolvePool.length === 1
+            ? resolvePool[0]!.sku || resolvePool[0]!.name
+            : null;
+        const resolved = resolveProductSearchQuery({
+          utterance: latestCustomerText,
+          utteranceQuery: productQuery,
+          primary: effectivePrimary,
+          offered: resolvePool,
+          stickySkuOrName: stickyFallback,
+        });
+        if (resolved.action === "clarify") {
+          const labels =
+            resolvePool.length > 0
+              ? resolvePool.map((item) => item.sku || item.name)
+              : priorCatalogProductLabels(sourceMessages);
+          const whichKey = wantsProductPrice
+            ? "whichPrice"
+            : wantsProductPhoto
+              ? "whichPhoto"
+              : wantsProductDetail
+                ? "whichDetail"
+                : "which";
+          return {
+            response: {
+              text: [
+                productPrompt(replyLanguage, whichKey),
+                ...labels.slice(0, PRODUCT_LIST_LIMIT).map((label) => `- ${label}`),
+              ].join("\n"),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+        if (resolved.action === "search") {
+          productQuery = resolved.query;
+        }
+      }
+
+      // Legacy ordinal path retained as secondary when resolver did not set a query.
       const ordinal = wantsCompare ? null : catalogListOrdinal(latestCustomerText);
-      // "the last product I asked for" is a previous-product ref, not a list ordinal.
-      if (ordinal && productToolsOffered && !productQuery && !looksLikePreviousProductRef(latestCustomerText)) {
-        const list = offeredProducts.length >= 2 ? offeredProducts : catalogHistory;
+      if (
+        ordinal &&
+        productToolsOffered &&
+        !looksLikePreviousProductRef(latestCustomerText)
+      ) {
+        const list = memoryOffered.length >= 2 ? memoryOffered : offeredProducts.length >= 2 ? offeredProducts : catalogHistory;
         const index = ordinal === "first" ? 0 : ordinal === "second" ? 1 : Math.max(0, list.length - 1);
         const picked = list.length >= 2 ? list[index] : undefined;
-        if (!picked) {
+        if (picked) {
+          productQuery = picked.sku || picked.name;
+        } else if (!productQuery) {
           const shown = (list.length > 0 ? list : catalogHistory).slice(0, PRODUCT_LIST_LIMIT);
           return {
             response: {
@@ -11554,7 +11728,6 @@ export class ToolCallLoopService {
             toolExecutions,
           };
         }
-        productQuery = picked.sku || picked.name;
       }
       if (!productQuery && wantsSingleProduct && offeredProducts.length === 1) {
         productQuery = offeredProducts[0]!.sku || offeredProducts[0]!.name;
@@ -11571,33 +11744,14 @@ export class ToolCallLoopService {
         if (sticky) productQuery = sticky.sku || sticky.name;
       }
       // Structured conversation entity memory beats residual utterance tokens ("plz").
-      // Keep utterance query only when the customer clearly switches to another offered product.
-      if (wantsSingleProduct && input.catalogFocus?.primary) {
-        const focusKey = catalogFocusSearchKey(input.catalogFocus.primary);
-        const utteranceKey = arabicWordKey(productQueryFromText(latestCustomerText, productTypeIntent));
-        const focusFolded = arabicWordKey(focusKey);
-        const pool = offeredProducts.length > 0 ? offeredProducts : catalogHistory;
-        const switchesAway =
-          utteranceKey.length >= 3 &&
-          focusFolded.length > 0 &&
-          !focusFolded.includes(utteranceKey) &&
-          !utteranceKey.includes(focusFolded) &&
-          pool.some((item) => {
-            const nameKey = arabicWordKey(item.name);
-            const skuKey = arabicWordKey(item.sku);
-            return (
-              (skuKey.length >= 3 && (utteranceKey.includes(skuKey) || skuKey.includes(utteranceKey))) ||
-              (nameKey.length >= 3 && (utteranceKey.includes(nameKey) || nameKey.includes(utteranceKey)))
-            );
-          });
-        if (!switchesAway) {
-          productQuery = resolveCatalogFollowUpQuery({
-            catalogFocus: input.catalogFocus,
-            utteranceQuery: productQuery,
-            isFollowUp: true,
-            stickySkuOrName: focusKey,
-          });
-        }
+      if (wantsSingleProduct && catalogFocus?.primary) {
+        const focusKey = catalogFocusSearchKey(catalogFocus.primary);
+        productQuery = resolveCatalogFollowUpQuery({
+          catalogFocus,
+          utteranceQuery: productQuery,
+          isFollowUp: true,
+          stickySkuOrName: focusKey,
+        });
       }
       const productWords = productQuery.split(/\s+/).filter(Boolean);
       const ticketTurn = customerWantsAnyTicketFlow(sourceMessages);

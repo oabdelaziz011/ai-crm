@@ -431,6 +431,14 @@ export class EnterpriseAIRuntimeService {
         catalogFocusRaw && typeof catalogFocusRaw === "object" && !Array.isArray(catalogFocusRaw)
           ? (catalogFocusRaw as import("./catalog-focus.js").ConversationCatalogFocus)
           : null;
+      const entityMemoryRaw =
+        pageContext && typeof pageContext === "object"
+          ? (pageContext as Record<string, unknown>).entityMemory
+          : null;
+      const entityMemory =
+        entityMemoryRaw && typeof entityMemoryRaw === "object" && !Array.isArray(entityMemoryRaw)
+          ? (entityMemoryRaw as import("./conversation-entity-memory.js").ConversationEntityMemory)
+          : null;
       const loopResult = await this.toolLoop.runWithOptionalStreaming({
         ctx,
         conversationId: input.conversationId!,
@@ -441,6 +449,7 @@ export class EnterpriseAIRuntimeService {
         priorSchedulingToolExecutions,
         deferDeterministicSales,
         catalogFocus,
+        entityMemory,
         onStreamChunk: input.stream ? input.onStreamChunk : undefined,
       });
       gatewayLatencyMs = Date.now() - gatewayStarted;

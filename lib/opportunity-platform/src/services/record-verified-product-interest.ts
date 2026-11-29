@@ -50,17 +50,39 @@ export async function recordVerifiedProductInterestForConversation(
     conv.metadata && typeof conv.metadata === "object" && !Array.isArray(conv.metadata)
       ? ({ ...(conv.metadata as Record<string, unknown>) } as Record<string, unknown>)
       : {};
+  const focusPrimary = {
+    productId: String(product.id),
+    sku: productSku,
+    name: productName ?? (productSku || String(product.id)),
+  };
+  const focusSource =
+    typeof input.source === "string" && input.source.trim()
+      ? input.source.trim()
+      : "search_products_unambiguous_match";
+  const nowIso = new Date().toISOString();
   priorMeta.catalogFocus = {
-    primary: {
-      productId: String(product.id),
-      sku: productSku,
-      name: productName ?? (productSku || String(product.id)),
+    primary: focusPrimary,
+    setAt: nowIso,
+    source: focusSource,
+  };
+  const priorEntity =
+    priorMeta.entityMemory && typeof priorMeta.entityMemory === "object" && !Array.isArray(priorMeta.entityMemory)
+      ? ({ ...(priorMeta.entityMemory as Record<string, unknown>) } as Record<string, unknown>)
+      : {};
+  const priorProduct =
+    priorEntity.product && typeof priorEntity.product === "object" && !Array.isArray(priorEntity.product)
+      ? ({ ...(priorEntity.product as Record<string, unknown>) } as Record<string, unknown>)
+      : {};
+  priorMeta.entityMemory = {
+    ...priorEntity,
+    version: 1,
+    updatedAt: nowIso,
+    workflow: "sales",
+    product: {
+      ...priorProduct,
+      primary: focusPrimary,
     },
-    setAt: new Date().toISOString(),
-    source:
-      typeof input.source === "string" && input.source.trim()
-        ? input.source.trim()
-        : "search_products_unambiguous_match",
+    source: focusSource,
   };
   await client
     .from("conversations")

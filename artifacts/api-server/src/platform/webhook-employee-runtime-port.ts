@@ -169,16 +169,25 @@ export function createWebhookEmployeeRuntimePort(client: SupabaseClient): Channe
         enabledToolKeys,
       );
 
+      const meta =
+        input.conversationMetadata && typeof input.conversationMetadata === "object"
+          ? (input.conversationMetadata as Record<string, unknown>)
+          : null;
+      const preparedPage =
+        prepared.pageContext && typeof prepared.pageContext === "object"
+          ? (prepared.pageContext as Record<string, unknown>)
+          : null;
       const catalogFocusFromMetadata =
-        input.conversationMetadata &&
-        typeof input.conversationMetadata === "object" &&
-        input.conversationMetadata.catalogFocus &&
-        typeof input.conversationMetadata.catalogFocus === "object"
-          ? input.conversationMetadata.catalogFocus
-          : prepared.pageContext &&
-              typeof prepared.pageContext === "object" &&
-              (prepared.pageContext as Record<string, unknown>).catalogFocus
-            ? (prepared.pageContext as Record<string, unknown>).catalogFocus
+        meta?.catalogFocus && typeof meta.catalogFocus === "object"
+          ? meta.catalogFocus
+          : preparedPage?.catalogFocus && typeof preparedPage.catalogFocus === "object"
+            ? preparedPage.catalogFocus
+            : null;
+      const entityMemoryFromMetadata =
+        meta?.entityMemory && typeof meta.entityMemory === "object"
+          ? meta.entityMemory
+          : preparedPage?.entityMemory && typeof preparedPage.entityMemory === "object"
+            ? preparedPage.entityMemory
             : null;
 
       const pageContext = applyTrustedChannelIdentityPromptOverrides(
@@ -186,6 +195,7 @@ export function createWebhookEmployeeRuntimePort(client: SupabaseClient): Channe
           ...prepared.pageContext,
           ...(schedulingCatalogPrompt ? { schedulingCatalogPrompt } : {}),
           ...(catalogFocusFromMetadata ? { catalogFocus: catalogFocusFromMetadata } : {}),
+          ...(entityMemoryFromMetadata ? { entityMemory: entityMemoryFromMetadata } : {}),
         }),
         { suppressWelcomePrompt: input.suppressWelcomePrompt === true },
       );

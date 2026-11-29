@@ -21,7 +21,7 @@ export async function recordVerifiedProductInterestForConversation(
 
   const { data: conv, error: convError } = await client
     .from("conversations")
-    .select("id, lead_id, customer_id, company_id")
+    .select("id, lead_id, customer_id, company_id, metadata")
     .eq("id", conversationId)
     .eq("company_id", input.companyId)
     .is("deleted_at", null)
@@ -30,11 +30,10 @@ export async function recordVerifiedProductInterestForConversation(
   if (!conv) return { linked: false, reason: "conversation_not_found" };
 
   const leadId = conv.lead_id ? String(conv.lead_id) : null;
-  if (!leadId) return { linked: false, reason: "no_lead" };
 
   const { data: product, error: productError } = await client
     .from("catalog_products")
-    .select("id, company_id, name")
+    .select("id, company_id, name, sku")
     .eq("id", input.productId)
     .eq("company_id", input.companyId)
     .is("deleted_at", null)
@@ -42,12 +41,41 @@ export async function recordVerifiedProductInterestForConversation(
   if (productError) throw new Error(productError.message);
   if (!product) return { linked: false, reason: "product_not_in_company" };
 
+  // Always persist conversation-scoped catalog focus for semantic follow-ups
+  // (price / details / "that one"), even when no lead is linked yet.
+  const productName =
+    input.productName ?? (typeof product.name === "string" ? product.name : null);
+  const productSku = typeof product.sku === "string" ? product.sku : "";
+  const priorMeta =
+    conv.metadata && typeof conv.metadata === "object" && !Array.isArray(conv.metadata)
+      ? ({ ...(conv.metadata as Record<string, unknown>) } as Record<string, unknown>)
+      : {};
+  priorMeta.catalogFocus = {
+    primary: {
+      productId: String(product.id),
+      sku: productSku,
+      name: productName ?? (productSku || String(product.id)),
+    },
+    setAt: new Date().toISOString(),
+    source:
+      typeof input.source === "string" && input.source.trim()
+        ? input.source.trim()
+        : "search_products_unambiguous_match",
+  };
+  await client
+    .from("conversations")
+    .update({ metadata: priorMeta, updated_at: new Date().toISOString() })
+    .eq("id", conversationId)
+    .eq("company_id", input.companyId);
+
+  if (!leadId) return { linked: false, reason: "no_lead" };
+
   const decision = decideProductInterestOpportunity({
     companyId: input.companyId,
     leadId,
     customerId: conv.customer_id ? String(conv.customer_id) : null,
     catalogProductId: String(product.id),
-    productName: input.productName ?? (typeof product.name === "string" ? product.name : null),
+    productName,
     matchCount: 1,
     productCompanyId: String(product.company_id),
   });

@@ -61,6 +61,7 @@ import {
   type ProductTypeChatCode,
 } from "./product-type-chat.js";
 import { trySalesConversationTurn } from "./sales-conversation-turn.js";
+import { catalogFocusSearchKey, resolveCatalogFollowUpQuery } from "./catalog-focus.js";
 
 const MAX_TOOL_ITERATIONS = 4;
 
@@ -9375,6 +9376,12 @@ export type ToolCallLoopInput = {
    * Other channels keep the deterministic turns their tests require.
    */
   deferDeterministicSales?: boolean;
+  /**
+   * Structured conversation catalog focus from conversations.metadata.catalogFocus
+   * (written on verified product tool outcomes). Preferred over utterance leftovers
+   * for price/detail follow-ups.
+   */
+  catalogFocus?: import("./catalog-focus.js").ConversationCatalogFocus | null;
 };
 
 export type ToolCallLoopResult = {
@@ -9680,6 +9687,19 @@ const PRODUCT_FILLER = new Set([
   "gallery",
   "image",
   "images",
+  // English courtesy / greeting fillers — must never become a catalog search term.
+  "plz",
+  "pls",
+  "please",
+  "thanks",
+  "thx",
+  "thank",
+  "hi",
+  "hello",
+  "hey",
+  "asked",
+  "ask",
+  "asking",
   "ممكن",
   "عنه",
   "عنها",
@@ -9942,7 +9962,7 @@ function looksLikeProductDetailQuestion(
   // Catalog intro ("تعرفني عن منتجاتكم") is a listing turn, not a missing single product.
   if (looksLikeProductCatalogIntroQuestion(trimmed)) return false;
   if (
-    !/(?:وصف|الوصف|تفاصيل|التفاصيل|معلومات|المعلومات|مواصفات|المواصفات|عرفني|تعرفني|اكتر\s+عن|أكتر\s+عن|details?|description|specification|\bspecs?\b|tell\s+me\s+(?:more\s+)?about)/iu.test(
+    !/(?:وصف|الوصف|تفاصيل|التفاصيل|معلومات|المعلومات|مواصفات|المواصفات|عرفني|تعرفني|اكتر\s+عن|أكتر\s+عن|details?|description|specification|\bspecs?\b|tell\s+me\s+more(?:\s+about)?|tell\s+me\s+(?:more\s+)?about)/iu.test(
       trimmed,
     )
   ) {
@@ -9971,7 +9991,27 @@ function looksLikeProductCompareQuestion(value: string): boolean {
 function looksLikePreviousProductRef(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
-  return /(?:اللي فات|اللى فات|السابق|قبل كده|المنتج السابق)/iu.test(trimmed);
+  if (/(?:اللي فات|اللى فات|السابق|قبل كده|المنتج السابق)/iu.test(trimmed)) return true;
+  // English follow-ups that point at the already-discussed product, not a new search.
+  return /(?:\bthe\s+last\s+product\b|\blast\s+product\s+i\s+asked\b|\bthat\s+one\b|\bthat\s+product\b|\bthis\s+one\b|\bthe\s+one\s+i\s+(?:asked|mentioned|wanted)\b|\bprevious\s+product\b)/iu.test(
+    trimmed,
+  );
+}
+
+/** Pronoun / evaluative follow-up about an already-focused catalog entity. */
+function looksLikeReferentialCatalogFollowUp(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.split(/\s+/).length > 14) return false;
+  if (/(?:احجز|أحجز|حجز|book|ticket|complaint|شكوى|تذكرة)/iu.test(trimmed)) return false;
+  return /(?:\bit\b|\bthat\b|\bthis\s+one\b|\bthis\b|\bthose\b|\bthem\b|\bavailable\b|\bavailability\b|in\s+stock|\bexpensive\b|\bcheap\b|\bcostly\b|\baffordable\b|ده|دي|دا|غالي|رخيص|متاح|متوفر)/iu.test(
+    trimmed,
+  );
+}
+
+function looksLikeEvaluativePriceFollowUp(value: string): boolean {
+  return /(?:\bexpensive\b|\bcheap\b|\bcostly\b|\baffordable\b|how\s+much\s+(?:would|do|will)\s+i\s+pay|غالي|رخيص|بكام|بكم)/iu.test(
+    value.trim(),
+  );
 }
 
 /** Ordinal inside the last catalog list. "باقي المنتجات" stays a browse, not "the second item". */
@@ -10817,7 +10857,18 @@ async function groundDeferredCatalogAnswer(
   if (!productAsk || salesAction) return response;
 
   const language = detectCustomerLanguage(latest) ?? "en";
-  const query = productQueryFromText(latest) || latest.trim();
+  const query = resolveCatalogFollowUpQuery({
+    catalogFocus: input.catalogFocus,
+    utteranceQuery: productQueryFromText(latest) || latest.trim(),
+    isFollowUp:
+      looksLikeCatalogProductPriceQuestion(latest, sourceMessages) ||
+      looksLikeProductDetailQuestion(latest, sourceMessages) ||
+      looksLikePreviousProductRef(latest),
+    stickySkuOrName: lastOfferedCatalogProducts(sourceMessages)[0]
+      ? lastOfferedCatalogProducts(sourceMessages)[0]!.sku ||
+        lastOfferedCatalogProducts(sourceMessages)[0]!.name
+      : null,
+  });
   try {
     const routed = await tools.route(input.ctx, {
       conversationId: input.conversationId,
@@ -11382,8 +11433,13 @@ export class ToolCallLoopService {
       const wantsCatalogBatch = wantsMultiProductDetail || wantsMultiProductPrice;
       const wantsProductDetail =
         looksLikeProductDetailQuestion(latestCustomerText, sourceMessages) || wantsMultiProductDetail;
+      const hasCatalogFocus = Boolean(input.catalogFocus?.primary);
+      const referentialFocusFollowUp =
+        hasCatalogFocus && looksLikeReferentialCatalogFollowUp(latestCustomerText);
       const wantsProductPrice =
-        looksLikeCatalogProductPriceQuestion(latestCustomerText, sourceMessages) || wantsMultiProductPrice;
+        looksLikeCatalogProductPriceQuestion(latestCustomerText, sourceMessages) ||
+        wantsMultiProductPrice ||
+        (hasCatalogFocus && looksLikeEvaluativePriceFollowUp(latestCustomerText));
       const wantsSingleProduct =
         !wantsCatalogBatch &&
         !wantsProductCatalogIntro &&
@@ -11392,7 +11448,8 @@ export class ToolCallLoopService {
           wantsProductPrice ||
           wantsProductPhoto ||
           wantsUnsupportedFact ||
-          wantsTaxInclusion);
+          wantsTaxInclusion ||
+          referentialFocusFollowUp);
       const explicitProductQuestion =
         looksLikeCurrentCatalogFactQuestion(latestCustomerText) ||
         looksLikeProductQuestion(latestCustomerText) ||
@@ -11443,25 +11500,36 @@ export class ToolCallLoopService {
           };
         }
       }
-      if (looksLikePreviousProductRef(latestCustomerText) && catalogHistory.length > 1 && !productQuery) {
-        return {
-          response: {
-            text: [
-              productPrompt(replyLanguage, "which"),
-              ...catalogHistory.slice(0, PRODUCT_LIST_LIMIT).map((item) => `- ${formatOfferedCatalogLine(item)}`),
-            ].join("\n"),
-            model: input.gatewayRequest.model ?? "unknown",
-            providerKey: input.gatewayRequest.providerKey ?? "unknown",
-            finishReason: "stop",
-            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
-            latencyMs: 0,
-          },
-          messages,
-          toolExecutions,
-        };
+      if (looksLikePreviousProductRef(latestCustomerText) && productToolsOffered) {
+        const previousPool =
+          catalogHistory.length > 0 ? catalogHistory : offeredProducts.length > 0 ? offeredProducts : [];
+        // Drop residual filler terms ("last", "asked") — previous-ref always wins over them.
+        productQuery = "";
+        if (previousPool.length > 1) {
+          return {
+            response: {
+              text: [
+                productPrompt(replyLanguage, "which"),
+                ...previousPool.slice(0, PRODUCT_LIST_LIMIT).map((item) => `- ${formatOfferedCatalogLine(item)}`),
+              ].join("\n"),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+        if (previousPool.length === 1) {
+          // Prefer sticky SKU over residual filler words ("plz", "asked", …).
+          productQuery = previousPool[0]!.sku || previousPool[0]!.name;
+        }
       }
       const ordinal = wantsCompare ? null : catalogListOrdinal(latestCustomerText);
-      if (ordinal && productToolsOffered && !productQuery) {
+      // "the last product I asked for" is a previous-product ref, not a list ordinal.
+      if (ordinal && productToolsOffered && !productQuery && !looksLikePreviousProductRef(latestCustomerText)) {
         const list = offeredProducts.length >= 2 ? offeredProducts : catalogHistory;
         const index = ordinal === "first" ? 0 : ordinal === "second" ? 1 : Math.max(0, list.length - 1);
         const picked = list.length >= 2 ? list[index] : undefined;
@@ -11501,6 +11569,35 @@ export class ToolCallLoopService {
       if (!productQuery && wantsSingleProduct && catalogHistory.length > 1) {
         const sticky = matchOfferedProductFromRecentUserTurns(sourceMessages, catalogHistory);
         if (sticky) productQuery = sticky.sku || sticky.name;
+      }
+      // Structured conversation entity memory beats residual utterance tokens ("plz").
+      // Keep utterance query only when the customer clearly switches to another offered product.
+      if (wantsSingleProduct && input.catalogFocus?.primary) {
+        const focusKey = catalogFocusSearchKey(input.catalogFocus.primary);
+        const utteranceKey = arabicWordKey(productQueryFromText(latestCustomerText, productTypeIntent));
+        const focusFolded = arabicWordKey(focusKey);
+        const pool = offeredProducts.length > 0 ? offeredProducts : catalogHistory;
+        const switchesAway =
+          utteranceKey.length >= 3 &&
+          focusFolded.length > 0 &&
+          !focusFolded.includes(utteranceKey) &&
+          !utteranceKey.includes(focusFolded) &&
+          pool.some((item) => {
+            const nameKey = arabicWordKey(item.name);
+            const skuKey = arabicWordKey(item.sku);
+            return (
+              (skuKey.length >= 3 && (utteranceKey.includes(skuKey) || skuKey.includes(utteranceKey))) ||
+              (nameKey.length >= 3 && (utteranceKey.includes(nameKey) || nameKey.includes(utteranceKey)))
+            );
+          });
+        if (!switchesAway) {
+          productQuery = resolveCatalogFollowUpQuery({
+            catalogFocus: input.catalogFocus,
+            utteranceQuery: productQuery,
+            isFollowUp: true,
+            stickySkuOrName: focusKey,
+          });
+        }
       }
       const productWords = productQuery.split(/\s+/).filter(Boolean);
       const ticketTurn = customerWantsAnyTicketFlow(sourceMessages);
@@ -11564,8 +11661,9 @@ export class ToolCallLoopService {
         };
       }
       // Order-collection turns must reach validate/preview/create tools, not catalog short-circuits.
+      // Bare "is delivery available?" is an unsupported catalog fact, not address collection.
       const salesOrderCollectionTurn =
-        customerSuppliesDeliveryAddress(latestCustomerText) ||
+        (customerSuppliesDeliveryAddress(latestCustomerText) && !wantsUnsupportedFact) ||
         /(?:validate_delivery_zone|preview_sales_order|create_sales_order|customerConfirmed)/iu.test(
           latestCustomerText,
         );
@@ -11654,6 +11752,26 @@ export class ToolCallLoopService {
           if (explicitProductQuestion && specificLookup && products.length === 0 && !wantsSingleProduct) {
             ({ routed, output, products } = await searchProducts("", productTypeIntent, PRODUCT_LIST_LIMIT));
             specificLookup = false;
+          }
+          // Price/detail follow-up with a residual filler query (e.g. "plz") must reuse the
+          // single sticky product already shown — never emit priceMissing over a known SKU.
+          if (products.length === 0 && wantsSingleProduct) {
+            const sticky =
+              offeredProducts.length === 1
+                ? offeredProducts[0]
+                : catalogHistory.length === 1
+                  ? catalogHistory[0]
+                  : null;
+            const stickyQuery = sticky ? sticky.sku || sticky.name : "";
+            if (stickyQuery && stickyQuery !== productQuery) {
+              productQuery = stickyQuery;
+              ({ routed, output, products } = await searchProducts(
+                productQuery,
+                productTypeIntent,
+                PRODUCT_LOOKUP_LIMIT,
+              ));
+              specificLookup = true;
+            }
           }
           let keepFoundProducts = false;
           if (recommendationTurn) {

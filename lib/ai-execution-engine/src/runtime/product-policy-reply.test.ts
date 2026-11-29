@@ -86,6 +86,9 @@ async function ask(
   products = [software],
   system = "",
   prior: Array<{ role: "user" | "assistant" | "system"; content: string }> = [],
+  catalogFocus: {
+    primary: { productId: string; sku: string; name: string };
+  } | null = null,
 ) {
   const { service, queries, limits } = loop(products);
   const result = await service.run({
@@ -106,6 +109,7 @@ async function ask(
       { type: "function", function: { name: "get_product_details" } },
     ],
     allowedToolKeys: ["search_products", "get_product_details", "create_booking"],
+    ...(catalogFocus ? { catalogFocus } : {}),
   });
   return { text: result.response.text, queries, limits, toolExecutions: result.toolExecutions };
 }
@@ -948,6 +952,132 @@ describe("product and policy replies", () => {
     assert.match(result.text, /سعر سيستم عيادات النور \(CLN-OS\): 2500 EGP/);
     assert.doesNotMatch(result.text, /أنهي منتج سعره/);
     assert.doesNotMatch(result.text, /SVW-001/);
+  });
+
+  it("reuses sticky English SKU for polite price follow-ups instead of searching filler words", async () => {
+    const widget = {
+      productId: "p-svw",
+      name: "Sprint Verify Widget",
+      sku: "SVW-001",
+      productType: "product",
+      summary: "Verification widget",
+      description: "",
+      price: { status: "listed", amount: 1500, currency: "USD" },
+    };
+    const prior = [
+      {
+        role: "assistant" as const,
+        content: "Sprint Verify Widget\nSKU: SVW-001\nType: Product\nNo description is recorded for this product.",
+      },
+    ];
+
+    for (const followUp of [
+      "What is the price plz",
+      "What is the price pls",
+      "What is the price please",
+      "How much?",
+    ]) {
+      const result = await ask(followUp, [widget], "", prior);
+      assert.equal(
+        result.queries[0],
+        "SVW-001",
+        `expected sticky SKU for "${followUp}", got ${JSON.stringify(result.queries)}`,
+      );
+      assert.doesNotMatch(result.text, /could not find that product/i);
+      assert.doesNotMatch(result.queries.join("|"), /\bplz\b|\bpls\b|\bplease\b/i);
+      assert.match(result.text, /1500 USD/);
+    }
+
+    const details = await ask("Tell me more", [widget], "", prior);
+    assert.equal(details.queries[0], "SVW-001");
+    assert.match(details.text, /Sprint Verify Widget/);
+    assert.match(details.text, /SVW-001/);
+    assert.doesNotMatch(details.text, /could not find that product/i);
+  });
+
+  it("reuses the last discussed product for English previous-product follow-ups", async () => {
+    const widget = {
+      productId: "p-svw",
+      name: "Sprint Verify Widget",
+      sku: "SVW-001",
+      productType: "product",
+      summary: "Verification widget",
+      price: { status: "listed", amount: 1500, currency: "USD" },
+    };
+    const prior = [
+      {
+        role: "assistant" as const,
+        content: "Sprint Verify Widget\nSKU: SVW-001\nType: Product",
+      },
+    ];
+    for (const followUp of ["The last product I asked for", "I want that one", "that product"]) {
+      const result = await ask(followUp, [widget], "", prior);
+      assert.equal(result.queries[0], "SVW-001", `sticky failed for "${followUp}"`);
+      assert.match(result.text, /Sprint Verify Widget|SVW-001|1500 USD/);
+      assert.doesNotMatch(result.text, /could not find that product/i);
+    }
+  });
+
+  it("asks which product when English previous-product ref follows multiple offers", async () => {
+    const widget = {
+      productId: "p-2",
+      name: "Sprint Verify Widget",
+      sku: "SVW-001",
+      productType: "product",
+      summary: "أداة تحقق",
+      price: { status: "listed", amount: 1500, currency: "USD" },
+    };
+    const result = await ask("The last product I asked for", [software, widget], "", [
+      {
+        role: "assistant",
+        content:
+          "Available products:\n- فاليواور سوفتوير سوليوشن (PRD-DSUD)\n- Sprint Verify Widget (SVW-001)\nSend a product name or SKU if you want one of them.",
+      },
+    ]);
+    assert.deepEqual(result.queries, []);
+    assert.match(result.text, /Which product do you mean/i);
+    assert.match(result.text, /PRD-DSUD/);
+    assert.match(result.text, /SVW-001/);
+  });
+
+  it("does not search leftover courtesy fillers when no product is in context", async () => {
+    const result = await ask("What is the price plz", [software]);
+    assert.deepEqual(result.queries, []);
+    assert.match(result.text, /Which product do you mean/i);
+    assert.doesNotMatch(result.text, /could not find that product/i);
+  });
+
+  it("resolves unseen price paraphrases from structured catalogFocus without parsing assistant text", async () => {
+    const widget = {
+      productId: "p-svw",
+      name: "Sprint Verify Widget",
+      sku: "SVW-001",
+      productType: "product",
+      summary: "Verification widget",
+      price: { status: "listed", amount: 1500, currency: "USD" },
+    };
+    const focus = {
+      primary: { productId: "p-svw", sku: "SVW-001", name: "Sprint Verify Widget" },
+    };
+    // No assistant history — only conversation entity memory.
+    for (const followUp of [
+      "Is that expensive?",
+      "How much would I pay for it?",
+      "كم سعره بالظبط؟",
+      "can u tell me the cost thx",
+      "Is it still available?",
+    ]) {
+      const result = await ask(followUp, [widget], "", [], focus);
+      assert.equal(
+        result.queries[0],
+        "SVW-001",
+        `catalogFocus must drive tool args for "${followUp}", got ${JSON.stringify(result.queries)}`,
+      );
+      assert.doesNotMatch(result.text, /could not find that product/i);
+      if (/expensive|pay|cost|سعر|price|how much/i.test(followUp)) {
+        assert.match(result.text, /1500 USD/);
+      }
+    }
   });
 
   it("does not quote a price or send photos when the price is hidden and photos were not requested", async () => {

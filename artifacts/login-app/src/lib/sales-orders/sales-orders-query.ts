@@ -753,6 +753,24 @@ export async function updateSalesOrderLifecycleStatus(
   return next;
 }
 
+/**
+ * Stable delivery-notify idempotency key (no wall-clock timestamp).
+ * Assign: one key per order+worker so retries cannot mint a second notify identity.
+ * Reassign: includes previousWorkerId so a new worker gets a distinct key.
+ */
+export function buildDeliveryNotifyIdempotencyKey(input: {
+  orderId: string;
+  workerId: string;
+  previousWorkerId?: string | null;
+  reassign?: boolean;
+}): string {
+  if (input.reassign) {
+    const prev = input.previousWorkerId?.trim() || "none";
+    return `delivery-dispatch:${input.orderId}:${input.workerId}:reassign-from:${prev}`;
+  }
+  return `delivery-dispatch:${input.orderId}:${input.workerId}`;
+}
+
 export function buildDeliveryWorkerDispatchMessage(detail: SalesOrderDetail, workerName: string): string {
   const lines = [
     `طلب توصيل جديد: ${detail.orderNumber}`,
@@ -899,7 +917,12 @@ export async function assignSalesOrderDelivery(
   const now = new Date().toISOString();
   const fromStatus = detail.status;
   const previousWorkerId = detail.assignedDeliveryWorkerId;
-  const idempotencyKey = `delivery-dispatch:${input.orderId}:${input.workerId}:${now}`;
+  const idempotencyKey = buildDeliveryNotifyIdempotencyKey({
+    orderId: input.orderId,
+    workerId: input.workerId,
+    previousWorkerId,
+    reassign,
+  });
 
   let updateQuery = client
     .from("sales_orders")
@@ -1048,7 +1071,10 @@ export async function prepareDeliveryNotifyRetry(
   const now = new Date().toISOString();
   const idempotencyKey =
     detail.deliveryNotifyIdempotencyKey ||
-    `delivery-dispatch:${input.orderId}:${detail.assignedDeliveryWorkerId}:${now}`;
+    buildDeliveryNotifyIdempotencyKey({
+      orderId: input.orderId,
+      workerId: detail.assignedDeliveryWorkerId,
+    });
   const workerName = detail.assignedDeliveryWorkerName || "worker";
   const notifyMessage = buildDeliveryWorkerDispatchMessage(detail, workerName);
 

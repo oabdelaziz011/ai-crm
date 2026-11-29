@@ -75,6 +75,7 @@ export type SalesOrderToolResult =
         | "zone_ambiguous"
         | "pricing_failed"
         | "invalid_items"
+        | "payment_method_unavailable"
         | "write_failed";
       candidates?: Array<{ id: string; governorate: string; zoneName: string }>;
     };
@@ -214,7 +215,8 @@ function formatEtaMessage(zone: { etaMin: number; etaMax: number; etaUnit: "hour
   return `${zone.etaMin}–${zone.etaMax} ${unit}`;
 }
 
-function buildFingerprint(input: {
+/** Production fingerprint: conversation + phone + zone + address + items (not company/customer alone). */
+export function buildSalesOrderConfirmationFingerprint(input: {
   conversationId: string;
   customerPhone: string;
   governorate: string;
@@ -233,6 +235,17 @@ function buildFingerprint(input: {
       .sort(),
   });
   return createHash("sha256").update(payload).digest("hex").slice(0, 48);
+}
+
+function buildFingerprint(input: {
+  conversationId: string;
+  customerPhone: string;
+  governorate: string;
+  zoneName: string;
+  deliveryAddress: string;
+  items: SalesOrderLineInput[];
+}): string {
+  return buildSalesOrderConfirmationFingerprint(input);
 }
 
 export async function validateDeliveryZoneForOrder(
@@ -405,6 +418,22 @@ export async function createSalesOrderFromConfirmedConversation(
       ok: false,
       reason: "Explicit customer confirmation is required (customerConfirmed=true).",
       code: "confirmation_required",
+    };
+  }
+
+  // Schema + AI create path support COD unpaid only. Refuse if company disabled COD.
+  const enabledPaymentMethods = (settings.paymentMethods ?? [])
+    .map((m) => String(m || "").trim().toLowerCase())
+    .filter(Boolean);
+  if (
+    enabledPaymentMethods.length > 0 &&
+    !enabledPaymentMethods.includes("cash_on_delivery")
+  ) {
+    return {
+      ok: false,
+      reason:
+        "Cash on delivery is not enabled for this company. Do not offer other payment methods or claim payment succeeded.",
+      code: "payment_method_unavailable",
     };
   }
 

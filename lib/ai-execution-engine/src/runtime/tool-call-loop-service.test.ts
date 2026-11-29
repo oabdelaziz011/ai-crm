@@ -16,6 +16,17 @@ function cairoCalendarYmd(offsetDays = 0): string {
   return utc.toISOString().slice(0, 10);
 }
 
+/** Relative future booking timestamps so cancel eligibility never ages out of CI. */
+function utcIsoDaysFromNow(days: number, hourUtc = 18): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  d.setUTCHours(hourUtc, 0, 0, 0);
+  return d.toISOString();
+}
+
+const FUTURE_BOOKING_SOON = utcIsoDaysFromNow(14);
+const FUTURE_BOOKING_LATER = utcIsoDaysFromNow(28);
+
 function cairoJsWeekday(isoDate: string): number | null {
   const label = new Intl.DateTimeFormat("en-US", {
     timeZone: "Africa/Cairo",
@@ -7732,7 +7743,7 @@ describe("ToolCallLoopService", () => {
                 bookingId: "b-future-1",
                 reference: "BK-000070",
                 status: "confirmed",
-                scheduledAt: "2026-10-28T18:00:00.000Z",
+                scheduledAt: FUTURE_BOOKING_SOON,
               },
             ],
             customerFacingMessage:
@@ -7789,7 +7800,7 @@ describe("ToolCallLoopService", () => {
                   bookingId: "b-future-1",
                   reference: "BK-000070",
                   status: "confirmed",
-                  scheduledAt: "2026-10-28T18:00:00.000Z",
+                  scheduledAt: FUTURE_BOOKING_SOON,
                 },
               ],
             },
@@ -7863,13 +7874,13 @@ describe("ToolCallLoopService", () => {
                   bookingId: "later-id",
                   reference: "BK-000080",
                   status: "confirmed",
-                  scheduledAt: "2026-10-30T18:00:00.000Z",
+                  scheduledAt: FUTURE_BOOKING_LATER,
                 },
                 {
                   bookingId: "sooner-id",
                   reference: "BK-000079",
                   status: "confirmed",
-                  scheduledAt: "2026-10-28T18:00:00.000Z",
+                  scheduledAt: FUTURE_BOOKING_SOON,
                 },
               ],
             },

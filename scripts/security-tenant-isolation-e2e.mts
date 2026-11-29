@@ -107,11 +107,59 @@ async function createBetaFixture(betaClient: SupabaseClient, betaUserId: string)
     /* table schema may differ — fixture optional */
   }
 
+  let salesOrderId: string | undefined;
+  let salesOrderItemId: string | undefined;
+  try {
+    const { data: order, error: orderError } = await betaClient
+      .from("sales_orders")
+      .insert({
+        company_id: COMPANY_BETA,
+        order_number: `SO-SEC-${uniqueSuffix}`,
+        status: "pending_approval",
+        payment_method: "cash_on_delivery",
+        customer_id: customer!.id,
+        customer_name: `Security Test Beta ${uniqueSuffix}`,
+        customer_phone: phone,
+        delivery_address: "Security isolation fixture address",
+        delivery_governorate: "Cairo",
+        delivery_city_area: "Nasr City",
+        confirmation_fingerprint: `sec-iso-${uniqueSuffix}`,
+        payment_status: "unpaid",
+        subtotal: 1,
+        total_amount: 1,
+        currency: "EGP",
+      })
+      .select("id, company_id")
+      .single();
+    if (!orderError && order?.id) {
+      salesOrderId = String(order.id);
+      const { data: item } = await betaClient
+        .from("sales_order_items")
+        .insert({
+          company_id: COMPANY_BETA,
+          order_id: salesOrderId,
+          product_name: "Security Isolation Item",
+          product_sku: "SEC-ISO",
+          quantity: 1,
+          unit_price: 1,
+          line_total: 1,
+          sort_order: 0,
+        })
+        .select("id")
+        .maybeSingle();
+      salesOrderItemId = item?.id ? String(item.id) : undefined;
+    }
+  } catch {
+    /* sales_orders may be unavailable in older environments */
+  }
+
   return {
     customerId: customer!.id as string,
     phone,
     email,
     conversationId: conversation?.id as string | undefined,
+    salesOrderId,
+    salesOrderItemId,
   };
 }
 
@@ -164,6 +212,124 @@ async function testCrmIsolation(
   });
 
   recordModule("CRM — Customers", checks);
+}
+
+async function testSalesOrdersIsolation(
+  alphaClient: SupabaseClient,
+  betaClient: SupabaseClient,
+  fixture: Awaited<ReturnType<typeof createBetaFixture>>,
+) {
+  const checks: ModuleResult["checks"] = [];
+
+  if (!fixture.salesOrderId) {
+    checks.push({
+      name: "Sales order fixture available",
+      pass: false,
+      detail: "Beta sales_orders fixture was not created; cannot assert isolation",
+    });
+    recordModule("Sales Orders", checks);
+    return;
+  }
+
+  const byId = await findRow(alphaClient, "sales_orders", { id: fixture.salesOrderId });
+  checks.push({
+    name: "Order read by ID blocked cross-tenant",
+    pass: !byId,
+    detail: byId ? `Leaked order ${byId.id}` : "No cross-tenant order by ID",
+  });
+
+  if (fixture.salesOrderItemId) {
+    const itemById = await findRow(alphaClient, "sales_order_items", { id: fixture.salesOrderItemId });
+    checks.push({
+      name: "Order item read by ID blocked cross-tenant",
+      pass: !itemById,
+      detail: itemById ? `Leaked item ${itemById.id}` : "No cross-tenant item by ID",
+    });
+  }
+
+  const { data: alphaOrders } = await alphaClient
+    .from("sales_orders")
+    .select("id, company_id")
+    .limit(200);
+  const foreignOrders = (alphaOrders ?? []).filter(
+    (row) => row.company_id && row.company_id !== COMPANY_ALPHA,
+  );
+  checks.push({
+    name: "Order list has no foreign company_id",
+    pass: foreignOrders.length === 0,
+    detail:
+      foreignOrders.length === 0
+        ? "Alpha order list contains only Alpha company rows"
+        : `${foreignOrders.length} foreign order(s) visible to Alpha`,
+  });
+
+  const { data: updated, error: updateError } = await alphaClient
+    .from("sales_orders")
+    .update({ delivery_notes: "cross-tenant-isolation-probe" })
+    .eq("id", fixture.salesOrderId)
+    .select("id");
+  checks.push({
+    name: "Order update blocked cross-tenant",
+    pass: !updateError && (!updated || updated.length === 0),
+    detail: updateError
+      ? `Update rejected: ${updateError.message}`
+      : updated && updated.length > 0
+        ? "Cross-tenant update unexpectedly succeeded"
+        : "No rows updated for foreign order id",
+  });
+
+  const { data: approved, error: approveError } = await alphaClient
+    .from("sales_orders")
+    .update({ status: "confirmed" })
+    .eq("id", fixture.salesOrderId)
+    .eq("status", "pending_approval")
+    .select("id");
+  checks.push({
+    name: "Approval-style status update blocked cross-tenant",
+    pass: !approveError && (!approved || approved.length === 0),
+    detail: approveError
+      ? `Approve rejected: ${approveError.message}`
+      : approved && approved.length > 0
+        ? "Cross-tenant approve unexpectedly succeeded"
+        : "No rows approved for foreign order id",
+  });
+
+  const { data: betaOrder } = await betaClient
+    .from("sales_orders")
+    .select("confirmation_fingerprint")
+    .eq("id", fixture.salesOrderId)
+    .maybeSingle();
+  const fingerprint = String(betaOrder?.confirmation_fingerprint ?? "");
+  const { data: alphaFp } = fingerprint
+    ? await alphaClient
+        .from("sales_orders")
+        .select("id, company_id")
+        .eq("confirmation_fingerprint", fingerprint)
+        .maybeSingle()
+    : { data: null };
+  checks.push({
+    name: "Fingerprint lookup blocked cross-tenant",
+    pass: !alphaFp,
+    detail: alphaFp ? `Leaked fingerprint order ${alphaFp.id}` : "No cross-tenant fingerprint hit",
+  });
+
+  const { data: betaStill } = await betaClient
+    .from("sales_orders")
+    .select("id, status, delivery_notes")
+    .eq("id", fixture.salesOrderId)
+    .maybeSingle();
+  checks.push({
+    name: "Beta order state unchanged after Alpha probes",
+    pass:
+      !!betaStill &&
+      betaStill.status === "pending_approval" &&
+      !String(betaStill.delivery_notes || "").includes("cross-tenant"),
+    detail: betaStill
+      ? `status=${betaStill.status} notes=${betaStill.delivery_notes || ""}`
+      : "Beta order missing after probes",
+  });
+
+  recordModule("Sales Orders", checks);
 }
 
 async function testBookingsInvoices(alphaClient: SupabaseClient, betaClient: SupabaseClient, customerId: string) {
@@ -321,6 +487,7 @@ async function main() {
   console.log(`\nBeta fixture: customer=${fixture.customerId} phone=${fixture.phone}`);
 
   await testCrmIsolation(alpha.client, beta.client, fixture);
+  await testSalesOrdersIsolation(alpha.client, beta.client, fixture);
   await testBookingsInvoices(alpha.client, beta.client, fixture.customerId);
   await testKnowledgeAndVectors(alpha.client);
   await testAiPlatform(alpha.client, fixture);

@@ -169,10 +169,23 @@ export function createWebhookEmployeeRuntimePort(client: SupabaseClient): Channe
         enabledToolKeys,
       );
 
+      const catalogFocusFromMetadata =
+        input.conversationMetadata &&
+        typeof input.conversationMetadata === "object" &&
+        input.conversationMetadata.catalogFocus &&
+        typeof input.conversationMetadata.catalogFocus === "object"
+          ? input.conversationMetadata.catalogFocus
+          : prepared.pageContext &&
+              typeof prepared.pageContext === "object" &&
+              (prepared.pageContext as Record<string, unknown>).catalogFocus
+            ? (prepared.pageContext as Record<string, unknown>).catalogFocus
+            : null;
+
       const pageContext = applyTrustedChannelIdentityPromptOverrides(
         appendSchedulingCatalogPrompt({
           ...prepared.pageContext,
           ...(schedulingCatalogPrompt ? { schedulingCatalogPrompt } : {}),
+          ...(catalogFocusFromMetadata ? { catalogFocus: catalogFocusFromMetadata } : {}),
         }),
         { suppressWelcomePrompt: input.suppressWelcomePrompt === true },
       );

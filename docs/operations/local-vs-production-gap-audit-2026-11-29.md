@@ -1,6 +1,7 @@
 # Local vs Production gap audit — 2026-11-29
 
 Baseline Production at start of this audit: SHA `e01dece2`, migration tip `486`, `healthz`/`readyz` OK.  
+Latest Production after safe follow-up ship: SHA `51bf596b` (tenant Nginx + invite/reset on company host + copy URL).  
 Purpose: list what was built/verified **locally** (or in code on `main`) but is **not fully usable** on Production Contabo / customer go-live.
 
 Legend: **YES** = usable in Prod today · **PARTIAL** = code/DB present, gated or incomplete · **NO** = not live for customers.

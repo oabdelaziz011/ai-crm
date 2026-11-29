@@ -228,14 +228,14 @@ if [[ -z "$ROOT_PREFIX" ]]; then
       systemctl reload nginx
       echo "[deploy] nginx frontend vhost reloaded"
       # Local SNI probe (no public DNS required): wildcard vhost must answer.
-      code="$(
-        curl -fsSk --max-time 5 \
+      # Follow one hop in case a host-level redirect exists; require final 200 body "ok".
+      body="$(
+        curl -fsSkL --max-time 5 \
           --resolve tenant-health.valueor.org:443:127.0.0.1 \
-          -o /dev/null -w '%{http_code}' \
           https://tenant-health.valueor.org/healthz || true
       )"
-      if [[ "$code" != "200" ]]; then
-        echo "[deploy] tenant wildcard healthz expected 200, got '${code:-curl-fail}'"
+      if [[ "$(printf '%s' "$body" | tr -d '\r\n')" != "ok" ]]; then
+        echo "[deploy] tenant wildcard healthz expected body 'ok', got '${body:-curl-fail}'"
         exit 2
       fi
       echo "[deploy] tenant wildcard vhost ok"

@@ -1,9 +1,12 @@
 /**
  * Company hostnames.
  *
- * Production: `{subdomain}.valueor.org`, with `app.valueor.org` as the platform host.
- * Local: `{subdomain}.localhost` (for example `acme.localhost`). `localhost` and
- * `app.localhost` stay the platform host. No production DNS change is required.
+ * Production: `{subdomain}.valueor.org`, with `app.valueor.org` as the platform host
+ * (Super Admin / marketing entry). Local: `{subdomain}.localhost` (for example
+ * `acme.localhost`). `localhost` and `app.localhost` stay the platform host.
+ *
+ * Production requires Cloudflare DNS `*.valueor.org` → Contabo origin, Nginx
+ * `server_name *.valueor.org`, and an Origin Certificate that covers the wildcard.
  * Webhook and API hosts (`api.valueor.org`, fly.dev, and so on) are not tenant hosts.
  */
 

@@ -27,6 +27,10 @@ import {
   loadPendingOnboardingBranches,
 } from "@/lib/companies/onboarding/branch-draft-storage";
 import { saveOnboardingBranches } from "@/lib/companies/onboarding/save-onboarding-branches";
+import {
+  companyLoginOrigin,
+  navigateToCompanyWorkspace,
+} from "@/lib/platform/platform-admin-context";
 
 /**
  * Only for users who signed up but never got a company (e.g. email-confirm path).
@@ -153,12 +157,23 @@ export function FirstTimeCompanyOnboardingGate({
           clearAwaitingCompanyMembership();
           markCompanyOnboardingCompleted();
           await refreshAuthContext();
+          const subdomain = result.company?.subdomain?.trim() ?? "";
+          const loginOrigin = subdomain ? companyLoginOrigin(subdomain) : "";
           toast({
             title: t("auth.register.successTitle"),
-            description: t("auth.register.successOnboardingDescription", {
-              defaultValue: "Your account and company are ready.",
-            }),
+            description: loginOrigin
+              ? t("auth.register.successOnboardingWithHost", {
+                  host: loginOrigin,
+                  defaultValue: "Your company workspace is ready: {{host}}",
+                })
+              : t("auth.register.successOnboardingDescription", {
+                  defaultValue: "Your account and company are ready.",
+                }),
           });
+          if (subdomain) {
+            await navigateToCompanyWorkspace(subdomain);
+            return;
+          }
         } catch (error) {
           const message = error instanceof Error ? error.message : "";
           if (message === "company_already_assigned") {

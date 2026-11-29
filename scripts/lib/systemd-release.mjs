@@ -378,6 +378,8 @@ export function healthcheckCommands({ apiPort = 3001 } = {}) {
       "curl -fsSk --max-time 5 --resolve webhook.valueor.org:443:127.0.0.1 https://webhook.valueor.org/api/healthz",
     wwwViaNginx:
       "curl -fsSk --max-time 5 --resolve www.valueor.org:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://www.valueor.org/",
+    tenantViaNginx:
+      "curl -fsSk --max-time 5 --resolve tenant-health.valueor.org:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://tenant-health.valueor.org/healthz",
   };
 }
 

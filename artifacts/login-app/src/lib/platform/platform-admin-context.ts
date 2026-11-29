@@ -41,6 +41,27 @@ export function tenantWorkspaceUrl(subdomain: string): string {
   return `${protocol}//${subdomain}.valueor.org/dashboard`;
 }
 
+/** Origin only (no path) — for copy/share after company create. */
+export function companyLoginOrigin(subdomain: string): string {
+  const { protocol, hostname, port } = window.location;
+  const suffix = port ? `:${port}` : "";
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1") {
+    return `${protocol}//${subdomain}.localhost${suffix}`;
+  }
+  return `${protocol}//${subdomain}.valueor.org`;
+}
+
+/**
+ * Carry the current auth session to the company tenant host (same-tab handoff).
+ * Used after self-serve onboarding so the owner lands on their company URL, not app/www.
+ */
+export async function navigateToCompanyWorkspace(subdomain: string): Promise<void> {
+  const label = String(subdomain ?? "").trim().toLowerCase();
+  if (!label) return;
+  await prepareAdminHostHandoff(null);
+  window.location.assign(tenantWorkspaceUrl(label));
+}
+
 export function platformAdminUrl(returnOrigin?: string | null): string {
   if (returnOrigin) {
     return `${returnOrigin.replace(/\/$/, "")}/dashboard/companies`;

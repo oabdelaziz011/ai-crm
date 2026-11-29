@@ -113,6 +113,7 @@
     "banner": "You are administering {{company}} as a platform administrator. Your own account is unchanged.",
     "exit": "Return to platform",
     "subdomain": "Subdomain",
+    "loginUrl": "Company login URL",
     "deniedTitle": "This company workspace is not available to this account",
     "deniedBody": "The hostname does not match your company, or the company is not active. Platform administration stays on the app host.",
     "unknownHost": "No company uses this hostname.",

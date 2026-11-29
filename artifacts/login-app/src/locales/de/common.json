@@ -1720,6 +1720,7 @@
       "successTitle": "Konto erstellt",
       "successDescription": "Ihre Zugangsdaten wurden sicher gespeichert. Sie können sich jetzt anmelden.",
       "successOnboardingDescription": "Ihr Konto und Ihr Unternehmen sind bereit.",
+      "successOnboardingWithHost": "Ihr Unternehmensbereich ist bereit: {{host}}",
       "confirmEmailTitle": "Bestätigen Sie Ihre E-Mail",
       "confirmEmailDescription": "Wir haben einen Aktivierungslink an Ihre E-Mail gesendet. Öffnen Sie es auf diesem Gerät, um die Registrierung abzuschließen.",
       "confirmEmailOnboardingDescription": "Bestätigen Sie Ihre E-Mail-Adresse und melden Sie sich an. Die Erstellung Ihres Unternehmens wird automatisch abgeschlossen.",
@@ -18085,6 +18086,8 @@
     "progressLabel": "Onboarding-Schritte",
     "gateTitle": "Gründen Sie Ihr Unternehmen",
     "gateBody": "Schließen Sie das Unternehmens-Onboarding ab, um mit Ihrem Arbeitsplatz fortzufahren.",
+    "companyLoginReadyTitle": "Unternehmen erstellt",
+    "companyLoginReadyDescription": "Owner-Einladung gesendet. Login-URL: {{host}} (nicht der Super-Admin-Host).",
     "actions": {
       "back": "Zurück",
       "next": "Weiter",

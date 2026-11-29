@@ -1540,6 +1540,7 @@
       "successTitle": "تم إنشاء الحساب",
       "successDescription": "تم حفظ بياناتك بنجاح. يمكنك تسجيل الدخول الآن.",
       "successOnboardingDescription": "حسابك وشركتك جاهزان الآن.",
+      "successOnboardingWithHost": "مساحة عمل شركتك جاهزة: {{host}}",
       "confirmEmailTitle": "أكد بريدك الإلكتروني",
       "confirmEmailDescription": "أرسلنا رابط تفعيل إلى بريدك. افتحه على هذا الجهاز لإكمال التسجيل.",
       "confirmEmailOnboardingDescription": "أكد بريدك ثم سجّل الدخول — سنُكمل إنشاء شركتك تلقائيًا.",
@@ -18057,6 +18058,8 @@
     "progressLabel": "خطوات الإعداد",
     "gateTitle": "إعداد شركتك",
     "gateBody": "أكمل إعداد الشركة للمتابعة إلى مساحة العمل.",
+    "companyLoginReadyTitle": "تم إنشاء الشركة",
+    "companyLoginReadyDescription": "تم إرسال دعوة المالك. رابط دخول الشركة: {{host}} (ليس دومين السوبر أدمن).",
     "actions": {
       "back": "رجوع",
       "next": "التالي",

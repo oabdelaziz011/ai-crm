@@ -16,6 +16,11 @@ import {
   useCreateCompanyAdmin,
   useOnboardOwnCompany,
 } from "@/hooks/companies/use-company-onboarding";
+import { useToast } from "@/hooks/use-toast";
+import {
+  companyLoginOrigin,
+  navigateToCompanyWorkspace,
+} from "@/lib/platform/platform-admin-context";
 import { fetchAssignableRolesForCompany } from "@/lib/users/fetch-assignable-roles";
 import { PROFILE_TIMEZONE_OPTIONS } from "@/lib/profile-timezones";
 import { cn } from "@/lib/utils";
@@ -101,6 +106,7 @@ export function CompanyOnboardingWizard({
   initialValues?: Partial<CompanyOnboardingValues>;
 }) {
   const { t, i18n } = useTranslation("common");
+  const { toast } = useToast();
   const { user, profile, refreshAuthContext } = useAuth();
   const myProfile = useMyProfile();
   const plansQuery = usePlans(open);
@@ -271,6 +277,17 @@ export function CompanyOnboardingWizard({
         await refreshAuthContext();
         await onCompleted?.(result.company);
         onOpenChange(false);
+        const subdomain = result.company?.subdomain?.trim() ?? "";
+        if (subdomain) {
+          toast({
+            title: t("auth.register.successTitle"),
+            description: t("auth.register.successOnboardingWithHost", {
+              host: companyLoginOrigin(subdomain),
+              defaultValue: "Your company workspace is ready: {{host}}",
+            }),
+          });
+          await navigateToCompanyWorkspace(subdomain);
+        }
         return;
       }
 
@@ -293,6 +310,19 @@ export function CompanyOnboardingWizard({
       phone: resolveOnboardingPhoneE164(values.ownerPhone, values.ownerPhoneRegion) || undefined,
         timezone: values.timezone.trim() || undefined,
       });
+      const createdSubdomain = created.subdomain?.trim() ?? "";
+      if (createdSubdomain) {
+        toast({
+          title: t("companyOnboarding.companyLoginReadyTitle", {
+            defaultValue: "Company created",
+          }),
+          description: t("companyOnboarding.companyLoginReadyDescription", {
+            host: companyLoginOrigin(createdSubdomain),
+            defaultValue:
+              "Owner invite sent. Company login URL: {{host}} (not the Super Admin app host).",
+          }),
+        });
+      }
       await onCompleted?.(created);
       onOpenChange(false);
     } catch (error) {

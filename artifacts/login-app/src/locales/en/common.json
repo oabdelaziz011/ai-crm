@@ -1858,6 +1858,7 @@
       "successTitle": "Account created",
       "successDescription": "Your credentials have been securely stored. You can now log in.",
       "successOnboardingDescription": "Your account and company are ready.",
+      "successOnboardingWithHost": "Your company workspace is ready: {{host}}",
       "confirmEmailTitle": "Confirm your email",
       "confirmEmailDescription": "We sent an activation link to your email. Open it on this device to complete registration.",
       "confirmEmailOnboardingDescription": "Confirm your email, then sign in — we will finish creating your company automatically.",
@@ -18227,6 +18228,8 @@
     "progressLabel": "Onboarding steps",
     "gateTitle": "Set up your company",
     "gateBody": "Complete company onboarding to continue to your workspace.",
+    "companyLoginReadyTitle": "Company created",
+    "companyLoginReadyDescription": "Owner invite sent. Company login URL: {{host}} (not the Super Admin app host).",
     "actions": {
       "back": "Back",
       "next": "Next",

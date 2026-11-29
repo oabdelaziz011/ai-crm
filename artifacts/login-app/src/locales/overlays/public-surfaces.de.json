@@ -327,6 +327,7 @@
     "banner": "Sie verwalten {{company}} als Plattformadministrator. Ihr eigenes Konto bleibt unverändert.",
     "exit": "Zurück zur Plattform",
     "subdomain": "Subdomain",
+    "loginUrl": "Unternehmens-Login-URL",
     "deniedTitle": "Dieser Unternehmensbereich ist für dieses Konto nicht verfügbar",
     "deniedBody": "Der Hostname passt nicht zu Ihrem Unternehmen, oder das Unternehmen ist nicht aktiv. Die Plattformverwaltung bleibt auf dem App-Host.",
     "unknownHost": "Kein Unternehmen verwendet diesen Hostnamen.",

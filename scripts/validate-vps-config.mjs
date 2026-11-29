@@ -140,6 +140,11 @@ export function deploymentFileProblems() {
   if (!nginxFrontend.includes("www.valueor.org")) {
     problems.push("nginx/valueor-frontend.conf must serve www.valueor.org.");
   }
+  if (!nginxFrontend.includes("*.valueor.org")) {
+    problems.push(
+      "nginx/valueor-frontend.conf must serve *.valueor.org for company tenant login hosts.",
+    );
+  }
   if (nginxFrontend.includes("app.valueor.org")) {
     problems.push("nginx/valueor-frontend.conf must not claim app.valueor.org while it remains on Vercel.");
   }

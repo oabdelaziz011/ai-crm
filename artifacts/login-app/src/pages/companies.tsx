@@ -684,7 +684,8 @@ export function CompaniesPage() {
                             <p className="truncate font-medium text-foreground">{company.name}</p>
                             {company.subdomain ? (
                               <p className="truncate text-xs text-muted-foreground" dir="ltr">
-                                {t("platformAdmin.subdomain")}: {companyHostname(company.subdomain)}
+                                {t("platformAdmin.loginUrl", { defaultValue: "Company login URL" })}:{" "}
+                                https://{companyHostname(company.subdomain)}
                               </p>
                             ) : null}
                             {isSuperAdmin && company.subdomain ? (

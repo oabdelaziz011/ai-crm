@@ -3,7 +3,10 @@ import { describe, it } from "node:test";
 import {
   buildProductEntityMemoryPatch,
   detectOfferedSelection,
+  isSyntheticProductRef,
   matchExplicitProductInUtterance,
+  memoryProductFromSkuName,
+  normalizeOfferedCatalogRows,
   projectCatalogFocus,
   readEntityMemory,
   resolveProductSearchQuery,
@@ -153,5 +156,82 @@ describe("entity memory projection", () => {
     });
     assert.equal(memory?.product?.primary?.sku, "SVW-001");
     assert.equal(memory?.source, "legacy");
+  });
+
+  it("rejects malformed product rows and keeps valid offered", () => {
+    const memory = readEntityMemory({
+      entityMemory: {
+        version: 1,
+        updatedAt: "2026-11-29T00:00:00.000Z",
+        product: {
+          primary: { productId: "", sku: "", name: "" },
+          offered: [svw, { productId: "x", sku: "", name: "" }, ash, { sku: "X", name: "Synth" }],
+        },
+      },
+    });
+    assert.equal(memory?.product?.primary, undefined);
+    assert.deepEqual(
+      memory?.product?.offered?.map((p) => p.sku),
+      ["SVW-001", "ASH-002", "X"],
+    );
+    // Empty productId with sku/name is adapted to a synthetic ref, not a fabricated UUID.
+    assert.equal(memory?.product?.offered?.[2]?.productId, "sku:X");
+  });
+
+  it("drops empty customer/lead ids (cross-customer isolation)", () => {
+    const memory = readEntityMemory({
+      entityMemory: {
+        version: 1,
+        updatedAt: "2026-11-29T00:00:00.000Z",
+        product: { primary: svw },
+        customer: { customerId: "   " },
+        lead: { leadId: "" },
+      },
+    });
+    assert.equal(memory?.customer, undefined);
+    assert.equal(memory?.lead, undefined);
+    assert.equal(memory?.product?.primary?.sku, "SVW-001");
+  });
+
+  it("accepts validated customer/lead ids only", () => {
+    const memory = readEntityMemory({
+      entityMemory: {
+        version: 1,
+        updatedAt: "2026-11-29T00:00:00.000Z",
+        product: { primary: svw },
+        customer: { customerId: "cust-1" },
+        lead: { leadId: "lead-1" },
+      },
+    });
+    assert.equal(memory?.customer?.customerId, "cust-1");
+    assert.equal(memory?.lead?.leadId, "lead-1");
+  });
+
+  it("normalizes SKU/name rows to synthetic product refs", () => {
+    const rows = normalizeOfferedCatalogRows([
+      { name: "Sprint Verify Widget", sku: "SVW-001" },
+      { name: "Atlas Sync Hub", sku: "ASH-002" },
+    ]);
+    assert.equal(rows[0]?.productId, "sku:SVW-001");
+    assert.ok(isSyntheticProductRef(rows[0]!.productId));
+    assert.equal(memoryProductFromSkuName({ name: "Only Name" })?.productId, "name:Only Name");
+  });
+
+  it("prefers entityMemory over stale legacy catalogFocus when both present", () => {
+    const memory = readEntityMemory({
+      entityMemory: {
+        version: 1,
+        updatedAt: "2026-11-29T12:00:00.000Z",
+        product: { primary: svw },
+        source: "fresh",
+      },
+      catalogFocus: {
+        primary: ash,
+        setAt: "2026-11-28T00:00:00.000Z",
+        source: "stale",
+      },
+    });
+    assert.equal(memory?.product?.primary?.sku, "SVW-001");
+    assert.equal(memory?.source, "fresh");
   });
 });

@@ -18,6 +18,10 @@ import {
 import type { RuntimeGatewayPort, RuntimePromptPort, RuntimeToolPort, PlatformRuntimeConfigPort } from "../ports/runtime-ports.js";
 import type { RuntimeKnowledgePort } from "../ports/knowledge-port.js";
 import { mapKnowledgeQueryResult } from "../ports/knowledge-port.js";
+import {
+  catalogFocusFromEntityMemoryOrLegacy,
+  readEntityMemory,
+} from "./conversation-entity-memory.js";
 import { hasVerifiedBusinessOutcome, summarizeSalesToolOutcome } from "./sales-tool-outcome.js";
 import type {
   AIExecutionMetricsRepository,
@@ -423,22 +427,12 @@ export class EnterpriseAIRuntimeService {
         !!pageContext &&
         typeof pageContext === "object" &&
         (pageContext as Record<string, unknown>).deferDeterministicSales === true;
-      const catalogFocusRaw =
-        pageContext && typeof pageContext === "object"
-          ? (pageContext as Record<string, unknown>).catalogFocus
+      const pageContextRecord =
+        pageContext && typeof pageContext === "object" && !Array.isArray(pageContext)
+          ? (pageContext as Record<string, unknown>)
           : null;
-      const catalogFocus =
-        catalogFocusRaw && typeof catalogFocusRaw === "object" && !Array.isArray(catalogFocusRaw)
-          ? (catalogFocusRaw as import("./catalog-focus.js").ConversationCatalogFocus)
-          : null;
-      const entityMemoryRaw =
-        pageContext && typeof pageContext === "object"
-          ? (pageContext as Record<string, unknown>).entityMemory
-          : null;
-      const entityMemory =
-        entityMemoryRaw && typeof entityMemoryRaw === "object" && !Array.isArray(entityMemoryRaw)
-          ? (entityMemoryRaw as import("./conversation-entity-memory.js").ConversationEntityMemory)
-          : null;
+      const entityMemory = readEntityMemory(pageContextRecord);
+      const catalogFocus = catalogFocusFromEntityMemoryOrLegacy(pageContextRecord);
       const loopResult = await this.toolLoop.runWithOptionalStreaming({
         ctx,
         conversationId: input.conversationId!,

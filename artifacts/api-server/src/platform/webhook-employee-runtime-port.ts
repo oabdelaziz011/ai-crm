@@ -20,6 +20,10 @@ import {
   resolveSchedulingCatalogPromptForEmployee,
 } from "@login-app/lib/ai-employees/utilities/scheduling-catalog-prompt.js";
 import { createRpcCommercialEntitlementPort } from "@login-app/lib/ai-employees/utilities/ai-employee-commercial-runtime-gate.js";
+import {
+  catalogFocusFromEntityMemoryOrLegacy,
+  readEntityMemory,
+} from "@workspace/ai-execution-engine/runtime/conversation-entity-memory.js";
 
 function readString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -177,25 +181,22 @@ export function createWebhookEmployeeRuntimePort(client: SupabaseClient): Channe
         prepared.pageContext && typeof prepared.pageContext === "object"
           ? (prepared.pageContext as Record<string, unknown>)
           : null;
-      const catalogFocusFromMetadata =
-        meta?.catalogFocus && typeof meta.catalogFocus === "object"
-          ? meta.catalogFocus
-          : preparedPage?.catalogFocus && typeof preparedPage.catalogFocus === "object"
-            ? preparedPage.catalogFocus
-            : null;
-      const entityMemoryFromMetadata =
-        meta?.entityMemory && typeof meta.entityMemory === "object"
-          ? meta.entityMemory
-          : preparedPage?.entityMemory && typeof preparedPage.entityMemory === "object"
-            ? preparedPage.entityMemory
-            : null;
+      const mergedMemorySource: Record<string, unknown> = {
+        ...(preparedPage ?? {}),
+        ...(meta ?? {}),
+        // Prefer conversation metadata over prepared page for focus/memory keys.
+        ...(meta?.entityMemory !== undefined ? { entityMemory: meta.entityMemory } : {}),
+        ...(meta?.catalogFocus !== undefined ? { catalogFocus: meta.catalogFocus } : {}),
+      };
+      const entityMemoryValidated = readEntityMemory(mergedMemorySource);
+      const catalogFocusValidated = catalogFocusFromEntityMemoryOrLegacy(mergedMemorySource);
 
       const pageContext = applyTrustedChannelIdentityPromptOverrides(
         appendSchedulingCatalogPrompt({
           ...prepared.pageContext,
           ...(schedulingCatalogPrompt ? { schedulingCatalogPrompt } : {}),
-          ...(catalogFocusFromMetadata ? { catalogFocus: catalogFocusFromMetadata } : {}),
-          ...(entityMemoryFromMetadata ? { entityMemory: entityMemoryFromMetadata } : {}),
+          ...(catalogFocusValidated ? { catalogFocus: catalogFocusValidated } : {}),
+          ...(entityMemoryValidated ? { entityMemory: entityMemoryValidated } : {}),
         }),
         { suppressWelcomePrompt: input.suppressWelcomePrompt === true },
       );

@@ -59,28 +59,88 @@ function fold(value: string): string {
     .trim();
 }
 
-function readMemoryProduct(value: unknown): MemoryProduct | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const row = value as Record<string, unknown>;
-  const productId = asTrimmedString(row.productId);
-  const sku = asTrimmedString(row.sku);
-  const name = asTrimmedString(row.name);
-  if (!productId || (!sku && !name)) return null;
+/** True when productId is a message-parsed synthetic ref (not a DB UUID). */
+export function isSyntheticProductRef(productId: string): boolean {
+  return productId.startsWith("sku:") || productId.startsWith("name:");
+}
+
+/**
+ * Normalize SKU/name catalog rows into MemoryProduct without fabricating DB UUIDs.
+ * Uses stable synthetic ids: `sku:<SKU>` or `name:<name>`.
+ */
+export function memoryProductFromSkuName(input: {
+  sku?: string | null;
+  name?: string | null;
+  unitPrice?: number | null;
+  currency?: string | null;
+}): MemoryProduct | null {
+  const sku = asTrimmedString(input.sku ?? "");
+  const name = asTrimmedString(input.name ?? "");
+  if (!sku && !name) return null;
+  const productId = sku ? `sku:${sku}` : `name:${name}`;
   const unitPrice =
-    typeof row.unitPrice === "number" && Number.isFinite(row.unitPrice) ? row.unitPrice : null;
-  const currency = asTrimmedString(row.currency) || null;
+    typeof input.unitPrice === "number" && Number.isFinite(input.unitPrice) ? input.unitPrice : null;
+  const currency = asTrimmedString(input.currency ?? "") || null;
   return {
     productId,
     sku,
-    name,
+    name: name || sku,
     ...(unitPrice != null ? { unitPrice } : {}),
     ...(currency ? { currency } : {}),
   };
 }
 
+export function normalizeOfferedCatalogRows(
+  rows: Array<{ name?: string | null; sku?: string | null; unitPrice?: number | null; currency?: string | null }>,
+): MemoryProduct[] {
+  const out: MemoryProduct[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const product = memoryProductFromSkuName(row);
+    if (!product || seen.has(product.productId)) continue;
+    seen.add(product.productId);
+    out.push(product);
+  }
+  return out;
+}
+
+export function readMemoryProduct(value: unknown): MemoryProduct | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const productId = asTrimmedString(row.productId);
+  const sku = asTrimmedString(row.sku);
+  const name = asTrimmedString(row.name);
+  // Accept full MemoryProduct, or SKU/name-only rows via synthetic adapter.
+  if (productId && (sku || name)) {
+    const unitPrice =
+      typeof row.unitPrice === "number" && Number.isFinite(row.unitPrice) ? row.unitPrice : null;
+    const currency = asTrimmedString(row.currency) || null;
+    return {
+      productId,
+      sku,
+      name: name || sku,
+      ...(unitPrice != null ? { unitPrice } : {}),
+      ...(currency ? { currency } : {}),
+    };
+  }
+  return memoryProductFromSkuName({
+    sku,
+    name,
+    unitPrice: typeof row.unitPrice === "number" ? row.unitPrice : null,
+    currency: asTrimmedString(row.currency) || null,
+  });
+}
+
 function productKey(product: MemoryProduct): string {
   return product.sku || product.name || product.productId;
 }
+
+function readOptionalId(value: unknown): string | undefined {
+  const id = asTrimmedString(value);
+  return id || undefined;
+}
+
+const WORKFLOWS = new Set(["sales", "booking", "support", "general"]);
 
 /** Match utterance against an offered/primary product by SKU or name tokens. */
 export function matchExplicitProductInUtterance(
@@ -302,27 +362,83 @@ export function readEntityMemory(
     const offered = productRaw && Array.isArray(productRaw.offered)
       ? productRaw.offered.map(readMemoryProduct).filter((item): item is MemoryProduct => Boolean(item))
       : [];
+    const rejectedIds = productRaw && Array.isArray(productRaw.rejectedIds)
+      ? productRaw.rejectedIds
+          .map((id) => asTrimmedString(id))
+          .filter(Boolean)
+          .slice(0, 32)
+      : [];
+    const customerRaw =
+      row.customer && typeof row.customer === "object" && !Array.isArray(row.customer)
+        ? (row.customer as Record<string, unknown>)
+        : null;
+    const leadRaw =
+      row.lead && typeof row.lead === "object" && !Array.isArray(row.lead)
+        ? (row.lead as Record<string, unknown>)
+        : null;
+    const orderRaw =
+      row.order && typeof row.order === "object" && !Array.isArray(row.order)
+        ? (row.order as Record<string, unknown>)
+        : null;
+    const customerId = customerRaw ? readOptionalId(customerRaw.customerId) : undefined;
+    const leadId = leadRaw ? readOptionalId(leadRaw.leadId) : undefined;
+    const orderId = orderRaw ? readOptionalId(orderRaw.orderId) : undefined;
+    const workflowRaw = asTrimmedString(row.workflow);
+    const workflow = WORKFLOWS.has(workflowRaw)
+      ? (workflowRaw as ConversationEntityMemory["workflow"])
+      : undefined;
     const memory: ConversationEntityMemory = {
       version: 1,
       updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : new Date().toISOString(),
-      ...(typeof row.workflow === "string"
-        ? { workflow: row.workflow as ConversationEntityMemory["workflow"] }
-        : {}),
+      ...(workflow ? { workflow } : {}),
       ...(primary || offered.length > 0
         ? {
             product: {
               ...(primary ? { primary } : {}),
               ...(offered.length > 0 ? { offered: offered.slice(0, 8) } : {}),
-              ...(typeof productRaw?.quantity === "number" ? { quantity: productRaw.quantity } : {}),
+              ...(typeof productRaw?.quantity === "number" && Number.isFinite(productRaw.quantity)
+                ? { quantity: productRaw.quantity }
+                : {}),
+              ...(rejectedIds.length > 0 ? { rejectedIds } : {}),
+            },
+          }
+        : {}),
+      ...(customerId
+        ? {
+            customer: {
+              customerId,
+              ...(Array.isArray(customerRaw?.pendingFields)
+                ? {
+                    pendingFields: customerRaw!.pendingFields
+                      .map((f) => asTrimmedString(f))
+                      .filter(Boolean)
+                      .slice(0, 16),
+                  }
+                : {}),
+            },
+          }
+        : {}),
+      ...(leadId ? { lead: { leadId } } : {}),
+      ...(orderId || orderRaw?.awaitingConfirmation === true
+        ? {
+            order: {
+              ...(orderId ? { orderId } : {}),
+              ...(asTrimmedString(orderRaw?.status) ? { status: asTrimmedString(orderRaw?.status) } : {}),
+              ...(orderRaw?.awaitingConfirmation === true ? { awaitingConfirmation: true } : {}),
+              ...(asTrimmedString(orderRaw?.summaryFingerprint)
+                ? { summaryFingerprint: asTrimmedString(orderRaw?.summaryFingerprint) }
+                : {}),
             },
           }
         : {}),
       ...(typeof row.source === "string" ? { source: row.source } : {}),
     };
-    if (memory.product || memory.workflow) return memory;
+    if (memory.product || memory.workflow || memory.customer || memory.lead || memory.order) {
+      return memory;
+    }
   }
 
-  // Legacy catalogFocus → entity memory projection.
+  // Legacy catalogFocus → entity memory projection (only when entityMemory absent/invalid).
   const focus = readCatalogFocus(source);
   if (!focus?.primary && !(focus?.offered && focus.offered.length > 0)) return null;
   return {

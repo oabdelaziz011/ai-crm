@@ -63,13 +63,21 @@ import {
 import { trySalesConversationTurn } from "./sales-conversation-turn.js";
 import { catalogFocusSearchKey, resolveCatalogFollowUpQuery } from "./catalog-focus.js";
 import {
+  detectOfferedSelection,
+  matchExplicitProductInUtterance,
+  normalizeOfferedCatalogRows,
   projectCatalogFocus,
+  readEntityMemory,
   resolveProductSearchQuery,
   type ConversationEntityMemory,
+  type MemoryProduct,
 } from "./conversation-entity-memory.js";
 import {
+  isPlannerPlanActionable,
   planSemanticTurn,
+  preferDeterministicOnDisagreement,
   resolveProductQueryFromPlan,
+  shouldSkipSemanticPlanner,
   type SemanticTurnPlan,
 } from "./semantic-turn-planner.js";
 
@@ -11448,22 +11456,13 @@ export class ToolCallLoopService {
       const wantsCatalogBatch = wantsMultiProductDetail || wantsMultiProductPrice;
       const wantsProductDetail =
         looksLikeProductDetailQuestion(latestCustomerText, sourceMessages) || wantsMultiProductDetail;
-      const entityMemory =
-        input.entityMemory ??
-        (input.catalogFocus
-          ? {
-              version: 1 as const,
-              updatedAt: input.catalogFocus.setAt ?? new Date().toISOString(),
-              workflow: "sales" as const,
-              product: {
-                ...(input.catalogFocus.primary ? { primary: input.catalogFocus.primary } : {}),
-                ...(input.catalogFocus.offered && input.catalogFocus.offered.length > 0
-                  ? { offered: input.catalogFocus.offered }
-                  : {}),
-              },
-              source: input.catalogFocus.source,
-            }
-          : null);
+      const entityMemory: ConversationEntityMemory | null = readEntityMemory(
+        input.entityMemory
+          ? ({ entityMemory: input.entityMemory } as Record<string, unknown>)
+          : input.catalogFocus
+            ? ({ catalogFocus: input.catalogFocus } as Record<string, unknown>)
+            : null,
+      );
       const catalogFocus =
         projectCatalogFocus(entityMemory) ?? input.catalogFocus ?? null;
       const hasCatalogFocus = Boolean(catalogFocus?.primary || (catalogFocus?.offered?.length ?? 0) > 0);
@@ -11474,7 +11473,31 @@ export class ToolCallLoopService {
         wantsMultiProductPrice ||
         (hasCatalogFocus && looksLikeEvaluativePriceFollowUp(latestCustomerText));
       let semanticPlan: SemanticTurnPlan | null = null;
-      if (productToolsOffered && this.deps.gateway) {
+      const companyIdForPlanner =
+        typeof input.ctx.companyId === "string" ? input.ctx.companyId.trim() : "";
+      const memoryPoolForSkip: MemoryProduct[] = [
+        ...(entityMemory?.product?.primary ? [entityMemory.product.primary] : []),
+        ...((entityMemory?.product?.offered ?? []) as MemoryProduct[]),
+      ];
+      const hasExplicitInUtterance = Boolean(
+        matchExplicitProductInUtterance(latestCustomerText, memoryPoolForSkip),
+      );
+      const simplePrimaryFollowUp =
+        Boolean(entityMemory?.product?.primary) &&
+        (referentialFocusFollowUp ||
+          wantsProductPrice ||
+          looksLikeEvaluativePriceFollowUp(latestCustomerText)) &&
+        (entityMemory?.product?.offered?.length ?? 0) <= 1;
+      const multiOfferAmbiguous = (entityMemory?.product?.offered?.length ?? 0) > 1 && !entityMemory?.product?.primary;
+      const plannerSkip = shouldSkipSemanticPlanner({
+        companyId: companyIdForPlanner || null,
+        utterance: latestCustomerText,
+        entityMemory,
+        hasExplicitProductInUtterance: hasExplicitInUtterance,
+        isSimplePrimaryFollowUp: simplePrimaryFollowUp,
+        multiOfferAmbiguous,
+      });
+      if (productToolsOffered && this.deps.gateway && !plannerSkip.skip && companyIdForPlanner) {
         try {
           semanticPlan = await planSemanticTurn({
             gateway: this.deps.gateway,
@@ -11487,7 +11510,7 @@ export class ToolCallLoopService {
             allowedToolKeys: input.allowedToolKeys,
             providerKey: input.gatewayRequest.providerKey,
             model: input.gatewayRequest.model,
-            companyId: input.ctx.companyId,
+            companyId: companyIdForPlanner,
             conversationId: input.conversationId,
             userId: input.ctx.userId,
           });
@@ -11496,9 +11519,10 @@ export class ToolCallLoopService {
         }
       }
       const plannerFollowUp =
-        semanticPlan?.intent === "product_followup" ||
-        semanticPlan?.productRef === "primary" ||
-        semanticPlan?.productRef === "offered_index";
+        isPlannerPlanActionable(semanticPlan) &&
+        (semanticPlan?.intent === "product_followup" ||
+          semanticPlan?.productRef === "primary" ||
+          semanticPlan?.productRef === "offered_index");
       const wantsSingleProduct =
         !wantsCatalogBatch &&
         !wantsProductCatalogIntro &&
@@ -11524,9 +11548,9 @@ export class ToolCallLoopService {
         wantsCatalogBatch || wantsProductCatalogIntro
           ? ""
           : productQueryFromText(latestCustomerText, productTypeIntent);
-      const offeredProducts = lastOfferedCatalogProducts(sourceMessages);
-      const catalogHistory = offeredCatalogHistory(sourceMessages);
-      const memoryOffered =
+      const offeredProducts = normalizeOfferedCatalogRows(lastOfferedCatalogProducts(sourceMessages));
+      const catalogHistory = normalizeOfferedCatalogRows(offeredCatalogHistory(sourceMessages));
+      const memoryOffered: MemoryProduct[] =
         entityMemory?.product?.offered && entityMemory.product.offered.length > 0
           ? entityMemory.product.offered
           : catalogHistory.length > offeredProducts.length
@@ -11602,8 +11626,10 @@ export class ToolCallLoopService {
         }
       }
 
-      // LLM semantic plan (when available) drives entity resolution before residual tokens.
-      if (semanticPlan && productToolsOffered) {
+      // Capture planner suggestion (gated); may lose to deterministic resolver on disagreement.
+      let planSuggestedQuery: string | null = null;
+      let entityResolverLockedQuery = false;
+      if (semanticPlan && productToolsOffered && isPlannerPlanActionable(semanticPlan)) {
         const fromPlan = resolveProductQueryFromPlan(semanticPlan, entityMemory);
         if (fromPlan && "clarify" in fromPlan) {
           const labels = priorCatalogProductLabels(sourceMessages);
@@ -11623,7 +11649,37 @@ export class ToolCallLoopService {
           };
         }
         if (fromPlan && "query" in fromPlan && fromPlan.query) {
+          planSuggestedQuery = fromPlan.query;
           productQuery = fromPlan.query;
+        }
+      } else if (
+        semanticPlan &&
+        productToolsOffered &&
+        (semanticPlan.needsClarification || semanticPlan.intent === "clarify") &&
+        !entityMemory?.product?.primary &&
+        (entityMemory?.product?.offered?.length ?? 0) !== 1
+      ) {
+        // Low-confidence clarify only when deterministic context is also insufficient.
+        const fromPlan = resolveProductQueryFromPlan(semanticPlan, entityMemory);
+        if (fromPlan && "clarify" in fromPlan) {
+          const labels = priorCatalogProductLabels(sourceMessages);
+          return {
+            response: {
+              text:
+                fromPlan.prompt?.trim() ||
+                catalogFollowUpAsk(
+                  replyLanguage,
+                  labels.length > 0 ? labels : memoryOffered.map((item) => item.sku || item.name),
+                ),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
         }
       }
 
@@ -11643,12 +11699,17 @@ export class ToolCallLoopService {
           wantsProductPrice ||
           wantsProductDetail);
       if (shouldResolveEntityQuery) {
-        const resolvePool =
+        const resolvePool: MemoryProduct[] =
           memoryOffered.length > 0 ? memoryOffered : catalogHistory.length > 0 ? catalogHistory : offeredProducts;
-        let effectivePrimary = memoryPrimary;
+        let effectivePrimary: MemoryProduct | null = memoryPrimary;
         if (!effectivePrimary && resolvePool.length > 0) {
           const stickyPick = matchOfferedProductFromRecentUserTurns(sourceMessages, resolvePool);
-          if (stickyPick) effectivePrimary = stickyPick;
+          if (stickyPick) {
+            effectivePrimary =
+              "productId" in stickyPick && stickyPick.productId
+                ? (stickyPick as MemoryProduct)
+                : normalizeOfferedCatalogRows([stickyPick])[0] ?? null;
+          }
         }
         const stickyFallback = effectivePrimary
           ? catalogFocusSearchKey(effectivePrimary)
@@ -11691,7 +11752,18 @@ export class ToolCallLoopService {
           };
         }
         if (resolved.action === "search") {
-          productQuery = resolved.query;
+          const chosen = preferDeterministicOnDisagreement({
+            planQuery: planSuggestedQuery,
+            resolverQuery: resolved.query,
+            resolverReason: resolved.reason,
+          });
+          productQuery = chosen ?? resolved.query;
+          entityResolverLockedQuery =
+            resolved.reason.startsWith("explicit") ||
+            resolved.reason.startsWith("offered_") ||
+            resolved.reason === "utterance_matches_offered" ||
+            (Boolean(planSuggestedQuery) &&
+              (chosen ?? "").toLowerCase() !== (planSuggestedQuery ?? "").toLowerCase());
         }
       }
 
@@ -11744,7 +11816,13 @@ export class ToolCallLoopService {
         if (sticky) productQuery = sticky.sku || sticky.name;
       }
       // Structured conversation entity memory beats residual utterance tokens ("plz").
-      if (wantsSingleProduct && catalogFocus?.primary) {
+      // Do not overwrite an explicit/ordinal/comparative selection already locked by the resolver.
+      if (
+        wantsSingleProduct &&
+        catalogFocus?.primary &&
+        !entityResolverLockedQuery &&
+        !detectOfferedSelection(latestCustomerText)
+      ) {
         const focusKey = catalogFocusSearchKey(catalogFocus.primary);
         productQuery = resolveCatalogFollowUpQuery({
           catalogFocus,

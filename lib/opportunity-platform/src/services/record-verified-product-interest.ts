@@ -43,6 +43,8 @@ export async function recordVerifiedProductInterestForConversation(
 
   // Always persist conversation-scoped catalog focus for semantic follow-ups
   // (price / details / "that one"), even when no lead is linked yet.
+  // Keep dual catalogFocus + entityMemory shape compatible with execution-engine
+  // buildProductEntityMemoryPatch / readEntityMemory (no cross-package import).
   const productName =
     input.productName ?? (typeof product.name === "string" ? product.name : null);
   const productSku = typeof product.sku === "string" ? product.sku : "";
@@ -50,17 +52,64 @@ export async function recordVerifiedProductInterestForConversation(
     conv.metadata && typeof conv.metadata === "object" && !Array.isArray(conv.metadata)
       ? ({ ...(conv.metadata as Record<string, unknown>) } as Record<string, unknown>)
       : {};
+  const focusPrimary = {
+    productId: String(product.id),
+    sku: productSku,
+    name: productName ?? (productSku || String(product.id)),
+  };
+  const focusSource =
+    typeof input.source === "string" && input.source.trim()
+      ? input.source.trim()
+      : "search_products_unambiguous_match";
+  const nowIso = new Date().toISOString();
+
+  const readOfferedProduct = (value: unknown): { productId: string; sku: string; name: string } | null => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const row = value as Record<string, unknown>;
+    const productId = typeof row.productId === "string" ? row.productId.trim() : "";
+    const sku = typeof row.sku === "string" ? row.sku.trim() : "";
+    const name = typeof row.name === "string" ? row.name.trim() : "";
+    if (!productId || (!sku && !name)) return null;
+    return { productId, sku, name: name || sku };
+  };
+
+  const priorEntity =
+    priorMeta.entityMemory && typeof priorMeta.entityMemory === "object" && !Array.isArray(priorMeta.entityMemory)
+      ? (priorMeta.entityMemory as Record<string, unknown>)
+      : {};
+  const priorProduct =
+    priorEntity.product && typeof priorEntity.product === "object" && !Array.isArray(priorEntity.product)
+      ? (priorEntity.product as Record<string, unknown>)
+      : {};
+  const priorOffered = Array.isArray(priorProduct.offered)
+    ? priorProduct.offered.map(readOfferedProduct).filter((item): item is NonNullable<typeof item> => Boolean(item)).slice(0, 8)
+    : [];
+  const priorFocus =
+    priorMeta.catalogFocus && typeof priorMeta.catalogFocus === "object" && !Array.isArray(priorMeta.catalogFocus)
+      ? (priorMeta.catalogFocus as Record<string, unknown>)
+      : null;
+  const focusOffered = Array.isArray(priorFocus?.offered)
+    ? priorFocus!.offered.map(readOfferedProduct).filter((item): item is NonNullable<typeof item> => Boolean(item)).slice(0, 8)
+    : [];
+  const offered = priorOffered.length > 0 ? priorOffered : focusOffered;
+
   priorMeta.catalogFocus = {
-    primary: {
-      productId: String(product.id),
-      sku: productSku,
-      name: productName ?? (productSku || String(product.id)),
+    primary: focusPrimary,
+    ...(offered.length > 0 ? { offered } : {}),
+    setAt: nowIso,
+    source: focusSource,
+  };
+  priorMeta.entityMemory = {
+    ...priorEntity,
+    version: 1,
+    updatedAt: nowIso,
+    workflow: "sales",
+    product: {
+      ...priorProduct,
+      primary: focusPrimary,
+      ...(offered.length > 0 ? { offered } : {}),
     },
-    setAt: new Date().toISOString(),
-    source:
-      typeof input.source === "string" && input.source.trim()
-        ? input.source.trim()
-        : "search_products_unambiguous_match",
+    source: focusSource,
   };
   await client
     .from("conversations")

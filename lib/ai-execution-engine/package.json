@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./runtime/conversation-entity-memory.js": "./src/runtime/conversation-entity-memory.ts",
+    "./runtime/conversation-entity-memory": "./src/runtime/conversation-entity-memory.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

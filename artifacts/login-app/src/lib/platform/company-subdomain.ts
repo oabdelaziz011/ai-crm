@@ -105,6 +105,44 @@ export function companyHostname(subdomain: string, root = "valueor.org"): string
   return `${subdomain}.${root}`;
 }
 
+/**
+ * Pure origin builder (no `window`). Prefer this from unit tests and auth email redirects.
+ * Local browser hosts use `{sub}.localhost`; production uses `https://{sub}.valueor.org`.
+ */
+export function buildCompanyLoginOrigin(
+  subdomain: string,
+  opts?: {
+    protocol?: string;
+    hostname?: string;
+    port?: string;
+  },
+): string {
+  const label = String(subdomain ?? "").trim().toLowerCase();
+  const protocol = opts?.protocol ?? "https:";
+  const hostname = opts?.hostname ?? "";
+  const port = opts?.port ?? "";
+  const suffix = port ? `:${port}` : "";
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1") {
+    return `${protocol}//${label}.localhost${suffix}`;
+  }
+  return `${protocol}//${label}.valueor.org`;
+}
+
+/** Password-setup / invite callback on the company tenant host. */
+export function buildCompanyPasswordSetupCallbackUrl(
+  subdomain: string,
+  opts?: {
+    protocol?: string;
+    hostname?: string;
+    port?: string;
+    basePath?: string;
+  },
+): string {
+  const origin = buildCompanyLoginOrigin(subdomain, opts);
+  const basePath = (opts?.basePath ?? "").replace(/\/$/, "");
+  return `${origin}${basePath}/auth/callback?next=${encodeURIComponent("/reset-password")}`;
+}
+
 export function isOperableCompanyStatus(status: string | null | undefined, approvalStatus?: string | null): boolean {
   if (approvalStatus === "rejected") return false;
   return status === "Active" || status === "Trial";

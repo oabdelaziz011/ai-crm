@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { decodeAdminHostHandoff, encodeAdminHostHandoff } from "@/lib/platform/admin-host-handoff";
+import { buildCompanyLoginOrigin } from "@/lib/platform/company-subdomain";
 
 const STORAGE_KEY = "valueor.platform_admin_context";
 
@@ -32,23 +33,29 @@ export function clearPlatformAdminContext(): void {
   sessionStorage.removeItem(STORAGE_KEY);
 }
 
-export function tenantWorkspaceUrl(subdomain: string): string {
-  const { protocol, hostname, port } = window.location;
-  const suffix = port ? `:${port}` : "";
-  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1") {
-    return `${protocol}//${subdomain}.localhost${suffix}/dashboard`;
+function resolveBrowserHostContext(): {
+  protocol: string;
+  hostname: string;
+  port: string;
+} {
+  if (typeof window !== "undefined" && window.location) {
+    return {
+      protocol: window.location.protocol || "https:",
+      hostname: window.location.hostname || "",
+      port: window.location.port || "",
+    };
   }
-  return `${protocol}//${subdomain}.valueor.org/dashboard`;
+  return { protocol: "https:", hostname: "", port: "" };
+}
+
+export function tenantWorkspaceUrl(subdomain: string): string {
+  return `${companyLoginOrigin(subdomain)}/dashboard`;
 }
 
 /** Origin only (no path) — for copy/share after company create. */
 export function companyLoginOrigin(subdomain: string): string {
-  const { protocol, hostname, port } = window.location;
-  const suffix = port ? `:${port}` : "";
-  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1") {
-    return `${protocol}//${subdomain}.localhost${suffix}`;
-  }
-  return `${protocol}//${subdomain}.valueor.org`;
+  const ctx = resolveBrowserHostContext();
+  return buildCompanyLoginOrigin(subdomain, ctx);
 }
 
 /**

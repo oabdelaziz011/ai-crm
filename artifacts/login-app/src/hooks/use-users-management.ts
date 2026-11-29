@@ -1,6 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/auth-context";
-import { getPasswordSetupCallbackUrl } from "@/lib/auth-redirect";
+import {
+  getPasswordSetupCallbackUrl,
+  getPasswordSetupCallbackUrlForCompany,
+} from "@/lib/auth-redirect";
 import { translateAuthErrorMessage } from "@/lib/auth-errors";
 import {
   translateProvisionUserErrorMessage,
@@ -20,6 +23,31 @@ import { USERS_LIST_PAGE_SIZE } from "@/lib/crm/crm-list-config";
 import { APP_QUERY_STALE_MS } from "@/lib/react-query/create-query-client";
 import { supabase } from "@/lib/supabase";
 import i18n from "@/i18n";
+
+async function resolvePasswordSetupRedirectForCompanyId(companyId: string): Promise<string> {
+  const { data } = await supabase
+    .from("companies")
+    .select("subdomain")
+    .eq("id", companyId)
+    .maybeSingle();
+  const subdomain = typeof data?.subdomain === "string" ? data.subdomain.trim() : "";
+  return subdomain
+    ? getPasswordSetupCallbackUrlForCompany(subdomain)
+    : getPasswordSetupCallbackUrl();
+}
+
+async function resolvePasswordSetupRedirectForEmail(email: string): Promise<string> {
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("company_id")
+    .eq("email", email.trim().toLowerCase())
+    .maybeSingle();
+  const companyId = typeof profile?.company_id === "string" ? profile.company_id : "";
+  if (!companyId) {
+    return getPasswordSetupCallbackUrl();
+  }
+  return resolvePasswordSetupRedirectForCompanyId(companyId);
+}
 
 export type ManagedUser = {
   id: string;
@@ -281,7 +309,7 @@ export function useCreateManagedUser() {
           avatarUrl: input.avatarUrl ?? null,
           preferredLanguage: input.preferredLanguage ?? null,
           timezone: input.timezone ?? null,
-          redirectTo: getPasswordSetupCallbackUrl(),
+          redirectTo: await resolvePasswordSetupRedirectForCompanyId(input.companyId),
         },
       });
 
@@ -413,8 +441,9 @@ export function useUpdateManagedUser() {
 export function useResetManagedUserPassword() {
   return useMutation({
     mutationFn: async (email: string) => {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        redirectTo: getPasswordSetupCallbackUrl(),
+      const normalized = email.trim().toLowerCase();
+      const { error } = await supabase.auth.resetPasswordForEmail(normalized, {
+        redirectTo: await resolvePasswordSetupRedirectForEmail(normalized),
       });
       if (error) throw new Error(translateAuthErrorMessage(error));
     },
@@ -426,7 +455,7 @@ export function useResendManagedUserInvitation() {
   return useMutation({
     mutationFn: async (email: string) => {
       const normalized = email.trim().toLowerCase();
-      const redirectTo = getPasswordSetupCallbackUrl();
+      const redirectTo = await resolvePasswordSetupRedirectForEmail(normalized);
 
       const signupResend = await supabase.auth.resend({
         type: "signup",

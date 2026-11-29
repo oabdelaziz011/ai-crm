@@ -32,7 +32,8 @@ Local equivalent: `{subdomain}.localhost` (no DNS).
 
 4. **Supabase Auth redirect allow-list**  
    - Include `https://*.valueor.org/**` (and `https://www.valueor.org/**`) so invite/reset links can return to tenant hosts.  
-   - Helper: `scripts/fix-auth-redirect-urls.mjs` (requires management token).
+   - Helper: `scripts/fix-auth-redirect-urls.mjs` (requires management token).  
+   - App behavior: invites / employee reset emails prefer `{subdomain}.valueor.org` when the company has a subdomain; forgot-password on a tenant host stays on that host.
 
 5. **Smoke**  
    - `https://{known-subdomain}.valueor.org/version.json` matches release SHA.  

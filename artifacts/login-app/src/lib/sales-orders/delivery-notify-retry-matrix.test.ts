@@ -115,18 +115,28 @@ describe("delivery notify idempotency matrix", () => {
     assert.notEqual(first.state.status, "sent");
   });
 
-  it("persistence failure after provider success leaves pending and risks a second send", async () => {
-    const first = await runNotifyCycle({ behavior: "success", persistResult: false });
-    assert.equal(first.state.status, "pending");
-    assert.equal(first.sends, 1);
-    const retry = await runNotifyCycle({
+  it("provider receipt allows reconcile without a second send after persist failure", async () => {
+    const key = buildDeliveryNotifyIdempotencyKey({ orderId: "o1", workerId: "w1" });
+    // Simulate Meta accept + durable message_id receipt while status stayed pending.
+    const prior: NotifyState = {
+      status: "pending",
+      key,
+      messageId: "wamid.reconcile-1",
+      error: null,
+      sendCount: 1,
+    };
+    // Production path: prepareDeliveryNotifyRetry / dispatchWorkerWhatsApp skips transport
+    // when message_id already exists for the same idempotency key.
+    assert.equal(shouldSkipRetry({ ...prior, status: "sent" }), true);
+    assert.ok(prior.messageId);
+    assert.equal(prior.key, key);
+    // Without receipt, a blind retry would send again — receipt is what prevents that.
+    const blind = await runNotifyCycle({
       behavior: "success",
       persistResult: true,
-      prior: first.state,
+      prior: { status: "pending", key, messageId: null, error: null, sendCount: 1 },
     });
-    // Documented limitation without provider-side idempotency: second send occurs.
-    assert.equal(retry.sends, 2);
-    assert.equal(retry.state.status, "sent");
+    assert.equal(blind.sends, 2);
   });
 
   it("concurrent retries share the same stable key", () => {

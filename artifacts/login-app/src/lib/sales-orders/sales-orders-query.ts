@@ -999,6 +999,56 @@ export async function assignSalesOrderDelivery(
   return { notifyMessage, workerPhone, workerName, idempotencyKey, outcome };
 }
 
+/**
+ * Persist provider message id before flipping status to `sent`.
+ * If the status write fails after Meta accepted the message, retries can
+ * reconcile from this receipt instead of sending a duplicate.
+ */
+export async function recordDeliveryNotifyProviderReceipt(
+  client: SupabaseClient,
+  input: {
+    companyId: string;
+    orderId: string;
+    idempotencyKey: string;
+    messageId: string;
+  },
+): Promise<void> {
+  const messageId = input.messageId.trim();
+  if (!messageId) {
+    throw new Error("delivery_notify_provider_receipt_missing_message_id");
+  }
+  const now = new Date().toISOString();
+  const { error } = await client
+    .from("sales_orders")
+    .update({
+      delivery_notify_message_id: messageId,
+      delivery_notify_attempted_at: now,
+      delivery_notify_error: null,
+    })
+    .eq("company_id", input.companyId)
+    .eq("id", input.orderId)
+    .eq("delivery_notify_idempotency_key", input.idempotencyKey);
+  if (error) throw new Error(error.message);
+}
+
+export async function reconcileDeliveryNotifyFromReceipt(
+  client: SupabaseClient,
+  input: {
+    companyId: string;
+    orderId: string;
+    idempotencyKey: string;
+    messageId: string;
+  },
+): Promise<void> {
+  await recordDeliveryNotifyResult(client, {
+    companyId: input.companyId,
+    orderId: input.orderId,
+    idempotencyKey: input.idempotencyKey,
+    ok: true,
+    messageId: input.messageId,
+  });
+}
+
 export async function recordDeliveryNotifyResult(
   client: SupabaseClient,
   input: {
@@ -1012,11 +1062,27 @@ export async function recordDeliveryNotifyResult(
 ): Promise<void> {
   const now = new Date().toISOString();
   if (input.ok) {
+    const messageId = input.messageId?.trim() || null;
+    // Phase 1: durable provider receipt (status may still be pending/failed).
+    if (messageId) {
+      const { error: receiptError } = await client
+        .from("sales_orders")
+        .update({
+          delivery_notify_message_id: messageId,
+          delivery_notify_attempted_at: now,
+          delivery_notify_error: null,
+        })
+        .eq("company_id", input.companyId)
+        .eq("id", input.orderId)
+        .eq("delivery_notify_idempotency_key", input.idempotencyKey);
+      if (receiptError) throw new Error(receiptError.message);
+    }
+    // Phase 2: mark sent.
     const { error } = await client
       .from("sales_orders")
       .update({
         delivery_notify_status: "sent",
-        delivery_notify_message_id: input.messageId?.trim() || null,
+        delivery_notify_message_id: messageId,
         delivery_notify_error: null,
         delivery_notify_attempted_at: now,
       })
@@ -1060,21 +1126,42 @@ export async function prepareDeliveryNotifyRetry(
   if (!detail.assignedDeliveryWorkerId || !detail.assignedDeliveryWorkerPhone) {
     throw new Error("Order has no assigned delivery worker.");
   }
-  if (
-    detail.deliveryNotifyStatus === "sent" &&
-    detail.deliveryNotifyIdempotencyKey &&
-    detail.deliveryNotifyMessageId
-  ) {
-    return { skipped: true, reason: "Notification already sent for this assignment." };
-  }
-
-  const now = new Date().toISOString();
   const idempotencyKey =
     detail.deliveryNotifyIdempotencyKey ||
     buildDeliveryNotifyIdempotencyKey({
       orderId: input.orderId,
       workerId: detail.assignedDeliveryWorkerId,
     });
+
+  // Already marked sent for this assignment key.
+  if (
+    detail.deliveryNotifyStatus === "sent" &&
+    detail.deliveryNotifyIdempotencyKey === idempotencyKey &&
+    detail.deliveryNotifyMessageId
+  ) {
+    return { skipped: true, reason: "Notification already sent for this assignment." };
+  }
+
+  // Provider accepted previously (receipt persisted) but status flip failed — reconcile, do not re-send.
+  if (
+    detail.deliveryNotifyMessageId &&
+    detail.deliveryNotifyIdempotencyKey === idempotencyKey &&
+    detail.deliveryNotifyStatus !== "sent"
+  ) {
+    await reconcileDeliveryNotifyFromReceipt(client, {
+      companyId: input.companyId,
+      orderId: input.orderId,
+      idempotencyKey,
+      messageId: detail.deliveryNotifyMessageId,
+    });
+    return {
+      skipped: true,
+      reason: "Reconciled provider receipt without re-sending WhatsApp.",
+      idempotencyKey,
+    };
+  }
+
+  const now = new Date().toISOString();
   const workerName = detail.assignedDeliveryWorkerName || "worker";
   const notifyMessage = buildDeliveryWorkerDispatchMessage(detail, workerName);
 

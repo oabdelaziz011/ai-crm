@@ -8,7 +8,9 @@ import {
   listSalesOrdersPage,
   normalizeSalesOrdersFilters,
   prepareDeliveryNotifyRetry,
+  recordDeliveryNotifyProviderReceipt,
   recordDeliveryNotifyResult,
+  reconcileDeliveryNotifyFromReceipt,
   rejectSalesOrder,
   updateSalesOrderLifecycleStatus,
 } from "@/lib/sales-orders/sales-orders-query";
@@ -145,6 +147,36 @@ async function dispatchWorkerWhatsApp(input: {
 
   try {
     const detail = await getSalesOrderDetail(supabase, input.companyId, input.orderId);
+    // Reconcile prior Meta accept that never flipped status to sent — never send again.
+    if (
+      detail?.deliveryNotifyMessageId &&
+      detail.deliveryNotifyIdempotencyKey === input.idempotencyKey &&
+      detail.deliveryNotifyStatus !== "sent"
+    ) {
+      await reconcileDeliveryNotifyFromReceipt(supabase, {
+        companyId: input.companyId,
+        orderId: input.orderId,
+        idempotencyKey: input.idempotencyKey,
+        messageId: detail.deliveryNotifyMessageId,
+      });
+      return {
+        notifyOk: true as const,
+        notifyError: null,
+        messageId: detail.deliveryNotifyMessageId,
+      };
+    }
+    if (
+      detail?.deliveryNotifyStatus === "sent" &&
+      detail.deliveryNotifyIdempotencyKey === input.idempotencyKey &&
+      detail.deliveryNotifyMessageId
+    ) {
+      return {
+        notifyOk: true as const,
+        notifyError: null,
+        messageId: detail.deliveryNotifyMessageId,
+      };
+    }
+
     const address = [
       detail?.deliveryGovernorate,
       detail?.deliveryCityArea,
@@ -170,14 +202,46 @@ async function dispatchWorkerWhatsApp(input: {
       result && typeof result === "object" && "messageId" in result
         ? String((result as { messageId?: string }).messageId ?? "")
         : "";
-    await recordDeliveryNotifyResult(supabase, {
-      companyId: input.companyId,
-      orderId: input.orderId,
-      idempotencyKey: input.idempotencyKey,
-      ok: true,
-      messageId: messageId || null,
-    });
-    return { notifyOk: true as const, notifyError: null, messageId: messageId || null };
+    try {
+      if (messageId) {
+        // Durable receipt first — survives a later status-update failure.
+        await recordDeliveryNotifyProviderReceipt(supabase, {
+          companyId: input.companyId,
+          orderId: input.orderId,
+          idempotencyKey: input.idempotencyKey,
+          messageId,
+        });
+      }
+      await recordDeliveryNotifyResult(supabase, {
+        companyId: input.companyId,
+        orderId: input.orderId,
+        idempotencyKey: input.idempotencyKey,
+        ok: true,
+        messageId: messageId || null,
+      });
+      return { notifyOk: true as const, notifyError: null, messageId: messageId || null };
+    } catch (persistError) {
+      // Meta already accepted — never mark as provider failure; keep receipt for reconcile.
+      if (messageId) {
+        try {
+          await recordDeliveryNotifyProviderReceipt(supabase, {
+            companyId: input.companyId,
+            orderId: input.orderId,
+            idempotencyKey: input.idempotencyKey,
+            messageId,
+          });
+        } catch {
+          /* best-effort */
+        }
+        return {
+          notifyOk: true as const,
+          notifyError:
+            persistError instanceof Error ? persistError.message : String(persistError),
+          messageId,
+        };
+      }
+      throw persistError;
+    }
   } catch (error) {
     const notifyError = error instanceof Error ? error.message : String(error);
     await recordDeliveryNotifyResult(supabase, {

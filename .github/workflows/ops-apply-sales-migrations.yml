@@ -1,6 +1,6 @@
 name: Ops apply sales migrations
 
-# Applies additive sales-order migrations 470–480 on Contabo-resolved DATABASE_URL.
+# Applies additive sales-order migrations 470–486 on Contabo-resolved DATABASE_URL.
 # Never prints connection strings or secrets.
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       mode:
-        description: inspect lists applied versions only; apply runs missing 470–480
+        description: inspect lists applied versions only; apply runs missing 470–486
         type: choice
         options:
           - inspect
@@ -44,7 +44,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
-      - name: Inspect or apply sales migrations 470-480
+      - name: Inspect or apply sales migrations 470-486
         env:
           MODE: ${{ github.event.inputs.mode }}
           SEED_WORKER: ${{ github.event.inputs.seed_delivery_worker }}
@@ -153,6 +153,12 @@ jobs:
             ("478", "478_orders_assign_delivery_role_backfill.sql"),
             ("479", "479_sales_order_customer_cancellation.sql"),
             ("480", "480_cancellation_notification_idempotency.sql"),
+            ("481", "481_sales_order_customer_status_notify.sql"),
+            ("482", "482_company_whatsapp_template_bindings.sql"),
+            ("483", "483_company_whatsapp_templates.sql"),
+            ("484", "484_ai_employee_product_lookup_tools_forward.sql"),
+            ("485", "485_ai_employee_customer_order_status_tools.sql"),
+            ("486", "486_sales_order_create_atomic.sql"),
           ]
           mode = (os.environ.get("MODE") or "inspect").strip().lower()
           seed = (os.environ.get("SEED_WORKER") or "false").strip().lower() in ("1", "true", "yes")

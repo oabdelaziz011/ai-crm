@@ -21,6 +21,12 @@ versions = [
     ("478", "478_orders_assign_delivery_role_backfill.sql"),
     ("479", "479_sales_order_customer_cancellation.sql"),
     ("480", "480_cancellation_notification_idempotency.sql"),
+    ("481", "481_sales_order_customer_status_notify.sql"),
+    ("482", "482_company_whatsapp_template_bindings.sql"),
+    ("483", "483_company_whatsapp_templates.sql"),
+    ("484", "484_ai_employee_product_lookup_tools_forward.sql"),
+    ("485", "485_ai_employee_customer_order_status_tools.sql"),
+    ("486", "486_sales_order_create_atomic.sql"),
 ]
 mode = os.environ.get("MODE", "inspect").strip().lower()
 seed = os.environ.get("SEED_WORKER", "false").strip().lower() in ("1", "true", "yes")

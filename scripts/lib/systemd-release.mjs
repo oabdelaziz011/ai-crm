@@ -204,6 +204,7 @@ const PRODUCTION_PUBLISH_MARKERS = [
 
 const APPROVED_PRODUCTION_WORKFLOW = "vps-deploy.yml";
 const APPROVED_FRONTEND_REPLACE_WORKFLOW = "contabo-fe-replace.yml";
+const APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW = "ops-apply-sales-followup-via-deploy.yml";
 
 /**
  * Constraints for the approved frontend-only corrective workflow.
@@ -246,6 +247,52 @@ export function frontendReplaceWorkflowProblems(text) {
 }
 
 /**
+ * Constraints for the approved Contabo sales/follow-up migration workflow.
+ * It may invoke valueor-prod-deploy with a .apply-sales-followup-migrations marker
+ * (root reads /opt/valueor/.env) but must never switch API/frontend or call rollback.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function salesFollowupViaDeployWorkflowProblems(text) {
+  const problems = [];
+  const body = String(text ?? "");
+  if (!body.includes("valueor-production")) {
+    problems.push(
+      `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must run on the valueor-production self-hosted runner.`,
+    );
+  }
+  if (!/\.apply-sales-followup-migrations\b/.test(body)) {
+    problems.push(
+      `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must stage .apply-sales-followup-migrations.`,
+    );
+  }
+  if (!/confirm\s*==\s*'apply-sales-followup-migrations'/.test(body)) {
+    problems.push(
+      `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must require confirm == 'apply-sales-followup-migrations'.`,
+    );
+  }
+  const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
+  if (deployHits.length !== 1) {
+    problems.push(
+      `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must contain exactly one /usr/local/sbin/valueor-prod-deploy invocation (found ${deployHits.length}).`,
+    );
+  }
+  if (/\bvalueor-prod-rollback\b/.test(body)) {
+    problems.push(`${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must not invoke valueor-prod-rollback.`);
+  }
+  for (const marker of PRODUCTION_PUBLISH_MARKERS) {
+    if (marker.source === "\\bvalueor-prod-deploy\\b") continue;
+    if (marker.test(body)) {
+      problems.push(
+        `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must not contain production publish marker ${marker}.`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
  * Audit every GitHub Actions workflow so Contabo publishing cannot bypass
  * the single approved self-hosted production entry point.
  *
@@ -279,10 +326,16 @@ export function githubWorkflowProductionEntryProblems(workflows) {
   if (byName.has(APPROVED_FRONTEND_REPLACE_WORKFLOW)) {
     problems.push(...frontendReplaceWorkflowProblems(byName.get(APPROVED_FRONTEND_REPLACE_WORKFLOW)));
   }
+  if (byName.has(APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW)) {
+    problems.push(
+      ...salesFollowupViaDeployWorkflowProblems(byName.get(APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW)),
+    );
+  }
 
   for (const [name, text] of byName) {
     if (name === APPROVED_PRODUCTION_WORKFLOW) continue;
     if (name === APPROVED_FRONTEND_REPLACE_WORKFLOW) continue;
+    if (name === APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW) continue;
     for (const marker of PRODUCTION_PUBLISH_MARKERS) {
       if (marker.test(text)) {
         problems.push(`${name} must not contain production publish marker ${marker}. Use ${APPROVED_PRODUCTION_WORKFLOW} only.`);

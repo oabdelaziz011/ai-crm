@@ -84,6 +84,6 @@ jobs:
           ls -la "$STAGE"
 
           # Binary is typically root:0750 — gha-runner cannot -x it.
-          # sudoers allows only: /usr/local/sbin/valueor-prod-deploy <sha> <incoming>
+          # sudoers allows only the restricted prod-deploy wrapper with <sha> <incoming>.
           sudo -n /usr/local/sbin/valueor-prod-deploy "$SHA" "$STAGE"
           echo "DONE"

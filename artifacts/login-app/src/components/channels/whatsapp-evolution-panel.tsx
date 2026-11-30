@@ -191,7 +191,7 @@ export function WhatsAppEvolutionPanel({ companyId, onActiveProviderChange }: Pr
     );
   }
 
-  const featureOff = status && !status.featureEnabled;
+  const featureOff = Boolean(status && !status.featureEnabled);
   const isActive = status?.activeProvider === "evolution_api";
   const isOpen = status?.connectionState === "open";
 

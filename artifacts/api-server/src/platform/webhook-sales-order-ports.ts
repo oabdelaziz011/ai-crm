@@ -10,7 +10,6 @@ import {
 } from "@workspace/ai-tool-router";
 import { resolveCompanyActorUserId } from "@workspace/automation-platform";
 import i18next from "i18next";
-import { MetaWhatsAppTransport } from "@login-app/lib/notifications/providers/whatsapp/adapter/meta-whatsapp-transport";
 import { WhatsAppRenderer } from "@login-app/lib/notifications/providers/whatsapp/renderer/whatsapp-renderer";
 import { createWhatsAppProvider } from "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-provider";
 import { createWhatsAppMessagesCommercialPort } from "./whatsapp-messages-commercial-adapter.js";
@@ -62,7 +61,11 @@ export function createWebhookSalesOrderPorts(
 
         const t = i18next.getFixedT("en", "common");
         const renderer = WhatsAppRenderer.fromI18n(t);
-        const provider = createWhatsAppProvider(client, new MetaWhatsAppTransport(), renderer, {
+        const { resolveWhatsAppProviderTransport } = await import(
+          "./resolve-whatsapp-provider-transport.js"
+        );
+        const transport = await resolveWhatsAppProviderTransport(client, input.companyId);
+        const provider = createWhatsAppProvider(client, transport, renderer, {
           whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
         });
         const { data: orderRow } = await client
@@ -156,7 +159,11 @@ export function createWebhookSalesOrderPorts(
         const purpose = customerStatusToWhatsAppPurpose(String(input.status));
         const t = i18next.getFixedT("en", "common");
         const renderer = WhatsAppRenderer.fromI18n(t);
-        const provider = createWhatsAppProvider(client, new MetaWhatsAppTransport(), renderer, {
+        const { resolveWhatsAppProviderTransport } = await import(
+          "./resolve-whatsapp-provider-transport.js"
+        );
+        const transport = await resolveWhatsAppProviderTransport(client, input.companyId);
+        const provider = createWhatsAppProvider(client, transport, renderer, {
           whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
         });
 

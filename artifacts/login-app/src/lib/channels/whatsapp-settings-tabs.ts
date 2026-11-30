@@ -1,0 +1,41 @@
+/**
+ * WhatsApp Settings internal tabs — Meta Cloud vs Evolution API.
+ */
+
+export const WHATSAPP_SETTINGS_TAB_IDS = ["meta", "evolution"] as const;
+
+export type WhatsAppSettingsTabId = (typeof WHATSAPP_SETTINGS_TAB_IDS)[number];
+
+const TAB_SET = new Set<string>(WHATSAPP_SETTINGS_TAB_IDS);
+
+export function isWhatsAppSettingsTab(tab: string): tab is WhatsAppSettingsTabId {
+  return TAB_SET.has(tab);
+}
+
+export function parseWhatsAppSettingsTab(raw: string | null | undefined): WhatsAppSettingsTabId {
+  if (!raw) return "meta";
+  if (isWhatsAppSettingsTab(raw)) return raw;
+  return "meta";
+}
+
+export function resolveWhatsAppSettingsTab(input: {
+  search: string;
+  hash?: string | null;
+}): WhatsAppSettingsTabId {
+  const query = input.search.startsWith("?") ? input.search.slice(1) : input.search;
+  const params = new URLSearchParams(query);
+  const fromQuery = params.get("tab");
+  if (fromQuery) return parseWhatsAppSettingsTab(fromQuery);
+  const hash = (input.hash ?? "").replace(/^#/, "");
+  if (hash === "evolution") return "evolution";
+  if (hash === "meta") return "meta";
+  return "meta";
+}
+
+/** Nest-safe href for WhatsApp Settings local tabs (wouter `~` absolute). */
+export function whatsappSettingsTabHref(tab: WhatsAppSettingsTabId | string): string {
+  const canonical = parseWhatsAppSettingsTab(tab);
+  return `~/dashboard/settings/whatsapp?tab=${canonical}`;
+}
+
+export type ActiveWhatsAppProvider = "meta_cloud" | "evolution_api";

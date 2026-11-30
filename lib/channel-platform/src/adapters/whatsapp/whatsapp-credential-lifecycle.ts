@@ -152,6 +152,13 @@ function extractOwningWabaIdFromPhoneBody(body: Record<string, unknown>): string
 const EXPIRED_SESSION_RE =
   /Session has expired on ([A-Za-z]+,\s+\d{2}-[A-Za-z]{3}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[A-Z]+)/i;
 
+/** Meta codes that mean the token/app no longer has permission for the WhatsApp asset. */
+const META_PERMISSION_DENIED_CODES = new Set([
+  10, // Permission not granted or removed
+  200, // Permission not granted or removed (range start — exact 200 also used)
+  131005, // Access denied — messaging/WABA permission missing or revoked
+]);
+
 export function classifyMetaAuthFailure(input: {
   message?: string | null;
   code?: number | null;
@@ -165,7 +172,12 @@ export function classifyMetaAuthFailure(input: {
   const message = (input.message ?? "Authentication Error").trim() || "Authentication Error";
   const code = input.code ?? null;
   const subcode = input.subcode ?? null;
-  const isAuthFailure = code === 190 || /authenticat|oauth|access token|session has expired/i.test(message);
+  const isAuthFailure =
+    code === 190 ||
+    (typeof code === "number" && META_PERMISSION_DENIED_CODES.has(code)) ||
+    /authenticat|oauth|access token|session has expired|access denied|permission is either not granted/i.test(
+      message,
+    );
 
   if (!isAuthFailure) {
     return { isAuthFailure: false, tokenStatus: "unknown", expiresAt: null, message };
@@ -175,11 +187,16 @@ export function classifyMetaAuthFailure(input: {
     subcode === 463 ||
     /session has expired|token.*(expired|expire)|expired/i.test(message);
 
+  const normalizedMessage =
+    code === 131005 || /access denied/i.test(message)
+      ? "WhatsApp messaging permission was denied by Meta (#131005). Reconnect WhatsApp (Embedded Signup) or restore whatsapp_business_messaging access on the WABA."
+      : message;
+
   return {
     isAuthFailure: true,
     tokenStatus: expired ? "expired" : "invalid",
     expiresAt: expired ? parseMetaExpiryFromMessage(message) : null,
-    message,
+    message: normalizedMessage,
   };
 }
 

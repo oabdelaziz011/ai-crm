@@ -184,8 +184,17 @@ export class WhatsAppApiClient {
     });
 
     if (!response.ok) {
-      const errorMessage =
+      const rawMessage =
         body.error?.error_user_msg ?? body.error?.message ?? `WhatsApp API error (${response.status})`;
+      const errorDetails =
+        body.error && typeof body.error === "object" && body.error !== null
+          ? (body.error as { error_data?: { details?: string } }).error_data?.details
+          : undefined;
+      const errorMessage = formatWhatsAppGraphSendError({
+        code: body.error?.code ?? null,
+        message: rawMessage,
+        details: errorDetails ?? null,
+      });
       console.error("[ERROR] WhatsApp Meta API send failed", {
         companyId: options?.companyId ?? null,
         companyChannelId: options?.companyChannelId ?? null,
@@ -350,4 +359,22 @@ export function mapWhatsAppDeliveryStatus(
   status: "sent" | "delivered" | "read" | "failed",
 ): "sent" | "delivered" | "read" | "failed" {
   return mapMetaDeliveryStatus(status);
+}
+
+/** Map Meta Graph send failures to actionable operator messages. */
+export function formatWhatsAppGraphSendError(input: {
+  code?: number | null;
+  message: string;
+  details?: string | null;
+}): string {
+  const details = input.details?.trim();
+  if (input.code === 131005 || /access denied/i.test(input.message)) {
+    return details
+      ? `WhatsApp messaging permission denied by Meta (#131005): ${details}. Reconnect WhatsApp via Embedded Signup or restore whatsapp_business_messaging on the WABA.`
+      : "WhatsApp messaging permission denied by Meta (#131005). Reconnect WhatsApp via Embedded Signup or restore whatsapp_business_messaging on the WABA.";
+  }
+  if (details && !input.message.includes(details)) {
+    return `${input.message} (${details})`;
+  }
+  return input.message;
 }

@@ -57,6 +57,7 @@ export * from "./ports/telemetry-port.js";
 export * from "./adapters/channel-adapter-registry.js";
 export * from "./adapters/stub-web-chat-adapter.js";
 export * from "./adapters/whatsapp/whatsapp-cloud-adapter.js";
+export * from "./adapters/whatsapp/evolution-aware-whatsapp-adapter.js";
 export * from "./adapters/whatsapp/whatsapp-api-client.js";
 export * from "./adapters/whatsapp/whatsapp-config.js";
 export * from "./adapters/whatsapp/whatsapp-types.js";

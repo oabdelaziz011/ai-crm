@@ -824,6 +824,149 @@ router.post("/whatsapp/:companyChannelId", async (req: Request, res: Response) =
   await processWhatsAppWebhookPost(req, res, companyChannelId);
 });
 
+/**
+ * Evolution API inbound (parallel to Meta). Transforms Evolution payloads into
+ * Meta-shaped envelopes and reuses the existing WhatsApp handler — Meta parsers unchanged.
+ */
+router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response) => {
+  const companyId = routeParam(req.params.companyId);
+  logDiag("post.route.matched", { route: "POST /evolution-whatsapp/:companyId", companyId });
+  try {
+    const {
+      getActiveWhatsAppProvider,
+      loadEvolutionSettings,
+      saveEvolutionSettings,
+    } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
+    const {
+      parseEvolutionInboundMessages,
+      buildMetaShapedWhatsAppWebhook,
+      isEvolutionConnectionUpdate,
+    } = await import("../services/evolution-whatsapp/evolution-to-meta-webhook.js");
+    const { createClient } = await import("@supabase/supabase-js");
+
+    const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) {
+      res.status(503).json({ error: "supabase_unavailable" });
+      return;
+    }
+    const client = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const active = await getActiveWhatsAppProvider(client, companyId);
+    if (active !== "evolution_api") {
+      res.status(202).json({ ok: true, ignored: "evolution_not_active" });
+      return;
+    }
+
+    const rawBody = readRawBody(req);
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(rawBody) as Record<string, unknown>;
+    } catch {
+      payload =
+        req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)
+          ? (req.body as Record<string, unknown>)
+          : {};
+    }
+
+    const settings = await loadEvolutionSettings(client, companyId);
+    const connection = isEvolutionConnectionUpdate(payload);
+    if (connection.state) {
+      const data = payload.data && typeof payload.data === "object" ? (payload.data as Record<string, unknown>) : {};
+      const wuid = String(data.wuid ?? data.ownerJid ?? data.owner ?? "").trim();
+      const phoneFromWuid = wuid.split("@")[0]?.split(":")[0]?.replace(/\D/g, "") || null;
+      await saveEvolutionSettings(client, {
+        ...settings,
+        connectionState: connection.state,
+        phoneNumber: phoneFromWuid || settings.phoneNumber,
+        lastError: null,
+      });
+      if (connection.state === "open") {
+        try {
+          const { ensureEvolutionWhatsAppChannel } = await import(
+            "../services/evolution-whatsapp/ensure-evolution-whatsapp-channel.js"
+          );
+          await ensureEvolutionWhatsAppChannel(client, {
+            companyId,
+            phoneNumber: phoneFromWuid || settings.phoneNumber,
+            instanceName: settings.instanceName,
+          });
+        } catch (channelEnsureError) {
+          console.error("[evolution-whatsapp] ensure channel on open failed", {
+            companyId,
+            error:
+              channelEnsureError instanceof Error
+                ? channelEnsureError.message
+                : String(channelEnsureError),
+          });
+        }
+      }
+      res.status(200).json({ ok: true, connectionState: connection.state });
+      return;
+    }
+
+    const ownerPhone = settings.phoneNumber?.replace(/\D/g, "") || null;
+    const inbound = parseEvolutionInboundMessages(payload, { ownerPhoneDigits: ownerPhone });
+    if (inbound.length === 0) {
+      res.status(200).json({ ok: true, ignored: "no_inbound_messages" });
+      return;
+    }
+
+    let channelRowId: string | null = null;
+    try {
+      const { ensureEvolutionWhatsAppChannel } = await import(
+        "../services/evolution-whatsapp/ensure-evolution-whatsapp-channel.js"
+      );
+      const ensured = await ensureEvolutionWhatsAppChannel(client, {
+        companyId,
+        phoneNumber: settings.phoneNumber,
+        instanceName: settings.instanceName,
+      });
+      channelRowId = ensured.companyChannelId;
+    } catch (channelEnsureError) {
+      console.error("[evolution-whatsapp] ensure channel on inbound failed", {
+        companyId,
+        error:
+          channelEnsureError instanceof Error
+            ? channelEnsureError.message
+            : String(channelEnsureError),
+      });
+    }
+
+    if (!channelRowId) {
+      res.status(404).json({ error: "whatsapp_channel_not_found" });
+      return;
+    }
+    const channelRow = { id: channelRowId };
+
+    const companyChannelId = String(channelRow.id);
+    const phoneNumberId =
+      (settings.phoneNumber ? `evolution:${settings.phoneNumber.replace(/\D/g, "")}` : null) ||
+      (settings.instanceName ? `evolution:${settings.instanceName}` : `evolution:${companyId}`);
+
+    const platform = getWebhookPlatform();
+    for (const message of inbound) {
+      const metaPayload = buildMetaShapedWhatsAppWebhook({
+        message,
+        phoneNumberId,
+        displayPhoneNumber: settings.phoneNumber,
+      });
+      await platform.whatsAppHandler.handlePost({
+        companyChannelId,
+        rawPayload: metaPayload,
+        executeAi: env.webhookExecuteAi,
+      });
+    }
+
+    res.status(200).json({ ok: true, processed: inbound.length });
+  } catch (error) {
+    logger.error({ err: error, companyId }, "Evolution WhatsApp webhook failed");
+    res.status(500).json({ error: "evolution_webhook_failed" });
+  }
+});
+
 router.get("/instagram", async (req: Request, res: Response) => {
   try {
     const platform = getWebhookPlatform();

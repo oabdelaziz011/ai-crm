@@ -83,9 +83,17 @@ export class WhatsAppProvider {
     }
   }
 
+  private isEvolutionTransport(): boolean {
+    return this.transport.provider === "evolution_api";
+  }
+
   async healthCheck(
     companyId: string,
   ): Promise<WhatsAppTransportHealthResult & { enabled: boolean }> {
+    if (this.isEvolutionTransport()) {
+      const result = await this.transport.healthCheck(this.emptyMetaConfig());
+      return { ...result, enabled: true };
+    }
     const settings = await this.settingsRepository.getSecure(companyId);
     if (!settings?.enabled) {
       return {
@@ -113,10 +121,10 @@ export class WhatsAppProvider {
   ): Promise<WhatsAppDeliveryResult> {
     await this.assertCommercialAccess(companyId);
     const settings = await this.settingsRepository.getSecure(companyId);
-    if (!settings?.enabled) {
+    if (!this.isEvolutionTransport() && !settings?.enabled) {
       throw new Error("WhatsApp provider is disabled");
     }
-    this.assertCredentialsSendable(settings);
+    if (settings) this.assertCredentialsSendable(settings);
 
     const outbound = resolveWhatsAppOutboundPhone({ phone: recipientPhone });
     const phoneValidation = outbound.ok
@@ -141,7 +149,7 @@ export class WhatsAppProvider {
     const plan = planSessionFreeformText({
       text,
       sessionWindowOpen,
-      languageCode: settings.defaultLanguage,
+      languageCode: settings?.defaultLanguage ?? "en",
     });
 
     const started = Date.now();
@@ -155,14 +163,14 @@ export class WhatsAppProvider {
           bodyParameters: [],
           fallbackText: plan.text,
         },
-        this.toMetaConfig(settings),
+        settings ? this.toMetaConfig(settings) : this.emptyMetaConfig(),
       );
 
       return {
         queueId: "delivery-dispatch",
         notificationId: null,
         companyId,
-        provider: WHATSAPP_PROVIDER,
+        provider: this.transport.provider,
         status: "completed",
         durationMs: Date.now() - started,
         attempts: 1,
@@ -197,15 +205,58 @@ export class WhatsAppProvider {
   ): Promise<WhatsAppDeliveryResult> {
     await this.assertCommercialAccess(companyId);
     const settings = await this.settingsRepository.getSecure(companyId);
-    if (!settings?.enabled) {
+    if (!this.isEvolutionTransport() && !settings?.enabled) {
       throw new Error("WhatsApp provider is disabled");
     }
-    this.assertCredentialsSendable(settings);
+    if (settings) this.assertCredentialsSendable(settings);
+
+    // Evolution is text-first: Meta templates are Meta-only.
+    if (this.isEvolutionTransport()) {
+      const text = (options?.freeformText ?? "").trim();
+      if (!text) {
+        throw new Error(
+          "Evolution WhatsApp requires freeform text for purpose sends (Meta templates are Meta-only).",
+        );
+      }
+      const outbound = resolveWhatsAppOutboundPhone({ phone: recipientPhone });
+      const phoneValidation = outbound.ok
+        ? validateRecipientPhone(outbound.phone)
+        : { valid: false as const, normalized: null, error: outbound.reason };
+      if (!phoneValidation.valid || !phoneValidation.normalized) {
+        throw new Error(`Invalid recipient phone: ${phoneValidation.error ?? "invalid"}`);
+      }
+      const started = Date.now();
+      const sendResult = await this.transport.send(
+        {
+          to: phoneValidation.normalized,
+          templateKey: null,
+          templateId: null,
+          languageCode: settings?.defaultLanguage ?? "en",
+          bodyParameters: [],
+          fallbackText: text,
+        },
+        settings ? this.toMetaConfig(settings) : this.emptyMetaConfig(),
+      );
+      return {
+        queueId: "purpose-dispatch",
+        notificationId: null,
+        companyId,
+        provider: this.transport.provider,
+        status: "completed",
+        durationMs: Date.now() - started,
+        attempts: 1,
+        lastError: null,
+        recipientPhone,
+        messageId: sendResult.messageId,
+        templateKey: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
 
     const companyTemplate = await resolveCompanyWhatsAppTemplateForPurpose(this.client, {
       companyId,
       purpose,
-      languageCode: settings.defaultLanguage,
+      languageCode: settings!.defaultLanguage,
     });
 
     const plan = planPurposeTemplate({
@@ -219,7 +270,7 @@ export class WhatsAppProvider {
             metaStatus: companyTemplate.metaStatus,
           }
         : null,
-      bindings: settings.templateBindings ?? {},
+      bindings: settings!.templateBindings ?? {},
       approvedTemplates: options?.approvedTemplates,
       text: options?.freeformText,
     });
@@ -243,14 +294,14 @@ export class WhatsAppProvider {
           bodyParameters: plan.bodyParameters,
           fallbackText: plan.text || plan.templateId,
         },
-        this.toMetaConfig(settings),
+        this.toMetaConfig(settings!),
       );
 
       return {
         queueId: "purpose-dispatch",
         notificationId: null,
         companyId,
-        provider: WHATSAPP_PROVIDER,
+        provider: this.transport.provider,
         status: "completed",
         durationMs: Date.now() - started,
         attempts: 1,
@@ -276,10 +327,70 @@ export class WhatsAppProvider {
   async sendTestMessage(companyId: string, recipientPhone: string): Promise<WhatsAppDeliveryResult> {
     await this.assertCommercialAccess(companyId);
     const settings = await this.settingsRepository.getSecure(companyId);
-    if (!settings?.enabled) {
+    if (!this.isEvolutionTransport() && !settings?.enabled) {
       throw new Error("WhatsApp provider is disabled");
     }
-    this.assertCredentialsSendable(settings);
+    if (settings) this.assertCredentialsSendable(settings);
+
+    // D5.1 — test messages use canonical outbound resolution (no Egypt-guess).
+    const outbound = resolveWhatsAppOutboundPhone({ phone: recipientPhone });
+    const phoneValidation = outbound.ok
+      ? validateRecipientPhone(outbound.phone)
+      : { valid: false as const, normalized: null, error: outbound.reason };
+    if (!phoneValidation.valid || !phoneValidation.normalized) {
+      throw new Error(`Invalid recipient phone: ${phoneValidation.error ?? "invalid"}`);
+    }
+
+    if (this.isEvolutionTransport()) {
+      const started = Date.now();
+      try {
+        const sendResult = await this.transport.send(
+          {
+            to: phoneValidation.normalized,
+            templateKey: null,
+            templateId: null,
+            languageCode: "en",
+            bodyParameters: [],
+            fallbackText: "WhatsApp connection test",
+          },
+          settings ? this.toMetaConfig(settings) : this.emptyMetaConfig(),
+        );
+        const result: WhatsAppDeliveryResult = {
+          queueId: "test",
+          notificationId: null,
+          companyId,
+          provider: this.transport.provider,
+          status: "completed",
+          durationMs: Date.now() - started,
+          attempts: 1,
+          lastError: null,
+          recipientPhone,
+          messageId: sendResult.messageId,
+          templateKey: null,
+          timestamp: new Date().toISOString(),
+        };
+        await this.deliveryLogRepository.append(result);
+        return result;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const result: WhatsAppDeliveryResult = {
+          queueId: "test",
+          notificationId: null,
+          companyId,
+          provider: this.transport.provider,
+          status: "failed",
+          durationMs: Date.now() - started,
+          attempts: 1,
+          lastError: message,
+          recipientPhone,
+          messageId: null,
+          templateKey: null,
+          timestamp: new Date().toISOString(),
+        };
+        await this.deliveryLogRepository.append(result);
+        throw error;
+      }
+    }
 
     const companyTemplate = await resolveCompanyWhatsAppTemplateForPurpose(this.client, {
       companyId,
@@ -300,15 +411,6 @@ export class WhatsAppProvider {
       text: "WhatsApp connection test",
     });
 
-    // D5.1 — test messages use canonical outbound resolution (no Egypt-guess).
-    const outbound = resolveWhatsAppOutboundPhone({ phone: recipientPhone });
-    const phoneValidation = outbound.ok
-      ? validateRecipientPhone(outbound.phone)
-      : { valid: false as const, normalized: null, error: outbound.reason };
-    if (!phoneValidation.valid || !phoneValidation.normalized) {
-      throw new Error(`Invalid recipient phone: ${phoneValidation.error ?? "invalid"}`);
-    }
-
     const started = Date.now();
     try {
       const sendResult = await this.transport.send(
@@ -320,7 +422,7 @@ export class WhatsAppProvider {
           bodyParameters: plan.bodyParameters,
           fallbackText: plan.text || "WhatsApp connection test",
         },
-        this.toMetaConfig(settings),
+        this.toMetaConfig(settings!),
       );
 
       const result: WhatsAppDeliveryResult = {
@@ -371,7 +473,11 @@ export class WhatsAppProvider {
 
   async processPending(companyId: string, limit = 25): Promise<WhatsAppProviderProcessResult> {
     const settings = await this.settingsRepository.getSecure(companyId);
-    if (!settings?.enabled) {
+    // Evolution can drain the queue when active even if Meta "enabled" is off.
+    if (!settings) {
+      return { processed: 0, completed: 0, failed: 0, results: [] };
+    }
+    if (!settings.enabled && !this.isEvolutionTransport()) {
       return { processed: 0, completed: 0, failed: 0, results: [] };
     }
 
@@ -637,7 +743,18 @@ export class WhatsAppProvider {
     );
   }
 
+  private emptyMetaConfig(): MetaWhatsAppConfig {
+    return {
+      accessToken: "",
+      phoneNumberId: "",
+      businessAccountId: "",
+      webhookVerifyToken: "",
+      defaultLanguage: "en",
+    };
+  }
+
   private assertCredentialsSendable(settings: CompanyWhatsAppSettings): void {
+    if (this.isEvolutionTransport()) return;
     if (settings.tokenStatus === "missing" || !settings.hasAccessToken) {
       throw new Error(
         "WhatsApp access token is missing. Update Settings → WhatsApp credentials.",

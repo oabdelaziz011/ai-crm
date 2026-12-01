@@ -317,6 +317,7 @@ export function TicketCloseNotifyDialog({
                   <SelectContent>
                     <SelectItem value="en">{t("tickets.closeNotify.languageEn")}</SelectItem>
                     <SelectItem value="ar">{t("tickets.closeNotify.languageAr")}</SelectItem>
+                    <SelectItem value="de">{t("tickets.closeNotify.languageDe")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

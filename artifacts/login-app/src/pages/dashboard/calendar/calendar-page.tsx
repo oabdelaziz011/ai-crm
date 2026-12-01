@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "wouter";
@@ -66,7 +66,7 @@ const INTERACTIVE_VIEWS = new Set(["day", "week", "timeline"]);
 
 export function CalendarPage() {
   const { t, i18n } = useTranslation("common");
-  const dateLocale = i18n.language?.startsWith("ar") ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(i18n.language);
   const { toast } = useToast();
   const { profile, user } = useAuth();
   const { openCustomerProfile } = useCustomerProfile();

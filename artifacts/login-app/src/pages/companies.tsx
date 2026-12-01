@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { format } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import {
   ArrowDown,
   ArrowUp,
@@ -196,7 +196,7 @@ export function CompaniesPage() {
   const [convertSubscription, setConvertSubscription] = useState<CompanySubscription | null>(null);
   const [resetAdminPasswordCompany, setResetAdminPasswordCompany] = useState<Company | null>(null);
 
-  const dateLocale = i18n.language?.startsWith("ar") ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(i18n.language);
   const dash = t("companies.table.dash");
   const capabilities = {
     canView,

@@ -12,11 +12,11 @@ import { LoginProductShowcase } from "@/components/auth/login-product-showcase";
 import { LoginDashboardPreview } from "@/components/auth/login-dashboard-preview";
 import { Button } from "@/components/ui/button";
 import {
-  cacheAppLanguage,
   isAppLanguage,
   SUPPORTED_APP_LANGUAGES,
   type AppLanguage,
 } from "@/lib/i18n/resolve-app-language";
+import { markLoginLanguageChoice } from "@/lib/i18n/login-language-choice";
 import { cn } from "@/lib/utils";
 
 const RTL_LANGUAGES = new Set(["ar"]);
@@ -76,7 +76,7 @@ function LoginLanguageToggle() {
                 : "bg-transparent text-white/75 hover:bg-white/10 hover:text-white",
             )}
             onClick={() => {
-              cacheAppLanguage(language);
+              markLoginLanguageChoice(language);
               void i18n.changeLanguage(language);
             }}
           >

@@ -22,7 +22,8 @@ export function requireClientEnv(name: string): string {
   if (value) return value;
 
   // Node/tsx unit tests do not populate import.meta.env; allow process.env fallback off-browser only.
-  if (typeof window === "undefined" && typeof process !== "undefined") {
+  const browserGlobal = globalThis as typeof globalThis & { window?: unknown };
+  if (typeof browserGlobal.window === "undefined" && typeof process !== "undefined") {
     const fromProcess = process.env[name]?.trim();
     if (fromProcess) return fromProcess;
   }

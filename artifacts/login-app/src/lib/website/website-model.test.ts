@@ -59,19 +59,34 @@ const base: WebsiteSaveInput = {
 };
 
 describe("website save plan", () => {
-  it("reserves the slug host and opens chat only on the current preview origin", () => {
+  it("uses production apex origin first and keeps local preview only as optional", () => {
     const result = planWebsiteSave(base);
     assert.equal(result.ok, true);
     if (!result.ok) return;
     assert.equal(result.plan.portal.slug, "dr-ahmed");
     assert.equal(reservedWebsiteHost(result.plan.portal.slug), "dr-ahmed.valueor.site");
     assert.deepEqual(result.plan.widget?.allowedOrigins, [
-      "http://localhost:5173",
+      "https://valueor.org",
       "https://dr-ahmed.valueor.site",
+      "http://localhost:5173",
     ]);
+    assert.equal(result.plan.widget?.allowedOrigins?.[0], "https://valueor.org");
+    assert.ok(!result.plan.widget?.allowedOrigins?.includes("https://www.valueor.org"));
+    assert.ok(!result.plan.widget?.allowedOrigins?.includes("https://app.valueor.org"));
     assert.equal(result.plan.widget?.provision, true);
     assert.equal(result.plan.widget?.enabled, true);
     assert.equal(result.plan.page.published, true);
+  });
+
+  it("does not use the dashboard host as the primary website origin", () => {
+    const result = planWebsiteSave({ ...base, origin: "https://app.valueor.org" });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.deepEqual(result.plan.widget?.allowedOrigins, [
+      "https://valueor.org",
+      "https://dr-ahmed.valueor.site",
+    ]);
+    assert.equal(result.plan.widget?.allowedOrigins?.[0], "https://valueor.org");
   });
 
   it("refuses a public site when the page feature or a published employee is missing", () => {

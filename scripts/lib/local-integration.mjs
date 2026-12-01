@@ -14,7 +14,8 @@ export const PRODUCTION_TUNNEL_NAME = "vaultos-webhook";
 export const PRODUCTION_WEBHOOK_HOSTNAME = "webhook.valueor.org";
 export const LOCAL_INTEGRATION_ENV_FILE = ".env.local.integration";
 export const LOCAL_API_PORT = 3001;
-export const LOCAL_API_ORIGIN = `http://localhost:${LOCAL_API_PORT}`;
+/** Prefer IPv4 loopback so Windows browsers that resolve localhost→::1 still reach the API. */
+export const LOCAL_API_ORIGIN = `http://127.0.0.1:${LOCAL_API_PORT}`;
 
 /**
  * Resolve the Local Vite browser → api-server origin.

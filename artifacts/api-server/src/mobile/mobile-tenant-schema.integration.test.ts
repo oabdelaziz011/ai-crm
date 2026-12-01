@@ -69,34 +69,29 @@ describe("mobile tenant schema local integration", () => {
     assert.equal(company.rowCount, 1);
     const row = company.rows[0];
 
+    const companyRow = {
+      id: String(row.id),
+      name: row.name == null ? null : String(row.name),
+      status: row.status == null ? null : String(row.status),
+      approvalStatus: row.approval_status == null ? null : String(row.approval_status),
+      subdomain: row.subdomain == null ? null : String(row.subdomain),
+    };
     const member = decideMobileAccess({
       hostname,
-      company: {
-        id: row.id,
-        name: row.name,
-        status: row.status,
-        approvalStatus: row.approval_status,
-        subdomain: row.subdomain,
-      },
-      profileCompanyId: row.id,
+      company: companyRow,
+      profileCompanyId: companyRow.id,
       isSuperAdmin: false,
       hasLiveAdminContext: false,
     });
     assert.equal(member.ok, true);
     if (member.ok) {
       assert.equal(member.scope, "tenant");
-      assert.equal(member.company?.id, row.id);
+      assert.equal(member.company?.id, companyRow.id);
     }
 
     const foreign = decideMobileAccess({
       hostname,
-      company: {
-        id: row.id,
-        name: row.name,
-        status: row.status,
-        approvalStatus: row.approval_status,
-        subdomain: row.subdomain,
-      },
+      company: companyRow,
       profileCompanyId: "d0000010-0001-4001-8001-000000000003",
       isSuperAdmin: false,
       hasLiveAdminContext: false,

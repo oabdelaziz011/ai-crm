@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { CalendarEvent } from "@/lib/calendar/types/calendar-event";
@@ -58,7 +58,7 @@ export function CalendarWeekView({
   canCreate,
 }: CalendarWeekViewProps) {
   const { i18n } = useTranslation("common");
-  const dateLocale = i18n.language?.startsWith("ar") ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(i18n.language);
   const scrollRef = useRef<HTMLDivElement>(null);
   const weekDates = useMemo(
     () => buildWeekDates(startDate, endDate),

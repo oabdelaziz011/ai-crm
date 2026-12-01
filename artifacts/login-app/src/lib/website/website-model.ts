@@ -985,6 +985,12 @@ export function normalizeWebsiteSlug(raw: string): string | null {
   return slug;
 }
 
+/**
+ * Primary public marketing site origin for production Web Chat.
+ * Dashboard hosts (e.g. app.*) and www must never replace this as the primary allow-list entry.
+ */
+export const PRODUCTION_WEBSITE_ORIGIN = "https://valueor.org";
+
 /** Same origin shape the widget allow-list accepts. Reserved hosts are not added here. */
 export function canonicalWebsiteOrigin(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -1006,6 +1012,35 @@ export function canonicalWebsiteOrigin(raw: string | null | undefined): string |
   }
   const origin = `${url.protocol}//${host}${url.port ? `:${url.port}` : ""}`;
   return origin.length <= 253 ? origin : null;
+}
+
+function isLocalPreviewOrigin(origin: string | null): boolean {
+  return Boolean(
+    origin && (origin.startsWith("http://localhost:") || origin === "http://localhost"
+      || origin.startsWith("http://127.0.0.1:") || origin === "http://127.0.0.1"),
+  );
+}
+
+/** Build the widget allow-list: production apex first; never www; never dashboard hosts. */
+export function buildWebsiteChatAllowedOrigins(input: {
+  slug: string;
+  previewOrigin: string | null;
+}): string[] {
+  const primary = canonicalWebsiteOrigin(PRODUCTION_WEBSITE_ORIGIN);
+  const reserved = input.slug ? canonicalWebsiteOrigin(`https://${reservedWebsiteHost(input.slug)}`) : null;
+  const local = isLocalPreviewOrigin(input.previewOrigin) ? input.previewOrigin : null;
+  return Array.from(
+    new Set(
+      [primary, reserved, local].filter((value): value is string => Boolean(value)),
+    ),
+  ).filter((origin) => {
+    const host = canonicalWebsiteOrigin(origin);
+    if (!host) return false;
+    // Hard exclusions for production Web Chat allow-list
+    if (host === "https://www.valueor.org") return false;
+    if (host === "https://app.valueor.org") return false;
+    return true;
+  });
 }
 
 export function reservedWebsiteHost(slug: string): string {
@@ -1042,14 +1077,16 @@ export function planWebsiteSave(
   const blockers: WebsitePublishBlocker[] = [];
   if (!slug) blockers.push("slug_invalid");
 
-  const origin = canonicalWebsiteOrigin(input.origin);
+  const previewOrigin = canonicalWebsiteOrigin(input.origin);
+  const productionOrigin = canonicalWebsiteOrigin(PRODUCTION_WEBSITE_ORIGIN);
   const chatOn = input.sections.chat;
   const content = sanitizeWebsiteContent(input.content);
   const workflowReply = content.chat.responseMode === "workflow";
   if (input.publish) {
     if (!input.pageFeature) blockers.push("page_feature_off");
     if (chatOn && !input.chatFeature) blockers.push("chat_feature_off");
-    if (chatOn && !origin) blockers.push("origin_invalid");
+    // Primary allow-list origin is always the production marketing site, not the dashboard host.
+    if (chatOn && !productionOrigin) blockers.push("origin_invalid");
     if (chatOn && workflowReply && !content.chat.workflowId) blockers.push("workflow_required");
     if (chatOn && !workflowReply && !input.aiEmployeeId) blockers.push("ai_employee_required");
   }
@@ -1057,11 +1094,9 @@ export function planWebsiteSave(
 
   const activateChat = Boolean(input.publish && chatOn);
   const keepWidget = Boolean(input.widgetId) || (chatOn && input.chatFeature);
-  const reservedOrigin = slug ? `https://${reservedWebsiteHost(slug)}` : null;
-  const allowedOrigins =
-    activateChat && origin
-      ? Array.from(new Set([origin, reservedOrigin].filter((value): value is string => Boolean(value))))
-      : [];
+  const allowedOrigins = activateChat
+    ? buildWebsiteChatAllowedOrigins({ slug, previewOrigin })
+    : [];
   const widget: WebsiteWidgetPlan | null = keepWidget
     ? {
         id: input.widgetId,

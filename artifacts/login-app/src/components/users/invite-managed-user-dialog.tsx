@@ -307,6 +307,31 @@ export function InviteManagedUserDialog({
               />
             </div>
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className="text-sm text-muted-foreground">{t("users.form.language")}</label>
+                <select
+                  value={form.preferredLanguage}
+                  onChange={(e) =>
+                    setForm((c) => ({ ...c, preferredLanguage: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-white/10 bg-background/50 px-3 py-2.5 text-sm outline-none focus:border-primary/40"
+                >
+                  <option value="en">{t("languages.english")}</option>
+                  <option value="ar">{t("languages.arabic")}</option>
+                  <option value="de">{t("languages.german")}</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm text-muted-foreground">{t("users.form.timezone")}</label>
+                <Input
+                  value={form.timezone}
+                  onChange={(e) => setForm((c) => ({ ...c, timezone: e.target.value }))}
+                  placeholder="UTC"
+                />
+              </div>
+            </div>
+
             <div className="space-y-2">
               <label className="text-sm text-muted-foreground">{t("users.form.role")}</label>
               {companyHasNoRoles ? (

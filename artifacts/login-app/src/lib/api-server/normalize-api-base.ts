@@ -10,14 +10,13 @@ export function normalizeApiBase(base: string): string {
 }
 
 function readApiServerRootUrl(): string {
-  const runtimeEnv =
-    typeof import.meta !== "undefined" && import.meta.env && typeof import.meta.env === "object"
-      ? (import.meta.env as Record<string, string | undefined>)
-      : undefined;
-  const fromVite = runtimeEnv?.VITE_API_SERVER_URL?.trim() ?? "";
+  const viteEnv = (import.meta as ImportMeta & { env?: Record<string, unknown> }).env;
+  const fromVite =
+    typeof viteEnv?.VITE_API_SERVER_URL === "string" ? viteEnv.VITE_API_SERVER_URL.trim() : "";
   if (fromVite) return fromVite;
 
-  if (typeof window === "undefined" && typeof process !== "undefined") {
+  const browserGlobal = globalThis as typeof globalThis & { window?: unknown };
+  if (typeof browserGlobal.window === "undefined" && typeof process !== "undefined") {
     return process.env.VITE_API_SERVER_URL?.trim() ?? "";
   }
 

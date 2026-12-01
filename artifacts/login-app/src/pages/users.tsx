@@ -765,7 +765,8 @@ export function UsersPage() {
                 >
                   <option value="en">{t("languages.english")}</option>
                   <option value="ar">{t("languages.arabic")}</option>
-                </select>
+                  <option value="de">{t("languages.german")}</option>
+                                                  </select>
               </div>
               <div className="space-y-2">
                 <label className="text-sm text-muted-foreground">{t("users.form.timezone")}</label>
@@ -983,6 +984,7 @@ export function UsersPage() {
                   >
                     <option value="en">{t("languages.english")}</option>
                     <option value="ar">{t("languages.arabic")}</option>
+                    <option value="de">{t("languages.german")}</option>
                   </select>
                 </div>
                 <div className="space-y-2">

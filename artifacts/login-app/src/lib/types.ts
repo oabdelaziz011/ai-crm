@@ -367,8 +367,8 @@ export type BookingUpdate = Partial<BookingInsert>;
 export type InvoiceInsert = Omit<Invoice, "id" | "user_id" | "created_at" | "updated_at" | "customers">;
 export type InvoiceUpdate = Partial<InvoiceInsert>;
 
-export type AiAssistantLanguage = "en" | "ar";
-export type AiAssistantResponseLanguage = "en" | "ar" | "system";
+export type AiAssistantLanguage = "en" | "ar" | "de";
+export type AiAssistantResponseLanguage = "en" | "ar" | "de" | "system";
 export type AiAssistantProvider = "openai" | "anthropic" | "google" | "azure";
 export type AiAssistantTone = "friendly" | "professional" | "formal";
 

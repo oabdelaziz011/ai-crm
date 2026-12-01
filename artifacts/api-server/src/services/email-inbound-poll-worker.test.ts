@@ -6,7 +6,7 @@ import {
   resolveEmailInboundPollExecuteAi,
   resolveEmailInboundPollIntervalMs,
   startEmailInboundPollWorker,
-} from "./email-inbound-poll-worker.ts";
+} from "./email-inbound-poll-worker.js";
 
 describe("email-inbound-poll-worker", () => {
   const originalEnv = { ...process.env };

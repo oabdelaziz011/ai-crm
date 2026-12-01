@@ -72,6 +72,9 @@ const service = createPublicWebChatService({
 const app = express();
 app.use(express.json({ limit: "32kb" }));
 app.use(PUBLIC_WEB_CHAT_ROUTE_PREFIX, createPublicWebChatRouter({ resolveService: () => service }));
+app.get("/__harness/sandbox-llm", (_req, res) => {
+  res.json({ invocations: getSandboxE2EInvocations() });
+});
 app.post("/__harness/sandbox-llm/reset", (_req, res) => {
   resetSandboxE2EInvocations();
   setSandboxE2EForcedFailures(0);

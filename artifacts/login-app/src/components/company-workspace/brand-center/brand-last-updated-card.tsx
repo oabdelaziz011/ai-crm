@@ -1,5 +1,5 @@
 import { formatDistanceToNow } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { useTranslation } from "react-i18next";
 import { useBrandLastUpdated } from "@/hooks/company-workspace/use-brand-last-updated";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ export function BrandLastUpdatedCard({ companyId, className }: Props) {
 
   if (isLoading || isError || !data) return null;
 
-  const locale = i18n.language.startsWith("ar") ? ar : enUS;
+  const locale = resolveDateFnsLocale(i18n.language);
   const relative = formatDistanceToNow(new Date(data.updatedAt), {
     addSuffix: true,
     locale,

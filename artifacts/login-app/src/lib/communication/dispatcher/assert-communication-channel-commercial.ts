@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resolveChannelCommercialFeatureCode } from "../../billing/feature-code-map.ts";
+import { resolveChannelCommercialFeatureCode } from "../../billing/feature-code-map";
 import {
   FeatureNotEntitledError,
   requireCompanyFeature,
-} from "../../billing/require-company-feature.ts";
+} from "../../billing/require-company-feature";
 
 /**
  * Non-sellable CommunicationDispatcher channels — no commercial transport SKU.

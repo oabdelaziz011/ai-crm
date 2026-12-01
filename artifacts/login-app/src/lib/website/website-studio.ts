@@ -2,6 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchChannelWorkflowBinding, saveChannelWorkflowBinding } from "@/lib/channel-workflow-binding/channel-workflow-binding-repository";
 import { hasCompanyFeature } from "@/lib/billing/company-feature-entitlement-service";
 import {
+  PRODUCTION_WEBSITE_ORIGIN,
+  buildWebsiteChatAllowedOrigins,
   defaultWebsiteContent,
   defaultWebsiteSections,
   emptyWebsiteGallery,
@@ -201,7 +203,21 @@ async function ensureWidget(
     ai_employee_id: widget.aiEmployeeId,
     config,
   };
-  if (widget.allowedOrigins.length > 0) patch.allowed_origins = widget.allowedOrigins;
+  // When enabling chat, always persist production apex origin; never dashboard/www hosts.
+  if (widget.enabled) {
+    const origins = widget.allowedOrigins.length > 0
+      ? widget.allowedOrigins
+      : buildWebsiteChatAllowedOrigins({ slug: plan.portal.slug, previewOrigin: null });
+    patch.allowed_origins = Array.from(
+      new Set([PRODUCTION_WEBSITE_ORIGIN, ...origins].filter((value) => {
+        return value !== "https://www.valueor.org" && value !== "https://app.valueor.org";
+      })),
+    );
+  } else if (widget.allowedOrigins.length > 0) {
+    patch.allowed_origins = widget.allowedOrigins.filter((value) => {
+      return value !== "https://www.valueor.org" && value !== "https://app.valueor.org";
+    });
+  }
   const { error } = await client.from("web_chat_widgets").update(patch).eq("id", widgetId).eq("company_id", companyId);
   if (error) throw new Error(error.message);
   return widgetId;

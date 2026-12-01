@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { Download, RefreshCw } from "lucide-react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -36,7 +36,7 @@ export function OperationsHeader({
   exportDisabled,
 }: OperationsHeaderProps) {
   const { t, i18n } = useTranslation("common");
-  const dateLocale = i18n.language?.startsWith("ar") ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(i18n.language);
   const fieldClass = "h-9 rounded-md border border-border bg-background px-3 text-sm";
 
   const presets: { id: OperationsDatePreset; label: string }[] = [

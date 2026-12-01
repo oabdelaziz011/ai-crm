@@ -488,7 +488,9 @@ export function Quote360Workspace({
 
   useEffect(() => {
     const lang = (quote?.language || "en").toLowerCase();
-    setPreviewLanguage(lang === "ar" ? "ar" : lang === "en" ? "en" : "en");
+    setPreviewLanguage(
+      lang === "ar" ? "ar" : lang === "de" ? "de" : lang === "en" ? "en" : "en",
+    );
   }, [quote?.id, quote?.language]);
 
   const filteredProducts = useMemo(() => {
@@ -535,7 +537,12 @@ export function Quote360Workspace({
       SUPPORTED_APP_LANGUAGES.map((code) => ({
         code,
         label: t(`languages.${code}`, {
-          defaultValue: code === "ar" ? t("languages.arabic") : t("languages.english"),
+          defaultValue:
+            code === "ar"
+              ? t("languages.arabic")
+              : code === "de"
+                ? t("languages.german")
+                : t("languages.english"),
         }),
       })),
     [t],
@@ -670,7 +677,10 @@ export function Quote360Workspace({
         });
       })
       .catch((error: unknown) => {
-        setPreviewLanguage((quote.language || "en").toLowerCase() === "ar" ? "ar" : "en");
+        setPreviewLanguage((() => {
+          const lang = (quote.language || "en").toLowerCase();
+          return lang === "ar" ? "ar" : lang === "de" ? "de" : "en";
+        })());
         toast({
           variant: "destructive",
           title: t("opportunities360.quoteTabs.languageFailed", {

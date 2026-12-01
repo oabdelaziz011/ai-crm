@@ -4,7 +4,7 @@ import type {
   TimelineReadModel,
   TimelineQueryOptions,
 } from "@workspace/application-layer";
-import { customerTimelineService } from "@/lib/customer-timeline";
+import { customerTimelineService } from "@/lib/customer-timeline/timeline-service";
 import type { LoginAppPortContext } from "./customer-read-port-adapter.js";
 
 function resolveTimelineOptions(options?: TimelineQueryOptions | number) {

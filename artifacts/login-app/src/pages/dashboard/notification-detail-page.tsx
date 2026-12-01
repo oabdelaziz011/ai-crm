@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { useEffect, useMemo, useRef } from "react";
 import { ArrowLeft, Archive, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +22,7 @@ export function NotificationDetailPage() {
   const [, params] = useRoute("/notifications/:notificationId");
   const notificationId = params?.notificationId ?? null;
   const companyId = company?.id ?? null;
-  const dateLocale = i18n.language === "ar" ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(i18n.language);
   const markedRef = useRef<string | null>(null);
 
   const { data: notification, isLoading, error } = useNotificationById(companyId, notificationId);

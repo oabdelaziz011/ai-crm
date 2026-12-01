@@ -1,5 +1,5 @@
 import { format, formatDistanceToNow } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import type { TFunction } from "i18next";
 import type { EnrichedAuditLog } from "@/lib/types";
 import {
@@ -21,7 +21,7 @@ export type LookupContext = {
 };
 
 function getDateLocale(language: string) {
-  return language.startsWith("ar") ? ar : enUS;
+  return resolveDateFnsLocale(language);
 }
 
 const KNOWN_ROLE_KEYS = new Set([

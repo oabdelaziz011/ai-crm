@@ -18,7 +18,7 @@ type OutboundValidationFail = (input: {
   responseBody: unknown;
   rootCause: string;
   layer?: string;
-}) => void;
+}) => void | never;
 
 declare global {
   // eslint-disable-next-line no-var

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deriveCustomerTags } from "@/lib/customer-workspace/customer-workspace-utils";
+import { deriveCustomerTags } from "@/lib/customer-workspace/derive-customer-tags";
 import { CUSTOMER_LIST_COLUMNS } from "@/lib/crm/crm-query-columns";
 import { CRM_LIST_MAX_ROWS } from "@/lib/crm/crm-list-config";
 import { createBranchServices } from "@/lib/company/branches";

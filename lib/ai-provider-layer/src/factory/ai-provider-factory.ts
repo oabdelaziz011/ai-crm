@@ -12,6 +12,7 @@ import {
   type AIProvider,
   type AIProviderAdapterRegistry,
 } from "../providers/provider-contract.js";
+import { createGeminiChatAdapter } from "../providers/gemini-chat-adapter.js";
 import { createOpenAIChatAdapter } from "../providers/openai-chat-adapter.js";
 import { createStubAdapters } from "../providers/stub-adapters.js";
 
@@ -75,6 +76,25 @@ export function createDefaultAIProviderFactory(
     createAIProviderAdapterRegistry({
       ...stubAdapters,
       openai: (configuration) => createOpenAIChatAdapter(configuration),
+      // Mistral Small uses the OpenAI-compatible Chat Completions API — reuse adapter, no duplicate service.
+      mistral: (configuration) =>
+        createOpenAIChatAdapter(
+          {
+            model: "mistral-small-latest",
+            ...configuration,
+            baseUrl:
+              typeof configuration.baseUrl === "string" && configuration.baseUrl.trim()
+                ? configuration.baseUrl
+                : "https://api.mistral.ai/v1",
+          },
+          {
+            providerKey: "mistral",
+            defaultBaseUrl: "https://api.mistral.ai/v1",
+            defaultModel: "mistral-small-latest",
+            apiKeyEnvVar: "MISTRAL_API_KEY",
+          },
+        ),
+      gemini: (configuration) => createGeminiChatAdapter(configuration),
     }),
   );
 }

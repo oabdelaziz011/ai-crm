@@ -4,10 +4,10 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import pg from "../../../../../lib/db/node_modules/pg/lib/index.js";
+import { Client } from "pg";
 
 const LOCAL_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const db = new pg.Client({ connectionString: LOCAL_DB_URL });
+const db = new Client({ connectionString: LOCAL_DB_URL });
 
 async function consume(key: string, limit = 10, windowMs = 60_000) {
   const row = await db.query(`select public.web_chat_rate_limit_consume($1, $2, $3) as d`, [key, limit, windowMs]);
@@ -24,14 +24,14 @@ describe("Phase 2.3 shared web_chat_rate_limit_consume (live local)", () => {
 
   it("enforces the limit and shares state across connections", async () => {
     const key = `p23-share-${Date.now()}`;
-    const other = new pg.Client({ connectionString: LOCAL_DB_URL });
+    const other = new Client({ connectionString: LOCAL_DB_URL });
     await other.connect();
     try {
       const a = await consume(key, 2);
       const b = await other.query(`select public.web_chat_rate_limit_consume($1, 2, 60000) as d`, [key]);
       const c = await consume(key, 2);
       assert.equal(a.allowed, true);
-      assert.equal(b.rows[0].d.allowed, true);
+      assert.equal((b.rows[0].d as { allowed: boolean }).allowed, true);
       assert.equal(c.allowed, false);
     } finally {
       await other.end();
@@ -42,20 +42,25 @@ describe("Phase 2.3 shared web_chat_rate_limit_consume (live local)", () => {
     const key = `p23-race-${Date.now()}`;
     const clients = await Promise.all(
       Array.from({ length: 20 }, async () => {
-        const extra = new pg.Client({ connectionString: LOCAL_DB_URL });
+        const extra = new Client({ connectionString: LOCAL_DB_URL });
         await extra.connect();
         return extra;
       }),
     );
     try {
       const results = await Promise.all(
-        clients.map((extra) => extra.query(`select public.web_chat_rate_limit_consume($1, 8, 60000) as d`, [key])),
+        clients.map((extra: Client) =>
+          extra.query(`select public.web_chat_rate_limit_consume($1, 8, 60000) as d`, [key]),
+        ),
       );
-      const allowed = results.filter((row) => row.rows[0].d.allowed).length;
+      const allowed = results.filter((row) => {
+        const decision = row.rows[0]?.d as { allowed?: boolean } | undefined;
+        return decision?.allowed === true;
+      }).length;
       assert.equal(allowed, 8);
       assert.equal(results.length - allowed, 12);
     } finally {
-      await Promise.all(clients.map((extra) => extra.end()));
+      await Promise.all(clients.map((extra: Client) => extra.end()));
     }
   });
 });

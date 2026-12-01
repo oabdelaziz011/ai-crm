@@ -61,6 +61,7 @@ function enabledSettings(companyId: string): CompanyWhatsAppSettings {
     lastAuthError: null,
     lastAuthErrorAt: null,
     lastAuthErrorCode: null,
+    webhookCallbackUrl: "",
   };
 }
 

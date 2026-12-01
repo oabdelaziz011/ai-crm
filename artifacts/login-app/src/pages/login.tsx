@@ -14,6 +14,9 @@ import { useAuth } from "@/context/auth-context";
 import { useAuthErrorMessage } from "@/hooks/use-auth-error-message";
 import { hasPendingPasswordSetupIntent, RESET_PASSWORD_PATH } from "@/lib/auth-redirect";
 import { useTranslation } from "react-i18next";
+import { persistPreferredLanguage } from "@/lib/i18n/persist-preferred-language";
+import { markLoginLanguageChoice } from "@/lib/i18n/login-language-choice";
+import { isAppLanguage } from "@/lib/i18n/resolve-app-language";
 import { cn } from "@/lib/utils";
 
 /** Login-panel controls — scaled for premium desktop proportions. */
@@ -27,7 +30,7 @@ type LoginFormValues = {
 };
 
 export default function Login() {
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { user, isLoading, signIn } = useAuth();
@@ -59,6 +62,21 @@ export default function Login() {
     if (error) {
       form.setError("root", { message: authErrorMessage(error) });
     } else {
+      // Keep the language chosen on the login page after auth (DB + cache).
+      try {
+        const lang = isAppLanguage(i18n.language)
+          ? i18n.language
+          : i18n.language?.toLowerCase().startsWith("ar")
+            ? "ar"
+            : i18n.language?.toLowerCase().startsWith("de")
+              ? "de"
+              : "en";
+        markLoginLanguageChoice(lang);
+        await persistPreferredLanguage(lang);
+        await i18n.changeLanguage(lang);
+      } catch {
+        /* language sync is best-effort */
+      }
       toast({
         title: t("auth.login.successTitle"),
         description: t("auth.login.successDescription"),

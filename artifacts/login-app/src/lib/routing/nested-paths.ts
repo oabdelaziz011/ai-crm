@@ -1,4 +1,4 @@
-import { isUuidSegment } from "@/lib/billing/subscription-status-display";
+import { isUuidSegment } from "@/lib/routing/is-uuid-segment";
 
 /**
  * # Routing standard — nest-relative only

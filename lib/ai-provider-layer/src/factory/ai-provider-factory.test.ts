@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AIProviderFactory } from "../factory/ai-provider-factory.js";
+import { AIProviderFactory, createDefaultAIProviderFactory } from "../factory/ai-provider-factory.js";
 import {
   AIProviderConfigurationError,
   AIProviderDisabledError,
@@ -205,6 +205,25 @@ describe("AIProviderFactory", () => {
       "azure_openai",
       "claude",
       "gemini",
+      "ollama",
+      "openai",
+    ]);
+  });
+
+  it("default factory registers live openai, gemini, and mistral adapters", () => {
+    const { definitions } = createMemoryEnvironment();
+    const definitionRepository = {
+      listActive: async () => definitions.filter((item) => item.is_active),
+      listAll: async () => definitions,
+      findById: async (id: string) => definitions.find((item) => item.id === id) ?? null,
+      findByKey: async (key: string) => definitions.find((item) => item.key === key) ?? null,
+    };
+    const factory = createDefaultAIProviderFactory(definitionRepository);
+    assert.deepEqual(factory.getSupportedProviderKeys().sort(), [
+      "azure_openai",
+      "claude",
+      "gemini",
+      "mistral",
       "ollama",
       "openai",
     ]);

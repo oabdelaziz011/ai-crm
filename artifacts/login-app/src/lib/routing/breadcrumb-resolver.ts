@@ -9,7 +9,7 @@ import { WORKSPACE_ROUTE_REGISTRY } from "@/config/workspace-route-registry";
 import { KNOWLEDGE_ROUTE_REGISTRY } from "@/config/knowledge-route-registry";
 import { SCHEDULING_DASHBOARD_ROUTE_REGISTRY } from "@/config/scheduling-dashboard-route-registry";
 import { SCHEDULING_ROUTE_REGISTRY } from "@/config/scheduling-route-registry";
-import { isUuidSegment } from "@/lib/billing/subscription-status-display";
+import { isUuidSegment } from "@/lib/routing/is-uuid-segment";
 import { isDashboardHomeNestedPath } from "@/lib/dashboard-home";
 
 export type BreadcrumbSegment = {

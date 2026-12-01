@@ -3,7 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import {
   assertLocalExternalOutboundAllowed,
   isLocalExternalOutboundPermitted,
-} from "./local-outbound-guard.ts";
+} from "./local-outbound-guard.js";
 
 const KEYS = [
   "VALUEOR_ENV",

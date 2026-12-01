@@ -1,5 +1,5 @@
 import { format, parseISO } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -27,7 +27,7 @@ export function CalendarNavigationControls({
   label,
 }: CalendarNavigationControlsProps) {
   const { t, i18n } = useTranslation("common");
-  const dateLocale = i18n.language?.startsWith("ar") ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(i18n.language);
   const selected = parseISO(`${anchorDate}T12:00:00`);
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const showTimezoneHint = displayTimezone !== browserTz;

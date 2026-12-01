@@ -1,5 +1,11 @@
-import { getDashboardRouteById } from "@/config/dashboard-route-registry";
 import { toDashboardAbsolutePath } from "@/lib/routing";
+
+/**
+ * Keep in sync with `dashboard-route-registry` omnichannel `nestedPath`.
+ * Do not import the page registry here — it lazy-loads the entire dashboard
+ * graph and would drag React/DOM into api-server typechecking.
+ */
+const TEAM_INBOX_NESTED_PATH = "/omnichannel";
 
 export const TEAM_INBOX_FOCUS_STORAGE_KEY = "customer-profile:inbox-focus-conversation";
 
@@ -36,7 +42,7 @@ export function consumeQueuedTeamInboxConversationFocus(): string | null {
 
 /** Nest-relative path — only safe when already under the dashboard router root. */
 export function getTeamInboxNestedPath(): string {
-  return getDashboardRouteById("omnichannel").nestedPath;
+  return TEAM_INBOX_NESTED_PATH;
 }
 
 /**

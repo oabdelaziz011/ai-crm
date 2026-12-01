@@ -11,7 +11,7 @@ describe("Public Web Chat rate-limit store abstraction", () => {
     const calls: unknown[] = [];
     const store = createSupabaseWebChatRateLimitStore(
       {
-        rpc: async (fn, args) => {
+        rpc: async (fn: string, args: unknown) => {
           calls.push({ fn, args });
           return { data: { allowed: false, retry_after_seconds: 7 }, error: null };
         },

@@ -53,8 +53,55 @@ const PHRASE_MAP_EN_TO_AR: Record<string, string> = {
   "i understand": "أفهم",
 };
 
+/** Safe high-frequency EN→DE greetings/ops phrases for offline composer fallback. */
+const PHRASE_MAP_EN_TO_DE: Record<string, string> = {
+  "i understand your question. let me check that for you.":
+    "Ich verstehe Ihre Frage. Lassen Sie mich das prüfen.",
+  "i understand your question": "Ich verstehe Ihre Frage",
+  "let me check that for you": "Lassen Sie mich das für Sie prüfen",
+  "let me check": "Lassen Sie mich prüfen",
+  hello: "Hallo",
+  hi: "Hallo",
+  thanks: "Danke",
+  "thank you": "Vielen Dank",
+  refund: "Rückerstattung",
+  invoice: "Rechnung",
+  order: "Bestellung",
+  appointment: "Termin",
+  cancel: "Stornieren",
+  help: "Hilfe",
+  urgent: "Dringend",
+  problem: "Problem",
+  issue: "Problem",
+  "i understand": "Ich verstehe",
+};
+
+const PHRASE_MAP_DE_TO_EN: Record<string, string> = {
+  "ich verstehe ihre frage. lassen sie mich das prüfen.":
+    "I understand your question. Let me check that for you.",
+  "ich verstehe ihre frage": "I understand your question",
+  "lassen sie mich das für sie prüfen": "Let me check that for you",
+  "lassen sie mich prüfen": "Let me check",
+  hallo: "Hello",
+  guten: "Good",
+  danke: "Thank you",
+  "vielen dank": "Thank you",
+  rückerstattung: "Refund",
+  rechnung: "Invoice",
+  bestellung: "Order",
+  termin: "Appointment",
+  stornieren: "Cancel",
+  hilfe: "Help",
+  dringend: "Urgent",
+  problem: "Problem",
+  "ich verstehe": "I understand",
+};
+
+const GERMAN_RE = /[äöüß]/i;
+
 function detectTextLanguage(text: string): ResolvedConversationLanguage | "unknown" {
   if (ARABIC_RE.test(text)) return "ar";
+  if (GERMAN_RE.test(text)) return "de";
   if (/[a-z]/i.test(text)) return "en";
   return "unknown";
 }
@@ -99,8 +146,14 @@ export function resolveMessageSourceLanguage(
 
 /**
  * Display-path phrase-map translation.
- * Never injects `[Translation]` / `[ترجمة]` markers (those caused recursive draft corruption).
- * If no phrase matches, returns the original text unchanged.
+ * Never injects `[Translation]` / `[ترجمة]` / `[Übersetzung]` markers
+ * (those caused recursive draft corruption).
+ *
+ * Behavior when Platform AI is unavailable:
+ * - `en`↔`ar` and `en`↔`de` use the offline phrase maps below.
+ * - Unmapped phrases return the original text unchanged (never silently swap
+ *   to a different language label or invent English when `to === "de"`).
+ * - Unsupported pairs (e.g. `ar`↔`de`) also return the cleaned original.
  */
 export function translateMessageForDisplay(
   text: string,
@@ -114,6 +167,12 @@ export function translateMessageForDisplay(
   }
   if (from === "ar" && to === "en") {
     return translatePhraseMap(cleaned, PHRASE_MAP_AR_TO_EN);
+  }
+  if (from === "en" && to === "de") {
+    return translatePhraseMap(cleaned, PHRASE_MAP_EN_TO_DE);
+  }
+  if (from === "de" && to === "en") {
+    return translatePhraseMap(cleaned, PHRASE_MAP_DE_TO_EN);
   }
   return cleaned;
 }

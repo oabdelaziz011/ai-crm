@@ -192,7 +192,9 @@ export function CustomerImportDialog({ open, onOpenChange, onCompleted }: Custom
       anchor.href = url;
       anchor.download = locale.toLowerCase().startsWith("ar")
         ? "valueor-customer-import-template-ar.xlsx"
-        : "valueor-customer-import-template-en.xlsx";
+        : locale.toLowerCase().startsWith("de")
+          ? "valueor-customer-import-template-de.xlsx"
+          : "valueor-customer-import-template-en.xlsx";
       anchor.click();
       URL.revokeObjectURL(url);
     });

@@ -501,7 +501,6 @@ export async function generateTicketResolutionMessageServer(
       outputTokens: usage.outputTokens,
       latencyMs,
       executionId,
-      metadata: { feature: "ticket_resolution_ai_draft", neverSend: true, mode, ticketId },
     });
   } catch {
     // Soft-fail observability

@@ -5,6 +5,11 @@ import { workspaceRouteSegment } from "@/lib/customer-workspace/workspace-naviga
 import { toDashboardAbsolutePath } from "@/lib/routing";
 import type { Booking, Customer, Invoice } from "@/lib/types";
 
+export {
+  deriveCustomerTags,
+  isVipCustomer,
+} from "@/lib/customer-workspace/derive-customer-tags";
+
 export function customerInitials(name: string): string {
   return name
     .split(/\s+/)
@@ -31,19 +36,6 @@ export function computeOutstandingBalance(invoices: Invoice[]): number {
       return status === "unpaid" || status === "overdue" || status === "issued" || status === "pending";
     })
     .reduce((sum, inv) => sum + Number(inv.amount), 0);
-}
-
-export function deriveCustomerTags(customer: Customer, ltv = 0, bookingCount = 0): string[] {
-  const tags: string[] = [];
-  if (isVipCustomer(ltv, bookingCount)) tags.push("vip");
-  if (customer.email) tags.push("email");
-  if (customer.phone) tags.push("phone");
-  if (customer.notes?.trim()) tags.push("notes");
-  return tags;
-}
-
-export function isVipCustomer(ltv: number, bookingCount: number): boolean {
-  return ltv >= 500 || bookingCount >= 3;
 }
 
 export function lastVisitBooking(bookings: Booking[]): Booking | null {

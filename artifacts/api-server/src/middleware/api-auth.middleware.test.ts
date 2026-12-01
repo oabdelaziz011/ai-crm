@@ -3,6 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import type { Request, Response } from "express";
 import { createApiAuthMiddleware } from "./api-auth-middleware.js";
 import type { ApiCallsCommercialPort } from "../lib/quota/api-calls-commercial-adapter.js";
+import type { ApiAuthContext } from "@login-app/lib/integration/types/integration-types";
 
 type ResponseState = { statusCode: number; body: unknown; ended: boolean };
 
@@ -38,7 +39,7 @@ const baseCtx = {
   companyId: "co-auth",
   authType: "api_key" as const,
   authId: "key-1",
-  scopes: ["customers.read"],
+  scopes: ["customers.read"] as ApiAuthContext["scopes"],
   ipAddress: "127.0.0.1",
 };
 

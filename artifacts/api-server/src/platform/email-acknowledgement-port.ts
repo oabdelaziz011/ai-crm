@@ -40,7 +40,9 @@ export function createEmailAcknowledgementPorts(
       const logos = readRecord(branding.logos);
       return {
         acknowledgement: normalizeEmailAcknowledgementConfig(email.acknowledgement),
-        signatureHtml: renderEmailSignatureHtml(email.signature),
+        signatureHtml: renderEmailSignatureHtml(
+          email.signature as Parameters<typeof renderEmailSignatureHtml>[0],
+        ),
         logoUrl: resolveEmailLogoUrl(logos),
         showLegalFooter: email.showLegalFooter === true,
         legalText: typeof email.legalText === "string" ? email.legalText : "",

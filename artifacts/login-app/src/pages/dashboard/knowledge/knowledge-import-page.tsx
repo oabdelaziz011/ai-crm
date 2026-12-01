@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { format } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { BookOpen, FileUp, Loader2, UploadCloud, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearch } from "wouter";
@@ -48,7 +48,7 @@ export function KnowledgeImportPage() {
   const { company } = useAuth();
   const companyId = company?.id ?? null;
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const dateLocale = i18n.language?.startsWith("ar") ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(i18n.language);
 
   const { data: sources = [] } = useKnowledgeSources(companyId);
   const { data: documents = [], isLoading, error } = useKnowledgeDocuments(companyId);

@@ -61,10 +61,12 @@ export function createWebhookSchedulingToolPorts(client: SupabaseClient): Schedu
         ...input,
         source: input.source ?? "whatsapp",
       });
+      const bookingId = result.bookingId;
       if (
+        bookingId &&
         demoBookingShouldSyncCrm({
           success: result.success,
-          bookingId: result.bookingId,
+          bookingId,
           customerId: input.customerId,
         })
       ) {
@@ -73,7 +75,7 @@ export function createWebhookSchedulingToolPorts(client: SupabaseClient): Schedu
             companyId: input.companyId,
             userId: input.userId,
             customerId: input.customerId,
-            bookingId: result.bookingId,
+            bookingId,
             conversationId: input.conversationId ?? null,
           });
         } catch (error) {
@@ -81,7 +83,7 @@ export function createWebhookSchedulingToolPorts(client: SupabaseClient): Schedu
             {
               event: "sales.demo.crm.sync_error",
               companyId: input.companyId,
-              bookingId: result.bookingId,
+              bookingId,
               err: error instanceof Error ? error.message : String(error),
             },
             "Demo CRM sync failed after successful booking (booking kept)",

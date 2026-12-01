@@ -92,7 +92,7 @@ describe("quote send UI contract", () => {
       "whatsapp_window_closed",
       "unknown",
     ];
-    for (const lang of ["en", "ar"]) {
+    for (const lang of ["en", "ar", "de"]) {
       const json = JSON.parse(readFileSync(join(here, `../../locales/${lang}/common.json`), "utf8"));
       for (const reason of reasons) {
         assert.equal(typeof json.quotes.send.unavailable[reason], "string", `${lang}:${reason}`);

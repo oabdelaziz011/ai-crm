@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { localizeNotification, type NotificationEntityLabels } from "@/lib/notification-i18n";
@@ -19,7 +19,7 @@ export function NotificationListItem({ notification, onOpen, busy, entityLabels 
     event: notification.event,
     category: notification.category,
   });
-  const dateLocale = i18n.language === "ar" ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(i18n.language);
   const unread = !notification.isRead;
 
   return (

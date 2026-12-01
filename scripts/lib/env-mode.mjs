@@ -45,7 +45,9 @@ export const LOCAL_OPTIONAL_MERGE_KEYS = [
   "CLOUDFLARE_TUNNEL_ID",
   "CLOUDFLARE_TUNNEL_TOKEN",
   "WEBHOOK_REQUIRE_SIGNATURE",
-  "WEBHOOK_EXECUTE_AI",
+  // WEBHOOK_EXECUTE_AI is intentionally NOT merged from root `.env`:
+  // production often sets false, which would silently disable LOCAL AI.
+  // Local defaults come from `.env.localstack` (ensure-localstack-env) or harness.
   "WHATSAPP_DIRECT_OUTBOUND_BYPASS",
   "AUTOMATION_WORKFLOW_TRACE_DEBUG",
   "AUTOMATION_IF_TRACE_DEBUG",

@@ -502,10 +502,8 @@ export async function generateEmailAiDraftServer(
       useCase: "chat",
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
-      totalTokens: usage.totalTokens,
       latencyMs,
       executionId,
-      metadata: { feature: "email_ai_draft", neverSend: true, mode },
     });
   } catch {
     // Soft-fail observability — draft still returned; never send.

@@ -69,20 +69,20 @@ function memoryPorts(initial = pendingMeta()): QuoteSendApprovalPorts & {
       return { metadata: state.metadata, status: state.status, quoteNumber: "Q-9" };
     },
     async writeQuoteMetadata(input) {
-      state.metadata = input.metadata;
+      state.metadata = input.metadata as typeof state.metadata;
     },
     async claimPendingSendRequest(input) {
-      const req = state.metadata?.aiSendRequest as { status?: string } | undefined;
+      const req = state.metadata?.[AI_SEND_REQUEST_METADATA_KEY] as { status?: string } | undefined;
       if (!req || req.status !== "pending_human_approval") return false;
-      state.metadata = input.metadata;
+      state.metadata = input.metadata as typeof state.metadata;
       state.updatedAt = new Date();
       return true;
     },
     async reclaimStaleSendingRequest(input) {
-      const req = state.metadata?.aiSendRequest as { status?: string } | undefined;
+      const req = state.metadata?.[AI_SEND_REQUEST_METADATA_KEY] as { status?: string } | undefined;
       if (!req || req.status !== "sending") return false;
       if (state.updatedAt >= input.staleBefore) return false;
-      state.metadata = input.metadata;
+      state.metadata = input.metadata as typeof state.metadata;
       state.updatedAt = new Date();
       return true;
     },
@@ -237,9 +237,9 @@ describe("QuoteSendApprovalService", () => {
         channel: "email",
         requestedAt: new Date().toISOString(),
         requestedByUserId: "ai-1",
-        conversationId: null,
+        conversationId: "conv-1",
         resolvedAt: null,
-        resolvedByUserId: "human-1",
+        resolvedByUserId: null,
         attemptId: null,
         errorCode: null,
       },
@@ -287,9 +287,9 @@ describe("QuoteSendApprovalService", () => {
         channel: "email",
         requestedAt: new Date().toISOString(),
         requestedByUserId: "ai-1",
-        conversationId: null,
+        conversationId: "conv-1",
         resolvedAt: null,
-        resolvedByUserId: "human-1",
+        resolvedByUserId: null,
         attemptId: null,
         errorCode: null,
       },

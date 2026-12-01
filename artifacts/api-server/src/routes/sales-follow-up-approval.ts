@@ -130,7 +130,7 @@ router.patch(
     await assertFollowUpPermission(req, companyId, "leads.edit");
     const jobId = readString(req.params.jobId);
     const messageText = readString(req.body?.messageText);
-    const actorUserId = String(req.supabaseUserId ?? "");
+    const actorUserId = String(req.supabaseUser?.id ?? "");
     if (!jobId || !actorUserId) {
       throw new HttpError(400, "jobId and authenticated user required", "validation_error");
     }
@@ -158,7 +158,7 @@ router.post(
     const companyId = resolveEffectiveCompanyId(req);
     await assertFollowUpPermission(req, companyId, "leads.edit");
     const jobId = readString(req.params.jobId);
-    const actorUserId = String(req.supabaseUserId ?? "");
+    const actorUserId = String(req.supabaseUser?.id ?? "");
     if (!jobId || !actorUserId) {
       throw new HttpError(400, "jobId and authenticated user required", "validation_error");
     }
@@ -186,7 +186,7 @@ router.post(
     const companyId = resolveEffectiveCompanyId(req);
     await assertFollowUpPermission(req, companyId, "leads.edit");
     const jobId = readString(req.params.jobId);
-    const actorUserId = String(req.supabaseUserId ?? "");
+    const actorUserId = String(req.supabaseUser?.id ?? "");
     const dueAtRaw = readString(req.body?.dueAt);
     if (!jobId || !actorUserId || !dueAtRaw) {
       throw new HttpError(400, "jobId, dueAt, and authenticated user required", "validation_error");
@@ -215,7 +215,7 @@ router.post(
     const companyId = resolveEffectiveCompanyId(req);
     await assertFollowUpPermission(req, companyId, "leads.edit");
     const jobId = readString(req.params.jobId);
-    const actorUserId = String(req.supabaseUserId ?? "");
+    const actorUserId = String(req.supabaseUser?.id ?? "");
     if (!jobId || !actorUserId) {
       throw new HttpError(400, "jobId and authenticated user required", "validation_error");
     }

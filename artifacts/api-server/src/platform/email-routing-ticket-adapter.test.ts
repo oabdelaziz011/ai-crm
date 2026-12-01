@@ -149,7 +149,7 @@ describe("B1.2 MEDIUM-FIX — email routing ticket ServiceContext", () => {
             category: "support",
             confidence: 0.9,
             reason: "test",
-            source: "test",
+            source: "rule_based",
           },
           decision: {
             targetType: "employee",
@@ -157,7 +157,7 @@ describe("B1.2 MEDIUM-FIX — email routing ticket ServiceContext", () => {
             category: "support",
             confidence: 0.9,
             reason: "test",
-            source: "test",
+            source: "classification",
             configurationRequired: false,
           },
         }),
@@ -176,7 +176,7 @@ describe("B1.2 MEDIUM-FIX — email routing ticket ServiceContext", () => {
         category: "support",
         confidence: 0.9,
         reason: "test",
-        source: "test",
+        source: "rule_based",
       },
       decision: {
         targetType: "employee",
@@ -184,7 +184,7 @@ describe("B1.2 MEDIUM-FIX — email routing ticket ServiceContext", () => {
         category: "support",
         confidence: 0.9,
         reason: "test",
-        source: "test",
+        source: "classification",
         configurationRequired: false,
       },
     });

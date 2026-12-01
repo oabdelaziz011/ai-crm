@@ -49,15 +49,7 @@ export type Outbound400AuditState = {
 declare global {
   // eslint-disable-next-line no-var
   var __OMNI_OUTBOUND_400_AUDIT__: Outbound400AuditState | undefined;
-  // eslint-disable-next-line no-var
-  var __META_GRAPH_OUTBOUND_AUDIT__:
-    | {
-        path: string;
-        startedAt: string;
-        stages: unknown[];
-        metaGraphFailure: unknown;
-      }
-    | undefined;
+  // __META_GRAPH_OUTBOUND_AUDIT__ is declared in @workspace/channel-platform (meta-graph-outbound-audit).
 }
 
 function captureStack(skipFrames = 2): string {
@@ -334,19 +326,9 @@ export function logOutbound400Response(input: {
   });
 }
 
-type OutboundValidationTracer = typeof enterOutboundValidation;
-type OutboundPassTracer = typeof passOutboundValidation;
-type OutboundFailTracer = typeof failOutboundValidation;
+// __traceOutboundValidation{Enter,Pass,Fail}__ globals are declared in
+// @workspace/channel-platform (omni-outbound-400-bridge).
 
-declare global {
-  // eslint-disable-next-line no-var
-  var __traceOutboundValidationEnter__: OutboundValidationTracer | undefined;
-  // eslint-disable-next-line no-var
-  var __traceOutboundValidationPass__: OutboundPassTracer | undefined;
-  // eslint-disable-next-line no-var
-  var __traceOutboundValidationFail__: OutboundFailTracer | undefined;
-}
-
-globalThis.__traceOutboundValidationEnter__ = enterOutboundValidation;
-globalThis.__traceOutboundValidationPass__ = passOutboundValidation;
-globalThis.__traceOutboundValidationFail__ = failOutboundValidation;
+globalThis.__traceOutboundValidationEnter__ = enterOutboundValidation as typeof globalThis.__traceOutboundValidationEnter__;
+globalThis.__traceOutboundValidationPass__ = passOutboundValidation as typeof globalThis.__traceOutboundValidationPass__;
+globalThis.__traceOutboundValidationFail__ = failOutboundValidation as typeof globalThis.__traceOutboundValidationFail__;

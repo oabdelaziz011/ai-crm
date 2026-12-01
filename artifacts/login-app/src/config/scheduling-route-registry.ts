@@ -1,6 +1,6 @@
 import type { ComponentType, LazyExoticComponent } from "react";
 import { lazy } from "react";
-import { isUuidSegment } from "@/lib/billing/subscription-status-display";
+import { isUuidSegment } from "@/lib/routing/is-uuid-segment";
 
 export const SCHEDULING_BASE_NESTED_PATH = "/scheduling";
 

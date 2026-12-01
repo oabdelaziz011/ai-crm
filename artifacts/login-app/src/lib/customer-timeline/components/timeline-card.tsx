@@ -1,5 +1,5 @@
 import { format, formatDistanceToNow } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { resolveTimelineEventDescriptor } from "@/lib/customer-timeline/event-registry";
 import type { EnrichedTimelineActivity, TimelineActivity, TimelineRenderContext } from "@/lib/customer-timeline/types";
 import { TimelineEventCard } from "@/components/customer-profile/timeline/timeline-event-card";
@@ -47,7 +47,7 @@ export function TimelineCard({ activity, renderContext, occurredAtLabel, variant
         })();
 
   const descriptor = resolveTimelineEventDescriptor(activity);
-  const locale = renderContext.locale.startsWith("ar") ? ar : enUS;
+  const locale = resolveDateFnsLocale(renderContext.locale);
   const relativeTime = formatDistanceToNow(new Date(activity.occurredAt), {
     addSuffix: true,
     locale,
@@ -75,6 +75,6 @@ export function TimelineCard({ activity, renderContext, occurredAtLabel, variant
 }
 
 export function formatTimelineClock(iso: string, language: string): string {
-  const locale = language.startsWith("ar") ? ar : enUS;
+  const locale = resolveDateFnsLocale(language);
   return format(new Date(iso), language.startsWith("ar") ? "hh:mm a" : "h:mm a", { locale });
 }

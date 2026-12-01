@@ -11,7 +11,8 @@ function isTruthyFlag(raw: string): boolean {
 
 export function isLoginAppProductAliasGenerationEnabled(): boolean {
   try {
-    const vite = import.meta.env.VITE_VALUEOR_PRODUCT_ALIAS_GENERATION;
+    const viteEnv = (import.meta as ImportMeta & { env?: Record<string, unknown> }).env;
+    const vite = viteEnv?.VITE_VALUEOR_PRODUCT_ALIAS_GENERATION;
     return typeof vite === "string" && isTruthyFlag(vite);
   } catch {
     return false;

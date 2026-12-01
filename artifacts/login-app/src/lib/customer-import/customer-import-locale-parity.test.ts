@@ -37,7 +37,7 @@ function leafKeys(obj: unknown, prefix = ""): string[] {
 }
 
 describe("customerImport locale parity", () => {
-  it("keeps EN/AR customerImport keys in parity including company + template", () => {
+  it("keeps EN/AR/DE customerImport keys in parity including company + template", () => {
     const en = extractObject(
       readFileSync(join(localesRoot, "en/common.json"), "utf8"),
       '"customerImport"',
@@ -46,15 +46,21 @@ describe("customerImport locale parity", () => {
       readFileSync(join(localesRoot, "ar/common.json"), "utf8"),
       '"customerImport"',
     );
+    const de = extractObject(
+      readFileSync(join(localesRoot, "de/common.json"), "utf8"),
+      '"customerImport"',
+    );
     const enKeys = leafKeys(en).sort();
     const arKeys = leafKeys(ar).sort();
+    const deKeys = leafKeys(de).sort();
     assert.deepEqual(enKeys, arKeys);
+    assert.deepEqual(enKeys, deKeys);
     assert.ok(enKeys.includes("fields.companyName.label"));
     assert.ok(enKeys.includes("template.sheetCustomers"));
     assert.ok(enKeys.includes("template.exampleNameSara"));
   });
 
-  it("keeps EN/AR forms.customer companyName keys in parity", () => {
+  it("keeps EN/AR/DE forms.customer companyName keys in parity", () => {
     const enForms = extractObject(
       readFileSync(join(localesRoot, "en/common.json"), "utf8"),
       '"forms"',
@@ -63,11 +69,17 @@ describe("customerImport locale parity", () => {
       readFileSync(join(localesRoot, "ar/common.json"), "utf8"),
       '"forms"',
     );
+    const deForms = extractObject(
+      readFileSync(join(localesRoot, "de/common.json"), "utf8"),
+      '"forms"',
+    );
     const enCustomer = (enForms.customer ?? {}) as Record<string, unknown>;
     const arCustomer = (arForms.customer ?? {}) as Record<string, unknown>;
+    const deCustomer = (deForms.customer ?? {}) as Record<string, unknown>;
     for (const key of ["companyName", "companyNamePlaceholder", "companyNameHint"]) {
       assert.equal(typeof enCustomer[key], "string");
       assert.equal(typeof arCustomer[key], "string");
+      assert.equal(typeof deCustomer[key], "string");
     }
   });
 });

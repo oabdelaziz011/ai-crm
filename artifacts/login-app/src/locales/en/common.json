@@ -46,15 +46,42 @@
       "ignore": "Ignore column"
     },
     "fields": {
-      "name": { "label": "Customer name", "description": "Required display name." },
-      "email": { "label": "Email", "description": "Optional unique email per company." },
-      "phone": { "label": "Phone", "description": "Prefer E.164 (+...). Local numbers need a region." },
-      "phoneRegion": { "label": "Phone region", "description": "ISO-2 country code for local phones." },
-      "gender": { "label": "Gender", "description": "Optional free-text gender." },
-      "dateOfBirth": { "label": "Date of birth", "description": "Optional YYYY-MM-DD." },
-      "notes": { "label": "Notes", "description": "Optional notes." },
-      "companyName": { "label": "Company", "description": "Customer organization or employer name." },
-      "source": { "label": "Source", "description": "Acquisition source (defaults to manual)." }
+      "name": {
+        "label": "Customer name",
+        "description": "Required display name."
+      },
+      "email": {
+        "label": "Email",
+        "description": "Optional unique email per company."
+      },
+      "phone": {
+        "label": "Phone",
+        "description": "Prefer E.164 (+...). Local numbers need a region."
+      },
+      "phoneRegion": {
+        "label": "Phone region",
+        "description": "ISO-2 country code for local phones."
+      },
+      "gender": {
+        "label": "Gender",
+        "description": "Optional free-text gender."
+      },
+      "dateOfBirth": {
+        "label": "Date of birth",
+        "description": "Optional YYYY-MM-DD."
+      },
+      "notes": {
+        "label": "Notes",
+        "description": "Optional notes."
+      },
+      "companyName": {
+        "label": "Company",
+        "description": "Customer organization or employer name."
+      },
+      "source": {
+        "label": "Source",
+        "description": "Acquisition source (defaults to manual)."
+      }
     },
     "template": {
       "sheetCustomers": "Customers",
@@ -365,6 +392,168 @@
       "label": "Open AI assistant",
       "tooltip": "Ask ValueOR AI"
     },
+    "guide": {
+      "title": "ValueOR Guide",
+      "subtitle": "Product help · read-only",
+      "panelLabel": "ValueOR product guide",
+      "modules": {
+        "dashboard": {
+          "name": "Dashboard",
+          "description": "Home overview of your ValueOR workspace."
+        },
+        "customers": {
+          "name": "Customers",
+          "description": "CRM customer records, profiles, and related activity.",
+          "pagePurpose": "Browse and manage customer records you are allowed to access.",
+          "troubleshoot": {
+            "noAccess": "You need customers.view to open Customers. Ask an administrator if access is missing."
+          }
+        },
+        "leads": {
+          "name": "Leads",
+          "description": "Inbound and captured sales leads.",
+          "pagePurpose": "Review and qualify leads in your company CRM."
+        },
+        "opportunities": {
+          "name": "Opportunities",
+          "description": "Sales opportunities and pipeline stages.",
+          "pagePurpose": "Track opportunities and move deals through your pipeline."
+        },
+        "calendar": {
+          "name": "Calendar",
+          "description": "Calendar view of bookings and scheduled work.",
+          "pagePurpose": "See scheduled bookings on the calendar."
+        },
+        "bookings": {
+          "name": "Bookings",
+          "description": "Booking list and appointment management.",
+          "pagePurpose": "Create and manage bookings from the bookings workspace."
+        },
+        "scheduling": {
+          "pagePurpose": "Configure scheduling resources used by bookings."
+        },
+        "invoices": {
+          "name": "Invoices",
+          "description": "Customer invoices and billing documents.",
+          "pagePurpose": "View and manage invoices you are allowed to access."
+        },
+        "financial": {
+          "pagePurpose": "Financial workspace views related to invoices and payments."
+        },
+        "omnichannel": {
+          "name": "Omnichannel",
+          "description": "Unified inbox for customer conversations across channels.",
+          "pagePurpose": "Work conversations from WhatsApp, email, and other connected channels."
+        },
+        "whatsapp": {
+          "name": "WhatsApp Settings",
+          "description": "WhatsApp connection and channel configuration.",
+          "pagePurpose": "Connect and review WhatsApp Business settings for your company.",
+          "troubleshoot": {
+            "noAccess": "You need whatsapp.view to open WhatsApp settings.",
+            "connection": "If connection fails, verify Meta credentials with an administrator. Guide cannot change settings for you."
+          }
+        },
+        "email": {
+          "name": "Email Workspace",
+          "description": "Company email workspace, templates, and mailbox settings.",
+          "pagePurpose": "Work with email conversations and related email settings."
+        },
+        "tickets": {
+          "name": "Tickets",
+          "description": "Support tickets and service requests.",
+          "pagePurpose": "View and manage support tickets."
+        },
+        "aiAssistant": {
+          "name": "AI Assistant",
+          "description": "Company AI assistant configuration.",
+          "pagePurpose": "Review assistant settings available to your role."
+        },
+        "aiEmployees": {
+          "name": "AI Employees",
+          "description": "AI employees (agents) and their tool scopes.",
+          "pagePurpose": "Browse AI employees configured for your company."
+        },
+        "website": {
+          "name": "Website Builder",
+          "description": "Company web presence and public website builder.",
+          "pagePurpose": "Manage your company website presence."
+        },
+        "organization": {
+          "name": "Organization",
+          "description": "Organization structure and departments.",
+          "pagePurpose": "View organization settings for your company."
+        },
+        "users": {
+          "name": "Users",
+          "description": "Company users and invitations.",
+          "pagePurpose": "Manage users you are allowed to administer."
+        },
+        "roles": {
+          "name": "Roles & Permissions",
+          "description": "Roles and permission assignments.",
+          "pagePurpose": "Review roles and grant permissions through the Roles page."
+        },
+        "company": {
+          "name": "Company Workspace",
+          "description": "Company profile, branding, and workspace settings.",
+          "pagePurpose": "Update company profile details you are allowed to edit."
+        },
+        "knowledge": {
+          "name": "Knowledge",
+          "description": "Company knowledge base used by Assist.",
+          "pagePurpose": "Browse knowledge content available to your role."
+        },
+        "channels": {
+          "name": "Channels",
+          "description": "Channel connections and channel management.",
+          "pagePurpose": "Review connected communication channels."
+        },
+        "quotes": {
+          "name": "Quotes",
+          "description": "Sales quotes and quote workspace.",
+          "pagePurpose": "Create and manage quotes you are allowed to access."
+        },
+        "settings": {
+          "name": "Settings",
+          "description": "Application and company settings.",
+          "pagePurpose": "Open settings available to your role."
+        },
+        "automation": {
+          "name": "Automation",
+          "description": "Automation workflows and rules.",
+          "pagePurpose": "Review automations configured for your company."
+        }
+      },
+      "workflows": {
+        "connectWhatsapp": {
+          "steps": {
+            "openSettings": "I will open WhatsApp Settings. Confirm when the page is visible.",
+            "reviewConnection": "Review the connection status and available setup actions on the page. Tell me when you are ready for the next tip.",
+            "completeOrAskAdmin": "Complete the remaining setup in the UI. If a control is disabled, you may need ai.whatsapp.manage or an administrator."
+          }
+        },
+        "addCustomer": {
+          "steps": {
+            "openCustomers": "Opening Customers. Confirm when you see the customer list.",
+            "useCreateUi": "Use the Create / Add customer control in the page. Guide will not create the customer for you.",
+            "saveInUi": "Fill the required fields and save in the UI. Ask me if a field is unclear."
+          }
+        },
+        "createTicket": {
+          "steps": {
+            "openTickets": "Opening Tickets. Confirm when the ticket list is visible.",
+            "fillTicket": "Create the ticket using the page actions. Guide cannot submit the ticket itself."
+          }
+        },
+        "grantPermission": {
+          "steps": {
+            "openRoles": "Opening Roles. Confirm when the roles page is visible.",
+            "editRole": "Edit the role permissions in the UI, then ask the user to sign in again or refresh if needed."
+          }
+        }
+      }
+    },
     "panel": {
       "label": "ValueOR AI assistant",
       "close": "Close assistant",
@@ -570,8 +759,10 @@
   "languages": {
     "english": "English",
     "arabic": "العربية",
+    "german": "Deutsch",
     "en": "English",
-    "ar": "العربية"
+    "ar": "العربية",
+    "de": "Deutsch"
   },
   "alerts": {
     "title": "Alerts",
@@ -1019,6 +1210,100 @@
           "historyTitle": "Lifecycle history",
           "historyEmpty": "No disconnect/transfer events yet.",
           "reconnectHint": "Reconnect anytime with Manual Connection below, or Embedded Signup above when enabled."
+        },
+        "businessProfile": {
+          "title": "Business Profile",
+          "description": "Manage the WhatsApp Cloud API business profile for this company’s connected number. Changes are applied through Meta from the ValueOR server.",
+          "displayNameNote": "Display Name is not the same as Business Profile fields and follows a separate Meta review process. This form does not change Display Name.",
+          "coexistenceNote": "Cloud API Business Profile edits apply to the Cloud API side of the number. If this number also uses WhatsApp Business App Coexistence, some fields may still need Meta Business Suite / WhatsApp Business App for modes Meta does not expose here.",
+          "previewLabel": "Preview only — not a live WhatsApp view",
+          "apiMissing": "Configure VITE_API_SERVER_URL to manage the WhatsApp Business Profile.",
+          "notConnectedHint": "Connect WhatsApp for this company first (Embedded Signup or Manual Connection), then manage the Business Profile here.",
+          "loading": "Loading business profile from Meta…",
+          "empty": "No business profile data loaded yet. Use Load Profile or Sync from WhatsApp after the number is connected.",
+          "load": "Load Profile",
+          "sync": "Sync from WhatsApp",
+          "syncSuccess": "Business profile synced from WhatsApp",
+          "syncFailed": "Could not sync business profile",
+          "save": "Save Changes",
+          "saveSuccess": "Business profile updated",
+          "saveFailed": "Could not update business profile",
+          "cancel": "Cancel",
+          "discard": "Discard changes",
+          "discardConfirm": "Discard unsaved business profile changes and reload from WhatsApp?",
+          "unsaved": "You have unsaved business profile changes.",
+          "phone": "Phone number",
+          "phoneNumberId": "Phone Number ID",
+          "companyScope": "Company scope",
+          "verifiedName": "Verified name (read-only)",
+          "lastSynced": "Last synced",
+          "currentPicture": "Current picture",
+          "newPicture": "New picture preview",
+          "noPicture": "No profile picture on Meta",
+          "previewEmpty": "Select a JPG or PNG to preview",
+          "uploadPicture": "Upload profile picture",
+          "applyPicture": "Apply picture",
+          "uploadProgress": "Uploading to Meta… waiting for profile confirmation.",
+          "pictureHint": "Square JPG or PNG, at least 192×192 px (640×640 recommended), max 5 MB. ValueOR uses Meta’s Resumable Upload to obtain a profile_picture_handle — not a message media ID.",
+          "pictureSuccess": "Profile picture updated on Meta",
+          "pictureFailed": "Could not update profile picture",
+          "about": "About",
+          "descriptionField": "Description",
+          "address": "Address",
+          "email": "Email",
+          "website1": "Website 1",
+          "website2": "Website 2",
+          "addWebsite": "Add second website",
+          "removeWebsite": "Remove",
+          "vertical": "Business category",
+          "validation": {
+            "aboutRequired": "About is required (max 139 characters).",
+            "aboutTooLong": "About must be 139 characters or fewer.",
+            "emailInvalid": "Enter a valid email address.",
+            "emailTooLong": "Email must be 128 characters or fewer.",
+            "websiteInvalid": "Website must be an http:// or https:// URL.",
+            "websiteTooLong": "Each website must be 256 characters or fewer.",
+            "verticalInvalid": "Select a supported WhatsApp business category.",
+            "formInvalid": "Fix the highlighted fields before saving."
+          },
+          "verticals": {
+            "OTHER": "Other",
+            "AUTO": "Automotive",
+            "BEAUTY": "Beauty",
+            "APPAREL": "Apparel",
+            "EDU": "Education",
+            "ENTERTAIN": "Entertainment",
+            "EVENT_PLAN": "Event planning",
+            "FINANCE": "Finance",
+            "GROCERY": "Grocery",
+            "GOVT": "Government",
+            "HOTEL": "Hotel",
+            "HEALTH": "Health",
+            "NONPROFIT": "Nonprofit",
+            "PROF_SERVICES": "Professional services",
+            "RETAIL": "Retail",
+            "TRAVEL": "Travel",
+            "RESTAURANT": "Restaurant",
+            "ALCOHOL": "Alcohol",
+            "ONLINE_GAMBLING": "Online gambling",
+            "OTC_DRUGS": "Over-the-counter drugs",
+            "PHYSICAL_GAMBLING": "Physical gambling",
+            "MATRIMONY_SERVICE": "Matrimony service"
+          },
+          "errors": {
+            "notConnected": "WhatsApp is not connected for this company.",
+            "phoneMissing": "WhatsApp Phone Number ID is missing for this company.",
+            "tokenInvalid": "WhatsApp access token is invalid or expired. Update it in WhatsApp Settings.",
+            "rateLimited": "Meta rate limit reached. Wait a moment and try again.",
+            "network": "Could not reach Meta. Check connectivity and try again.",
+            "imageUnsupported": "Only JPG and PNG profile pictures are supported.",
+            "imageTooLarge": "Profile picture must be 5 MB or smaller.",
+            "imageInvalid": "Image must be a square JPG/PNG of at least 192×192 pixels.",
+            "pictureFailed": "Meta could not update the profile picture. The upload alone is not enough — the profile update must succeed.",
+            "updateFailed": "Meta rejected the business profile update. Check field lengths and try again.",
+            "unsupportedMode": "This WhatsApp connection mode does not support Cloud API Business Profile management. Use Meta Business Suite or WhatsApp Business App for this number.",
+            "forbidden": "You do not have permission to manage WhatsApp settings for this company."
+          }
         }
       }
     },
@@ -1245,7 +1530,7 @@
       "showPassword": "Show password",
       "hidePassword": "Hide password",
       "mobileApps": {
-        "title": "Mobile apps",
+        "title": "Get the mobile app",
         "androidTitle": "Android",
         "androidPending": "The signed Android APK will appear here after it is built and its download URL is verified. No download is offered yet.",
         "androidDownload": "Download Android APK",
@@ -1253,7 +1538,14 @@
         "version": "Version {{version}}",
         "qrAlt": "QR code for the Android download",
         "iosTitle": "iPhone",
-        "iosPending": "The iPhone app will be distributed through the Apple App Store after Apple approves it. A direct IPA link is not available."
+        "iosPending": "The iPhone app will be distributed through the Apple App Store after Apple approves it. A direct IPA link is not available.",
+        "comingSoon": "Coming soon",
+        "appStoreEyebrow": "Download on the",
+        "appStoreTitle": "App Store",
+        "appStoreAria": "Download ValueOR on the App Store",
+        "playStoreEyebrow": "GET IT ON",
+        "playStoreTitle": "Google Play",
+        "playStoreAria": "Get ValueOR on Google Play"
       },
       "experience": {
         "showcaseAria": "ValueOR product overview",
@@ -7797,7 +8089,8 @@
       },
       "languages": {
         "en": "English",
-        "ar": "Arabic"
+        "ar": "Arabic",
+        "de": "German"
       }
     },
     "fields": {
@@ -8682,7 +8975,10 @@
         "copy": "Copy",
         "english": "English",
         "arabic": "Arabic",
-        "emptyDraft": "Write a message to translate."
+        "emptyDraft": "Write a message to translate.",
+        "german": "German",
+        "translating": "Translating…",
+        "failed": "Translation failed."
       },
       "mentionPanel": {
         "agents": "Agents",
@@ -15767,7 +16063,8 @@
       "aiFallbackHint": "AI suggestion unavailable. Using the standard resolution template — you can still edit and send.",
       "aiSessionExpired": "Your session expired. Using the template message — sign in again to use AI suggestions.",
       "aiError": "Could not generate an AI suggestion.",
-      "template": "Hello {{customer_name}},\n\nYour support request {{ticket_number}} has been successfully resolved.\n\nIf you need any further assistance, please don't hesitate to contact us.\n\nThank you."
+      "template": "Hello {{customer_name}},\n\nYour support request {{ticket_number}} has been successfully resolved.\n\nIf you need any further assistance, please don't hesitate to contact us.\n\nThank you.",
+      "languageDe": "German"
     },
     "noAssignees": "No active users available to assign.",
     "noEligibleAssignees": "No eligible employees",

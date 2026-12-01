@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import type { TFunction } from "i18next";
 import i18n from "@/i18n";
 import type { BillingSubscriptionStatus } from "@/lib/billing/types";
@@ -91,6 +91,6 @@ export function formatBillingUnit(
 
 export function formatLocalizedDate(date: Date | null, language: string): string | null {
   if (!date) return null;
-  const locale = language === "ar" ? ar : enUS;
+  const locale = resolveDateFnsLocale(language);
   return format(date, "PPP", { locale });
 }

@@ -1,6 +1,6 @@
 import type { CustomerImportTargetFieldId } from "./types.js";
 
-export const CUSTOMER_IMPORT_LOCALES = ["en", "ar"] as const;
+export const CUSTOMER_IMPORT_LOCALES = ["en", "ar", "de"] as const;
 export type CustomerImportLocale = (typeof CUSTOMER_IMPORT_LOCALES)[number];
 
 export type CustomerImportTemplateMessages = {
@@ -109,6 +109,42 @@ export const CUSTOMER_IMPORT_TEMPLATE_MESSAGES: Record<
       source: "المصدر",
     },
   },
+  de: {
+    sheetCustomers: "Kunden",
+    sheetInstructions: "Anleitung",
+    title: "ValueOR Kundenimport-Vorlage",
+    requiredFields: "Pflichtfelder",
+    optionalFields: "Optionale Felder",
+    emptyCells: "Leere Zellen",
+    emptyCellsHint: "Optionale Felder dürfen leer bleiben.",
+    phoneNumbers: "Telefonnummern",
+    phoneNumbersHint:
+      "Bevorzugt E.164 (+2010...). Lokale Nummern benötigen eine Telefonregion (ISO-2, z. B. DE).",
+    email: "E-Mail",
+    emailHint: "Muss bei Angabe eine gültige E-Mail-Adresse sein.",
+    sourceValues: "Quellenwerte",
+    dates: "Daten",
+    datesHint: "Format YYYY-MM-DD verwenden.",
+    exampleRows: "Beispielzeilen",
+    exampleRowsHint: "Als Beispiele markierte Zeilen sind Muster. Vor dem Import löschen.",
+    supportedFiles: "Unterstützte Dateien",
+    supportedFilesHint:
+      "CSV (UTF-8) und XLSX. Maximal 5 MB / 2000 Datenzeilen in diesem Release.",
+    exampleNotes: "Beispielzeile — vor dem Import löschen",
+    exampleNameSara: "BEISPIEL — Sara Beispiel",
+    exampleNameOmar: "BEISPIEL — Omar Beispiel",
+    fieldHeaders: {
+      name: "Kundenname",
+      email: "E-Mail",
+      phone: "Telefon",
+      phone_region: "Telefonregion",
+      gender: "Geschlecht",
+      date_of_birth: "Geburtsdatum",
+      notes: "Notizen",
+      company_name: "Unternehmen",
+      source: "Quelle",
+    },
+  },
 };
 
 export function resolveCustomerImportLocale(
@@ -116,6 +152,7 @@ export function resolveCustomerImportLocale(
 ): CustomerImportLocale {
   const normalized = value?.trim().toLowerCase() ?? "";
   if (normalized.startsWith("ar")) return "ar";
+  if (normalized.startsWith("de")) return "de";
   if (normalized.startsWith("en")) return "en";
   return "en";
 }

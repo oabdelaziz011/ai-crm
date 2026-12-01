@@ -15,7 +15,7 @@
   "auth": {
     "login": {
       "mobileApps": {
-        "title": "Mobile Apps",
+        "title": "Mobile App laden",
         "androidTitle": "Android",
         "androidPending": "Die signierte Android-APK erscheint hier, nachdem sie erstellt und die Download-Adresse geprüft wurde. Es gibt noch keinen Download.",
         "androidDownload": "Android-APK herunterladen",
@@ -23,7 +23,14 @@
         "version": "Version {{version}}",
         "qrAlt": "QR-Code für den Android-Download",
         "iosTitle": "iPhone",
-        "iosPending": "Die iPhone-App wird nach der Freigabe durch Apple über den App Store verteilt. Ein direkter IPA-Link steht nicht zur Verfügung."
+        "iosPending": "Die iPhone-App wird nach der Freigabe durch Apple über den App Store verteilt. Ein direkter IPA-Link steht nicht zur Verfügung.",
+        "comingSoon": "Demnächst",
+        "appStoreEyebrow": "Download on the",
+        "appStoreTitle": "App Store",
+        "appStoreAria": "ValueOR im App Store laden",
+        "playStoreEyebrow": "GET IT ON",
+        "playStoreTitle": "Google Play",
+        "playStoreAria": "ValueOR bei Google Play laden"
       },
       "experience": {
         "brandStatement": "Aus dem ersten Kontakt wird ein Kunde",

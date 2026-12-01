@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { ar, enUS } from "date-fns/locale";
+import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import type { TFunction } from "i18next";
 import i18n from "@/i18n";
 import type { NotificationItem } from "@/lib/types";
@@ -305,7 +305,7 @@ function formatNotificationParams(
   messageKey: string,
   labels?: NotificationEntityLabels,
 ): Record<string, string> {
-  const dateLocale = language === "ar" ? ar : enUS;
+  const dateLocale = resolveDateFnsLocale(language);
   const unknown = t("notifications.defaults.unknown");
   const noReason = t("notifications.defaults.noReason");
   let resolved: Record<string, string> = { ...params };

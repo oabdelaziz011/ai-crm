@@ -84,14 +84,14 @@ export async function buildCustomerImportTemplateBuffer(
 
 export function templateFileNameForLocale(locale: CustomerImportLocale | string): string {
   const resolved = resolveCustomerImportLocale(locale);
-  return resolved === "ar"
-    ? "valueor-customer-import-template-ar.xlsx"
-    : "valueor-customer-import-template-en.xlsx";
+  if (resolved === "ar") return "valueor-customer-import-template-ar.xlsx";
+  if (resolved === "de") return "valueor-customer-import-template-de.xlsx";
+  return "valueor-customer-import-template-en.xlsx";
 }
 
 /**
- * Detect template sample rows in EN (`EXAMPLE`) or AR (`مثال`) without
- * dropping ordinary customer names that merely contain those words later.
+ * Detect template sample rows in EN (`EXAMPLE`), AR (`مثال`), or DE (`BEISPIEL`)
+ * without dropping ordinary customer names that merely contain those words later.
  */
 export function isExampleImportRow(values: { name?: string | null }): boolean {
   const name = values.name?.trim() ?? "";
@@ -99,6 +99,8 @@ export function isExampleImportRow(values: { name?: string | null }): boolean {
   return (
     /^example\b/i.test(name) ||
     name.startsWith("EXAMPLE") ||
+    /^beispiel\b/i.test(name) ||
+    name.startsWith("BEISPIEL") ||
     /^مثال(?:\s|[—\-–]|$)/.test(name)
   );
 }

@@ -50,7 +50,7 @@ export function ProfilePersonalForm({ profile }: ProfilePersonalFormProps) {
         avatar_url: z
           .string()
           .refine((value) => isValidAvatarUrl(value), t("profiles.avatar.invalidUrl")),
-        preferred_language: z.enum(["en", "ar"]),
+        preferred_language: z.enum(["en", "ar", "de"]),
         timezone: z.string().min(1),
         job_title: z.string().max(120).optional(),
         department_id: z.string().uuid().optional().or(z.literal("")),
@@ -364,6 +364,7 @@ export function ProfilePersonalForm({ profile }: ProfilePersonalFormProps) {
             >
               <option value="en">{t("languages.english")}</option>
               <option value="ar">{t("languages.arabic")}</option>
+              <option value="de">{t("languages.german")}</option>
             </select>
           </div>
 

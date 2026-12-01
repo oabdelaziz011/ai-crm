@@ -3,6 +3,7 @@ import i18n from "@/i18n";
 import type { PermissionRecord } from "@/hooks/use-rbac";
 import enCatalog from "@/locales/en/permission-catalog.json";
 import arCatalog from "@/locales/ar/permission-catalog.json";
+import deCatalog from "@/locales/de/permission-catalog.json";
 import {
   overlayPermissionModuleId,
   resolvePermissionFamilyId,
@@ -23,8 +24,10 @@ export type PermissionGroupEntry = {
 };
 
 function activeCatalog(): CatalogBundle {
-  const lang = i18n.resolvedLanguage ?? i18n.language ?? "en";
-  return (lang.startsWith("ar") ? arCatalog : enCatalog) as CatalogBundle;
+  const lang = (i18n.resolvedLanguage ?? i18n.language ?? "en").toLowerCase();
+  if (lang.startsWith("ar")) return arCatalog as CatalogBundle;
+  if (lang.startsWith("de")) return deCatalog as CatalogBundle;
+  return enCatalog as CatalogBundle;
 }
 
 export function getPermissionCatalogEntry(code: string): PermissionCatalogEntry | null {
@@ -138,6 +141,7 @@ export function permissionSearchHaystack(
   const active = getPermissionCatalogEntry(code);
   const en = catalogEntryFor(enCatalog as CatalogBundle, code);
   const ar = catalogEntryFor(arCatalog as CatalogBundle, code);
+  const de = catalogEntryFor(deCatalog as CatalogBundle, code);
   const moduleId = resolvePermissionGroupId(code, permission);
   const familyId = resolvePermissionFamilyId(moduleId);
   return [
@@ -148,10 +152,13 @@ export function permissionSearchHaystack(
     en?.description,
     ar?.name,
     ar?.description,
+    de?.name,
+    de?.description,
     moduleId,
     familyId,
     groupLabelFor(enCatalog as CatalogBundle, moduleId),
     groupLabelFor(arCatalog as CatalogBundle, moduleId),
+    groupLabelFor(deCatalog as CatalogBundle, moduleId),
     permission?.description,
     permission?.action,
     permission?.module,

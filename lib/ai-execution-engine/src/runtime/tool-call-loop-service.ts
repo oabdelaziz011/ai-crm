@@ -61,6 +61,25 @@ import {
   type ProductTypeChatCode,
 } from "./product-type-chat.js";
 import { trySalesConversationTurn } from "./sales-conversation-turn.js";
+import { catalogFocusSearchKey, resolveCatalogFollowUpQuery } from "./catalog-focus.js";
+import {
+  detectOfferedSelection,
+  matchExplicitProductInUtterance,
+  normalizeOfferedCatalogRows,
+  projectCatalogFocus,
+  readEntityMemory,
+  resolveProductSearchQuery,
+  type ConversationEntityMemory,
+  type MemoryProduct,
+} from "./conversation-entity-memory.js";
+import {
+  isPlannerPlanActionable,
+  planSemanticTurn,
+  preferDeterministicOnDisagreement,
+  resolveProductQueryFromPlan,
+  shouldSkipSemanticPlanner,
+  type SemanticTurnPlan,
+} from "./semantic-turn-planner.js";
 
 const MAX_TOOL_ITERATIONS = 4;
 
@@ -9375,6 +9394,17 @@ export type ToolCallLoopInput = {
    * Other channels keep the deterministic turns their tests require.
    */
   deferDeterministicSales?: boolean;
+  /**
+   * Structured conversation catalog focus from conversations.metadata.catalogFocus
+   * (written on verified product tool outcomes). Preferred over utterance leftovers
+   * for price/detail follow-ups.
+   */
+  catalogFocus?: import("./catalog-focus.js").ConversationCatalogFocus | null;
+  /**
+   * Unified conversation entity memory (product/order/booking/ticket).
+   * When present, catalogFocus is treated as a compatibility projection.
+   */
+  entityMemory?: ConversationEntityMemory | null;
 };
 
 export type ToolCallLoopResult = {
@@ -9680,6 +9710,19 @@ const PRODUCT_FILLER = new Set([
   "gallery",
   "image",
   "images",
+  // English courtesy / greeting fillers — must never become a catalog search term.
+  "plz",
+  "pls",
+  "please",
+  "thanks",
+  "thx",
+  "thank",
+  "hi",
+  "hello",
+  "hey",
+  "asked",
+  "ask",
+  "asking",
   "ممكن",
   "عنه",
   "عنها",
@@ -9942,7 +9985,7 @@ function looksLikeProductDetailQuestion(
   // Catalog intro ("تعرفني عن منتجاتكم") is a listing turn, not a missing single product.
   if (looksLikeProductCatalogIntroQuestion(trimmed)) return false;
   if (
-    !/(?:وصف|الوصف|تفاصيل|التفاصيل|معلومات|المعلومات|مواصفات|المواصفات|عرفني|تعرفني|اكتر\s+عن|أكتر\s+عن|details?|description|specification|\bspecs?\b|tell\s+me\s+(?:more\s+)?about)/iu.test(
+    !/(?:وصف|الوصف|تفاصيل|التفاصيل|معلومات|المعلومات|مواصفات|المواصفات|عرفني|تعرفني|اكتر\s+عن|أكتر\s+عن|details?|description|specification|\bspecs?\b|tell\s+me\s+more(?:\s+about)?|tell\s+me\s+(?:more\s+)?about)/iu.test(
       trimmed,
     )
   ) {
@@ -9971,7 +10014,27 @@ function looksLikeProductCompareQuestion(value: string): boolean {
 function looksLikePreviousProductRef(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
-  return /(?:اللي فات|اللى فات|السابق|قبل كده|المنتج السابق)/iu.test(trimmed);
+  if (/(?:اللي فات|اللى فات|السابق|قبل كده|المنتج السابق)/iu.test(trimmed)) return true;
+  // English follow-ups that point at the already-discussed product, not a new search.
+  return /(?:\bthe\s+last\s+product\b|\blast\s+product\s+i\s+asked\b|\bthat\s+one\b|\bthat\s+product\b|\bthis\s+one\b|\bthe\s+one\s+i\s+(?:asked|mentioned|wanted)\b|\bprevious\s+product\b)/iu.test(
+    trimmed,
+  );
+}
+
+/** Pronoun / evaluative follow-up about an already-focused catalog entity. */
+function looksLikeReferentialCatalogFollowUp(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.split(/\s+/).length > 14) return false;
+  if (/(?:احجز|أحجز|حجز|book|ticket|complaint|شكوى|تذكرة)/iu.test(trimmed)) return false;
+  return /(?:\bit\b|\bthat\b|\bthis\s+one\b|\bthis\b|\bthose\b|\bthem\b|\bavailable\b|\bavailability\b|in\s+stock|\bexpensive\b|\bcheap\b|\bcostly\b|\baffordable\b|ده|دي|دا|غالي|رخيص|متاح|متوفر)/iu.test(
+    trimmed,
+  );
+}
+
+function looksLikeEvaluativePriceFollowUp(value: string): boolean {
+  return /(?:\bexpensive\b|\bcheap\b|\bcostly\b|\baffordable\b|how\s+much\s+(?:would|do|will)\s+i\s+pay|غالي|رخيص|بكام|بكم)/iu.test(
+    value.trim(),
+  );
 }
 
 /** Ordinal inside the last catalog list. "باقي المنتجات" stays a browse, not "the second item". */
@@ -10357,6 +10420,14 @@ function formatProductLine(record: Record<string, unknown>): string {
   return name || sku;
 }
 
+/** Browse-list line: Name (SKU) plus listed catalog amount when the tool exposed one. */
+function formatCatalogOfferLine(record: Record<string, unknown>): string {
+  const title = formatProductLine(record);
+  const amount = formatProductAmountLine(record);
+  if (title && amount) return `${title} — ${amount}`;
+  return title;
+}
+
 /** Same Name (SKU) contract for offered-catalog clarifiers parsed from history. */
 function formatOfferedCatalogLine(item: { name: string; sku: string }): string {
   const name = item.name.trim();
@@ -10520,6 +10591,8 @@ function formatProductDetail(
 function productTaxIncluded(record: Record<string, unknown>): boolean | null {
   const tax = productRecord(record.tax);
   if (tax && typeof tax.included === "boolean") return tax.included;
+  const price = productRecord(record.price);
+  if (price && typeof price.taxIncluded === "boolean") return price.taxIncluded;
   return null;
 }
 
@@ -10669,9 +10742,10 @@ function formatProductFacing(
     if (specific) return typeDef?.notFound ?? "ملقتش منتج بالوصف ده. ابعت اسم المنتج أو رمزه.";
     return typeDef?.emptyList ?? "مفيش منتجات متاحة دلوقتي.";
   }
-  // Named-product hit: details only — never attach price/tax/photos unless the customer asked.
+  // Named-product hit: details card with listed catalog price (tool already hid prices when
+  // showProductPrices=false). Never invent amounts; not_listed / missing price omit the line.
   if (specific && products.length === 1) {
-    return formatProductDetail(products[0]!, { includePrice: false, language });
+    return formatProductDetail(products[0]!, { includePrice: true, language });
   }
   const intro =
     language === "en"
@@ -10703,7 +10777,7 @@ function formatProductFacing(
         ? "Es gibt weitere Ergebnisse. Senden Sie einen genaueren Namen oder eine Kategorie."
         : "في نتائج تانية كمان — لو حابب قولي اسم أو فئة أدق."
     : null;
-  return [intro, ...products.map((record) => `- ${formatProductLine(record)}`), nudge, more]
+  return [intro, ...products.map((record) => `- ${formatCatalogOfferLine(record)}`), nudge, more]
     .filter(Boolean)
     .join("\n");
 }
@@ -10817,7 +10891,18 @@ async function groundDeferredCatalogAnswer(
   if (!productAsk || salesAction) return response;
 
   const language = detectCustomerLanguage(latest) ?? "en";
-  const query = productQueryFromText(latest) || latest.trim();
+  const query = resolveCatalogFollowUpQuery({
+    catalogFocus: input.catalogFocus,
+    utteranceQuery: productQueryFromText(latest) || latest.trim(),
+    isFollowUp:
+      looksLikeCatalogProductPriceQuestion(latest, sourceMessages) ||
+      looksLikeProductDetailQuestion(latest, sourceMessages) ||
+      looksLikePreviousProductRef(latest),
+    stickySkuOrName: lastOfferedCatalogProducts(sourceMessages)[0]
+      ? lastOfferedCatalogProducts(sourceMessages)[0]!.sku ||
+        lastOfferedCatalogProducts(sourceMessages)[0]!.name
+      : null,
+  });
   try {
     const routed = await tools.route(input.ctx, {
       conversationId: input.conversationId,
@@ -11382,8 +11467,73 @@ export class ToolCallLoopService {
       const wantsCatalogBatch = wantsMultiProductDetail || wantsMultiProductPrice;
       const wantsProductDetail =
         looksLikeProductDetailQuestion(latestCustomerText, sourceMessages) || wantsMultiProductDetail;
+      const entityMemory: ConversationEntityMemory | null = readEntityMemory(
+        input.entityMemory
+          ? ({ entityMemory: input.entityMemory } as Record<string, unknown>)
+          : input.catalogFocus
+            ? ({ catalogFocus: input.catalogFocus } as Record<string, unknown>)
+            : null,
+      );
+      const catalogFocus =
+        projectCatalogFocus(entityMemory) ?? input.catalogFocus ?? null;
+      const hasCatalogFocus = Boolean(catalogFocus?.primary || (catalogFocus?.offered?.length ?? 0) > 0);
+      const referentialFocusFollowUp =
+        hasCatalogFocus && looksLikeReferentialCatalogFollowUp(latestCustomerText);
       const wantsProductPrice =
-        looksLikeCatalogProductPriceQuestion(latestCustomerText, sourceMessages) || wantsMultiProductPrice;
+        looksLikeCatalogProductPriceQuestion(latestCustomerText, sourceMessages) ||
+        wantsMultiProductPrice ||
+        (hasCatalogFocus && looksLikeEvaluativePriceFollowUp(latestCustomerText));
+      let semanticPlan: SemanticTurnPlan | null = null;
+      const companyIdForPlanner =
+        typeof input.ctx.companyId === "string" ? input.ctx.companyId.trim() : "";
+      const memoryPoolForSkip: MemoryProduct[] = [
+        ...(entityMemory?.product?.primary ? [entityMemory.product.primary] : []),
+        ...((entityMemory?.product?.offered ?? []) as MemoryProduct[]),
+      ];
+      const hasExplicitInUtterance = Boolean(
+        matchExplicitProductInUtterance(latestCustomerText, memoryPoolForSkip),
+      );
+      const simplePrimaryFollowUp =
+        Boolean(entityMemory?.product?.primary) &&
+        (referentialFocusFollowUp ||
+          wantsProductPrice ||
+          looksLikeEvaluativePriceFollowUp(latestCustomerText)) &&
+        (entityMemory?.product?.offered?.length ?? 0) <= 1;
+      const multiOfferAmbiguous = (entityMemory?.product?.offered?.length ?? 0) > 1 && !entityMemory?.product?.primary;
+      const plannerSkip = shouldSkipSemanticPlanner({
+        companyId: companyIdForPlanner || null,
+        utterance: latestCustomerText,
+        entityMemory,
+        hasExplicitProductInUtterance: hasExplicitInUtterance,
+        isSimplePrimaryFollowUp: simplePrimaryFollowUp,
+        multiOfferAmbiguous,
+      });
+      if (productToolsOffered && this.deps.gateway && !plannerSkip.skip && companyIdForPlanner) {
+        try {
+          semanticPlan = await planSemanticTurn({
+            gateway: this.deps.gateway,
+            utterance: latestCustomerText,
+            recentMessages: sourceMessages.map((message) => ({
+              role: message.role,
+              content: String(message.content ?? ""),
+            })),
+            entityMemory,
+            allowedToolKeys: input.allowedToolKeys,
+            providerKey: input.gatewayRequest.providerKey,
+            model: input.gatewayRequest.model,
+            companyId: companyIdForPlanner,
+            conversationId: input.conversationId,
+            userId: input.ctx.userId,
+          });
+        } catch {
+          semanticPlan = null;
+        }
+      }
+      const plannerFollowUp =
+        isPlannerPlanActionable(semanticPlan) &&
+        (semanticPlan?.intent === "product_followup" ||
+          semanticPlan?.productRef === "primary" ||
+          semanticPlan?.productRef === "offered_index");
       const wantsSingleProduct =
         !wantsCatalogBatch &&
         !wantsProductCatalogIntro &&
@@ -11392,7 +11542,9 @@ export class ToolCallLoopService {
           wantsProductPrice ||
           wantsProductPhoto ||
           wantsUnsupportedFact ||
-          wantsTaxInclusion);
+          wantsTaxInclusion ||
+          referentialFocusFollowUp ||
+          plannerFollowUp);
       const explicitProductQuestion =
         looksLikeCurrentCatalogFactQuestion(latestCustomerText) ||
         looksLikeProductQuestion(latestCustomerText) ||
@@ -11401,13 +11553,23 @@ export class ToolCallLoopService {
         wantsProductCatalogIntro ||
         wantsCompare ||
         wantsUnsupportedFact ||
-        wantsTaxInclusion;
+        wantsTaxInclusion ||
+        plannerFollowUp;
       let productQuery =
         wantsCatalogBatch || wantsProductCatalogIntro
           ? ""
           : productQueryFromText(latestCustomerText, productTypeIntent);
-      const offeredProducts = lastOfferedCatalogProducts(sourceMessages);
-      const catalogHistory = offeredCatalogHistory(sourceMessages);
+      const offeredProducts = normalizeOfferedCatalogRows(lastOfferedCatalogProducts(sourceMessages));
+      const catalogHistory = normalizeOfferedCatalogRows(offeredCatalogHistory(sourceMessages));
+      const memoryOffered: MemoryProduct[] =
+        entityMemory?.product?.offered && entityMemory.product.offered.length > 0
+          ? entityMemory.product.offered
+          : catalogHistory.length > offeredProducts.length
+            ? catalogHistory
+            : offeredProducts.length > 0
+              ? offeredProducts
+              : catalogHistory;
+      const memoryPrimary = entityMemory?.product?.primary ?? catalogFocus?.primary ?? null;
       const serviceMenuQuestion =
         /(?:الخدمات|خدمات|\bservices\b)/iu.test(latestCustomerText) &&
         !/(?:منتج|المنتج|سعر|price)/iu.test(latestCustomerText);
@@ -11428,7 +11590,9 @@ export class ToolCallLoopService {
         const labels = priorCatalogProductLabels(sourceMessages);
         if (labels.length === 1) {
           productQuery = labels[0]!;
-        } else if (labels.length > 1 || (offeredProducts.length === 0 && catalogHistory.length === 0)) {
+        } else if (memoryPrimary) {
+          productQuery = memoryPrimary.sku || memoryPrimary.name;
+        } else if (labels.length > 1 || (offeredProducts.length === 0 && catalogHistory.length === 0 && !hasCatalogFocus)) {
           return {
             response: {
               text: catalogFollowUpAsk(replyLanguage, labels),
@@ -11443,29 +11607,190 @@ export class ToolCallLoopService {
           };
         }
       }
-      if (looksLikePreviousProductRef(latestCustomerText) && catalogHistory.length > 1 && !productQuery) {
-        return {
-          response: {
-            text: [
-              productPrompt(replyLanguage, "which"),
-              ...catalogHistory.slice(0, PRODUCT_LIST_LIMIT).map((item) => `- ${formatOfferedCatalogLine(item)}`),
-            ].join("\n"),
-            model: input.gatewayRequest.model ?? "unknown",
-            providerKey: input.gatewayRequest.providerKey ?? "unknown",
-            finishReason: "stop",
-            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
-            latencyMs: 0,
-          },
-          messages,
-          toolExecutions,
-        };
+      if (looksLikePreviousProductRef(latestCustomerText) && productToolsOffered) {
+        // Prefer full catalog history for "previous product" disambiguation.
+        const previousPool =
+          catalogHistory.length > 0 ? catalogHistory : offeredProducts.length > 0 ? offeredProducts : memoryOffered;
+        // Drop residual filler terms ("last", "asked") — previous-ref always wins over them.
+        productQuery = "";
+        if (previousPool.length > 1 && !memoryPrimary) {
+          return {
+            response: {
+              text: [
+                productPrompt(replyLanguage, "which"),
+                ...previousPool.slice(0, PRODUCT_LIST_LIMIT).map((item) => `- ${formatOfferedCatalogLine(item)}`),
+              ].join("\n"),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+        if (memoryPrimary) {
+          productQuery = memoryPrimary.sku || memoryPrimary.name;
+        } else if (previousPool.length === 1) {
+          productQuery = previousPool[0]!.sku || previousPool[0]!.name;
+        }
       }
+
+      // Capture planner suggestion (gated); may lose to deterministic resolver on disagreement.
+      let planSuggestedQuery: string | null = null;
+      let entityResolverLockedQuery = false;
+      if (semanticPlan && productToolsOffered && isPlannerPlanActionable(semanticPlan)) {
+        const fromPlan = resolveProductQueryFromPlan(semanticPlan, entityMemory);
+        if (fromPlan && "clarify" in fromPlan) {
+          const labels = priorCatalogProductLabels(sourceMessages);
+          return {
+            response: {
+              text:
+                fromPlan.prompt?.trim() ||
+                catalogFollowUpAsk(replyLanguage, labels.length > 0 ? labels : memoryOffered.map((item) => item.sku || item.name)),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+        if (fromPlan && "query" in fromPlan && fromPlan.query) {
+          planSuggestedQuery = fromPlan.query;
+          productQuery = fromPlan.query;
+        }
+      } else if (
+        semanticPlan &&
+        productToolsOffered &&
+        (semanticPlan.needsClarification || semanticPlan.intent === "clarify") &&
+        !entityMemory?.product?.primary &&
+        (entityMemory?.product?.offered?.length ?? 0) !== 1
+      ) {
+        // Low-confidence clarify only when deterministic context is also insufficient.
+        const fromPlan = resolveProductQueryFromPlan(semanticPlan, entityMemory);
+        if (fromPlan && "clarify" in fromPlan) {
+          const labels = priorCatalogProductLabels(sourceMessages);
+          return {
+            response: {
+              text:
+                fromPlan.prompt?.trim() ||
+                catalogFollowUpAsk(
+                  replyLanguage,
+                  labels.length > 0 ? labels : memoryOffered.map((item) => item.sku || item.name),
+                ),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+      }
+
+      // P0 entity resolver: ordinal/comparative/context beat residual utterance queries.
+      // Only on follow-up / focused turns — do not hijack fresh discovery searches.
+      const shouldResolveEntityQuery =
+        productToolsOffered &&
+        !wantsCatalogBatch &&
+        !wantsProductCatalogIntro &&
+        !looksLikeProductRecommendationTurn(latestCustomerText) &&
+        (wantsSingleProduct ||
+          hasCatalogFocus ||
+          plannerFollowUp ||
+          Boolean(productQuery) ||
+          Boolean(catalogListOrdinal(latestCustomerText)) ||
+          looksLikePreviousProductRef(latestCustomerText) ||
+          wantsProductPrice ||
+          wantsProductDetail);
+      if (shouldResolveEntityQuery) {
+        const resolvePool: MemoryProduct[] =
+          memoryOffered.length > 0 ? memoryOffered : catalogHistory.length > 0 ? catalogHistory : offeredProducts;
+        let effectivePrimary: MemoryProduct | null = memoryPrimary;
+        if (!effectivePrimary && resolvePool.length > 0) {
+          const stickyPick = matchOfferedProductFromRecentUserTurns(sourceMessages, resolvePool);
+          if (stickyPick) {
+            effectivePrimary =
+              "productId" in stickyPick && stickyPick.productId
+                ? (stickyPick as MemoryProduct)
+                : normalizeOfferedCatalogRows([stickyPick])[0] ?? null;
+          }
+        }
+        const stickyFallback = effectivePrimary
+          ? catalogFocusSearchKey(effectivePrimary)
+          : resolvePool.length === 1
+            ? resolvePool[0]!.sku || resolvePool[0]!.name
+            : null;
+        const resolved = resolveProductSearchQuery({
+          utterance: latestCustomerText,
+          utteranceQuery: productQuery,
+          primary: effectivePrimary,
+          offered: resolvePool,
+          stickySkuOrName: stickyFallback,
+        });
+        if (resolved.action === "clarify") {
+          const labels =
+            resolvePool.length > 0
+              ? resolvePool.map((item) => item.sku || item.name)
+              : priorCatalogProductLabels(sourceMessages);
+          const whichKey = wantsProductPrice
+            ? "whichPrice"
+            : wantsProductPhoto
+              ? "whichPhoto"
+              : wantsProductDetail
+                ? "whichDetail"
+                : "which";
+          return {
+            response: {
+              text: [
+                productPrompt(replyLanguage, whichKey),
+                ...labels.slice(0, PRODUCT_LIST_LIMIT).map((label) => `- ${label}`),
+              ].join("\n"),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+        if (resolved.action === "search") {
+          const chosen = preferDeterministicOnDisagreement({
+            planQuery: planSuggestedQuery,
+            resolverQuery: resolved.query,
+            resolverReason: resolved.reason,
+          });
+          productQuery = chosen ?? resolved.query;
+          entityResolverLockedQuery =
+            resolved.reason.startsWith("explicit") ||
+            resolved.reason.startsWith("offered_") ||
+            resolved.reason === "utterance_matches_offered" ||
+            (Boolean(planSuggestedQuery) &&
+              (chosen ?? "").toLowerCase() !== (planSuggestedQuery ?? "").toLowerCase());
+        }
+      }
+
+      // Legacy ordinal path retained as secondary when resolver did not set a query.
       const ordinal = wantsCompare ? null : catalogListOrdinal(latestCustomerText);
-      if (ordinal && productToolsOffered && !productQuery) {
-        const list = offeredProducts.length >= 2 ? offeredProducts : catalogHistory;
+      if (
+        ordinal &&
+        productToolsOffered &&
+        !looksLikePreviousProductRef(latestCustomerText)
+      ) {
+        const list = memoryOffered.length >= 2 ? memoryOffered : offeredProducts.length >= 2 ? offeredProducts : catalogHistory;
         const index = ordinal === "first" ? 0 : ordinal === "second" ? 1 : Math.max(0, list.length - 1);
         const picked = list.length >= 2 ? list[index] : undefined;
-        if (!picked) {
+        if (picked) {
+          productQuery = picked.sku || picked.name;
+        } else if (!productQuery) {
           const shown = (list.length > 0 ? list : catalogHistory).slice(0, PRODUCT_LIST_LIMIT);
           return {
             response: {
@@ -11486,7 +11811,6 @@ export class ToolCallLoopService {
             toolExecutions,
           };
         }
-        productQuery = picked.sku || picked.name;
       }
       if (!productQuery && wantsSingleProduct && offeredProducts.length === 1) {
         productQuery = offeredProducts[0]!.sku || offeredProducts[0]!.name;
@@ -11501,6 +11825,22 @@ export class ToolCallLoopService {
       if (!productQuery && wantsSingleProduct && catalogHistory.length > 1) {
         const sticky = matchOfferedProductFromRecentUserTurns(sourceMessages, catalogHistory);
         if (sticky) productQuery = sticky.sku || sticky.name;
+      }
+      // Structured conversation entity memory beats residual utterance tokens ("plz").
+      // Do not overwrite an explicit/ordinal/comparative selection already locked by the resolver.
+      if (
+        wantsSingleProduct &&
+        catalogFocus?.primary &&
+        !entityResolverLockedQuery &&
+        !detectOfferedSelection(latestCustomerText)
+      ) {
+        const focusKey = catalogFocusSearchKey(catalogFocus.primary);
+        productQuery = resolveCatalogFollowUpQuery({
+          catalogFocus,
+          utteranceQuery: productQuery,
+          isFollowUp: true,
+          stickySkuOrName: focusKey,
+        });
       }
       const productWords = productQuery.split(/\s+/).filter(Boolean);
       const ticketTurn = customerWantsAnyTicketFlow(sourceMessages);
@@ -11564,8 +11904,9 @@ export class ToolCallLoopService {
         };
       }
       // Order-collection turns must reach validate/preview/create tools, not catalog short-circuits.
+      // Bare "is delivery available?" is an unsupported catalog fact, not address collection.
       const salesOrderCollectionTurn =
-        customerSuppliesDeliveryAddress(latestCustomerText) ||
+        (customerSuppliesDeliveryAddress(latestCustomerText) && !wantsUnsupportedFact) ||
         /(?:validate_delivery_zone|preview_sales_order|create_sales_order|customerConfirmed)/iu.test(
           latestCustomerText,
         );
@@ -11654,6 +11995,26 @@ export class ToolCallLoopService {
           if (explicitProductQuestion && specificLookup && products.length === 0 && !wantsSingleProduct) {
             ({ routed, output, products } = await searchProducts("", productTypeIntent, PRODUCT_LIST_LIMIT));
             specificLookup = false;
+          }
+          // Price/detail follow-up with a residual filler query (e.g. "plz") must reuse the
+          // single sticky product already shown — never emit priceMissing over a known SKU.
+          if (products.length === 0 && wantsSingleProduct) {
+            const sticky =
+              offeredProducts.length === 1
+                ? offeredProducts[0]
+                : catalogHistory.length === 1
+                  ? catalogHistory[0]
+                  : null;
+            const stickyQuery = sticky ? sticky.sku || sticky.name : "";
+            if (stickyQuery && stickyQuery !== productQuery) {
+              productQuery = stickyQuery;
+              ({ routed, output, products } = await searchProducts(
+                productQuery,
+                productTypeIntent,
+                PRODUCT_LOOKUP_LIMIT,
+              ));
+              specificLookup = true;
+            }
           }
           let keepFoundProducts = false;
           if (recommendationTurn) {
@@ -11821,7 +12182,7 @@ export class ToolCallLoopService {
               const cards = facingProducts
                 .slice(0, PRODUCT_DETAILS_MAX_IDS)
                 .map((record) =>
-                  formatProductDetail(record, { includePrice: wantsProductPrice, language: replyLanguage }),
+                  formatProductDetail(record, { includePrice: true, language: replyLanguage }),
                 );
               const note = unsupportedProductFactNote(latestCustomerText, replyLanguage);
               return {
@@ -12064,7 +12425,7 @@ export class ToolCallLoopService {
               if (wantsProductDetail) {
                 parts.push(
                   formatProductDetail(detail, {
-                    includePrice: wantsProductPrice,
+                    includePrice: true,
                     language: replyLanguage,
                   }),
                 );
@@ -12082,7 +12443,7 @@ export class ToolCallLoopService {
                 response: {
                   text:
                     parts.join("\n\n") ||
-                    formatProductDetail(detail, { includePrice: false, language: replyLanguage }),
+                    formatProductDetail(detail, { includePrice: true, language: replyLanguage }),
                   model: input.gatewayRequest.model ?? "unknown",
                   providerKey: input.gatewayRequest.providerKey ?? "unknown",
                   finishReason: "stop",

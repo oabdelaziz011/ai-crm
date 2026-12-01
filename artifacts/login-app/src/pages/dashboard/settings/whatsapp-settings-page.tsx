@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, MessageCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +52,17 @@ import {
   disconnectWhatsAppConnection,
   isWhatsAppLifecycleApiConfigured,
 } from "@/lib/channels/whatsapp-connection-lifecycle-client";
+import { WhatsAppSettingsTabsHub } from "@/components/channels/whatsapp-settings-tabs-hub";
+import { WhatsAppEvolutionPanel } from "@/components/channels/whatsapp-evolution-panel";
+import {
+  activateMetaWhatsAppProvider,
+  getEvolutionWhatsAppStatus,
+  isWhatsAppEvolutionApiConfigured,
+} from "@/lib/channels/whatsapp-evolution-client";
+import {
+  resolveWhatsAppSettingsTab,
+  type ActiveWhatsAppProvider,
+} from "@/lib/channels/whatsapp-settings-tabs";
 
 const EMPTY_SETTINGS: WhatsAppSettingsDraft = {
   enabled: false,
@@ -107,6 +119,21 @@ export function SettingsWhatsAppPage() {
   const queryClient = useQueryClient();
   const { profile, company } = useAuth();
   const companyId = profile?.company_id ?? null;
+  const search = useSearch();
+  const activeTab = resolveWhatsAppSettingsTab({
+    search,
+    hash: typeof window !== "undefined" ? window.location.hash : "",
+  });
+  const [activeProvider, setActiveProvider] = useState<ActiveWhatsAppProvider>("meta_cloud");
+
+  useEffect(() => {
+    if (!companyId || !isWhatsAppEvolutionApiConfigured()) return;
+    void getEvolutionWhatsAppStatus(companyId)
+      .then((status) => setActiveProvider(status.activeProvider))
+      .catch(() => {
+        /* status endpoint optional until Evolution is enabled */
+      });
+  }, [companyId]);
 
   const { data: settings, isLoading } = useWhatsAppSettings(companyId);
   const { data: health, isFetching: healthLoading, refetch: refetchHealth } = useWhatsAppHealth(companyId);
@@ -362,6 +389,40 @@ export function SettingsWhatsAppPage() {
 
   return (
     <div className="space-y-6">
+      <WhatsAppSettingsTabsHub activeTab={activeTab} activeProvider={activeProvider} />
+
+      {activeTab === "evolution" ? (
+        <WhatsAppEvolutionPanel companyId={companyId} onActiveProviderChange={setActiveProvider} />
+      ) : (
+        <>
+      {activeProvider === "evolution_api" ? (
+        <p className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
+          {t("notifications.whatsapp.settings.evolution.activeOnMetaTabBanner")}{" "}
+          {isWhatsAppEvolutionApiConfigured() ? (
+            <button
+              type="button"
+              className="underline font-medium"
+              onClick={() => {
+                void activateMetaWhatsAppProvider(companyId)
+                  .then((result) => {
+                    setActiveProvider(result.activeProvider);
+                    toast({ title: t("notifications.whatsapp.settings.evolution.metaActivated") });
+                  })
+                  .catch((error: unknown) => {
+                    toast({
+                      title: t("notifications.whatsapp.settings.evolution.activateFailed"),
+                      description: error instanceof Error ? error.message : String(error),
+                      variant: "destructive",
+                    });
+                  });
+              }}
+            >
+              {t("notifications.whatsapp.settings.evolution.switchToMeta")}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+
       <WhatsAppEmbeddedSignupPanel
         companyId={companyId}
         hasExistingConnection={Boolean(
@@ -816,6 +877,8 @@ export function SettingsWhatsAppPage() {
           </>
         )}
       </DashboardCard>
+        </>
+      )}
     </div>
   );
 }

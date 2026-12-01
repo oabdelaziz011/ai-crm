@@ -310,19 +310,22 @@ export function createSupabaseChannelDeliveryEventRepository(
     },
 
     async updateEvent(input: UpdateDeliveryEventInput) {
+      const patch: Record<string, unknown> = {
+        delivery_status: input.deliveryStatus,
+      };
+      // Omit undefined so Supabase does not null out unrelated columns.
+      if (input.externalMessageId !== undefined) patch.external_message_id = input.externalMessageId;
+      if (input.providerResponse !== undefined) patch.provider_response = input.providerResponse;
+      if (input.errorMessage !== undefined) patch.error_message = input.errorMessage;
+      if (input.attemptCount !== undefined) patch.attempt_count = input.attemptCount;
+      if (input.sentAt !== undefined) patch.sent_at = input.sentAt;
+      if (input.deliveredAt !== undefined) patch.delivered_at = input.deliveredAt;
+      if (input.readAt !== undefined) patch.read_at = input.readAt;
+      if (input.failedAt !== undefined) patch.failed_at = input.failedAt;
+
       const { data, error } = await client
         .from("channel_delivery_events")
-        .update({
-          delivery_status: input.deliveryStatus,
-          external_message_id: input.externalMessageId,
-          provider_response: input.providerResponse,
-          error_message: input.errorMessage,
-          attempt_count: input.attemptCount,
-          sent_at: input.sentAt,
-          delivered_at: input.deliveredAt,
-          read_at: input.readAt,
-          failed_at: input.failedAt,
-        })
+        .update(patch)
         .eq("id", input.deliveryEventId)
         .select("*")
         .single();

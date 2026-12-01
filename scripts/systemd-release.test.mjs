@@ -149,7 +149,11 @@ describe("production path guards", () => {
     const rollbackWorkflows = workflows.filter((item) => /\bvalueor-prod-rollback\b/.test(item.text));
     assert.deepEqual(
       deployWorkflows.map((item) => item.name).sort(),
-      ["contabo-fe-replace.yml", "vps-deploy.yml"],
+      [
+        "contabo-fe-replace.yml",
+        "ops-apply-sales-followup-via-deploy.yml",
+        "vps-deploy.yml",
+      ],
     );
     assert.equal(rollbackWorkflows.length, 1);
     assert.equal(rollbackWorkflows[0].name, "vps-deploy.yml");

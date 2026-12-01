@@ -22,6 +22,17 @@ describe("whatsapp-credential-lifecycle", () => {
     assert.ok(result.expiresAt);
   });
 
+  it("classifies Meta #131005 Access denied as invalid auth/permission failure", () => {
+    const result = classifyMetaAuthFailure({
+      message: "(#131005) Access denied",
+      code: 131005,
+    });
+    assert.equal(result.isAuthFailure, true);
+    assert.equal(result.tokenStatus, "invalid");
+    assert.match(result.message, /#131005/);
+    assert.match(result.message, /Embedded Signup|whatsapp_business_messaging/i);
+  });
+
   it("parses expiry timestamp from Meta message", () => {
     const iso = parseMetaExpiryFromMessage(
       "Session has expired on Wednesday, 05-Aug-26 06:00:00 PDT.",

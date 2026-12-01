@@ -215,4 +215,36 @@ fi
 
 echo "[deploy] switching releases (secrets not logged)"
 /usr/bin/node "$SWITCH_JS" "${SWITCH_ARGS[@]}"
+
+# Keep Contabo Nginx FE vhost in sync (tenant wildcard + www). Does not touch cert files.
+if [[ -z "$ROOT_PREFIX" ]]; then
+  NGINX_FE_SRC="${APP_DIR}/deploy/vps/nginx/valueor-frontend.conf"
+  NGINX_FE_DST=/etc/nginx/sites-available/valueor
+  if [[ -f "$NGINX_FE_SRC" ]]; then
+    echo "[deploy] installing nginx frontend vhost (wildcard tenant hosts)"
+    install -m 0644 "$NGINX_FE_SRC" "$NGINX_FE_DST"
+    ln -sfn "$NGINX_FE_DST" /etc/nginx/sites-enabled/valueor
+    if nginx -t; then
+      systemctl reload nginx
+      echo "[deploy] nginx frontend vhost reloaded"
+      # Local SNI probe (no public DNS required): wildcard vhost must answer.
+      # Do not follow redirects (a bounce to www would false-pass). Expect version.json 200.
+      code="$(
+        curl -sSk --max-time 5 \
+          --resolve tenant-health.valueor.org:443:127.0.0.1 \
+          -o /dev/null -w '%{http_code}' \
+          https://tenant-health.valueor.org/version.json || true
+      )"
+      if [[ "$code" != "200" ]]; then
+        echo "[deploy] tenant wildcard version.json expected 200, got '${code:-curl-fail}'"
+        exit 2
+      fi
+      echo "[deploy] tenant wildcard vhost ok"
+    else
+      echo "[deploy] nginx -t failed after frontend vhost install; refusing to leave invalid config"
+      exit 2
+    fi
+  fi
+fi
+
 echo "[deploy] ok"

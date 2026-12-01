@@ -1,4 +1,4 @@
-export type WhatsAppProviderKind = "meta_cloud" | "twilio" | "360dialog";
+export type WhatsAppProviderKind = "meta_cloud" | "twilio" | "360dialog" | "evolution_api";
 
 export type MetaWhatsAppConfig = {
   accessToken: string;

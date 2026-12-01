@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Root-only Contabo helper: apply sales follow-up 421 + sales 470–480.
+# Root-only Contabo helper: apply sales follow-up 421 + sales 470–486.
 # Never prints DATABASE_URL or other secrets.
 set -euo pipefail
 

@@ -39,7 +39,9 @@ const URI_ALLOW_LIST = [
   "http://localhost:5180/reset-password",
   "http://127.0.0.1:5180/reset-password",
   "https://valueor.org/**",
+  "https://www.valueor.org/**",
   "https://app.valueor.org/**",
+  "https://*.valueor.org/**",
 ].join(",");
 
 async function main() {

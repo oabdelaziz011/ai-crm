@@ -1,9 +1,12 @@
 /**
  * Company hostnames.
  *
- * Production: `{subdomain}.valueor.org`, with `app.valueor.org` as the platform host.
- * Local: `{subdomain}.localhost` (for example `acme.localhost`). `localhost` and
- * `app.localhost` stay the platform host. No production DNS change is required.
+ * Production: `{subdomain}.valueor.org`, with `app.valueor.org` as the platform host
+ * (Super Admin / marketing entry). Local: `{subdomain}.localhost` (for example
+ * `acme.localhost`). `localhost` and `app.localhost` stay the platform host.
+ *
+ * Production requires Cloudflare DNS `*.valueor.org` → Contabo origin, Nginx
+ * `server_name *.valueor.org`, and an Origin Certificate that covers the wildcard.
  * Webhook and API hosts (`api.valueor.org`, fly.dev, and so on) are not tenant hosts.
  */
 
@@ -100,6 +103,44 @@ export function parseCompanyHost(hostname: string | null | undefined): ParsedCom
 
 export function companyHostname(subdomain: string, root = "valueor.org"): string {
   return `${subdomain}.${root}`;
+}
+
+/**
+ * Pure origin builder (no `window`). Prefer this from unit tests and auth email redirects.
+ * Local browser hosts use `{sub}.localhost`; production uses `https://{sub}.valueor.org`.
+ */
+export function buildCompanyLoginOrigin(
+  subdomain: string,
+  opts?: {
+    protocol?: string;
+    hostname?: string;
+    port?: string;
+  },
+): string {
+  const label = String(subdomain ?? "").trim().toLowerCase();
+  const protocol = opts?.protocol ?? "https:";
+  const hostname = opts?.hostname ?? "";
+  const port = opts?.port ?? "";
+  const suffix = port ? `:${port}` : "";
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1") {
+    return `${protocol}//${label}.localhost${suffix}`;
+  }
+  return `${protocol}//${label}.valueor.org`;
+}
+
+/** Password-setup / invite callback on the company tenant host. */
+export function buildCompanyPasswordSetupCallbackUrl(
+  subdomain: string,
+  opts?: {
+    protocol?: string;
+    hostname?: string;
+    port?: string;
+    basePath?: string;
+  },
+): string {
+  const origin = buildCompanyLoginOrigin(subdomain, opts);
+  const basePath = (opts?.basePath ?? "").replace(/\/$/, "");
+  return `${origin}${basePath}/auth/callback?next=${encodeURIComponent("/reset-password")}`;
 }
 
 export function isOperableCompanyStatus(status: string | null | undefined, approvalStatus?: string | null): boolean {

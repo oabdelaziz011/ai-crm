@@ -10,6 +10,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/auth-context";
 import { useAuthErrorMessage } from "@/hooks/use-auth-error-message";
 import { useOnboardOwnCompany } from "@/hooks/companies/use-company-onboarding";
+import {
+  companyLoginOrigin,
+  navigateToCompanyWorkspace,
+} from "@/lib/platform/platform-admin-context";
 import { usePlans } from "@/hooks/use-plans";
 import { useToast } from "@/hooks/use-toast";
 import { AUTH_CONTROL_CLASS } from "@/lib/auth/auth-field-styles";
@@ -537,14 +541,25 @@ export default function Register() {
         clearPendingCompanyOnboarding();
         clearAwaitingCompanyMembership();
         markCompanyOnboardingCompleted();
+        const subdomain = onboardResult.company?.subdomain?.trim() ?? "";
+        const loginOrigin = subdomain ? companyLoginOrigin(subdomain) : "";
         toast({
           title: t("auth.register.successTitle"),
-          description: t("auth.register.successOnboardingDescription", {
-            defaultValue: "Your account and company are ready.",
-          }),
+          description: loginOrigin
+            ? t("auth.register.successOnboardingWithHost", {
+                host: loginOrigin,
+                defaultValue: "Your company workspace is ready: {{host}}",
+              })
+            : t("auth.register.successOnboardingDescription", {
+                defaultValue: "Your account and company are ready.",
+              }),
         });
-        setLocation("/dashboard");
         void refreshAuthContext();
+        if (subdomain) {
+          await navigateToCompanyWorkspace(subdomain);
+          return;
+        }
+        setLocation("/dashboard");
       } catch (onboardError) {
         const message =
           onboardError instanceof Error

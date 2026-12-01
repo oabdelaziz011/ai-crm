@@ -1,8 +1,22 @@
 import { isPublicLegalPath } from "@/lib/legal/public-legal-paths";
+import {
+  buildCompanyPasswordSetupCallbackUrl,
+  parseCompanyHost,
+} from "@/lib/platform/company-subdomain";
 import { isPublicCompanyWebsitePath } from "@/lib/website/website-model";
 
-/** Prefer explicit app origin so auth emails never target the api-server port. */
+/**
+ * Prefer the current company tenant host when the SPA is already on one, so
+ * invite/reset emails do not bounce users to the Super Admin / platform origin.
+ * Otherwise prefer VITE_APP_ORIGIN so auth emails never target the api-server port.
+ */
 function resolveAuthOrigin(): string {
+  if (typeof window !== "undefined" && window.location?.hostname) {
+    const host = parseCompanyHost(window.location.hostname);
+    if (host.kind === "tenant") {
+      return window.location.origin.replace(/\/$/, "");
+    }
+  }
   const configured = String(import.meta.env.VITE_APP_ORIGIN ?? "").trim().replace(/\/$/, "");
   if (configured) {
     return configured;
@@ -18,11 +32,20 @@ function resolveAuthOrigin(): string {
   return "http://localhost:5180";
 }
 
-/** Build an absolute redirect URL for Supabase auth emails (works on mobile browsers). */
-export function getAuthRedirectUrl(path: string): string {
+function withBasePath(origin: string, path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const basePath = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
-  return `${resolveAuthOrigin()}${basePath}${normalizedPath}`;
+  return `${origin.replace(/\/$/, "")}${basePath}${normalizedPath}`;
+}
+
+/** Build an absolute redirect URL for Supabase auth emails (works on mobile browsers). */
+export function getAuthRedirectUrl(path: string): string {
+  return withBasePath(resolveAuthOrigin(), path);
+}
+
+/** Build auth redirect against an explicit origin (company tenant host). */
+export function getAuthRedirectUrlForOrigin(origin: string, path: string): string {
+  return withBasePath(origin, path);
 }
 
 export const AUTH_CALLBACK_PATH = "/auth/callback";
@@ -35,6 +58,28 @@ const CALLBACK_NEXT_KEY = "auth_callback_next";
 export function getPasswordSetupCallbackUrl(): string {
   const next = encodeURIComponent(RESET_PASSWORD_PATH);
   return getAuthRedirectUrl(`${AUTH_CALLBACK_PATH}?next=${next}`);
+}
+
+/**
+ * Invite/reset callback that lands on the company tenant host, not app/www.
+ * Requires public DNS `*.valueor.org` (or `{sub}.localhost` locally).
+ */
+export function getPasswordSetupCallbackUrlForCompany(subdomain: string): string {
+  const label = String(subdomain ?? "").trim().toLowerCase();
+  if (!label) {
+    return getPasswordSetupCallbackUrl();
+  }
+  if (typeof window !== "undefined" && window.location) {
+    return buildCompanyPasswordSetupCallbackUrl(label, {
+      protocol: window.location.protocol,
+      hostname: window.location.hostname,
+      port: window.location.port,
+      basePath: (import.meta.env.BASE_URL ?? "/").replace(/\/$/, ""),
+    });
+  }
+  return buildCompanyPasswordSetupCallbackUrl(label, {
+    basePath: (import.meta.env.BASE_URL ?? "/").replace(/\/$/, ""),
+  });
 }
 
 export function rememberPasswordSetupIntent(): void {

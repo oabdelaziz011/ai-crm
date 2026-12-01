@@ -683,40 +683,76 @@ export function CompaniesPage() {
                           <div className="min-w-0">
                             <p className="truncate font-medium text-foreground">{company.name}</p>
                             {company.subdomain ? (
-                              <p className="truncate text-xs text-muted-foreground" dir="ltr">
-                                {t("platformAdmin.subdomain")}: {companyHostname(company.subdomain)}
-                              </p>
-                            ) : null}
-                            {isSuperAdmin && company.subdomain ? (
-                              <Button
-                                type="button"
-                                variant="link"
-                                size="sm"
-                                className="h-auto px-0 text-xs"
-                                onClick={() => {
-                                  void openPlatformCompanyContext({
-                                    companyId: company.id,
-                                    companyName: company.name,
-                                    subdomain: company.subdomain ?? "",
-                                  })
-                                    .then(async (stored) => {
-                                      await prepareAdminHostHandoff(stored);
-                                      window.location.assign(tenantWorkspaceUrl(company.subdomain ?? ""));
-                                    })
-                                    .catch(() => {
-                                      void supabase.rpc("log_platform_access_denied", {
-                                        p_event: "open_company_denied",
-                                      });
-                                      toast({
-                                        title: t("platformAdmin.deniedTitle"),
-                                        description: t("platformAdmin.forbidden"),
-                                        variant: "destructive",
-                                      });
-                                    });
-                                }}
-                              >
-                                {t("platformAdmin.openCompany")}
-                              </Button>
+                              <div className="space-y-0.5">
+                                <p className="truncate text-xs text-muted-foreground" dir="ltr">
+                                  {t("platformAdmin.loginUrl", { defaultValue: "Company login URL" })}:{" "}
+                                  https://{companyHostname(company.subdomain)}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    size="sm"
+                                    className="h-auto px-0 text-xs"
+                                    onClick={() => {
+                                      const url = `https://${companyHostname(company.subdomain!)}`;
+                                      void navigator.clipboard.writeText(url).then(
+                                        () => {
+                                          toast({
+                                            title: t("platformAdmin.loginUrlCopied", {
+                                              defaultValue: "Login URL copied",
+                                            }),
+                                            description: url,
+                                          });
+                                        },
+                                        () => {
+                                          toast({
+                                            title: t("platformAdmin.loginUrlCopyFailed", {
+                                              defaultValue: "Could not copy login URL",
+                                            }),
+                                            variant: "destructive",
+                                          });
+                                        },
+                                      );
+                                    }}
+                                  >
+                                    {t("platformAdmin.copyLoginUrl", { defaultValue: "Copy login URL" })}
+                                  </Button>
+                                  {isSuperAdmin ? (
+                                    <Button
+                                      type="button"
+                                      variant="link"
+                                      size="sm"
+                                      className="h-auto px-0 text-xs"
+                                      onClick={() => {
+                                        void openPlatformCompanyContext({
+                                          companyId: company.id,
+                                          companyName: company.name,
+                                          subdomain: company.subdomain ?? "",
+                                        })
+                                          .then(async (stored) => {
+                                            await prepareAdminHostHandoff(stored);
+                                            window.location.assign(
+                                              tenantWorkspaceUrl(company.subdomain ?? ""),
+                                            );
+                                          })
+                                          .catch(() => {
+                                            void supabase.rpc("log_platform_access_denied", {
+                                              p_event: "open_company_denied",
+                                            });
+                                            toast({
+                                              title: t("platformAdmin.deniedTitle"),
+                                              description: t("platformAdmin.forbidden"),
+                                              variant: "destructive",
+                                            });
+                                          });
+                                      }}
+                                    >
+                                      {t("platformAdmin.openCompany")}
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </div>
                             ) : null}
                             {companyInternalFlag(company) ? (
                               <span className="mt-1 inline-flex rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">

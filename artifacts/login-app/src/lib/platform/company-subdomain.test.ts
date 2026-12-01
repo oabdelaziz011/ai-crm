@@ -4,6 +4,8 @@ import { describe, it } from "node:test";
 import { decodeAdminHostHandoff, encodeAdminHostHandoff } from "./admin-host-handoff.ts";
 import {
   allocateCompanySubdomain,
+  buildCompanyLoginOrigin,
+  buildCompanyPasswordSetupCallbackUrl,
   normalizeCompanySubdomain,
   parseCompanyHost,
 } from "./company-subdomain.ts";
@@ -35,6 +37,17 @@ describe("company subdomain", () => {
     assert.deepEqual(parseCompanyHost("webhook.valueor.org"), { kind: "platform" });
     assert.deepEqual(parseCompanyHost("unknown.example.com"), { kind: "ignore" });
     assert.deepEqual(parseCompanyHost("not a host"), { kind: "ignore" });
+  });
+
+  it("builds company login origins and invite callbacks without the platform host", () => {
+    assert.equal(buildCompanyLoginOrigin("acme"), "https://acme.valueor.org");
+    assert.equal(
+      buildCompanyLoginOrigin("acme", { protocol: "http:", hostname: "localhost", port: "5180" }),
+      "http://acme.localhost:5180",
+    );
+    const callback = buildCompanyPasswordSetupCallbackUrl("acme");
+    assert.equal(callback, "https://acme.valueor.org/auth/callback?next=%2Freset-password");
+    assert.doesNotMatch(callback, /app\.valueor\.org/);
   });
 });
 

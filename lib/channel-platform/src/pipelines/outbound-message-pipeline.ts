@@ -360,10 +360,20 @@ export class OutboundMessagePipeline {
       waTraceNoteError(
         error instanceof Error ? error.message : "Outbound delivery failed",
       );
-      await this.deliveryEngine.markFailed(
-        delivery.id,
-        error instanceof Error ? error.message : "Outbound delivery failed",
-      );
+      try {
+        await this.deliveryEngine.markFailed(
+          delivery.id,
+          error instanceof Error ? error.message : "Outbound delivery failed",
+        );
+      } catch (markFailedError) {
+        console.error("[OUTBOUND_DELIVERY] markFailed failed after provider rejection", {
+          deliveryEventId: delivery.id,
+          outboundMessageId: outboundMessageId ?? null,
+          providerError: error instanceof Error ? error.message : String(error),
+          markFailedError:
+            markFailedError instanceof Error ? markFailedError.message : String(markFailedError),
+        });
+      }
       if (outboundMessageId && this.ports.conversation.confirmOutgoingDelivery) {
         const confirmFn = this.ports.conversation.confirmOutgoingDelivery.bind(this.ports.conversation);
         const confirmResult = await confirmOutgoingDeliveryWithRetry(confirmFn, {

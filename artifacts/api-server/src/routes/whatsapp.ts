@@ -3,9 +3,20 @@ import { createClient } from "@supabase/supabase-js";
 import i18next from "i18next";
 import en from "@login-app/locales/en/common.json" with { type: "json" };
 import { MetaWhatsAppTransport } from "@login-app/lib/notifications/providers/whatsapp/adapter/meta-whatsapp-transport";
+import { EvolutionWhatsAppTransport } from "@login-app/lib/notifications/providers/whatsapp/adapter/evolution-whatsapp-transport";
 import { WhatsAppRenderer } from "@login-app/lib/notifications/providers/whatsapp/renderer/whatsapp-renderer";
 import { createWhatsAppProvider } from "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-provider";
+import type { WhatsAppTransport } from "@login-app/lib/notifications/providers/whatsapp/types/whatsapp-types";
 import { createWhatsAppMessagesCommercialPort } from "../platform/whatsapp-messages-commercial-adapter.js";
+import {
+  getActiveWhatsAppProvider,
+  loadEvolutionSettings,
+} from "../services/evolution-whatsapp/evolution-whatsapp-service.js";
+import {
+  isEvolutionWhatsAppEnabled,
+  resolveEvolutionApiBaseUrl,
+  resolveEvolutionApiKey,
+} from "../services/evolution-whatsapp/evolution-whatsapp-flags.js";
 import {
   parseWhatsAppChannelReferences,
   performWhatsAppOutboundHealthCheck,
@@ -119,10 +130,34 @@ function getServiceClient() {
   return createClient(url, key);
 }
 
-function createProvider(client: ReturnType<typeof createClient>) {
+async function resolveWhatsAppTransport(
+  client: ReturnType<typeof createClient>,
+  companyId: string,
+): Promise<WhatsAppTransport> {
+  if (!companyId || !isEvolutionWhatsAppEnabled()) {
+    return new MetaWhatsAppTransport();
+  }
+  try {
+    const active = await getActiveWhatsAppProvider(client, companyId);
+    if (active !== "evolution_api") return new MetaWhatsAppTransport();
+    const settings = await loadEvolutionSettings(client, companyId);
+    const apiKey = resolveEvolutionApiKey();
+    if (!settings.instanceName || !apiKey) return new MetaWhatsAppTransport();
+    return new EvolutionWhatsAppTransport({
+      baseUrl: resolveEvolutionApiBaseUrl(),
+      apiKey,
+      instanceName: settings.instanceName,
+    });
+  } catch {
+    return new MetaWhatsAppTransport();
+  }
+}
+
+async function createProvider(client: ReturnType<typeof createClient>, companyId = "") {
   const t = i18next.getFixedT("en", "common");
   const renderer = WhatsAppRenderer.fromI18n(t);
-  return createWhatsAppProvider(client, new MetaWhatsAppTransport(), renderer, {
+  const transport = await resolveWhatsAppTransport(client, companyId);
+  return createWhatsAppProvider(client, transport, renderer, {
     whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
   });
 }
@@ -149,7 +184,7 @@ router.post("/whatsapp/health", async (req, res, next) => {
         ...tokenFp,
       });
     }
-    const provider = createProvider(client);
+    const provider = await createProvider(client, companyId);
     const result = await provider.healthCheck(companyId);
     console.info("[whatsapp.health.result]", {
       at: new Date().toISOString(),
@@ -187,7 +222,7 @@ router.post("/whatsapp/test-message", async (req, res, next) => {
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
     const client = getServiceClient();
-    const provider = createProvider(client);
+    const provider = await createProvider(client, companyId);
     const result = await provider.sendTestMessage(companyId, recipientPhone);
     res.json(result);
   } catch (error) {
@@ -214,7 +249,7 @@ router.post("/whatsapp/send-text", async (req, res, next) => {
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
     const client = getServiceClient();
-    const provider = createProvider(client);
+    const provider = await createProvider(client, companyId);
     const result = await provider.sendFreeformText(companyId, recipientPhone, text);
     res.json(result);
   } catch (error) {
@@ -258,7 +293,7 @@ router.post("/whatsapp/send-purpose", async (req, res, next) => {
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
     await requireRequestAnyCompanyPermission(req, companyId, WHATSAPP_PURPOSE_SEND_PERMISSIONS);
     const client = getServiceClient();
-    const provider = createProvider(client);
+    const provider = await createProvider(client, companyId);
     const result = await provider.sendPurposeTemplate(companyId, recipientPhone, purpose, params);
     res.json(result);
   } catch (error) {
@@ -272,7 +307,7 @@ router.post("/whatsapp/process-queue", async (req, res, next) => {
     assertLocalExternalOutboundAllowed("whatsapp/process-queue");
     const companyId = String(req.body?.companyId ?? "");
     const client = getServiceClient();
-    const provider = createProvider(client);
+    const provider = await createProvider(client, companyId);
     const result = await provider.processPending(companyId);
     res.json(result);
   } catch (error) {
@@ -580,6 +615,11 @@ router.post("/whatsapp/test-connection", async (req, res, next) => {
       String(readMetaEmbeddedSignupEnvConfig()?.appId ?? "").trim() ||
       String(process.env.META_EMBEDDED_SIGNUP_APP_ID ?? "").trim() ||
       null;
+    const metaAppSecret =
+      String(credentials.appSecret ?? "").trim() ||
+      String(readMetaEmbeddedSignupEnvConfig()?.appSecret ?? "").trim() ||
+      String(process.env.META_EMBEDDED_SIGNUP_APP_SECRET ?? "").trim() ||
+      null;
     const report = await performWhatsAppConnectionTest({
       runtimeConfig: {
         phoneNumberId: credentials.phoneNumberId,
@@ -589,7 +629,9 @@ router.post("/whatsapp/test-connection", async (req, res, next) => {
         apiVersion: credentials.apiVersion,
         businessAccountId: credentials.businessAccountId,
       },
-      appSecret: credentials.appSecret,
+      // Prefer company app secret; fall back to Embedded Signup app secret so
+      // debug_token can inspect scopes even when company app_secret is empty.
+      appSecret: metaAppSecret,
       appId: metaAppId,
     });
 

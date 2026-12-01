@@ -18,6 +18,10 @@ import {
 import type { RuntimeGatewayPort, RuntimePromptPort, RuntimeToolPort, PlatformRuntimeConfigPort } from "../ports/runtime-ports.js";
 import type { RuntimeKnowledgePort } from "../ports/knowledge-port.js";
 import { mapKnowledgeQueryResult } from "../ports/knowledge-port.js";
+import {
+  catalogFocusFromEntityMemoryOrLegacy,
+  readEntityMemory,
+} from "./conversation-entity-memory.js";
 import { hasVerifiedBusinessOutcome, summarizeSalesToolOutcome } from "./sales-tool-outcome.js";
 import type {
   AIExecutionMetricsRepository,
@@ -423,6 +427,12 @@ export class EnterpriseAIRuntimeService {
         !!pageContext &&
         typeof pageContext === "object" &&
         (pageContext as Record<string, unknown>).deferDeterministicSales === true;
+      const pageContextRecord =
+        pageContext && typeof pageContext === "object" && !Array.isArray(pageContext)
+          ? (pageContext as Record<string, unknown>)
+          : null;
+      const entityMemory = readEntityMemory(pageContextRecord);
+      const catalogFocus = catalogFocusFromEntityMemoryOrLegacy(pageContextRecord);
       const loopResult = await this.toolLoop.runWithOptionalStreaming({
         ctx,
         conversationId: input.conversationId!,
@@ -432,6 +442,8 @@ export class EnterpriseAIRuntimeService {
         trustedCustomerId: trustedCustomerId || null,
         priorSchedulingToolExecutions,
         deferDeterministicSales,
+        catalogFocus,
+        entityMemory,
         onStreamChunk: input.stream ? input.onStreamChunk : undefined,
       });
       gatewayLatencyMs = Date.now() - gatewayStarted;

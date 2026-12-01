@@ -168,6 +168,11 @@ const PRESERVED_META_KEYS = [
   "WHATSAPP_EMBEDDED_SIGNUP_AUTO_SUBSCRIBE",
   "WHATSAPP_EMBEDDED_SIGNUP_ALLOW_PRODUCTION_SUBSCRIBE",
   "WHATSAPP_EMBEDDED_SIGNUP_REGISTER_PHONE",
+  // Evolution API WhatsApp (local QR) — survive ensure-localstack-env rewrites.
+  "EVOLUTION_WHATSAPP_ENABLED",
+  "EVOLUTION_API_BASE_URL",
+  "EVOLUTION_API_KEY",
+  "EVOLUTION_WEBHOOK_BASE_URL",
   // Messenger / Pages / Instagram Login — must survive ensure-localstack-env rewrites.
   "META_PAGES_OAUTH_ENABLED",
   "META_PAGES_OAUTH_APP_ID",

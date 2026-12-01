@@ -3,10 +3,8 @@ import type { ChannelAdapterPort } from "./ports/channel-adapter-port.js";
 import { createChannelAdapterRegistry } from "./adapters/channel-adapter-registry.js";
 import { createStubWebChatAdapter } from "./adapters/stub-web-chat-adapter.js";
 import { createWhatsAppCloudAdapter } from "./adapters/whatsapp/whatsapp-cloud-adapter.js";
-import {
-  createEvolutionAwareWhatsAppAdapter,
-  type EvolutionOutboundCredentials,
-} from "./adapters/whatsapp/evolution-aware-whatsapp-adapter.js";
+import { createEvolutionAwareWhatsAppAdapter } from "./adapters/whatsapp/evolution-aware-whatsapp-adapter.js";
+import type { EvolutionOutboundCredentials } from "./adapters/whatsapp/evolution-aware-whatsapp-adapter.js";
 import { createInstagramCloudAdapter } from "./adapters/instagram/instagram-cloud-adapter.js";
 import { createMessengerCloudAdapter } from "./adapters/messenger/messenger-cloud-adapter.js";
 import { createTwilioSmsAdapter } from "./adapters/sms/twilio-sms-adapter.js";

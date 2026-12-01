@@ -213,4 +213,75 @@ describe("createSalesOrderFromConfirmedConversation", () => {
       assert.equal(created.requireHumanApproval, true);
     }
   });
+
+  it("blocks create when payment_methods exclude cash_on_delivery", async () => {
+    const ports = createPorts({
+      async loadOrderSettings() {
+        return {
+          aiOrderCollectionEnabled: true,
+          requireHumanApproval: true,
+          notifyOnPendingApproval: true,
+          paymentMethods: ["bank_transfer"],
+          requiredFields: {
+            customerName: true,
+            mobileNumber: true,
+            governorate: true,
+            cityArea: true,
+            detailedAddress: true,
+            deliveryNotes: false,
+            deliveryLocation: false,
+            secondaryPhone: true,
+          },
+        };
+      },
+    });
+    const result = await createSalesOrderFromConfirmedConversation(ports, {
+      ...baseInput,
+      customerConfirmed: true,
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.code, "payment_method_unavailable");
+  });
+
+  it("surfaces alreadyExisted when fingerprint replay hits existing order", async () => {
+    let callCount = 0;
+    const ports = createPorts({
+      async createSalesOrder(input) {
+        callCount += 1;
+        if (callCount === 1) {
+          return {
+            orderId: "order-existing",
+            orderNumber: input.orderNumber,
+            status: input.status,
+            customerId: input.customerId,
+            alreadyExisted: false,
+          };
+        }
+        return {
+          orderId: "order-existing",
+          orderNumber: input.orderNumber,
+          status: input.status,
+          customerId: input.customerId,
+          alreadyExisted: true,
+        };
+      },
+    });
+    const first = await createSalesOrderFromConfirmedConversation(ports, {
+      ...baseInput,
+      customerConfirmed: true,
+    });
+    assert.equal(first.ok, true);
+    if (first.ok) assert.equal(first.alreadyExisted, false);
+
+    const replay = await createSalesOrderFromConfirmedConversation(ports, {
+      ...baseInput,
+      customerConfirmed: true,
+    });
+    assert.equal(replay.ok, true);
+    if (replay.ok) {
+      assert.equal(replay.alreadyExisted, true);
+      assert.equal(replay.orderId, "order-existing");
+      assert.match(replay.message, /already exists/i);
+    }
+  });
 });

@@ -428,15 +428,15 @@ export function getWebhookPlatform(): WebhookPlatform {
     whatsAppCredentialLifecycle,
     whatsAppOutboundDiagnostic: (detail) => logger.info({ ...detail, event: "whatsapp.outbound" }, "WhatsApp outbound diagnostic"),
     resolveWhatsAppActiveProvider: async (companyId) => {
-      const { getActiveWhatsAppProvider } = await import(
-        "../services/evolution-whatsapp/evolution-whatsapp-service.js"
-      );
+      const {
+        getActiveWhatsAppProvider,
+      } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
       return getActiveWhatsAppProvider(client, companyId);
     },
     resolveEvolutionWhatsAppCredentials: async (companyId) => {
-      const { loadEvolutionSettings } = await import(
-        "../services/evolution-whatsapp/evolution-whatsapp-service.js"
-      );
+      const {
+        loadEvolutionSettings,
+      } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
       const {
         isEvolutionWhatsAppEnabled,
         resolveEvolutionApiBaseUrl,

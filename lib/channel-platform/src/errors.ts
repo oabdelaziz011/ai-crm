@@ -68,5 +68,12 @@ export class ProviderAcceptanceUnconfirmedError extends ChannelPlatformError {
 
 /** Meta answered with an error code and no message id. That is a rejection, not a timeout. */
 export function isConfirmedProviderRejection(error: unknown): boolean {
-  return error instanceof ValidationError && typeof error.metaErrorCode === "number";
+  if (error instanceof ValidationError && typeof error.metaErrorCode === "number") {
+    return true;
+  }
+  // Duck-type across bundle copies of ValidationError (instanceof can fail when
+  // channel-platform is duplicated in the api-server graph).
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: unknown; metaErrorCode?: unknown };
+  return candidate.name === "ValidationError" && typeof candidate.metaErrorCode === "number";
 }

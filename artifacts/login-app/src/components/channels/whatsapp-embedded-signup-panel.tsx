@@ -117,6 +117,9 @@ export function WhatsAppEmbeddedSignupPanel({
   const [disconnecting, setDisconnecting] = useState(false);
   const [statusRow, setStatusRow] = useState<Record<string, unknown> | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
+  const [serverGateReason, setServerGateReason] = useState<string | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
+  const [coexistenceReady, setCoexistenceReady] = useState(false);
   const sessionRef = useRef<WhatsAppEmbeddedSignupSessionResponse | null>(null);
   const pendingPhoneRef = useRef<{
     phoneNumberId?: string;
@@ -154,8 +157,16 @@ export function WhatsAppEmbeddedSignupPanel({
     try {
       const result = await fetchWhatsAppEmbeddedSignupStatus(companyId);
       setStatusRow(result.row);
-    } catch {
+      const reason = result.readiness?.reason ?? result.reason ?? null;
+      setServerGateReason(reason);
+      setCloudReady(Boolean(result.readiness?.ready));
+      setCoexistenceReady(Boolean(result.readiness?.coexistenceReady));
+    } catch (error) {
       setStatusRow(null);
+      const code = (error as Error & { code?: string }).code;
+      setServerGateReason(code ?? "ES_DISABLED");
+      setCloudReady(false);
+      setCoexistenceReady(false);
     } finally {
       setStatusLoading(false);
     }
@@ -234,6 +245,22 @@ export function WhatsAppEmbeddedSignupPanel({
         title: t("notifications.whatsapp.settings.embeddedSignup.coexistenceDisabled"),
         description: t("notifications.whatsapp.settings.embeddedSignup.coexistenceDisabledHint"),
         variant: "destructive",
+      });
+      return;
+    }
+
+    if (mode === "cloud_api_new" && !cloudReady) {
+      toastEmbeddedSignupError({
+        code: serverGateReason ?? "ES_DISABLED",
+        message: null,
+      });
+      return;
+    }
+
+    if (mode === "coexistence" && !coexistenceReady) {
+      toastEmbeddedSignupError({
+        code: serverGateReason === "ES_DISABLED" ? "ES_DISABLED" : "ES_COEXISTENCE_DISABLED",
+        message: null,
       });
       return;
     }
@@ -377,6 +404,31 @@ export function WhatsAppEmbeddedSignupPanel({
         </p>
       </div>
 
+      {serverGateReason ? (
+        <div
+          className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm space-y-1"
+          data-testid="whatsapp-embedded-signup-gate-banner"
+        >
+          <p className="font-medium text-destructive">
+            {t("notifications.whatsapp.settings.embeddedSignup.failed")}
+          </p>
+          <p className="text-muted-foreground">
+            {(() => {
+              const presentation = resolveEmbeddedSignupErrorPresentation({
+                code: serverGateReason,
+                message: null,
+              });
+              return presentation.descriptionKey
+                ? t(`notifications.whatsapp.settings.embeddedSignup.${presentation.descriptionKey}`)
+                : presentation.fallbackDescription;
+            })()}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t("notifications.whatsapp.settings.embeddedSignup.manualStillAvailable")}
+          </p>
+        </div>
+      ) : null}
+
       <div className="grid gap-4 md:grid-cols-2">
         <div
           className="rounded-lg border border-border p-4 space-y-3"
@@ -399,13 +451,13 @@ export function WhatsAppEmbeddedSignupPanel({
           <Button
             type="button"
             variant="secondary"
-            disabled={busy || !coexistenceUi}
+            disabled={busy || !coexistenceUi || !coexistenceReady}
             onClick={() => void onConnect("coexistence")}
           >
             {busyMode === "coexistence" ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
             {t("notifications.whatsapp.settings.embeddedSignup.optionACta")}
           </Button>
-          {!coexistenceUi ? (
+          {!coexistenceUi || !coexistenceReady ? (
             <p className="text-xs text-muted-foreground">
               {t("notifications.whatsapp.settings.embeddedSignup.coexistenceDisabledHint")}
             </p>
@@ -430,7 +482,11 @@ export function WhatsAppEmbeddedSignupPanel({
             <li>{t("notifications.whatsapp.settings.embeddedSignup.optionBPoint2")}</li>
             <li>{t("notifications.whatsapp.settings.embeddedSignup.optionBPoint3")}</li>
           </ul>
-          <Button type="button" disabled={busy} onClick={() => void onConnect("cloud_api_new")}>
+          <Button
+            type="button"
+            disabled={busy || !cloudReady}
+            onClick={() => void onConnect("cloud_api_new")}
+          >
             {busyMode === "cloud_api_new" ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
             {t("notifications.whatsapp.settings.embeddedSignup.optionBCta")}
           </Button>

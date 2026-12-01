@@ -39,6 +39,7 @@ import {
 } from "@/lib/channels/whatsapp-channel-utils";
 import { WhatsAppEmbeddedSignupPanel } from "@/components/channels/whatsapp-embedded-signup-panel";
 import { WhatsAppConnectionLifecyclePanel } from "@/components/channels/whatsapp-connection-lifecycle-panel";
+import { WhatsAppBusinessProfilePanel } from "@/components/channels/whatsapp-business-profile-panel";
 import {
   disconnectWhatsAppConnection,
   isWhatsAppLifecycleApiConfigured,
@@ -401,6 +402,14 @@ export function SettingsWhatsAppPage() {
         }}
       />
 
+      <WhatsAppBusinessProfilePanel
+        companyId={companyId}
+        hasConnection={Boolean(
+          (settings?.phoneNumberId ?? "").trim() || settings?.hasAccessToken,
+        )}
+        phoneNumberId={settings?.phoneNumberId ?? null}
+      />
+
       <DashboardCard className="p-6 space-y-5">
         <div className="flex items-center gap-2">
           <MessageCircle className="w-4 h-4 text-primary" />
@@ -462,8 +471,9 @@ export function SettingsWhatsAppPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="en">English</SelectItem>
-                    <SelectItem value="ar">العربية</SelectItem>
+                    <SelectItem value="en">{t("languages.en")}</SelectItem>
+                    <SelectItem value="ar">{t("languages.ar")}</SelectItem>
+                    <SelectItem value="de">{t("languages.de")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

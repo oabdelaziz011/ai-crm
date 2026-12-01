@@ -103,11 +103,25 @@ export function completeWhatsAppEmbeddedSignup(input: {
   );
 }
 
+export type WhatsAppEmbeddedSignupReadiness = {
+  ready: boolean;
+  coexistenceReady: boolean;
+  companyAllowed: boolean;
+  reason: string | null;
+};
+
+export type WhatsAppEmbeddedSignupStatusResponse = {
+  enabled: boolean;
+  reason?: string | null;
+  readiness?: WhatsAppEmbeddedSignupReadiness | null;
+  row: Record<string, unknown> | null;
+};
+
 export function fetchWhatsAppEmbeddedSignupStatus(companyId: string) {
-  return postEmbeddedSignupApi<{
-    enabled: true;
-    row: Record<string, unknown> | null;
-  }>("/whatsapp/embedded-signup/status", { companyId });
+  return postEmbeddedSignupApi<WhatsAppEmbeddedSignupStatusResponse>(
+    "/whatsapp/embedded-signup/status",
+    { companyId },
+  );
 }
 
 export function isWhatsAppEmbeddedSignupApiConfigured(): boolean {

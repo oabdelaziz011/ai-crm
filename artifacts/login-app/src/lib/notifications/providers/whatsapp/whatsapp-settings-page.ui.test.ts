@@ -54,9 +54,17 @@ describe("WhatsApp settings page UI contracts", () => {
   });
 
   it("keeps Manual Connection path when Embedded Signup UI is gated", () => {
-    assert.match(source, /isWhatsAppEmbeddedSignupUiEnabled/);
+    // Feature-flag gating lives inside WhatsAppEmbeddedSignupPanel; the page always mounts it.
     assert.match(source, /WhatsAppEmbeddedSignupPanel/);
     assert.match(source, /phoneNumberId/);
+    assert.match(source, /onConnectionTest/);
+    assert.match(source, /manualSectionLabel/);
+  });
+
+  it("mounts Business Profile management panel without replacing lifecycle/manual settings", () => {
+    assert.match(source, /WhatsAppBusinessProfilePanel/);
+    assert.match(source, /WhatsAppConnectionLifecyclePanel/);
+    assert.match(source, /WhatsAppEmbeddedSignupPanel/);
     assert.match(source, /onConnectionTest/);
   });
 });

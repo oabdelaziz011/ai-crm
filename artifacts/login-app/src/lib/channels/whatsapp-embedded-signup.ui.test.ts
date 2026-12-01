@@ -38,6 +38,9 @@ describe("WhatsApp Embedded Signup UI contracts", () => {
     assert.match(panel, /isWhatsAppEmbeddedSignupUiEnabled/);
     assert.match(panel, /isWhatsAppCoexistenceUiEnabled/);
     assert.match(panel, /whatsapp-embedded-signup-panel-disabled/);
+    assert.match(panel, /whatsapp-embedded-signup-gate-banner/);
+    assert.match(panel, /cloudReady/);
+    assert.match(panel, /coexistenceReady/);
   });
 
   it("exposes Option A Coexistence and Option B Cloud API CTAs", () => {

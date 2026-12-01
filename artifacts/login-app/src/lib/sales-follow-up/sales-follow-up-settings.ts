@@ -83,6 +83,7 @@ export function normalizeSalesFollowUpForm(
     stop_on_closed_request: boolean | null;
     stop_on_reassignment: boolean | null;
     company_daily_limit: number | null;
+    min_seconds_between_outbound: number | null;
   }> | null,
 ): SalesFollowUpSettingsFormValues {
   if (!row) return { ...DEFAULT_SALES_FOLLOW_UP_FORM };
@@ -104,6 +105,7 @@ export function normalizeSalesFollowUpForm(
     stopOnClosedRequest: row.stop_on_closed_request !== false,
     stopOnReassignment: row.stop_on_reassignment !== false,
     companyDailyLimit: row.company_daily_limit ?? undefined,
+    minSecondsBetweenOutbound: row.min_seconds_between_outbound ?? undefined,
   });
   return {
     ...settings,
@@ -170,6 +172,7 @@ export function salesFollowUpFormToRow(companyId: string, values: SalesFollowUpS
     stop_on_closed_request: normalized.stopOnClosedRequest,
     stop_on_reassignment: normalized.stopOnReassignment,
     company_daily_limit: normalized.companyDailyLimit,
+    min_seconds_between_outbound: normalized.minSecondsBetweenOutbound,
     updated_at: new Date().toISOString(),
   };
 }

@@ -266,7 +266,7 @@ export function LeadsFollowUpDraftsPage() {
           </p>
           <p className="text-muted-foreground">{t(`leads.followUpDrafts.states.${inboxState}.body`)}</p>
           <Link
-            href="~/dashboard/settings/sales/follow-up"
+            href="~/dashboard/settings/sales/follow-up?tab=follow-up"
             className="inline-flex text-xs font-medium text-foreground underline-offset-2 hover:underline"
           >
             {t("leads.followUpDrafts.states.openSettings")}

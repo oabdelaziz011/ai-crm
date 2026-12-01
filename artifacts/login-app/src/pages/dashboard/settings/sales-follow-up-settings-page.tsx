@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { MessageSquareReply } from "lucide-react";
+import { Info, MessageSquareReply } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/context/auth-context";
@@ -11,8 +11,10 @@ import { SalesOrderManagementTab } from "@/components/settings/sales/sales-order
 import { SalesDeliverySettingsTab } from "@/components/settings/sales/sales-delivery-settings-tab";
 import { SalesDeliveryWorkersTab } from "@/components/settings/sales/sales-delivery-workers-tab";
 import { SalesOrderApprovalsTab } from "@/components/settings/sales/sales-order-approvals-tab";
+import { LeadsFollowUpDraftsPage } from "@/pages/dashboard/leads/leads-follow-up-drafts-page";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
-const SALES_FOLLOW_UP_TABS = ["follow-up", "orders", "delivery", "workers", "approvals"] as const;
+const SALES_FOLLOW_UP_TABS = ["follow-up", "drafts", "orders", "delivery", "workers", "approvals"] as const;
 type SalesFollowUpTabId = (typeof SALES_FOLLOW_UP_TABS)[number];
 
 function resolveSalesFollowUpTab(search: string): SalesFollowUpTabId {
@@ -76,7 +78,8 @@ export function SettingsSalesFollowUpPage() {
       ? (value as SalesFollowUpTabId)
       : "follow-up";
     setTab(next);
-    setLocation(`/dashboard/settings/sales/follow-up?tab=${next}`);
+    // Nested settings Router is mounted under /dashboard/settings — use ~/ for app-root paths.
+    setLocation(`~/dashboard/settings/sales/follow-up?tab=${next}`);
   };
 
   return (
@@ -99,6 +102,15 @@ export function SettingsSalesFollowUpPage() {
               className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
             >
               {t("dashboard.settings.salesOrder.tabs.followUp")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="drafts"
+              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
+              data-testid="sales-settings-tab-drafts"
+            >
+              {t("dashboard.settings.salesOrder.tabs.drafts", {
+                defaultValue: "Follow-up drafts",
+              })}
             </TabsTrigger>
             <TabsTrigger
               value="orders"
@@ -128,6 +140,45 @@ export function SettingsSalesFollowUpPage() {
 
           <TabsContent value="follow-up" className="mt-4">
             <SalesFollowUpTab companyId={companyId} canEdit={canEdit} workerStatus={workerStatus} />
+          </TabsContent>
+          <TabsContent value="drafts" className="mt-4 space-y-4">
+            <Alert data-testid="sales-follow-up-drafts-hint">
+              <Info className="size-4" />
+              <AlertTitle>
+                {t("dashboard.settings.salesFollowUp.draftsHintTitle", {
+                  defaultValue: "What is this page?",
+                })}
+              </AlertTitle>
+              <AlertDescription className="space-y-2 text-muted-foreground">
+                <p>
+                  {t("dashboard.settings.salesFollowUp.draftsHintBody", {
+                    defaultValue:
+                      "AI-written follow-up messages wait here for human review before the customer receives them.",
+                  })}
+                </p>
+                <ol className="list-decimal space-y-1 ps-4">
+                  <li>
+                    {t("dashboard.settings.salesFollowUp.draftsHintStep1", {
+                      defaultValue:
+                        "Enable Sales Follow-up on the Follow-up tab and keep approval mode on Draft.",
+                    })}
+                  </li>
+                  <li>
+                    {t("dashboard.settings.salesFollowUp.draftsHintStep2", {
+                      defaultValue:
+                        "When a lead becomes eligible, the worker creates a draft at the scheduled time.",
+                    })}
+                  </li>
+                  <li>
+                    {t("dashboard.settings.salesFollowUp.draftsHintStep3", {
+                      defaultValue:
+                        "Edit the text here, then Approve & send, Reschedule, or Reject. Approve uses the lead’s current channel.",
+                    })}
+                  </li>
+                </ol>
+              </AlertDescription>
+            </Alert>
+            <LeadsFollowUpDraftsPage />
           </TabsContent>
           <TabsContent value="orders" className="mt-4">
             <SalesOrderManagementTab companyId={companyId} canEdit={canEdit} />

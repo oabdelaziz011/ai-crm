@@ -55,4 +55,24 @@ describe("toLeadSummary", () => {
     const summary = toLeadSummary(baseLead({ customerId: null }));
     assert.equal(summary.customerId, null);
   });
+
+  it("projects productInterest.productName onto the summary for Kanban cards", () => {
+    const summary = toLeadSummary(
+      baseLead({
+        companyName: null,
+        metadata: {
+          productInterest: {
+            productId: "prod-1",
+            productName: "LOCAL-E2E Demo Chair",
+          },
+        },
+      }),
+    );
+    assert.equal(summary.productInterestName, "LOCAL-E2E Demo Chair");
+  });
+
+  it("returns null productInterestName when metadata has no product", () => {
+    const summary = toLeadSummary(baseLead({ metadata: {} }));
+    assert.equal(summary.productInterestName, null);
+  });
 });

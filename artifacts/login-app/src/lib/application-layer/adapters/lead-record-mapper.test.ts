@@ -69,4 +69,37 @@ describe("mapLeadRecordToReadModel", () => {
     const mapped = mapLeadRecordToReadModel(summary, "tenant-1", labels);
     assert.equal(mapped.customerId, null);
   });
+
+  it("maps productInterestName from LeadSummary when metadata is stripped", () => {
+    const summary = {
+      id: "lead-3",
+      title: "Nessma Hossam",
+      contactName: "Nessma Hossam",
+      email: null,
+      phone: null,
+      companyName: null,
+      lifecycleStatus: "proposal_sent",
+      priority: "normal",
+      score: 60,
+      estimatedValue: null,
+      currency: "EGP",
+      assignedUserId: null,
+      pipelineId: "pipe-1",
+      stageId: "stage-proposal",
+      sourceId: null,
+      isQualified: true,
+      customerId: null,
+      expectedCloseDate: null,
+      temperature: null,
+      notes: "",
+      tags: [],
+      lastActivityAt: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      productInterestName: "LOCAL-E2E Demo Chair",
+    } satisfies LeadSummary;
+
+    const mapped = mapLeadRecordToReadModel(summary, "tenant-1", labels);
+    assert.equal(mapped.productInterestName, "LOCAL-E2E Demo Chair");
+  });
 });

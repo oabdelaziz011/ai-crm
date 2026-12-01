@@ -86,11 +86,14 @@ export function mapLeadToKanbanCard(
   const notesCount = lead.notes?.trim() ? 1 : 0;
   const tagsCount = lead.tags?.length ?? 0;
 
+  const productName = lead.productInterestName?.trim() || "";
+  const companyName = lead.companyName?.trim() || "";
   return {
     id: lead.id,
     columnId: lead.stageId,
     title: leadWorkspaceTitle(lead),
-    subtitle: lead.companyName,
+    // Prefer catalog product interest on the card; fall back to company name.
+    subtitle: productName || companyName || null,
     valueLabel: formatLeadMoney(lead.expectedValue),
     scoreLabel: translateLeadScoreLabel(t, tone),
     scoreTone: tone,

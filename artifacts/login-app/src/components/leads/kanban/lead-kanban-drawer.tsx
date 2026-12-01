@@ -188,7 +188,7 @@ export function LeadKanbanDrawer({
       open={open}
       onOpenChange={onOpenChange}
       title={lead ? leadWorkspaceTitle(lead) : t("leads.workspace.panelTitle")}
-      subtitle={lead?.companyName}
+      subtitle={lead?.productInterestName?.trim() || lead?.companyName || null}
       tabs={tabs}
       actions={actions}
       defaultTab="summary"

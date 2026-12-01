@@ -166,6 +166,8 @@ export type LeadSummary = Pick<
 > & {
   /** Channel key from Smart Capture metadata when sourceId was never set. */
   captureChannel?: string | null;
+  /** Catalog product name from metadata.productInterest (kept after metadata is stripped). */
+  productInterestName?: string | null;
 };
 
 export type LeadPipelineRecord = {
@@ -306,6 +308,18 @@ function readCaptureChannelFromMetadata(metadata: Record<string, unknown> | null
   return null;
 }
 
+function readProductInterestNameFromMetadata(
+  metadata: Record<string, unknown> | null | undefined,
+): string | null {
+  if (!metadata || typeof metadata !== "object") return null;
+  const interest = metadata.productInterest;
+  if (!interest || typeof interest !== "object" || Array.isArray(interest)) return null;
+  const name = (interest as { productName?: unknown }).productName;
+  if (typeof name !== "string") return null;
+  const trimmed = name.trim();
+  return trimmed || null;
+}
+
 export function toLeadSummary(record: LeadRecord): LeadSummary {
   return {
     id: record.id,
@@ -333,5 +347,6 @@ export function toLeadSummary(record: LeadRecord): LeadSummary {
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     captureChannel: readCaptureChannelFromMetadata(record.metadata),
+    productInterestName: readProductInterestNameFromMetadata(record.metadata),
   };
 }

@@ -3,7 +3,7 @@
  * Consumed by AI core instructions, tool descriptions, and server eligibility logic.
  */
 
-export const ORDER_CANCELLATION_POLICY_VERSION = "2026-11-28.1";
+export const ORDER_CANCELLATION_POLICY_VERSION = "2026-12-01.1";
 
 export const DIRECT_CANCEL_STATUSES = ["pending_approval", "confirmed"] as const;
 export const REQUEST_CANCEL_STATUSES = ["processing", "out_for_delivery"] as const;
@@ -80,8 +80,9 @@ export const ORDER_CANCELLATION_AI_POLICY = [
   "Recognize cancellation intent in Arabic (e.g. عايز ألغي الأوردر، مش محتاج الأوردر، متبعتوش الأوردر) and English (cancel/stop/don't deliver my order). Intent alone never cancels.",
   "Identify the customer's order via list_customer_orders_for_cancellation / get_order_cancellation_eligibility. Never trust an order number as ownership proof — ownership is verified server-side against conversation customer phone/id.",
   "One active order: show number, total, status, and what will happen, then ask for explicit confirmation. Multiple: ask which order. None: ask for order number carefully without leaking other customers' data.",
-  "pending_approval or confirmed → after explicit confirmation call confirm_order_cancellation (customerConfirmed=true) for direct cancel.",
-  "processing or out_for_delivery → after confirmation create a cancellation REQUEST (not a final cancel). Tell the customer a teammate must approve. Never say the order is cancelled until backend status is cancelled.",
+  "Partial item cancel: when the customer wants to remove or reduce specific products from a multi-item order (not the whole order), only while pending_approval or confirmed. Confirm which item(s) and quantities, then use staff/tool partial cancel. Recalculate totals. If all items are removed, the order becomes fully cancelled.",
+  "pending_approval or confirmed → after explicit confirmation call confirm_order_cancellation (customerConfirmed=true) for direct full-order cancel, or partial item cancel when only some lines change.",
+  "processing or out_for_delivery → after confirmation create a cancellation REQUEST (not a final cancel). Tell the customer a teammate must approve. Never say the order is cancelled until backend status is cancelled. Partial line edits in these statuses require staff approval (same request path).",
   "delivered → explain this workflow cannot cancel delivered orders. cancelled → say already cancelled (idempotent); do not create duplicates.",
   "Cancellation reason is optional — ask once if natural; never block if the customer declines; pass null when omitted; never invent a reason.",
   "Never promise refunds or that money was returned. Never expose internal notes, notifications, or other companies' data.",

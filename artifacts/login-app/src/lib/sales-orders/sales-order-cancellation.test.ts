@@ -8,8 +8,9 @@ describe("sales order cancellation helpers", () => {
       orderNumber: "SO-2026-0012",
       customerName: "Ahmed Mohamed",
       cancellationReason: "Changed mind",
+      language: "en",
     });
-    assert.match(withReason, /Order Cancellation Notice/);
+    assert.match(withReason, /Order cancellation notice/i);
     assert.match(withReason, /SO-2026-0012/);
     assert.match(withReason, /Ahmed Mohamed/);
     assert.match(withReason, /Reason: Changed mind/);
@@ -18,6 +19,7 @@ describe("sales order cancellation helpers", () => {
       orderNumber: "SO-2026-0012",
       customerName: "Ahmed Mohamed",
       cancellationReason: null,
+      language: "en",
     });
     assert.equal(/Reason:/.test(without), false);
   });

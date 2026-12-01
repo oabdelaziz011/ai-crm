@@ -510,15 +510,27 @@ export function createSupabaseSalesOrderPorts(
     },
 
     async nextOrderNumber(companyId) {
-      const prefix = `SO-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-`;
-      const { count, error } = await client
-        .from("sales_orders")
-        .select("id", { count: "exact", head: true })
-        .eq("company_id", companyId)
-        .like("order_number", `${prefix}%`);
+      const { data, error } = await client.rpc("allocate_sales_order_number", {
+        p_company_id: companyId,
+      });
       if (error) throw new Error(error.message);
-      const seq = String((count ?? 0) + 1).padStart(4, "0");
-      return `${prefix}${seq}`;
+      const allocated = typeof data === "string" ? data.trim() : "";
+      if (!allocated) {
+        throw new Error("allocate_sales_order_number returned empty");
+      }
+      return allocated;
+    },
+
+    async listCompanyHolidayDates(input) {
+      const { data, error } = await client
+        .from("scheduling_holidays")
+        .select("holiday_date")
+        .eq("company_id", input.companyId)
+        .gte("holiday_date", input.fromYmd);
+      if (error) return [];
+      return (data ?? [])
+        .map((r) => (r.holiday_date ? String(r.holiday_date).slice(0, 10) : ""))
+        .filter(Boolean);
     },
 
     async createSalesOrder(input) {

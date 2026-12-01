@@ -4,14 +4,26 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ServiceContext } from "@workspace/channel-platform";
+import {
+  allowCompanyOutboundPace,
+  COMPANY_OUTBOUND_MIN_GAP_MS,
+  type CompanyOutboundPaceState,
+  type ServiceContext,
+} from "@workspace/channel-platform";
 import {
   SALES_FOLLOW_UP_OMNI_CHANNEL_KEY,
   loadSalesFollowUpChannelReadiness,
+  loadSalesFollowUpSettings,
   type SalesFollowUpChannel,
   type SalesFollowUpDeliveryPort,
   type SalesFollowUpDeliveryResult,
 } from "@workspace/automation-platform";
+
+const companyWhatsAppPaceById = new Map<string, CompanyOutboundPaceState>();
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export type OmnichannelSalesFollowUpDispatch = (
   ctx: ServiceContext,
@@ -103,6 +115,32 @@ export function createOmnichannelSalesFollowUpDelivery(
                   : `channel_not_ready:${readiness.reason}`,
             };
           }
+        }
+
+        // Meta anti-ban: space WhatsApp follow-ups per company (~60s default).
+        if (input.channel === "whatsapp" && deps?.supabase) {
+          let minGapMs = COMPANY_OUTBOUND_MIN_GAP_MS;
+          try {
+            const settings = await loadSalesFollowUpSettings(deps.supabase, input.companyId);
+            minGapMs = Math.max(0, (settings.minSecondsBetweenOutbound ?? 60) * 1000);
+          } catch {
+            /* keep default */
+          }
+          let pace = companyWhatsAppPaceById.get(input.companyId) ?? { lastSentAtMs: 0 };
+          let gate = allowCompanyOutboundPace({ state: pace, minGapMs });
+          if (!gate.allowed && gate.waitMs > 0) {
+            await sleep(Math.min(gate.waitMs, 120_000));
+            pace = companyWhatsAppPaceById.get(input.companyId) ?? pace;
+            gate = allowCompanyOutboundPace({ state: pace, minGapMs });
+          }
+          if (!gate.allowed) {
+            return {
+              status: "failed",
+              retryable: true,
+              error: `company_outbound_pace:${gate.reason}:wait_${gate.waitMs}ms`,
+            };
+          }
+          companyWhatsAppPaceById.set(input.companyId, gate.nextState);
         }
 
         const result = await dispatch(ctx, {

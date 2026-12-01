@@ -47,6 +47,13 @@ export * from "./ports/email-routing-ticket-action-port.js";
 export * from "./ports/ai-email-routing-commercial-port.js";
 export * from "./ports/ai-employee-email-commercial-port.js";
 export * from "./ports/whatsapp-messages-commercial-port.js";
+export {
+  allowAiFreeformBurst,
+  allowCompanyOutboundPace,
+  COMPANY_OUTBOUND_MIN_GAP_MS,
+  type CompanyOutboundPaceState,
+  type FreeformBurstState,
+} from "./whatsapp-meta-send-safeguards.js";
 export * from "./ports/emails-sent-commercial-port.js";
 export * from "./ports/channel-commercial-entitlement-port.js";
 export * from "./services/assert-channel-commercial-access.js";
@@ -57,6 +64,7 @@ export * from "./ports/telemetry-port.js";
 export * from "./adapters/channel-adapter-registry.js";
 export * from "./adapters/stub-web-chat-adapter.js";
 export * from "./adapters/whatsapp/whatsapp-cloud-adapter.js";
+export * from "./adapters/whatsapp/evolution-aware-whatsapp-adapter.js";
 export * from "./adapters/whatsapp/whatsapp-api-client.js";
 export * from "./adapters/whatsapp/whatsapp-config.js";
 export * from "./adapters/whatsapp/whatsapp-types.js";

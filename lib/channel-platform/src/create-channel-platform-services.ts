@@ -3,6 +3,10 @@ import type { ChannelAdapterPort } from "./ports/channel-adapter-port.js";
 import { createChannelAdapterRegistry } from "./adapters/channel-adapter-registry.js";
 import { createStubWebChatAdapter } from "./adapters/stub-web-chat-adapter.js";
 import { createWhatsAppCloudAdapter } from "./adapters/whatsapp/whatsapp-cloud-adapter.js";
+import {
+  createEvolutionAwareWhatsAppAdapter,
+  type EvolutionOutboundCredentials,
+} from "./adapters/whatsapp/evolution-aware-whatsapp-adapter.js";
 import { createInstagramCloudAdapter } from "./adapters/instagram/instagram-cloud-adapter.js";
 import { createMessengerCloudAdapter } from "./adapters/messenger/messenger-cloud-adapter.js";
 import { createTwilioSmsAdapter } from "./adapters/sms/twilio-sms-adapter.js";
@@ -40,6 +44,11 @@ export type ChannelPlatformServicesOptions = {
   whatsAppCredentialLifecycle?: import("./adapters/whatsapp/whatsapp-credential-lifecycle.js").WhatsAppCredentialLifecyclePort;
   whatsAppOutboundDiagnostic?: (detail: Record<string, unknown>) => void;
   whatsAppDirectOutboundBypass?: WhatsAppDirectOutboundBypassOptions;
+  /** When set, WhatsApp outbound routes to Evolution API if that provider is active. */
+  resolveWhatsAppActiveProvider?: (companyId: string) => Promise<"meta_cloud" | "evolution_api">;
+  resolveEvolutionWhatsAppCredentials?: (
+    companyId: string,
+  ) => Promise<EvolutionOutboundCredentials | null>;
   instagramFetchFn?: typeof fetch;
   instagramCredentialsLoader?: import("./adapters/instagram/instagram-canonical-credentials.js").InstagramCredentialsLoader;
   instagramOutboundDiagnostic?: (detail: Record<string, unknown>) => void;
@@ -89,12 +98,23 @@ export function createChannelPlatformServices(
     ? [createStubWebChatAdapter()]
     : [
         createStubWebChatAdapter(),
-        createWhatsAppCloudAdapter({
-          fetchFn: options.whatsAppFetchFn,
-          credentialsLoader: options.whatsAppCredentialsLoader,
-          credentialLifecycle: options.whatsAppCredentialLifecycle,
-          onOutboundDiagnostic: options.whatsAppOutboundDiagnostic,
-        }),
+        (() => {
+          const meta = createWhatsAppCloudAdapter({
+            fetchFn: options.whatsAppFetchFn,
+            credentialsLoader: options.whatsAppCredentialsLoader,
+            credentialLifecycle: options.whatsAppCredentialLifecycle,
+            onOutboundDiagnostic: options.whatsAppOutboundDiagnostic,
+          });
+          if (options.resolveWhatsAppActiveProvider && options.resolveEvolutionWhatsAppCredentials) {
+            return createEvolutionAwareWhatsAppAdapter({
+              meta,
+              resolveActiveProvider: options.resolveWhatsAppActiveProvider,
+              resolveEvolutionCredentials: options.resolveEvolutionWhatsAppCredentials,
+              fetchFn: options.whatsAppFetchFn,
+            });
+          }
+          return meta;
+        })(),
         createInstagramCloudAdapter({
           fetchFn: options.instagramFetchFn,
           credentialsLoader: options.instagramCredentialsLoader,

@@ -12,6 +12,7 @@ import {
 } from "@/lib/notifications/providers/whatsapp/services/whatsapp-api-client";
 import { customerStatusToWhatsAppPurpose } from "@/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates";
 import type { SalesOrderStatus } from "./sales-order-types";
+import { buildCustomerOrderStatusMessageLocalized } from "./sales-order-whatsapp-copy";
 
 export type CustomerStatusNotifyOutcome =
   | "sent"
@@ -31,25 +32,16 @@ export function buildCustomerOrderStatusMessage(input: {
   orderNumber: string;
   status: SalesOrderStatus | string;
   customerName?: string | null;
+  language?: string | null;
+  etaText?: string | null;
 }): string {
-  const name = (input.customerName ?? "").trim() || "there";
-  const orderNumber = input.orderNumber.trim();
-  switch (input.status) {
-    case "pending_approval":
-      return `Hi ${name}, we received order ${orderNumber}. It is pending team approval. We will update you once it is confirmed.`;
-    case "confirmed":
-      return `Hi ${name}, order ${orderNumber} is confirmed. We are preparing it for delivery.`;
-    case "processing":
-      return `Hi ${name}, order ${orderNumber} is now being processed.`;
-    case "out_for_delivery":
-      return `Hi ${name}, order ${orderNumber} is out for delivery.`;
-    case "delivered":
-      return `Hi ${name}, order ${orderNumber} has been marked delivered. Thank you.`;
-    case "cancelled":
-      return `Hi ${name}, order ${orderNumber} has been cancelled. If you have questions, reply here.`;
-    default:
-      return `Hi ${name}, order ${orderNumber} status is now: ${input.status}.`;
-  }
+  return buildCustomerOrderStatusMessageLocalized({
+    orderNumber: input.orderNumber,
+    status: input.status,
+    customerName: input.customerName,
+    language: input.language,
+    etaText: input.etaText,
+  });
 }
 
 async function resolveWhatsAppConversationWindow(
@@ -92,25 +84,50 @@ export async function notifyCustomerOrderStatusOnWhatsApp(input: {
   conversationId: string | null | undefined;
   customerPhone: string | null | undefined;
   customerName?: string | null;
+  language?: string | null;
+  etaText?: string | null;
   idempotencyKey: string;
   /** When true, do not call Meta — record dry-run success. */
   dryRun?: boolean;
 }): Promise<CustomerStatusNotifyResult> {
-  const messageText = buildCustomerOrderStatusMessage({
-    orderNumber: input.orderNumber,
-    status: input.status,
-    customerName: input.customerName,
-  });
   const idempotencyKey = input.idempotencyKey.trim();
 
   const { data: existing } = await input.client
     .from("sales_orders")
     .select(
-      "customer_status_notify_status, customer_status_notify_idempotency_key, customer_status_notify_message_id, customer_status_notify_for_status",
+      "customer_status_notify_status, customer_status_notify_idempotency_key, customer_status_notify_message_id, customer_status_notify_for_status, preferred_language",
     )
     .eq("company_id", input.companyId)
     .eq("id", input.orderId)
     .maybeSingle();
+
+  let companyDefaultLanguage: string | null = null;
+  try {
+    const { data: waSettings } = await input.client
+      .from("company_whatsapp_settings")
+      .select("default_language")
+      .eq("company_id", input.companyId)
+      .maybeSingle();
+    companyDefaultLanguage = waSettings?.default_language
+      ? String(waSettings.default_language)
+      : null;
+  } catch {
+    companyDefaultLanguage = null;
+  }
+
+  const language =
+    input.language?.trim() ||
+    (existing?.preferred_language ? String(existing.preferred_language) : "") ||
+    companyDefaultLanguage ||
+    "en";
+
+  const messageText = buildCustomerOrderStatusMessage({
+    orderNumber: input.orderNumber,
+    status: input.status,
+    customerName: input.customerName,
+    language,
+    etaText: input.etaText,
+  });
 
   if (
     existing?.customer_status_notify_status === "sent" &&

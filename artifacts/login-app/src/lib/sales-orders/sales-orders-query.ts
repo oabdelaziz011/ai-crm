@@ -8,6 +8,7 @@ import {
   type SalesOrderDeliveryAssignment,
   type SalesOrderDetail,
   type SalesOrderItem,
+  type SalesOrderLineListRow,
   type SalesOrderListRow,
   type SalesOrderPaymentMethod,
   type SalesOrderPaymentStatus,
@@ -18,6 +19,10 @@ import {
 } from "./sales-order-types";
 import { pickLeastLoadedDeliveryWorker } from "./delivery-assignment-picker";
 import { buildCancellationWorkerMessage as buildCancelWorkerMsg } from "./sales-order-cancellation-message";
+import {
+  buildDeliveryWorkerDispatchMessageLocalized,
+  formatEtaRangeLocalized,
+} from "./sales-order-whatsapp-copy";
 import {
   buildCancellationNotificationRow,
   insertIdempotentCancellationNotification,
@@ -168,6 +173,48 @@ function mapListRow(row: OrderRow, items: SalesOrderItem[]): SalesOrderListRow {
   };
 }
 
+function flattenOrderToLineRows(row: OrderRow, items: SalesOrderItem[]): SalesOrderLineListRow[] {
+  const base = mapListRow(row, items);
+  if (items.length === 0) {
+    return [
+      {
+        rowKey: `${base.id}:empty`,
+        orderId: base.id,
+        itemId: null,
+        orderNumber: base.orderNumber,
+        status: base.status,
+        paymentMethod: base.paymentMethod,
+        customerName: base.customerName,
+        customerPhone: base.customerPhone,
+        productName: "",
+        quantity: 0,
+        lineTotal: 0,
+        deliveryFee: base.deliveryFee,
+        orderTotalAmount: base.totalAmount,
+        currency: base.currency,
+        createdAt: base.createdAt,
+      },
+    ];
+  }
+  return items.map((item) => ({
+    rowKey: item.id,
+    orderId: base.id,
+    itemId: item.id,
+    orderNumber: base.orderNumber,
+    status: base.status,
+    paymentMethod: base.paymentMethod,
+    customerName: base.customerName,
+    customerPhone: base.customerPhone,
+    productName: item.productName,
+    quantity: item.quantity,
+    lineTotal: item.lineTotal,
+    deliveryFee: base.deliveryFee,
+    orderTotalAmount: base.totalAmount,
+    currency: base.currency,
+    createdAt: base.createdAt,
+  }));
+}
+
 export function normalizeSalesOrdersFilters(
   input: Partial<SalesOrdersListFilters> | null | undefined,
 ): SalesOrdersListFilters {
@@ -251,7 +298,7 @@ export async function listSalesOrdersPage(
   const page = Math.min(filters.page, totalPages);
 
   return {
-    items: rows.map((row) => mapListRow(row, itemsByOrder.get(row.id) ?? [])),
+    items: rows.flatMap((row) => flattenOrderToLineRows(row, itemsByOrder.get(row.id) ?? [])),
     total,
     page,
     pageSize: filters.pageSize,
@@ -397,10 +444,107 @@ export async function getSalesOrderDetail(
     orderId,
   );
 
+  let aiEmployeeName: string | null = null;
+  let sourceChannel = row.source_channel ? String(row.source_channel) : "";
+  let conversationId = row.conversation_id ? String(row.conversation_id) : null;
+
+  // Backfill empty attribution from linked conversation (or latest customer conversation).
+  if (!sourceChannel || !row.ai_employee_id || !row.assigned_salesperson_id || !conversationId) {
+    let conv: {
+      id?: string;
+      channel_type?: string | null;
+      assigned_user_id?: string | null;
+      ai_assistant_id?: string | null;
+      company_channel_id?: string | null;
+    } | null = null;
+
+    if (conversationId) {
+      const { data } = await client
+        .from("conversations")
+        .select("id, channel_type, assigned_user_id, ai_assistant_id, company_channel_id")
+        .eq("id", conversationId)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      conv = data;
+    } else if (row.customer_id) {
+      const { data } = await client
+        .from("conversations")
+        .select("id, channel_type, assigned_user_id, ai_assistant_id, company_channel_id")
+        .eq("company_id", companyId)
+        .eq("customer_id", row.customer_id)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      conv = data;
+      if (conv?.id) conversationId = String(conv.id);
+    }
+
+    if (!sourceChannel && typeof conv?.channel_type === "string" && conv.channel_type.trim()) {
+      sourceChannel = conv.channel_type.trim();
+    }
+    if (!row.assigned_salesperson_id && conv?.assigned_user_id) {
+      row.assigned_salesperson_id = String(conv.assigned_user_id);
+    }
+    if (!row.ai_employee_id && conv?.ai_assistant_id) {
+      // Only accept IDs that still exist in ai_employees (stale conversation refs happen locally).
+      const { data: aiEmpCheck } = await client
+        .from("ai_employees")
+        .select("id, display_name, name")
+        .eq("id", String(conv.ai_assistant_id))
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (aiEmpCheck?.id) {
+        row.ai_employee_id = String(aiEmpCheck.id);
+        aiEmployeeName =
+          (typeof aiEmpCheck.display_name === "string" && aiEmpCheck.display_name.trim()) ||
+          (typeof aiEmpCheck.name === "string" && aiEmpCheck.name.trim()) ||
+          null;
+      }
+    }
+
+    // Soft-heal durable attribution fields when we resolved them from conversation.
+    if (conversationId || sourceChannel) {
+      const heal: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (conversationId && !row.conversation_id) heal.conversation_id = conversationId;
+      if (sourceChannel && !row.source_channel) heal.source_channel = sourceChannel;
+      if (row.ai_employee_id && !(data as OrderRow).ai_employee_id) {
+        heal.ai_employee_id = row.ai_employee_id;
+      }
+      if (row.assigned_salesperson_id && !(data as OrderRow).assigned_salesperson_id) {
+        heal.assigned_salesperson_id = row.assigned_salesperson_id;
+      }
+      if (Object.keys(heal).length > 1) {
+        void client.from("sales_orders").update(heal).eq("id", orderId).eq("company_id", companyId);
+      }
+    }
+  }
+
+  if (!aiEmployeeName && row.ai_employee_id) {
+    const { data: aiEmp } = await client
+      .from("ai_employees")
+      .select("display_name, name")
+      .eq("id", row.ai_employee_id)
+      .eq("company_id", companyId)
+      .maybeSingle();
+    aiEmployeeName =
+      (typeof aiEmp?.display_name === "string" && aiEmp.display_name.trim()) ||
+      (typeof aiEmp?.name === "string" && aiEmp.name.trim()) ||
+      null;
+  }
+
+  let assignedSalespersonName: string | null = null;
+  if (row.assigned_salesperson_id) {
+    const salespersonIdentities = await EmployeeIdentityService.getManyByIds([
+      row.assigned_salesperson_id,
+    ]);
+    assignedSalespersonName =
+      salespersonIdentities.get(row.assigned_salesperson_id)?.fullName ?? null;
+  }
+
   return {
     ...list,
     customerId: row.customer_id,
-    conversationId: row.conversation_id,
+    conversationId,
     deliveryZoneId: row.delivery_zone_id,
     deliveryGovernorate: row.delivery_governorate ?? "",
     deliveryCityArea: row.delivery_city_area ?? "",
@@ -433,10 +577,12 @@ export async function getSalesOrderDetail(
     deliveryAssignments,
     customerEmail: row.customer_email ?? "",
     preferredLanguage: row.preferred_language ?? "",
-    sourceChannel: row.source_channel ?? "",
+    sourceChannel,
     paymentStatus,
     aiEmployeeId: row.ai_employee_id ?? null,
+    aiEmployeeName,
     assignedSalespersonId: row.assigned_salesperson_id ?? null,
+    assignedSalespersonName,
     createdByAi: row.created_by_ai === true,
     subtotal: toNumber(row.subtotal),
     requireHumanApproval: row.require_human_approval !== false,
@@ -695,14 +841,20 @@ export async function rejectSalesOrder(
 
 const LIFECYCLE_TRANSITIONS: Record<string, SalesOrderStatus[]> = {
   confirmed: ["processing"],
-  // out_for_delivery is set only via assignSalesOrderDelivery (worker dispatch).
-  processing: ["delivered"],
+  // Employees may advance to out_for_delivery via 3-dot; assignSalesOrderDelivery still preferred when a worker is chosen.
+  processing: ["out_for_delivery", "delivered"],
   out_for_delivery: ["delivered"],
 };
 
+export function allowedLifecycleTransitionsFrom(
+  status: SalesOrderStatus | string,
+): SalesOrderStatus[] {
+  return [...(LIFECYCLE_TRANSITIONS[status] ?? [])];
+}
+
 /**
- * Advance order through processing / delivered (employee-driven lifecycle).
- * Assignment remains the path that sets out_for_delivery with a worker.
+ * Advance order through processing / out_for_delivery / delivered (employee-driven lifecycle).
+ * Assignment remains available to set out_for_delivery with a worker + WhatsApp dispatch.
  */
 export async function updateSalesOrderLifecycleStatus(
   client: SupabaseClient,
@@ -710,7 +862,7 @@ export async function updateSalesOrderLifecycleStatus(
     companyId: string;
     orderId: string;
     userId: string;
-    toStatus: "processing" | "delivered";
+    toStatus: "processing" | "out_for_delivery" | "delivered";
     note?: string;
   },
 ): Promise<SalesOrderDetail> {
@@ -753,31 +905,47 @@ export async function updateSalesOrderLifecycleStatus(
   return next;
 }
 
-export function buildDeliveryWorkerDispatchMessage(detail: SalesOrderDetail, workerName: string): string {
-  const lines = [
-    `طلب توصيل جديد: ${detail.orderNumber}`,
-    `العامل: ${workerName}`,
-    `العميل: ${detail.customerName || "—"}`,
-    `هاتف العميل: ${detail.customerPhone || "—"}`,
-  ];
-  if (detail.customerSecondaryPhone) {
-    lines.push(`رقم بديل: ${detail.customerSecondaryPhone}`);
+export function buildDeliveryWorkerDispatchMessage(
+  detail: SalesOrderDetail,
+  workerName: string,
+  language?: string | null,
+): string {
+  const lang = language ?? detail.preferredLanguage ?? "ar";
+  let etaText: string | null = null;
+  if (
+    detail.etaMinSnapshot != null &&
+    detail.etaMaxSnapshot != null &&
+    detail.etaUnitSnapshot
+  ) {
+    etaText = formatEtaRangeLocalized({
+      etaMin: detail.etaMinSnapshot,
+      etaMax: detail.etaMaxSnapshot,
+      etaUnit: detail.etaUnitSnapshot,
+      language: lang,
+    });
   }
-  lines.push(
-    `العنوان: ${[detail.deliveryGovernorate, detail.deliveryCityArea].filter(Boolean).join(" · ") || "—"}`,
-    detail.deliveryAddress || "—",
-  );
-  if (detail.deliveryLocationUrl) lines.push(`الموقع: ${detail.deliveryLocationUrl}`);
-  if (detail.deliveryLat != null && detail.deliveryLng != null) {
-    lines.push(`إحداثيات: ${detail.deliveryLat}, ${detail.deliveryLng}`);
-  }
-  if (detail.itemsSummary) lines.push(`المنتجات: ${detail.itemsSummary}`);
-  lines.push(`الإجمالي COD: ${detail.totalAmount} ${detail.currency}`);
-  if (detail.etaMinSnapshot != null && detail.etaMaxSnapshot != null && detail.etaUnitSnapshot) {
-    lines.push(`ETA: ${detail.etaMinSnapshot}–${detail.etaMaxSnapshot} ${detail.etaUnitSnapshot}`);
-  }
-  if (detail.deliveryNotes) lines.push(`ملاحظات: ${detail.deliveryNotes}`);
-  return lines.join("\n");
+  return buildDeliveryWorkerDispatchMessageLocalized({
+    orderNumber: detail.orderNumber,
+    workerName,
+    customerName: detail.customerName,
+    customerPhone: detail.customerPhone,
+    customerSecondaryPhone: detail.customerSecondaryPhone,
+    addressLines: [
+      [detail.deliveryGovernorate, detail.deliveryCityArea].filter(Boolean).join(" · "),
+      detail.deliveryAddress,
+    ],
+    locationUrl: detail.deliveryLocationUrl,
+    coordinates:
+      detail.deliveryLat != null && detail.deliveryLng != null
+        ? `${detail.deliveryLat}, ${detail.deliveryLng}`
+        : null,
+    itemsSummary: detail.itemsSummary,
+    totalAmount: detail.totalAmount,
+    currency: detail.currency,
+    etaText,
+    deliveryNotes: detail.deliveryNotes,
+    language: lang,
+  });
 }
 
 async function markAssignmentPending(
@@ -1226,6 +1394,7 @@ export function buildCancellationWorkerMessage(detail: SalesOrderDetail): string
     orderNumber: detail.orderNumber,
     customerName: detail.customerName,
     cancellationReason: detail.cancellationReason,
+    language: detail.preferredLanguage || "en",
   });
 }
 
@@ -1524,5 +1693,186 @@ export async function rejectCancellationRequest(
   return {
     customerNotifyStatus: customerNotify.status,
     customerMessage: customerNotify.message,
+  };
+}
+
+export type PartialCancelItemInput = {
+  itemId: string;
+  /** Absolute remaining quantity; 0 removes the line. */
+  remainingQuantity: number;
+};
+
+export type PartialCancelSalesOrderResult = {
+  detail: SalesOrderDetail;
+  removedSummary: string;
+  fullyCancelled: boolean;
+  previousTotal: number;
+  newTotal: number;
+};
+
+/**
+ * Partial item cancel: reduce/remove lines, recalc totals.
+ * Same status gates as full cancel (direct on pending_approval/confirmed).
+ * If no items remain → full cancel.
+ */
+export async function partialCancelSalesOrderItems(
+  client: SupabaseClient,
+  input: {
+    companyId: string;
+    orderId: string;
+    userId: string;
+    items: PartialCancelItemInput[];
+    reason?: string;
+  },
+): Promise<PartialCancelSalesOrderResult> {
+  const detail = await getSalesOrderDetail(client, input.companyId, input.orderId);
+  if (!detail) throw new Error("Order not found.");
+  if (!["pending_approval", "confirmed"].includes(detail.status)) {
+    throw new Error(
+      `Partial item cancel is only allowed while pending_approval or confirmed (current: ${detail.status}). Use a cancellation request for later statuses.`,
+    );
+  }
+  if (!input.items.length) throw new Error("No items specified for partial cancel.");
+
+  const byId = new Map(detail.items.map((i) => [i.id, i]));
+  const removedBits: string[] = [];
+  let nextItems = detail.items.map((i) => ({ ...i }));
+
+  for (const change of input.items) {
+    const current = byId.get(change.itemId);
+    if (!current) throw new Error(`Item ${change.itemId} not found on this order.`);
+    const remaining = Math.max(0, Math.floor(Number(change.remainingQuantity)));
+    if (remaining >= current.quantity) {
+      throw new Error(
+        `remainingQuantity must be less than current quantity for ${current.productName}.`,
+      );
+    }
+    const removedQty = current.quantity - remaining;
+    removedBits.push(`${current.productName} ×${removedQty}`);
+    if (remaining === 0) {
+      nextItems = nextItems.filter((i) => i.id !== change.itemId);
+    } else {
+      nextItems = nextItems.map((i) =>
+        i.id === change.itemId
+          ? {
+              ...i,
+              quantity: remaining,
+              lineTotal: Number((remaining * i.unitPrice).toFixed(2)),
+            }
+          : i,
+      );
+    }
+  }
+
+  const previousTotal = detail.totalAmount;
+  const now = new Date().toISOString();
+  const removedSummary = removedBits.join(", ");
+
+  if (nextItems.length === 0) {
+    const { data: updated, error } = await client
+      .from("sales_orders")
+      .update({
+        status: "cancelled",
+        cancelled_at: now,
+        cancellation_source: "employee",
+        cancellation_reason: input.reason?.trim() || `Partial cancel removed all items: ${removedSummary}`,
+        cancelled_from_status: detail.status,
+        subtotal: 0,
+        total_amount: 0,
+        updated_by: input.userId,
+        updated_at: now,
+      })
+      .eq("company_id", input.companyId)
+      .eq("id", input.orderId)
+      .eq("status", detail.status)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!updated?.length) throw new Error("Order status changed; refresh and try again.");
+
+    await client.from("sales_order_items").delete().eq("order_id", input.orderId);
+
+    await client.from("sales_order_status_events").insert({
+      company_id: input.companyId,
+      order_id: input.orderId,
+      from_status: detail.status,
+      to_status: "cancelled",
+      note: `All items cancelled (${removedSummary}).`,
+      changed_by: input.userId,
+    });
+
+    const next = await getSalesOrderDetail(client, input.companyId, input.orderId);
+    if (!next) throw new Error("Order not found after partial cancel.");
+    return {
+      detail: next,
+      removedSummary,
+      fullyCancelled: true,
+      previousTotal,
+      newTotal: 0,
+    };
+  }
+
+  const subtotal = Number(
+    nextItems.reduce((sum, i) => sum + i.lineTotal, 0).toFixed(2),
+  );
+  const totalAmount = Number((subtotal + detail.deliveryFee).toFixed(2));
+
+  for (const change of input.items) {
+    const remaining = Math.max(0, Math.floor(Number(change.remainingQuantity)));
+    if (remaining === 0) {
+      const { error } = await client
+        .from("sales_order_items")
+        .delete()
+        .eq("id", change.itemId)
+        .eq("order_id", input.orderId);
+      if (error) throw new Error(error.message);
+    } else {
+      const item = nextItems.find((i) => i.id === change.itemId);
+      if (!item) continue;
+      const { error } = await client
+        .from("sales_order_items")
+        .update({
+          quantity: item.quantity,
+          line_total: item.lineTotal,
+        })
+        .eq("id", change.itemId)
+        .eq("order_id", input.orderId);
+      if (error) throw new Error(error.message);
+    }
+  }
+
+  const { data: updated, error } = await client
+    .from("sales_orders")
+    .update({
+      subtotal,
+      total_amount: totalAmount,
+      updated_by: input.userId,
+      updated_at: now,
+    })
+    .eq("company_id", input.companyId)
+    .eq("id", input.orderId)
+    .eq("status", detail.status)
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!updated?.length) throw new Error("Order changed; refresh and try again.");
+
+  await client.from("sales_order_status_events").insert({
+    company_id: input.companyId,
+    order_id: input.orderId,
+    from_status: detail.status,
+    to_status: detail.status,
+    note: `Partial cancel: ${removedSummary}. New total ${totalAmount} ${detail.currency}.${
+      input.reason?.trim() ? ` Reason: ${input.reason.trim()}` : ""
+    }`,
+    changed_by: input.userId,
+  });
+
+  const next = await getSalesOrderDetail(client, input.companyId, input.orderId);
+  if (!next) throw new Error("Order not found after partial cancel.");
+  return {
+    detail: next,
+    removedSummary,
+    fullyCancelled: false,
+    previousTotal,
+    newTotal: totalAmount,
   };
 }

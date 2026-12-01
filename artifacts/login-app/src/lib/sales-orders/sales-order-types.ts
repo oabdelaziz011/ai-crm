@@ -66,6 +66,25 @@ export type SalesOrderListRow = {
   createdAt: string;
 };
 
+/** Flattened list row: one UI row per order line item (shared order/customer fields). */
+export type SalesOrderLineListRow = {
+  rowKey: string;
+  orderId: string;
+  itemId: string | null;
+  orderNumber: string;
+  status: SalesOrderStatus;
+  paymentMethod: SalesOrderPaymentMethod;
+  customerName: string;
+  customerPhone: string;
+  productName: string;
+  quantity: number;
+  lineTotal: number;
+  deliveryFee: number;
+  orderTotalAmount: number;
+  currency: string;
+  createdAt: string;
+};
+
 export type SalesOrderPaymentStatus =
   | "unpaid"
   | "pending"
@@ -105,7 +124,9 @@ export type SalesOrderDetail = SalesOrderListRow & {
   sourceChannel: string;
   paymentStatus: SalesOrderPaymentStatus;
   aiEmployeeId: string | null;
+  aiEmployeeName: string | null;
   assignedSalespersonId: string | null;
+  assignedSalespersonName: string | null;
   createdByAi: boolean;
   subtotal: number;
   requireHumanApproval: boolean;
@@ -158,7 +179,7 @@ export type SalesOrdersListFilters = {
 };
 
 export type SalesOrdersListPage = {
-  items: SalesOrderListRow[];
+  items: SalesOrderLineListRow[];
   total: number;
   page: number;
   pageSize: SalesOrdersPageSize;

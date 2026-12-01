@@ -209,9 +209,48 @@ function missingRequired(
 }
 
 function formatEtaMessage(zone: { etaMin: number; etaMax: number; etaUnit: "hours" | "days" }): string {
-  const unit = zone.etaUnit === "hours" ? "hour(s)" : "day(s)";
+  const unit = zone.etaUnit === "hours" ? "business hour(s)" : "business day(s)";
   if (zone.etaMin === zone.etaMax) return `${zone.etaMin} ${unit}`;
   return `${zone.etaMin}–${zone.etaMax} ${unit}`;
+}
+
+function toUtcYmd(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function addBusinessDaysExcludingHolidays(
+  startYmd: string,
+  businessDays: number,
+  holidayYmds: Iterable<string>,
+): string {
+  const holidays = new Set([...holidayYmds].map((h) => String(h).trim()).filter(Boolean));
+  const [y, m, day] = startYmd.split("-").map(Number);
+  const cursor = new Date(Date.UTC(y!, m! - 1, day!));
+  let remaining = Math.max(0, Math.floor(businessDays));
+  while (remaining > 0) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    const ymd = toUtcYmd(cursor);
+    const dow = cursor.getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    if (holidays.has(ymd)) continue;
+    remaining -= 1;
+  }
+  return toUtcYmd(cursor);
+}
+
+function formatEtaWithHolidays(input: {
+  zone: { etaMin: number; etaMax: number; etaUnit: "hours" | "days" };
+  holidayYmds?: string[];
+  language?: string | null;
+}): string {
+  const base = formatEtaMessage(input.zone);
+  if (input.zone.etaUnit !== "days") return base;
+  const start = toUtcYmd(new Date());
+  const holidays = input.holidayYmds ?? [];
+  const minYmd = addBusinessDaysExcludingHolidays(start, input.zone.etaMin, holidays);
+  const maxYmd = addBusinessDaysExcludingHolidays(start, input.zone.etaMax, holidays);
+  const window = minYmd === maxYmd ? minYmd : `${minYmd} – ${maxYmd}`;
+  return `${base} (${window}, excluding official holidays)`;
 }
 
 function buildFingerprint(input: {
@@ -575,10 +614,31 @@ export async function createSalesOrderFromConfirmedConversation(
     }
   }
 
+  let holidayYmds: string[] = [];
+  if (ports.listCompanyHolidayDates) {
+    try {
+      holidayYmds = await ports.listCompanyHolidayDates({
+        companyId: input.companyId,
+        fromYmd: toUtcYmd(new Date()),
+      });
+    } catch {
+      holidayYmds = [];
+    }
+  }
+  const etaText = formatEtaWithHolidays({
+    zone,
+    holidayYmds,
+    language: preferredLanguage,
+  });
+  const itemsSummary = priced.lines
+    .map((l) => `${l.productName || l.productId} ×${l.quantity}`)
+    .join(", ");
+  const addressLine = [zone.governorate, zone.zoneName, deliveryAddress].filter(Boolean).join(" · ");
+
   if (
     !written.alreadyExisted &&
-    written.status === "pending_approval" &&
-    settings.notifyOnPendingApproval !== false &&
+    (written.status === "pending_approval" || written.status === "confirmed") &&
+    (written.status !== "pending_approval" || settings.notifyOnPendingApproval !== false) &&
     ports.notifyCustomerOrderStatusWhatsApp
   ) {
     try {
@@ -586,18 +646,19 @@ export async function createSalesOrderFromConfirmedConversation(
         companyId: input.companyId,
         orderId: written.orderId,
         orderNumber: written.orderNumber,
-        status: "pending_approval",
+        status: written.status,
         customerPhone,
         customerName,
         conversationId: input.conversationId,
-        idempotencyKey: `customer-status:${written.orderId}:pending_approval`,
+        idempotencyKey: `customer-status:${written.orderId}:${written.status}`,
+        preferredLanguage,
+        etaText,
       });
     } catch {
       // Customer notify is best-effort; order already exists.
     }
   }
 
-  const etaText = formatEtaMessage(zone);
   return {
     ok: true,
     orderId: written.orderId,
@@ -612,10 +673,19 @@ export async function createSalesOrderFromConfirmedConversation(
     etaMin: zone.etaMin,
     etaMax: zone.etaMax,
     etaUnit: zone.etaUnit,
+    etaText,
+    itemsSummary,
+    customerFacingBookingMessageHint: [
+      `Order ${written.orderNumber}`,
+      `Items: ${itemsSummary}`,
+      `Total: ${totalAmount} ${priced.currency}`,
+      `Address: ${addressLine}`,
+      `ETA: ${etaText}`,
+    ].join("\n"),
     message: written.alreadyExisted
       ? "An identical confirmed order already exists for this conversation fingerprint. Do not claim paid or delivered."
       : requireHumanApproval
-        ? `Order created as pending_approval. Expected delivery window: ${etaText}. A teammate must approve. Payment is unpaid COD. Tell the customer the ETA from this response. Never claim paid or delivered.`
-        : `Order created as confirmed. Expected delivery window: ${etaText}. Payment is unpaid COD. Tell the customer the ETA from this response. Never claim paid or delivered.`,
+        ? `Order created as pending_approval. Relay these facts to the customer (one per line): order ${written.orderNumber}; items ${itemsSummary}; total ${totalAmount} ${priced.currency}; address ${addressLine}; ETA ${etaText} (excludes official holidays). A teammate must approve. Payment is unpaid COD. Never claim paid or delivered.`
+        : `Order created as confirmed. Relay these facts to the customer (one per line): order ${written.orderNumber}; items ${itemsSummary}; total ${totalAmount} ${priced.currency}; address ${addressLine}; ETA ${etaText} (excludes official holidays). Payment is unpaid COD. Never claim paid or delivered.`,
   };
 }

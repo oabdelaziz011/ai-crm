@@ -151,6 +151,12 @@ export type SalesOrderToolPorts = {
 
   nextOrderNumber(companyId: string): Promise<string>;
 
+  /** Optional: company holiday dates (YYYY-MM-DD) for ETA business-day math. */
+  listCompanyHolidayDates?(input: {
+    companyId: string;
+    fromYmd: string;
+  }): Promise<string[]>;
+
   /** Optional: resolve phone from conversation CRM link / latest order attribution. */
   resolveConversationCustomerPhone?(input: {
     companyId: string;
@@ -223,5 +229,7 @@ export type SalesOrderToolPorts = {
     customerName: string;
     conversationId: string | null;
     idempotencyKey: string;
+    preferredLanguage?: string | null;
+    etaText?: string | null;
   }): Promise<{ ok: boolean; skipped?: boolean; messageId?: string | null; error?: string | null }>;
 };

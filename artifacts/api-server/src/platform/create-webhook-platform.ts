@@ -427,6 +427,32 @@ export function getWebhookPlatform(): WebhookPlatform {
     whatsAppCredentialsLoader,
     whatsAppCredentialLifecycle,
     whatsAppOutboundDiagnostic: (detail) => logger.info({ ...detail, event: "whatsapp.outbound" }, "WhatsApp outbound diagnostic"),
+    resolveWhatsAppActiveProvider: async (companyId) => {
+      const { getActiveWhatsAppProvider } = await import(
+        "../services/evolution-whatsapp/evolution-whatsapp-service.js"
+      );
+      return getActiveWhatsAppProvider(client, companyId);
+    },
+    resolveEvolutionWhatsAppCredentials: async (companyId) => {
+      const { loadEvolutionSettings } = await import(
+        "../services/evolution-whatsapp/evolution-whatsapp-service.js"
+      );
+      const {
+        isEvolutionWhatsAppEnabled,
+        resolveEvolutionApiBaseUrl,
+        resolveEvolutionApiKey,
+      } = await import("../services/evolution-whatsapp/evolution-whatsapp-flags.js");
+      if (!isEvolutionWhatsAppEnabled()) return null;
+      const apiKey = resolveEvolutionApiKey();
+      if (!apiKey) return null;
+      const settings = await loadEvolutionSettings(client, companyId);
+      if (!settings.instanceName) return null;
+      return {
+        baseUrl: resolveEvolutionApiBaseUrl(),
+        apiKey,
+        instanceName: settings.instanceName,
+      };
+    },
     whatsAppDirectOutboundBypass: isWhatsAppDirectOutboundBypassAllowed()
       ? {
           enabled: true,

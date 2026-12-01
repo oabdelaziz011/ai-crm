@@ -40,6 +40,7 @@ function mapRow(row: Record<string, unknown>): ConversationRecord {
     assigned_user_id: (row.assigned_user_id as string | null) ?? null,
     department_id: (row.department_id as string | null) ?? null,
     metadata: (row.metadata as Record<string, unknown>) ?? {},
+    ai_guide_locked: row.ai_guide_locked === true,
     priority: (row.priority as ConversationRecord["priority"]) ?? "normal",
     locked_by: (row.locked_by as string | null) ?? null,
     locked_at: (row.locked_at as string | null) ?? null,

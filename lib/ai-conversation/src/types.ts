@@ -24,6 +24,8 @@ export type ConversationRecord = {
   /** Durable department ownership (Model D). Snapshot at first create; may be null. */
   department_id: string | null;
   metadata: Record<string, unknown>;
+  /** Authoritative AI Guide lock (DB). Optional until migration 448 is applied. */
+  ai_guide_locked?: boolean;
   priority: ConversationPriority;
   locked_by: string | null;
   locked_at: string | null;

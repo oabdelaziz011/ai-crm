@@ -83,28 +83,31 @@ export function createBrowserSafeAIGateway(gateway: AIGatewayService): AIGateway
             executionId: input.context.executionId,
           });
 
+          // Match AIStreamEvent shape expected by StreamingRuntimeService
+          // (reads event.delta / event.type — not nested data.content).
           yield {
             type: "start",
             providerKey: response.providerKey,
-            data: { model: response.model },
-          } as never;
+            model: response.model,
+            timestamp: new Date().toISOString(),
+          };
           if (response.text) {
             yield {
               type: "delta",
               providerKey: response.providerKey,
-              data: { content: response.text },
-            } as never;
+              model: response.model,
+              delta: response.text,
+              timestamp: new Date().toISOString(),
+            };
           }
           yield {
             type: "done",
             providerKey: response.providerKey,
-            data: {
-              text: response.text,
-              finishReason: response.finishReason,
-              usage: response.usage,
-              toolCalls: response.toolCalls,
-            },
-          } as never;
+            model: response.model,
+            finishReason: response.finishReason,
+            usage: response.usage,
+            timestamp: new Date().toISOString(),
+          };
         };
       }
 

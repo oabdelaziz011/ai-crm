@@ -127,13 +127,18 @@ export class PlatformAIProviderService {
     const { data: encrypted, error: encryptError } = await this.client.rpc("platform_ai_encrypt_key", {
       p_plaintext: trimmed,
     });
-    if (encryptError) throw encryptError;
+    if (encryptError) {
+      throw new Error(encryptError.message || "Failed to encrypt platform AI provider key.");
+    }
 
-    await this.client
+    const { error: deactivateError } = await this.client
       .from("platform_ai_provider_keys")
       .update({ is_active: false })
       .eq("provider_id", input.providerId)
       .eq("is_active", true);
+    if (deactivateError) {
+      throw new Error(deactivateError.message || "Failed to rotate previous platform AI provider key.");
+    }
 
     const { error } = await this.client.from("platform_ai_provider_keys").insert({
       provider_id: input.providerId,
@@ -143,7 +148,9 @@ export class PlatformAIProviderService {
       is_active: true,
       created_by: ctx.userId,
     });
-    if (error) throw error;
+    if (error) {
+      throw new Error(error.message || "Failed to store encrypted platform AI provider key.");
+    }
   }
 
   async upsertDefaultModel(ctx: ServiceContext, input: UpsertPlatformModelInput): Promise<void> {

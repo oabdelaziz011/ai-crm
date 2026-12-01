@@ -129,9 +129,20 @@ export function SettingsPlatformAiPage() {
       toast({ title: t("platformAi.admin.keySaved") });
     },
     onError: (error) => {
+      const description =
+        error instanceof Error
+          ? error.message
+          : typeof error === "object" &&
+              error !== null &&
+              "message" in error &&
+              typeof (error as { message: unknown }).message === "string"
+            ? (error as { message: string }).message
+            : t("platformAi.admin.keySaveErrorFallback", {
+                defaultValue: "Could not save the encrypted key. Check Platform Admin access and try again.",
+              });
       toast({
         title: t("platformAi.admin.keySaveError"),
-        description: error instanceof Error ? error.message : String(error),
+        description,
         variant: "destructive",
       });
     },

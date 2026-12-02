@@ -854,7 +854,22 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const active = await getActiveWhatsAppProvider(client, companyId);
+    let active: "meta_cloud" | "evolution_api";
+    try {
+      active = await getActiveWhatsAppProvider(client, companyId);
+    } catch (providerResolutionError) {
+      const { WhatsAppActiveProviderResolutionError } = await import(
+        "../services/evolution-whatsapp/evolution-whatsapp-service.js"
+      );
+      if (providerResolutionError instanceof WhatsAppActiveProviderResolutionError) {
+        res.status(503).json({
+          error: providerResolutionError.code,
+          message: providerResolutionError.message,
+        });
+        return;
+      }
+      throw providerResolutionError;
+    }
     if (active !== "evolution_api") {
       res.status(202).json({ ok: true, ignored: "evolution_not_active" });
       return;

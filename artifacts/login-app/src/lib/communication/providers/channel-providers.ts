@@ -116,8 +116,8 @@ export async function processCommunicationQueue(
       };
     }
 
-    const { MetaWhatsAppTransport } = await import(
-      "@/lib/notifications/providers/whatsapp/adapter/meta-whatsapp-transport"
+    const { resolveCompanyWhatsAppTransport } = await import(
+      "@/lib/notifications/providers/whatsapp/services/resolve-company-whatsapp-transport"
     );
     const { createWhatsAppProvider } = await import(
       "@/lib/notifications/providers/whatsapp/services/whatsapp-provider"
@@ -128,9 +128,11 @@ export async function processCommunicationQueue(
     const { WhatsAppRenderer } = await import(
       "@/lib/notifications/providers/whatsapp/renderer/whatsapp-renderer"
     );
+    // Fail-closed: never hardcode Meta when Evolution is the active company provider.
+    const transport = await resolveCompanyWhatsAppTransport(client, companyId);
     const provider = createWhatsAppProvider(
       client,
-      new MetaWhatsAppTransport(),
+      transport,
       new WhatsAppRenderer((k, p) => `${k} ${Object.values(p).join(" ")}`),
       {
         whatsappMessagesCommercial: createLoginAppWhatsAppMessagesCommercialPort(client),

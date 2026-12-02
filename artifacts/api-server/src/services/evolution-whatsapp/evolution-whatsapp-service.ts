@@ -14,6 +14,19 @@ import {
 export type ActiveWhatsAppProvider = "meta_cloud" | "evolution_api";
 export type EvolutionConnectionState = "close" | "connecting" | "open";
 
+/**
+ * Thrown when the active WhatsApp provider cannot be determined from the database.
+ * Callers must not dispatch outbound messages and must not invent a Meta selection.
+ */
+export class WhatsAppActiveProviderResolutionError extends Error {
+  readonly code = "WHATSAPP_ACTIVE_PROVIDER_RESOLUTION_FAILED";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "WhatsAppActiveProviderResolutionError";
+  }
+}
+
 export type EvolutionWhatsAppSettingsRow = {
   companyId: string;
   enabled: boolean;
@@ -52,14 +65,13 @@ export async function getActiveWhatsAppProvider(
   const { data, error } = await client.rpc("get_company_whatsapp_active_provider", {
     p_company_id: companyId,
   });
-  // Fail soft to Meta when migration 487 is not applied yet — keeps outbound alive.
+  // Never invent Meta on RPC failure — that would silently cross providers.
   if (error) {
-    console.warn("[whatsapp.provider] active provider lookup failed; defaulting to meta_cloud", {
-      companyId,
-      error: error.message,
-    });
-    return "meta_cloud";
+    throw new WhatsAppActiveProviderResolutionError(
+      `Unable to resolve active WhatsApp provider for company (${error.message}). Outbound was not dispatched; retry after provider resolution recovers.`,
+    );
   }
+  // Explicit RPC/null contract: unknown/missing row maps to Meta only when the RPC succeeds.
   return data === "evolution_api" ? "evolution_api" : "meta_cloud";
 }
 

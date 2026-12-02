@@ -5,6 +5,7 @@ import type { WhatsAppTransport } from "@login-app/lib/notifications/providers/w
 import {
   EvolutionWhatsAppActiveProviderError,
   resolveWhatsAppProviderTransport,
+  WhatsAppActiveProviderResolutionError,
   type ResolveWhatsAppProviderTransportDeps,
 } from "./resolve-whatsapp-provider-transport.js";
 
@@ -146,4 +147,69 @@ describe("resolveWhatsAppProviderTransport — fail closed on Evolution", () => 
     assert.equal(err instanceof WhatsAppProviderRejectedError, false);
     assert.equal(err.name, "EvolutionWhatsAppActiveProviderError");
   });
+
+  it("provider RPC failure does not dispatch Meta or Evolution", async () => {
+    let metaCreated = 0;
+    let evoCreated = 0;
+    await assert.rejects(
+      () =>
+        resolveWhatsAppProviderTransport(
+          client,
+          COMPANY,
+          baseDeps({
+            getActiveWhatsAppProvider: async () => {
+              throw new WhatsAppActiveProviderResolutionError("rpc failed");
+            },
+            createMetaTransport: () => {
+              metaCreated += 1;
+              return metaTransport();
+            },
+            createEvolutionTransport: () => {
+              evoCreated += 1;
+              return evoTransport();
+            },
+          }),
+        ),
+      WhatsAppActiveProviderResolutionError,
+    );
+    assert.equal(metaCreated, 0);
+    assert.equal(evoCreated, 0);
+  });
+
+  it("missing companyId does not dispatch", async () => {
+    let metaCreated = 0;
+    await assert.rejects(
+      () =>
+        resolveWhatsAppProviderTransport(
+          client,
+          "",
+          baseDeps({
+            createMetaTransport: () => {
+              metaCreated += 1;
+              return metaTransport();
+            },
+          }),
+        ),
+      WhatsAppActiveProviderResolutionError,
+    );
+    assert.equal(metaCreated, 0);
+  });
+
+  it("explicit Meta selection uses Meta only", async () => {
+    let evoCreated = 0;
+    const transport = await resolveWhatsAppProviderTransport(
+      client,
+      COMPANY,
+      baseDeps({
+        getActiveWhatsAppProvider: async () => "meta_cloud",
+        createEvolutionTransport: () => {
+          evoCreated += 1;
+          return evoTransport();
+        },
+      }),
+    );
+    assert.equal(transport.provider, "meta_cloud");
+    assert.equal(evoCreated, 0);
+  });
 });
+

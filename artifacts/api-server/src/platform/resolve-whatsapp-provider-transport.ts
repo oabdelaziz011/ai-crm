@@ -5,12 +5,15 @@ import type { WhatsAppTransport } from "@login-app/lib/notifications/providers/w
 import {
   getActiveWhatsAppProvider,
   loadEvolutionSettings,
+  WhatsAppActiveProviderResolutionError,
 } from "../services/evolution-whatsapp/evolution-whatsapp-service.js";
 import {
   isEvolutionWhatsAppEnabled,
   resolveEvolutionApiBaseUrl,
   resolveEvolutionApiKey,
 } from "../services/evolution-whatsapp/evolution-whatsapp-flags.js";
+
+export { WhatsAppActiveProviderResolutionError };
 
 /**
  * Thrown when the company active WhatsApp provider is Evolution but Evolution
@@ -65,21 +68,15 @@ export async function resolveWhatsAppProviderTransport(
   const createEvolution =
     deps.createEvolutionTransport ?? ((opts) => new EvolutionWhatsAppTransport(opts));
 
-  if (!companyId) {
-    return createMeta();
+  if (!String(companyId ?? "").trim()) {
+    throw new WhatsAppActiveProviderResolutionError(
+      "companyId is required to resolve the active WhatsApp provider. Outbound was not dispatched.",
+    );
   }
 
-  // When Evolution feature flag is off, only Meta is available. Active-provider
-  // rows that still say evolution_api are a misconfiguration — fail closed.
+  // Active provider from DB is authoritative. Feature flag only gates Evolution usability.
   const featureEnabled = deps.isEvolutionWhatsAppEnabled();
-  let active: "meta_cloud" | "evolution_api";
-  try {
-    active = await deps.getActiveWhatsAppProvider(client, companyId);
-  } catch (error) {
-    // Lookup hard-failure: prefer Meta only if we cannot read provider state.
-    // getActiveWhatsAppProvider itself already soft-defaults when RPC missing.
-    throw error;
-  }
+  const active = await deps.getActiveWhatsAppProvider(client, companyId);
 
   if (active !== "evolution_api") {
     return createMeta();

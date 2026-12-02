@@ -2,7 +2,7 @@
 
 **Review date:** 2026-12-03 (updated after C1/H1 fix)  
 **Previous HEAD reviewed:** `39493644baa6a072ff991fdeb915a6a3d13bb8ac`  
-**Fix commit:** _(filled at push)_  
+**Fix commit:** 1f64548553c4fcb723b13aebc4cde92928b7e85f  
 **Compared to:** `origin/main` @ `fe40d37a`  
 **Actions not taken:** merge, deploy, Production migrations, Meta Business changes, rebase/reset/force-push
 

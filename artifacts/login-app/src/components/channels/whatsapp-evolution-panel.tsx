@@ -223,9 +223,16 @@ export function WhatsAppEvolutionPanel({ companyId, onActiveProviderChange }: Pr
         <p className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
           {t("notifications.whatsapp.settings.evolution.metaActiveBanner")}
         </p>
-      ) : (
+      ) : isOpen ? (
         <p className="text-sm rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-900 dark:text-emerald-100">
           {t("notifications.whatsapp.settings.evolution.activeBanner")}
+        </p>
+      ) : (
+        <p
+          className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100"
+          data-testid="whatsapp-evolution-active-not-paired"
+        >
+          {t("notifications.whatsapp.settings.evolution.activeNotPairedBanner")}
         </p>
       )}
 

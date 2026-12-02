@@ -808,6 +808,7 @@
           "featureOff": "واتساب Evolution معطّل على السيرفر (EVOLUTION_WHATSAPP_ENABLED).",
           "metaActiveBanner": "Meta هو المزود النشط حاليًا. وصّل Evolution ثم فعّله لتحويل الإرسال/الاستقبال إليه.",
           "activeBanner": "Evolution هو المزود النشط لهذه الشركة.",
+          "activeNotPairedBanner": "Evolution هو المزود النشط، لكن واتساب غير مربوط بعد (امسح رمز QR). لن يتم التحويل تلقائيًا إلى Meta — تبقى الرسائل في الطابور لإعادة المحاولة بأمان حتى يكتمل الربط أو تغيّر المزود.",
           "activeOnMetaTabBanner": "Evolution هو النشط حاليًا للإرسال والاستقبال.",
           "switchToMeta": "تبديل المزود النشط إلى Meta",
           "metaActivated": "أصبح Meta المزود النشط لواتساب",

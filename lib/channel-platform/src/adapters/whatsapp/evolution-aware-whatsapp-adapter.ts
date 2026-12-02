@@ -81,10 +81,9 @@ export class EvolutionAwareWhatsAppAdapter implements ChannelAdapterPort {
         : String(payload.body ?? "").trim();
 
     if (!to || !textBody) {
-      // Templates / interactive / media: fall back to Meta only if still configured;
-      // Evolution MVP is text-first — surface a clear error instead of silent Meta send.
+      // Evolution MVP is text-first. Never silent-fall-back to Meta while Evolution is active.
       throw new ValidationError(
-        "Evolution WhatsApp currently supports text outbound only. Convert this reply to text or switch the active provider to Meta.",
+        "Evolution WhatsApp currently supports text outbound only. Convert this reply to text or switch the active provider to Meta Cloud. Message was not sent via Meta.",
       );
     }
 

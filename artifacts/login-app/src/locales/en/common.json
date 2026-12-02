@@ -1143,6 +1143,7 @@
           "featureOff": "Evolution WhatsApp is disabled on the server (EVOLUTION_WHATSAPP_ENABLED).",
           "metaActiveBanner": "Meta is currently the active WhatsApp provider. Connect and activate Evolution to switch send/receive to Evolution.",
           "activeBanner": "Evolution is the active WhatsApp provider for this company.",
+          "activeNotPairedBanner": "Evolution is the active provider, but WhatsApp is not paired yet (scan the QR code). Outbound will not fall back to Meta — messages stay queued for safe retry until pairing succeeds or you switch providers.",
           "activeOnMetaTabBanner": "Evolution is currently active for send/receive.",
           "switchToMeta": "Switch active provider to Meta",
           "metaActivated": "Meta is now the active WhatsApp provider",

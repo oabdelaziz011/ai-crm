@@ -1197,6 +1197,41 @@
       "description": "يسمح بعرض قوالب المطالبات وسجل البناء.",
       "group": "prompts"
     },
+    "orders.approve": {
+      "name": "اعتماد أوامر البيع",
+      "description": "اعتماد أوامر البيع المعلقة عند حدود تأكيد الشراء.",
+      "group": "orders"
+    },
+    "orders.approve_cancellation": {
+      "name": "اعتماد إلغاء الطلبات",
+      "description": "اعتماد أو رفض طلبات إلغاء العملاء لأوامر البيع.",
+      "group": "orders"
+    },
+    "orders.assign_delivery": {
+      "name": "تعيين التوصيل",
+      "description": "تعيين عمال التوصيل لأوامر البيع المؤكدة.",
+      "group": "orders"
+    },
+    "orders.create": {
+      "name": "إنشاء أوامر البيع",
+      "description": "إنشاء أوامر البيع.",
+      "group": "orders"
+    },
+    "orders.delete": {
+      "name": "حذف أوامر البيع",
+      "description": "حذف أوامر البيع.",
+      "group": "orders"
+    },
+    "orders.edit": {
+      "name": "تعديل أوامر البيع",
+      "description": "تعديل أوامر البيع.",
+      "group": "orders"
+    },
+    "orders.view": {
+      "name": "عرض أوامر البيع",
+      "description": "عرض أوامر البيع.",
+      "group": "orders"
+    },
     "quotes.approve": {
       "name": "اعتماد عروض الأسعار",
       "description": "اعتماد عروض الأسعار.",

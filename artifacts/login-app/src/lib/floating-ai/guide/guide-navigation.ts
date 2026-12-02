@@ -2,10 +2,8 @@
  * Phase 1C — Permission-aware navigation using DASHBOARD_ROUTE_REGISTRY + Settings
  * channel pages for WhatsApp / Messenger / Instagram connect walkthroughs.
  */
-import {
-  DASHBOARD_ROUTE_REGISTRY,
-  type DashboardSectionId,
-} from "@/config/dashboard-route-registry";
+import { DASHBOARD_ROUTE_REGISTRY } from "@/config/dashboard-route-registry";
+import type { DashboardSectionId } from "@/config/dashboard-section-ids";
 import { dashboardNestHref } from "@/lib/routing";
 import {
   evaluateGuideRouteAccess,

@@ -1,5 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
 import { AiEmployeeRepository } from "@/lib/ai-employees/repositories";
 import { AiEmployeeLifecycleRepository } from "@/lib/ai-employees/repositories/ai-employee-lifecycle-repository";
 import { AiEmployeeOperationsRepository } from "@/lib/ai-employees/repositories/ai-employee-operations-repository";
@@ -19,7 +18,7 @@ import {
   AiEmployeeSkillService,
 } from "@/lib/ai-employees/services";
 
-export function createAiEmployeeServices(client: SupabaseClient = supabase) {
+export function createAiEmployeeServices(client: SupabaseClient) {
   const repository = new AiEmployeeRepository(client);
   const lifecycleRepository = new AiEmployeeLifecycleRepository(client);
   const operationsRepository = new AiEmployeeOperationsRepository(client);
@@ -68,15 +67,6 @@ export function createAiEmployeeServices(client: SupabaseClient = supabase) {
       governance: governanceRepository,
     },
   };
-}
-
-let cached: ReturnType<typeof createAiEmployeeServices> | null = null;
-
-export function getAiEmployeeServices(client: SupabaseClient = supabase) {
-  if (!cached) {
-    cached = createAiEmployeeServices(client);
-  }
-  return cached;
 }
 
 export {

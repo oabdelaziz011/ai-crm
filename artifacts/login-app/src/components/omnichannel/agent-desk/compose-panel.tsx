@@ -895,7 +895,7 @@ export const ComposePanel = memo(
               onPaste={(event) => {
                 if (!isComposerFeatureInteractive("attachments")) return;
                 const files: File[] = [];
-                for (const item of event.clipboardData.items) {
+                for (const item of Array.from(event.clipboardData.items)) {
                   if (item.kind === "file") {
                     const file = item.getAsFile();
                     if (file) files.push(file);

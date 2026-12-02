@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   buildProductEntityMemoryPatch,
   detectOfferedSelection,
+  isDistinctFreshProductQuery,
   isSyntheticProductRef,
   matchExplicitProductInUtterance,
   memoryProductFromSkuName,
@@ -110,6 +111,111 @@ describe("resolveProductSearchQuery", () => {
     assert.equal(result.action, "search");
     if (result.action === "search") {
       assert.equal(result.query, "SVW-001");
+    }
+  });
+
+  it("does not sticky-reuse a chair when the customer asks about سيستم", () => {
+    const chair = {
+      productId: "chair-1",
+      sku: "LOCAL-E2E-CHAIR",
+      name: "كرسي مكتب",
+    };
+    const result = resolveProductSearchQuery({
+      utterance: "عن السيستم",
+      utteranceQuery: "سيستم",
+      primary: chair,
+      offered: [chair],
+      stickySkuOrName: "LOCAL-E2E-CHAIR",
+    });
+    assert.equal(result.action, "search");
+    if (result.action === "search") {
+      assert.equal(result.query, "سيستم");
+      assert.equal(result.reason, "fresh_distinct_product_query");
+    }
+  });
+
+  it("switches sticky chair to جزم / نظام without reusing the chair SKU", () => {
+    const chair = {
+      productId: "chair-1",
+      sku: "LOCAL-E2E-CHAIR",
+      name: "كرسي مكتب",
+    };
+    for (const [utterance, query] of [
+      ["طيب والجزمة؟", "جزمة"],
+      ["عندك جزم؟", "جزم"],
+      ["قولي عن النظام", "نظام"],
+    ] as const) {
+      const result = resolveProductSearchQuery({
+        utterance,
+        utteranceQuery: query,
+        primary: chair,
+        offered: [chair],
+        stickySkuOrName: "LOCAL-E2E-CHAIR",
+      });
+      assert.equal(result.action, "search", utterance);
+      if (result.action === "search") {
+        assert.equal(result.query, query, utterance);
+        assert.equal(result.reason, "fresh_distinct_product_query", utterance);
+      }
+    }
+  });
+
+  it("treats LOCAL-E2E-SHOE as distinct from sticky LOCAL-E2E-CHAIR", () => {
+    const chair = {
+      productId: "chair-1",
+      sku: "LOCAL-E2E-CHAIR",
+      name: "LOCAL-E2E Demo Chair",
+    };
+    assert.equal(isDistinctFreshProductQuery("طيب والجزمة LOCAL-E2E-SHOE", [chair]), true);
+    assert.equal(isDistinctFreshProductQuery("LOCAL-E2E-SHOE", [chair]), true);
+    const result = resolveProductSearchQuery({
+      utterance: "طيب والجزمة؟ أو جزمة اختبار محلي LOCAL-E2E-SHOE",
+      utteranceQuery: "جزمة اختبار محلي LOCAL-E2E-SHOE",
+      primary: chair,
+      offered: [chair],
+      stickySkuOrName: "LOCAL-E2E-CHAIR",
+    });
+    assert.equal(result.action, "search");
+    if (result.action === "search") {
+      assert.match(result.query, /LOCAL-E2E-SHOE|جزمة/);
+      assert.equal(result.reason, "fresh_distinct_product_query");
+    }
+  });
+
+  it("keeps sticky when plural synonym refers to the same chair family", () => {
+    const chair = {
+      productId: "chair-1",
+      sku: "LOCAL-E2E-CHAIR",
+      name: "كرسي مكتب",
+    };
+    const result = resolveProductSearchQuery({
+      utterance: "والكراسي دي بكام؟",
+      utteranceQuery: "كراسي",
+      primary: chair,
+      offered: [chair],
+      stickySkuOrName: "LOCAL-E2E-CHAIR",
+    });
+    assert.equal(result.action, "search");
+    if (result.action === "search") {
+      assert.equal(result.query, "LOCAL-E2E-CHAIR");
+      assert.ok(
+        result.reason === "explicit_entity" ||
+          result.reason === "utterance_matches_offered" ||
+          result.reason === "context_primary_followup",
+      );
+    }
+  });
+
+  it("clarifies when multiple offered products exist and no primary/selection", () => {
+    const result = resolveProductSearchQuery({
+      utterance: "بكام؟",
+      utteranceQuery: "",
+      primary: null,
+      offered: [svw, ash],
+    });
+    assert.equal(result.action, "clarify");
+    if (result.action === "clarify") {
+      assert.equal(result.reason, "multi_offered_no_primary");
     }
   });
 });

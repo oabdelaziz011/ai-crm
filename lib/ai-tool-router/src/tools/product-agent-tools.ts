@@ -9,7 +9,16 @@ import {
   resolveAdvisorPricesVisible,
   type AdvisorComparableProduct,
 } from "./product-advisor-policy.js";
-import { expandCatalogQueryTerms, foldCatalogText, foldCatalogToken } from "./catalog-search-language.js";
+import {
+  catalogSynonymsForTerm,
+  expandCatalogQueryTerms,
+  foldCatalogText,
+  foldCatalogToken,
+  isCatalogBrandTerm,
+  isCatalogClusterTerm,
+  isCatalogQueryStopword,
+  stripArabicDefiniteArticle,
+} from "./catalog-search-language.js";
 import {
   GET_PRODUCT_DETAILS_TOOL_KEY,
   PRODUCT_DETAILS_MAX_IDS,
@@ -19,8 +28,8 @@ import {
 
 /** Raw customer words before domain synonym expansion. */
 const PRODUCT_SEARCH_MAX_BASE_TERMS = 4;
-/** Base words + colloquial synonyms (سيستم↔نظام, عيادات↔عياده). */
-const PRODUCT_SEARCH_MAX_TERMS = 8;
+/** Base words + colloquial/brand synonyms (موبايل↔phone, ايفون↔iphone). */
+const PRODUCT_SEARCH_MAX_TERMS = 12;
 const PRODUCT_SEARCH_MAX_TERM_LENGTH = 40;
 const PRODUCT_QUERY_MAX_LENGTH = 200;
 const SUMMARY_MAX_CHARS = 160;
@@ -126,39 +135,111 @@ function requireCompany(context: ToolExecutionContext): string {
   return companyId;
 }
 
+export type BuiltProductSearchQuery = {
+  /** Sanitized words for PostgREST OR filters + scoring (base + synonyms). */
+  terms: string[];
+  /** Customer tokens before synonym expansion. */
+  baseTerms: string[];
+  /** AND groups from base customer tokens (each group = OR synonyms). */
+  requiredGroups: string[][];
+};
+
 /**
  * Splits a free-text query into words safe to embed in a PostgREST filter.
  * Only letters, digits and inner hyphens survive, so commas, dots, parentheses,
  * quotes and LIKE wildcards can never reach the filter string.
  */
-export function productSearchTerms(query: string): string[] {
+function looksLikeCatalogSkuToken(term: string): boolean {
+  return /^[a-z0-9]{2,}[-_][a-z0-9._-]{1,40}$/i.test(term);
+}
+
+export function buildProductSearchQuery(query: string): BuiltProductSearchQuery {
   const cleaned = query
     .slice(0, PRODUCT_QUERY_MAX_LENGTH)
     .normalize("NFKC")
     .replace(/[\p{M}\u0640]+/gu, "")
     .replace(/[^\p{L}\p{N}\s-]+/gu, " ");
   const seen = new Set<string>();
-  const terms: string[] = [];
+  const collected: string[] = [];
   for (const raw of cleaned.split(/\s+/)) {
-    const term = foldCatalogToken(
+    const folded = foldCatalogToken(
       raw.replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "").slice(0, PRODUCT_SEARCH_MAX_TERM_LENGTH),
     );
+    const term = stripArabicDefiniteArticle(folded);
     if (term.length < 2) continue;
+    if (isCatalogQueryStopword(term) || isCatalogQueryStopword(folded)) continue;
     const key = term.toLocaleLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    terms.push(term);
-    if (terms.length >= PRODUCT_SEARCH_MAX_BASE_TERMS) break;
+    collected.push(term);
   }
-  // Domain synonyms (سيستم عيادات ↔ نظام/عياده) stay inside a bounded budget.
-  for (const term of expandCatalogQueryTerms(terms)) {
-    const key = term.toLocaleLowerCase();
+  // Prefer SKU-shaped tokens inside the base-term budget so clitics/descriptors
+  // cannot crowd out an explicit catalog code in the same utterance.
+  const skuTerms = collected.filter((term) => looksLikeCatalogSkuToken(term));
+  const otherTerms = collected.filter((term) => !looksLikeCatalogSkuToken(term));
+  const baseTerms = [...skuTerms, ...otherTerms].slice(0, PRODUCT_SEARCH_MAX_BASE_TERMS);
+  seen.clear();
+  for (const term of baseTerms) seen.add(term.toLocaleLowerCase());
+  const terms = [...baseTerms];
+  const pushTerm = (value: string): boolean => {
+    const key = value.toLocaleLowerCase();
+    if (seen.has(key)) return false;
+    if (terms.length >= PRODUCT_SEARCH_MAX_TERMS) return false;
+    seen.add(key);
+    terms.push(value);
+    return true;
+  };
+  // Round-robin each base token's synonyms first so brand terms (ايفون→iphone)
+  // are not starved by large category clusters (موبايل→phone…).
+  let progressed = true;
+  while (terms.length < PRODUCT_SEARCH_MAX_TERMS && progressed) {
+    progressed = false;
+    for (const base of baseTerms) {
+      if (terms.length >= PRODUCT_SEARCH_MAX_TERMS) break;
+      for (const synonym of catalogSynonymsForTerm(base)) {
+        if (pushTerm(synonym)) {
+          progressed = true;
+          break;
+        }
+      }
+    }
+  }
+  // Remaining cross-cluster expansions (e.g. سيستم+عيادات).
+  for (const term of expandCatalogQueryTerms(baseTerms)) {
+    if (!pushTerm(term)) {
+      if (terms.length >= PRODUCT_SEARCH_MAX_TERMS) break;
+    }
+  }
+  // Hard AND filters:
+  // - always for brand tokens (ايفون)
+  // - when 2+ clustered concepts appear (سيستم+عيادات, موبايل+ايفون) so one hit cannot satisfy both
+  const brandGroups = baseTerms
+    .filter((term) => isCatalogBrandTerm(term))
+    .map((term) => catalogSynonymsForTerm(term))
+    .filter((group) => group.length > 0);
+  const clusteredBases = baseTerms.filter((term) => isCatalogClusterTerm(term));
+  const multiConceptGroups =
+    clusteredBases.length >= 2
+      ? clusteredBases.map((term) => catalogSynonymsForTerm(term)).filter((group) => group.length > 0)
+      : [];
+  const requiredGroups = dedupeRequiredGroups([...brandGroups, ...multiConceptGroups]);
+  return { terms, baseTerms, requiredGroups };
+}
+
+function dedupeRequiredGroups(groups: string[][]): string[][] {
+  const seen = new Set<string>();
+  const out: string[][] = [];
+  for (const group of groups) {
+    const key = [...group].sort().join("|");
     if (seen.has(key)) continue;
     seen.add(key);
-    terms.push(term);
-    if (terms.length >= PRODUCT_SEARCH_MAX_TERMS) break;
+    out.push(group);
   }
-  return terms;
+  return out;
+}
+
+export function productSearchTerms(query: string): string[] {
+  return buildProductSearchQuery(query).terms;
 }
 
 export function clampProductSearchLimit(value: unknown): number {
@@ -523,7 +604,7 @@ function createSearchProductsTool(ports: ProductAgentToolPorts): Tool {
       const productType =
         typeof input.productType === "string" && input.productType.trim() ? input.productType.trim() : null;
       const limit = clampProductSearchLimit(input.limit);
-      const terms = productSearchTerms(query);
+      const { terms, baseTerms, requiredGroups } = buildProductSearchQuery(query);
 
       if (query && terms.length === 0) {
         const pricesVisible = productPricesVisible(ports);
@@ -545,7 +626,15 @@ function createSearchProductsTool(ports: ProductAgentToolPorts): Tool {
         });
       }
 
-      const result = await ports.searchProducts({ companyId, terms, categoryId, productType, limit });
+      const result = await ports.searchProducts({
+        companyId,
+        terms,
+        baseTerms,
+        requiredGroups,
+        categoryId,
+        productType,
+        limit,
+      });
       const records = result.products.slice(0, limit);
       const products = records.map(toProductSummary);
       const conversationTexts = Array.isArray(input.conversationTexts)

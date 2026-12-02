@@ -5,7 +5,7 @@
 import type { SalesEvidence } from "./lead-qualification-policy.js";
 
 const BUYING_INTENT =
-  /\b(i want to buy|i'd like to buy|i would like to buy|ready to buy|want to purchase|want to order|send me a quote|request a quote|please send (?:me )?a quote|ich möchte kaufen|möchte kaufen|will kaufen|bitte ein angebot|angebot schicken)\b|(?<!nicht )(?<!nicht\s)\b(?:buy|purchase|kaufen)\b|عايز(?:ة|ين)?\s*(?:أشتري|اشتري)|هشتري|أشتري|اشتري|نشتري|عرض\s*سعر|ا?بعت(?:لي|وا)?\s*عرض/iu;
+  /\b(i want to buy|i'd like to buy|i would like to buy|ready to buy|want to purchase|want to order|send me a quote|request a quote|please send (?:me )?a quote|ich möchte kaufen|möchte kaufen|will kaufen|bitte ein angebot|angebot schicken)\b|(?<!nicht )(?<!nicht\s)\b(?:buy|purchase|kaufen)\b|(?:عايز(?:ة|ه|ين)?|عاوز(?:ة|ه|ين)?|ابي|أبي|ابغى|أبغى|بدي|ودي)\s*(?:أشتري|اشتري|هشتري)|هشتري|أشتري|اشتري|نشتري|عرض\s*(?:ال)?سعر|ا?بعت(?:لي|وا)?\s*عرض/iu;
 
 const STATED_NEED = /\b(i need|we need|looking for|ich brauche|wir brauchen)\b|محتاج|نحتاج|عايز(?:ين)?\s*(?:نظام|حل)/iu;
 

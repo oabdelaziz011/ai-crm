@@ -274,7 +274,7 @@ export const TranscriptView = memo(
     }, [autoScroll, containerRef]);
 
     const addFiles = useCallback((files: FileList | File[]) => {
-      const next = [...files].map((file) => createPendingAttachment(file));
+      const next = Array.from(files).map((file) => createPendingAttachment(file));
       setPendingAttachments((current) => [...current, ...next]);
       if (next[0]?.file.type.startsWith("image/")) onPasteImage?.(next[0].file);
     }, [onPasteImage]);
@@ -392,7 +392,7 @@ export const TranscriptView = memo(
             addFiles(event.dataTransfer.files);
           }}
           onPaste={(event) => {
-            const file = [...event.clipboardData.items]
+            const file = Array.from(event.clipboardData.items)
               .find((item) => item.type.startsWith("image/"))
               ?.getAsFile();
             if (!file) return;

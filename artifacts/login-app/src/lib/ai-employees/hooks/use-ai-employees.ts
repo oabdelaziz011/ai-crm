@@ -8,7 +8,7 @@ import {
   invalidateAiEmployeeQueries,
   upsertAiEmployeeInListCaches,
 } from "@/lib/ai-employees/cache";
-import { getAiEmployeeServices } from "@/lib/ai-employees";
+import { getAiEmployeeServices } from "@/lib/ai-employees/browser-services";
 import { assertAiEmployeeSafeToDelete } from "@/lib/ai-employees/services/assert-ai-employee-safe-to-archive";
 import { AiEmployeeRegistryError } from "@/lib/ai-employees/services";
 import type { AiEmployeeFormValues, AiEmployeeListFilter } from "@/lib/ai-employees/types";

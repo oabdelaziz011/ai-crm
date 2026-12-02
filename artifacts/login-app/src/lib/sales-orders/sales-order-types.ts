@@ -58,6 +58,9 @@ export type SalesOrderListRow = {
   paymentMethod: SalesOrderPaymentMethod;
   customerName: string;
   customerPhone: string;
+  /** Originating Lead when reliably stamped at create; never inferred from customer_id. */
+  leadId: string | null;
+  customerId: string | null;
   itemsSummary: string;
   itemCount: number;
   deliveryFee: number;
@@ -94,6 +97,8 @@ export type SalesOrderPaymentStatus =
 
 export type SalesOrderDetail = SalesOrderListRow & {
   customerId: string | null;
+  /** Originating Lead for this order when trustworthy; null for repeat/unattributed purchases. */
+  leadId: string | null;
   conversationId: string | null;
   deliveryZoneId: string | null;
   deliveryGovernorate: string;

@@ -150,6 +150,11 @@
       "order": 32,
       "label": "Products"
     },
+    "orders": {
+      "icon": "🛒",
+      "order": 33,
+      "label": "Sales Orders"
+    },
     "quotes": {
       "icon": "📝",
       "order": 34,
@@ -1196,6 +1201,41 @@
       "name": "View Prompt Templates",
       "description": "Allows viewing prompt templates and build history.",
       "group": "prompts"
+    },
+    "orders.approve": {
+      "name": "Approve Sales Orders",
+      "description": "Approve pending sales orders at the purchase confirmation boundary.",
+      "group": "orders"
+    },
+    "orders.approve_cancellation": {
+      "name": "Approve Order Cancellations",
+      "description": "Approve or reject customer cancellation requests on sales orders.",
+      "group": "orders"
+    },
+    "orders.assign_delivery": {
+      "name": "Assign Delivery",
+      "description": "Assign delivery workers to confirmed sales orders.",
+      "group": "orders"
+    },
+    "orders.create": {
+      "name": "Create Sales Orders",
+      "description": "Create sales orders.",
+      "group": "orders"
+    },
+    "orders.delete": {
+      "name": "Delete Sales Orders",
+      "description": "Delete sales orders.",
+      "group": "orders"
+    },
+    "orders.edit": {
+      "name": "Edit Sales Orders",
+      "description": "Edit sales orders.",
+      "group": "orders"
+    },
+    "orders.view": {
+      "name": "View Sales Orders",
+      "description": "View sales orders.",
+      "group": "orders"
     },
     "quotes.approve": {
       "name": "Approve Quotes",

@@ -627,6 +627,44 @@ describe("Phase 2 runtime commercial authorization", () => {
     assert.equal(allowed.result.status, "succeeded");
   });
 
+  it("sales demo tools allow with bookings OR opportunities (not ai_employee alone)", async () => {
+    const none = entitledPort({
+      [COMPANY_A]: new Set(["ai_employee"]),
+    });
+    const denied = await routeUnderScope({
+      toolKey: "create_demo_booking",
+      allowedToolKeys: ["create_demo_booking"],
+      companyId: COMPANY_A,
+      isFeatureEnabled: none.isFeatureEnabled,
+    });
+    assert.equal(denied.routerCalled, false);
+    assert.equal(denied.result.errorCode, "FEATURE_NOT_ENTITLED");
+
+    const viaOpportunities = entitledPort({
+      [COMPANY_A]: new Set(["ai_employee", "opportunities"]),
+    });
+    const allowedOpp = await routeUnderScope({
+      toolKey: "create_demo_booking",
+      allowedToolKeys: ["create_demo_booking"],
+      companyId: COMPANY_A,
+      isFeatureEnabled: viaOpportunities.isFeatureEnabled,
+    });
+    assert.equal(allowedOpp.routerCalled, true);
+    assert.equal(allowedOpp.result.status, "succeeded");
+
+    const viaBookings = entitledPort({
+      [COMPANY_A]: new Set(["ai_employee", "bookings"]),
+    });
+    const allowedBookings = await routeUnderScope({
+      toolKey: "list_demo_types",
+      allowedToolKeys: ["list_demo_types"],
+      companyId: COMPANY_A,
+      isFeatureEnabled: viaBookings.isFeatureEnabled,
+    });
+    assert.equal(allowedBookings.routerCalled, true);
+    assert.equal(allowedBookings.result.status, "succeeded");
+  });
+
   it("Phase 5H: check_in deny when unassigned; super-admin does not bypass", async () => {
     const port = entitledPort({
       [COMPANY_A]: new Set(["ai_employee", "bookings"]),

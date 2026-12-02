@@ -44,6 +44,16 @@ describe("AI quote send policy", () => {
     assert.equal(policy.reason, "no_persisted_direct_send_policy");
   });
 
+  it("keeps human approval as the production default path for AI quote sends", () => {
+    // Production webhook ports never wire sendAuthorizedQuote / persisted direct_send.
+    // AI must queue for Quote send approvals; only that inbox + QuoteSendService deliver.
+    const policy = resolveAiQuoteSendPolicy({
+      persistedMode: null,
+      serverAuthorizedQuoteSend: false,
+    });
+    assert.equal(policy.mode, "human_approval");
+  });
+
   it("refuses direct send without server quotes.send even if the stored mode says direct_send", () => {
     const policy = resolveAiQuoteSendPolicy({
       persistedMode: "direct_send",

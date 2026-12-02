@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/auth-context";
 import { aiEmployeeGovernanceKey } from "@/lib/ai-employees/cache";
-import { getAiEmployeeServices } from "@/lib/ai-employees";
+import { getAiEmployeeServices } from "@/lib/ai-employees/browser-services";
 import { invalidateAiEmployeeQueries } from "@/lib/ai-employees/cache/ai-employee-query-keys";
 import type { AiGovernancePolicyFormValues } from "@/lib/ai-employees/types";
 import { useAiEmployee } from "./use-ai-employees";

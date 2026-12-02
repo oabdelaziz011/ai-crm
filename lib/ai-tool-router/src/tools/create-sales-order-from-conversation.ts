@@ -54,7 +54,8 @@ export type SalesOrderToolResult =
       orderNumber: string;
       status: string;
       requireHumanApproval: boolean;
-      customerId: string;
+      customerId: string | null;
+      leadId?: string | null;
       alreadyExisted: boolean;
       paymentStatus: "unpaid";
       totalAmount: number;
@@ -62,6 +63,10 @@ export type SalesOrderToolResult =
       etaMin: number;
       etaMax: number;
       etaUnit: "hours" | "days";
+      /** Human-readable ETA copy for the customer reply (holidays excluded). */
+      etaText?: string;
+      itemsSummary?: string;
+      customerFacingBookingMessageHint?: string;
       message: string;
     }
   | {
@@ -73,6 +78,7 @@ export type SalesOrderToolResult =
         | "missing_required_field"
         | "zone_unsupported"
         | "zone_ambiguous"
+        | "lead_link_failed"
         | "pricing_failed"
         | "invalid_items"
         | "payment_method_unavailable"
@@ -555,25 +561,56 @@ export async function createSalesOrderFromConfirmedConversation(
     aiAssistantIdHint: input.aiAssistantIdHint,
   });
 
-  const customer = await ports.upsertCustomerByPhone({
-    companyId: input.companyId,
-    userId: input.userId ?? attribution.assignedSalespersonId,
-    conversationId: input.conversationId,
-    name: customerName,
-    phone: customerPhone,
-    email: customerEmail || null,
-    preferredLanguage: preferredLanguage || null,
-    secondaryPhone: customerSecondaryPhone || null,
-    deliveryAddress,
-    deliveryGovernorate: governorate,
-    deliveryCityArea: zoneName,
-    deliveryLat,
-    deliveryLng,
-    deliveryLocationUrl: deliveryLocationUrl || null,
-  });
+  // Originating Lead: only trusted conversations.lead_id for this conversation/tenant.
+  // Never derive from the customer's other leads.
+  const originatingLeadId = attribution.leadId?.trim() || null;
 
   const requireHumanApproval = settings.requireHumanApproval !== false;
   const status = requireHumanApproval ? "pending_approval" : "confirmed";
+
+  // pending_approval must NOT create/convert a CRM Customer (purchase boundary = human approval).
+  // Auto-confirmed (requireHumanApproval=false) is the purchase boundary at create time.
+  let customerId: string | null = null;
+  if (status === "confirmed") {
+    const customer = await ports.upsertCustomerByPhone({
+      companyId: input.companyId,
+      userId: input.userId ?? attribution.assignedSalespersonId,
+      conversationId: input.conversationId,
+      name: customerName,
+      phone: customerPhone,
+      email: customerEmail || null,
+      preferredLanguage: preferredLanguage || null,
+      secondaryPhone: customerSecondaryPhone || null,
+      deliveryAddress,
+      deliveryGovernorate: governorate,
+      deliveryCityArea: zoneName,
+      deliveryLat,
+      deliveryLng,
+      deliveryLocationUrl: deliveryLocationUrl || null,
+    });
+    customerId = customer.customerId;
+
+    if (originatingLeadId && ports.linkOriginatingLeadToCustomer) {
+      try {
+        await ports.linkOriginatingLeadToCustomer({
+          companyId: input.companyId,
+          leadId: originatingLeadId,
+          customerId,
+          userId: input.userId ?? attribution.assignedSalespersonId,
+        });
+      } catch (error) {
+        return {
+          ok: false,
+          reason:
+            error instanceof Error
+              ? error.message
+              : "Failed to link originating Lead to Customer at purchase confirmation.",
+          code: "lead_link_failed",
+        };
+      }
+    }
+  }
+
   const confirmationFingerprint = buildFingerprint({
     conversationId: input.conversationId,
     customerPhone,
@@ -594,7 +631,8 @@ export async function createSalesOrderFromConfirmedConversation(
       orderNumber,
       status,
       requireHumanApproval,
-      customerId: customer.customerId,
+      customerId,
+      leadId: originatingLeadId,
       customerName,
       customerPhone,
       customerEmail,
@@ -632,11 +670,16 @@ export async function createSalesOrderFromConfirmedConversation(
     };
   }
 
-  if (attribution.leadId && ports.cancelFollowUpAfterPurchase) {
+  // Follow-up stop only after purchase confirmation (confirmed create or later human approval).
+  if (
+    written.status === "confirmed" &&
+    (written.leadId || originatingLeadId) &&
+    ports.cancelFollowUpAfterPurchase
+  ) {
     try {
       await ports.cancelFollowUpAfterPurchase({
         companyId: input.companyId,
-        leadId: attribution.leadId,
+        leadId: written.leadId || originatingLeadId!,
       });
     } catch {
       // Follow-up cancel is best-effort; order already exists.
@@ -695,6 +738,7 @@ export async function createSalesOrderFromConfirmedConversation(
     status: written.status,
     requireHumanApproval,
     customerId: written.customerId,
+    leadId: written.leadId,
     alreadyExisted: written.alreadyExisted,
     paymentStatus: "unpaid",
     totalAmount,

@@ -41,8 +41,8 @@ export class WhatsAppConnectionLifecycleError extends Error {
 export type WhatsAppLifecycleRpcClient = {
   rpc: (
     fn: string,
-    args: Record<string, unknown>,
-  ) => Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
+    args?: Record<string, unknown>,
+  ) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
 };
 
 function mapRpcError(error: { message: string; code?: string }): WhatsAppConnectionLifecycleError {

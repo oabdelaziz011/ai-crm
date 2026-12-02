@@ -34,7 +34,7 @@ function resolveAuthOrigin(): string {
 
 function withBasePath(origin: string, path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const basePath = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const basePath = String(import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
   return `${origin.replace(/\/$/, "")}${basePath}${normalizedPath}`;
 }
 
@@ -74,11 +74,11 @@ export function getPasswordSetupCallbackUrlForCompany(subdomain: string): string
       protocol: window.location.protocol,
       hostname: window.location.hostname,
       port: window.location.port,
-      basePath: (import.meta.env.BASE_URL ?? "/").replace(/\/$/, ""),
+      basePath: String(import.meta.env.BASE_URL ?? "/").replace(/\/$/, ""),
     });
   }
   return buildCompanyPasswordSetupCallbackUrl(label, {
-    basePath: (import.meta.env.BASE_URL ?? "/").replace(/\/$/, ""),
+    basePath: String(import.meta.env.BASE_URL ?? "/").replace(/\/$/, ""),
   });
 }
 

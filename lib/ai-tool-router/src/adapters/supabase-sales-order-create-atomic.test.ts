@@ -15,7 +15,8 @@ function minimalCreateInput(overrides: Partial<CreateSalesOrderWriteInput> = {})
     orderNumber: "SO-0001",
     status: "pending_approval",
     requireHumanApproval: true,
-    customerId: "cust-1",
+    customerId: null,
+    leadId: "lead-1",
     customerName: "Test",
     customerPhone: "+201000000001",
     customerEmail: "",
@@ -79,7 +80,8 @@ describe("createSupabaseSalesOrderPorts.createSalesOrder (atomic RPC)", () => {
           order_id: "ord-existing",
           order_number: "SO-0001",
           status: "pending_approval",
-          customer_id: "cust-1",
+          customer_id: null,
+          lead_id: "lead-1",
           already_existed: true,
         },
         error: null,
@@ -93,6 +95,8 @@ describe("createSupabaseSalesOrderPorts.createSalesOrder (atomic RPC)", () => {
     const order = captured.p_order as Record<string, unknown>;
     assert.equal(order.company_id, input.companyId);
     assert.equal(order.confirmation_fingerprint, input.confirmationFingerprint);
+    assert.equal(order.lead_id, "lead-1");
+    assert.equal(order.customer_id, null);
     assert.ok(Array.isArray(captured.p_items));
     const items = captured.p_items as Array<Record<string, unknown>>;
     assert.equal(items.length, 1);
@@ -100,6 +104,8 @@ describe("createSupabaseSalesOrderPorts.createSalesOrder (atomic RPC)", () => {
 
     assert.equal(result.orderId, "ord-existing");
     assert.equal(result.alreadyExisted, true);
+    assert.equal(result.leadId, "lead-1");
+    assert.equal(result.customerId, null);
   });
 
   it("throws when rpc returns an error", async () => {

@@ -18,6 +18,7 @@
     "@workspace/automation-platform": "workspace:*",
     "@workspace/human-handoff-platform": "workspace:*",
     "@workspace/lead-platform": "workspace:*",
+    "@workspace/opportunity-platform": "workspace:*",
     "@workspace/platform-crypto": "workspace:*",
     "@workspace/product-demo-scheduling": "workspace:*",
     "@workspace/product-platform": "workspace:*",

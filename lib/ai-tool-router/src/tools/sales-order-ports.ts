@@ -57,7 +57,10 @@ export type CreateSalesOrderWriteInput = {
   orderNumber: string;
   status: "pending_approval" | "confirmed";
   requireHumanApproval: boolean;
-  customerId: string;
+  /** Null while pending_approval — CRM Customer is created only at human approval. */
+  customerId: string | null;
+  /** Originating Lead from conversations.lead_id when trustworthy; never inferred from customer. */
+  leadId: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail: string;
@@ -91,7 +94,8 @@ export type CreateSalesOrderWriteResult = {
   orderId: string;
   orderNumber: string;
   status: string;
-  customerId: string;
+  customerId: string | null;
+  leadId: string | null;
   alreadyExisted: boolean;
 };
 
@@ -143,6 +147,17 @@ export type SalesOrderToolPorts = {
   }): Promise<UpsertOrderCustomerResult>;
 
   createSalesOrder(input: CreateSalesOrderWriteInput): Promise<CreateSalesOrderWriteResult>;
+
+  /**
+   * Purchase-boundary only: link the exact originating Lead to the resolved Customer
+   * and finalize conversion lifecycle. Must not pick another Lead for the same Customer.
+   */
+  linkOriginatingLeadToCustomer?(input: {
+    companyId: string;
+    leadId: string;
+    customerId: string;
+    userId: string | null;
+  }): Promise<void>;
 
   cancelFollowUpAfterPurchase?(input: {
     companyId: string;

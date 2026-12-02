@@ -1192,6 +1192,41 @@
       "description": "Ermöglicht das Anzeigen von Eingabeaufforderungsvorlagen und dem Build-Verlauf.",
       "group": "Aufforderungen"
     },
+    "orders.approve": {
+      "name": "Verkaufsaufträge genehmigen",
+      "description": "Ausstehende Verkaufsaufträge an der Kaufbestätigungsgrenze genehmigen.",
+      "group": "orders"
+    },
+    "orders.approve_cancellation": {
+      "name": "Stornierungen genehmigen",
+      "description": "Kundenstornierungsanfragen für Verkaufsaufträge genehmigen oder ablehnen.",
+      "group": "orders"
+    },
+    "orders.assign_delivery": {
+      "name": "Lieferung zuweisen",
+      "description": "Zusteller für bestätigte Verkaufsaufträge zuweisen.",
+      "group": "orders"
+    },
+    "orders.create": {
+      "name": "Verkaufsaufträge erstellen",
+      "description": "Verkaufsaufträge erstellen.",
+      "group": "orders"
+    },
+    "orders.delete": {
+      "name": "Verkaufsaufträge löschen",
+      "description": "Verkaufsaufträge löschen.",
+      "group": "orders"
+    },
+    "orders.edit": {
+      "name": "Verkaufsaufträge bearbeiten",
+      "description": "Verkaufsaufträge bearbeiten.",
+      "group": "orders"
+    },
+    "orders.view": {
+      "name": "Verkaufsaufträge anzeigen",
+      "description": "Verkaufsaufträge anzeigen.",
+      "group": "orders"
+    },
     "quotes.approve": {
       "name": "Angebote genehmigen",
       "description": "Genehmigen Sie Angebotsgenehmigungen oder lehnen Sie sie ab.",

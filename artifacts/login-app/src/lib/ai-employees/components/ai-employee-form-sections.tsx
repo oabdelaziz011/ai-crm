@@ -29,7 +29,9 @@ import type { KnowledgeSourceOption, ToolDefinitionOption } from "@/lib/ai-emplo
 import {
   clearAvailableToolKeys,
   groupAvailableToolsByCapability,
+  intersectToolKeysWithAvailable,
   isWebhookFacingEmployee,
+  PROMPT_TEMPLATE_DEFAULT_TOOL_KEYS,
   resolveAvailableEmployeeTools,
   selectAllAvailableToolKeys,
   splitAssignedToolKeys,
@@ -552,8 +554,12 @@ export function AiEmployeeFormSections({
 
   if (step === "prompt") {
     const applyTemplate = (key: AiEmployeePromptTemplateKey) => {
+      const templateTools = PROMPT_TEMPLATE_DEFAULT_TOOL_KEYS[key] ?? [];
+      const nextAllowed = intersectToolKeysWithAvailable(templateTools, availableToolKeys);
       onChange({
         systemPrompt: t(`aiEmployees.form.promptTemplates.${key}.body`),
+        // Soft defaults: only tools the company is commercially entitled to offer.
+        ...(nextAllowed.length > 0 ? { allowedToolKeys: nextAllowed } : {}),
       });
     };
 

@@ -8,7 +8,7 @@ import {
   aiEmployeeRuntimePreviewKey,
   invalidateAiEmployeeQueries,
 } from "@/lib/ai-employees/cache";
-import { getAiEmployeeServices } from "@/lib/ai-employees";
+import { getAiEmployeeServices } from "@/lib/ai-employees/browser-services";
 import { resolveProviderCapabilities } from "@/lib/ai-employees/adapters/model-capabilities-catalog";
 import type { AiEmployeeConfigurationUpdate, AiEmployeeRecord } from "@/lib/ai-employees/types";
 import { useAiEmployee } from "./use-ai-employees";

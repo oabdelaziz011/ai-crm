@@ -15,7 +15,7 @@ import {
   stampToolScopeDecision,
 } from "./tool-scope-filter.js";
 import { resolveActiveToolScope } from "./tool-scope-context.js";
-import { resolveRequiredFeatureCodesForTool } from "./ai-employee-capability-catalog.js";
+import { toolSatisfiesCommercialFeatures } from "./ai-employee-capability-catalog.js";
 
 function readLlmToolName(tool: unknown): string | null {
   if (!tool || typeof tool !== "object") return null;
@@ -32,7 +32,8 @@ export type ScopedRuntimeToolPortOptions = {
   /**
    * Optional sync snapshot of company feature codes for offer/scope filtering.
    * When set, allowedToolKeys/listLlmTools drop tools whose required commercial
-   * codes are not all present (same rule as route-time evaluateCommercialToolAccess).
+   * codes are not satisfied (same rule as route-time evaluateCommercialToolAccess,
+   * including sales-demo OR of bookings|opportunities).
    */
   enabledFeatureCodes?: ReadonlySet<string> | readonly string[] | null;
 };
@@ -42,9 +43,7 @@ function toolIsCommerciallyOfferable(
   enabledFeatureCodes: ReadonlySet<string> | null,
 ): boolean {
   if (!enabledFeatureCodes) return true;
-  const required = resolveRequiredFeatureCodesForTool(toolKey);
-  if (!required) return false;
-  return required.every((code) => enabledFeatureCodes.has(code));
+  return toolSatisfiesCommercialFeatures(toolKey, enabledFeatureCodes);
 }
 
 export function createScopedRuntimeToolPort(

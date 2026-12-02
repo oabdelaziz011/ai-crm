@@ -4111,7 +4111,7 @@
         "calendar": "Kalender",
         "scheduling": "Terminplanung",
         "ticketSla": "Ticket-SLA",
-        "salesFollowUp": "Verkaufsverfolgung",
+        "salesFollowUp": "Verkauf & Produktvertrieb",
         "platformAi": "Plattform-KI"
       },
       "tickets": {
@@ -4138,8 +4138,8 @@
         }
       },
       "salesFollowUp": {
-        "title": "Automatisierung der Vertriebsnachverfolgung",
-        "subtitle": "Konfigurieren Sie verzögerte Folgenachrichten für berechtigte Leads. Deaktiviert, bis Sie es einschalten.",
+        "title": "Verkauf & Produktvertrieb",
+        "subtitle": "Bestellungen, Lieferung, Freigaben für Angebotsversand und Follow-up in der empfohlenen Reihenfolge einrichten.",
         "defaultOffHint": "Bestehende Unternehmen bleiben standardmäßig ausgeschaltet. Im Entwurfsmodus wird eine Nachricht zur Genehmigung vorbereitet. Automatisch wird nur gesendet, nachdem jede Berechtigungsprüfung bestanden wurde.",
         "enabled": "Aktivieren Sie die Automatisierung der Vertriebsnachverfolgung",
         "enabledHelp": "Wenn diese Option deaktiviert ist, sendet der Planer niemals eine Zustellung und fordert auch nie eine Zustellung an.",
@@ -4227,7 +4227,15 @@
           "orders": "Auftragsverwaltung",
           "delivery": "Lieferungseinstellungen",
           "workers": "Lieferfahrer",
-          "approvals": "Auftragsfreigaben"
+          "approvals": "Auftragsfreigaben",
+          "ordersOrdered": "1. Bestellverwaltung",
+          "deliveryOrdered": "2. Liefereinstellungen",
+          "workersOrdered": "3. Lieferboten",
+          "approvalsOrdered": "4. Bestellfreigaben",
+          "quoteApprovalsOrdered": "5. Freigaben für Angebotsversand",
+          "followUpOrdered": "6. Verkaufs-Follow-up",
+          "draftsOrdered": "7. Follow-up-Entwürfe",
+          "quoteApprovals": "Freigaben für Angebotsversand"
         },
         "save": "Auftragseinstellungen speichern",
         "saved": "Auftragseinstellungen gespeichert",
@@ -4353,7 +4361,16 @@
           "defaultReviewerHelp": "Optional. Wählen Sie einen aktiven Kollegen dieses Unternehmens als Standard-Auftragsprüfer.",
           "notify": "Benachrichtigungen für wartende Freigaben bevorzugen",
           "notifyHelp": "Speichert nur die Präferenz. Live-Benachrichtigungen sind in dieser Einstellungsphase nicht angebunden."
-        }
+        },
+        "setupOrderTitle": "Nutzen Sie die Tabs in dieser Reihenfolge",
+        "setupOrderBody": "Richten Sie den Produktvertrieb von links nach rechts ein. Beginnen Sie mit Bestellungen und Lieferung vor Follow-up oder Angebotsfreigaben.",
+        "setupOrderStep1": "Bestellverwaltung — KI-Auftragserfassung und Pflichtfelder aktivieren.",
+        "setupOrderStep2": "Liefereinstellungen — Zonen, Gebühren und ETA.",
+        "setupOrderStep3": "Lieferboten — wer Dispatch-Nachrichten erhält.",
+        "setupOrderStep4": "Bestellfreigaben — menschliche Freigabe neuer Bestellungen.",
+        "setupOrderStep5": "Freigaben für Angebotsversand — KI-Angebote vor dem Kunden freigeben.",
+        "setupOrderStep6": "Verkaufs-Follow-up — verzögerte Nachrichten nach Lead-Eignung.",
+        "setupOrderStep7": "Follow-up-Entwürfe — KI-Follow-up-Text vor dem Versand prüfen."
       },
       "security": {
         "changePassword": "Kennwort ändern",
@@ -16830,6 +16847,7 @@
       "attribution": "Quelle & Zuweisung",
       "aiEmployee": "KI-Mitarbeiter: {{id}}",
       "salesperson": "Verkäufer: {{id}}",
+      "originatingLead": "Ursprünglicher Lead: {{id}}",
       "sourceChannel": "Quelle: {{channel}}",
       "preferredLanguage": "Sprache: {{lang}}",
       "delivery": "Lieferung",
@@ -16969,7 +16987,17 @@
         "pending_human_approval": "Genehmigung ausstehend",
         "sent": "Gesendet",
         "failed": "Senden fehlgeschlagen"
-      }
+      },
+      "hintTitle": "So funktioniert diese Seite",
+      "hintBody": "Dies ist der einzige Posteingang, in dem von der KI angeforderte Angebotsversande auf einen Menschen warten. Die KI sendet nie allein.",
+      "uniqueInbox": "Nur diese Seite freigibt KI-Angebotsversand. Manueller Versand aus dem Angebot nutzt weiterhin quotes.send, aber KI muss hierher.",
+      "hintStep1": "Die KI erstellt einen Angebotsentwurf und ruft request_send_quote auf — das stellt nur eine Freigabe in die Warteschlange.",
+      "hintStep2": "Ein Teammitglied mit quotes.send öffnet diese Seite, prüft die Vorschau und wählt Genehmigen & senden oder Ablehnen.",
+      "hintStep3": "Genehmigen nutzt den bestehenden Live-Sendedienst (E-Mail/WhatsApp). Kanäle müssen verbunden und geeignet sein.",
+      "tryTitle": "So testen Sie es",
+      "tryStep1": "Aktives Produkt im Katalog anlegen und einen veröffentlichten KI-Mitarbeiter an WhatsApp oder Webchat binden.",
+      "tryStep2": "Als Kunde ein Angebot zu dem Produkt anfragen. Die KI erstellt den Entwurf und fordert den Versand an — ohne selbst zu senden.",
+      "tryStep3": "Diesen Tab aktualisieren. Genehmigen & senden (oder Ablehnen). Leere Liste = noch keine ausstehende KI-Sendeanfrage."
     },
     "subtitle": "Kommerzielle Angebote, verknüpft mit Opportunities und dem Produktkatalog.",
     "createFromOpportunity": "Angebot erstellen",

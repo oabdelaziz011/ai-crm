@@ -84,11 +84,13 @@ function createPorts(overrides: Partial<SalesOrderToolPorts> = {}): SalesOrderTo
     async createSalesOrder(input) {
       assert.equal(input.paymentStatus, "unpaid");
       assert.equal(input.status, "pending_approval");
+      assert.equal(input.customerId, null);
       return {
         orderId: "order-inv-1",
         orderNumber: input.orderNumber,
         status: input.status,
         customerId: input.customerId,
+        leadId: input.leadId,
         alreadyExisted: false,
       };
     },

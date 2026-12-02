@@ -4,6 +4,12 @@ import { getIntegrationServices } from "../../lib/integration-client.js";
 
 const router: IRouter = Router();
 
+/** Express 5 types params as string | string[]; gateway APIs require a single string. */
+function routeParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) return String(value[0] ?? "");
+  return String(value ?? "");
+}
+
 function withAudit(handler: (req: Request, res: Response) => Promise<void>) {
   return async (req: Request, res: Response) => {
     const start = Date.now();
@@ -30,7 +36,7 @@ router.get(
   "/customers/:id",
   requireScopes("customers.read"),
   withAudit(async (req, res) => {
-    const customer = await getIntegrationServices().gateway.getCustomer(req.apiAuth!, req.params.id);
+    const customer = await getIntegrationServices().gateway.getCustomer(req.apiAuth!, routeParam(req.params.id));
     if (!customer) {
       res.status(404).json({ error: { code: "NOT_FOUND", message: "Customer not found" } });
       return;
@@ -52,7 +58,7 @@ router.get(
   "/bookings/:id",
   requireScopes("bookings.read"),
   withAudit(async (req, res) => {
-    const booking = await getIntegrationServices().gateway.getBooking(req.apiAuth!, req.params.id);
+    const booking = await getIntegrationServices().gateway.getBooking(req.apiAuth!, routeParam(req.params.id));
     if (!booking) {
       res.status(404).json({ error: { code: "NOT_FOUND", message: "Booking not found" } });
       return;
@@ -139,7 +145,7 @@ router.get(
   requireScopes("tickets.read"),
   withAudit(async (req, res) => {
     try {
-      const ticket = await getIntegrationServices().gateway.getTicket(req.apiAuth!, req.params.id);
+      const ticket = await getIntegrationServices().gateway.getTicket(req.apiAuth!, routeParam(req.params.id));
       res.json(ticket);
     } catch {
       res.status(404).json({ error: { code: "NOT_FOUND", message: "Ticket not found" } });
@@ -160,7 +166,7 @@ router.patch(
   "/tickets/:id",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.updateTicket(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.updateTicket(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -169,7 +175,7 @@ router.post(
   "/tickets/:id/close",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.closeTicket(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.closeTicket(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -178,7 +184,7 @@ router.post(
   "/tickets/:id/reopen",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.reopenTicket(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.reopenTicket(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -187,7 +193,7 @@ router.delete(
   "/tickets/:id",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.deleteTicket(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.deleteTicket(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -196,7 +202,7 @@ router.post(
   "/tickets/:id/assign",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.assignTicket(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.assignTicket(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -205,7 +211,7 @@ router.post(
   "/tickets/:id/unassign",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.unassignTicket(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.unassignTicket(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -214,7 +220,7 @@ router.post(
   "/tickets/:id/comments",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.addTicketComment(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.addTicketComment(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.status(201).json(result);
   }),
 );
@@ -223,7 +229,7 @@ router.post(
   "/tickets/:id/priority",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.changeTicketPriority(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.changeTicketPriority(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -232,7 +238,7 @@ router.post(
   "/tickets/:id/status",
   requireScopes("tickets.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.changeTicketStatus(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.changeTicketStatus(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -243,7 +249,7 @@ router.get(
   withAudit(async (req, res) => {
     const result = await getIntegrationServices().gateway.listCustomerTickets(
       req.apiAuth!,
-      req.params.id,
+      routeParam(req.params.id),
       req.query.limit ? Number(req.query.limit) : undefined,
     );
     res.json(result);
@@ -254,7 +260,7 @@ router.get(
   "/conversations/:id/tickets",
   requireScopes("tickets.read"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.listConversationTickets(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.listConversationTickets(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -263,7 +269,7 @@ router.post(
   "/conversations/:id/handoff/transfer",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.transferConversation(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.transferConversation(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -272,7 +278,7 @@ router.post(
   "/conversations/:id/handoff/accept",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.acceptConversation(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.acceptConversation(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -281,7 +287,7 @@ router.post(
   "/conversations/:id/handoff/reject",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.rejectConversation(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.rejectConversation(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -290,7 +296,7 @@ router.post(
   "/conversations/:id/handoff/assign",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.assignConversation(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.assignConversation(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -299,7 +305,7 @@ router.post(
   "/conversations/:id/handoff/queue",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.queueConversation(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.queueConversation(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -308,7 +314,7 @@ router.post(
   "/conversations/:id/handoff/escalate",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.escalateConversation(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.escalateConversation(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -317,7 +323,7 @@ router.post(
   "/conversations/:id/handoff/return-to-ai",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.returnConversationToAi(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.returnConversationToAi(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -328,7 +334,7 @@ router.post(
   withAudit(async (req, res) => {
     const result = await getIntegrationServices().gateway.pauseConversation(
       req.apiAuth!,
-      req.params.id,
+      routeParam(req.params.id),
       req.body ?? {},
     );
     res.json(result);
@@ -339,7 +345,7 @@ router.post(
   "/conversations/:id/handoff/resume",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.resumeConversation(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.resumeConversation(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -348,7 +354,7 @@ router.post(
   "/handoff/queues/:id/route-next",
   requireScopes("handoff.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.routeNextInQueue(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.routeNextInQueue(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -357,7 +363,7 @@ router.get(
   "/conversations/:id/handoff/ownership",
   requireScopes("handoff.read"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.getHandoffOwnership(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.getHandoffOwnership(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -368,7 +374,7 @@ router.get(
   withAudit(async (req, res) => {
     const result = await getIntegrationServices().gateway.getHandoffOwnershipHistory(
       req.apiAuth!,
-      req.params.id,
+      routeParam(req.params.id),
       req.query.limit ? Number(req.query.limit) : undefined,
     );
     res.json(result);
@@ -379,7 +385,7 @@ router.get(
   "/conversations/:id/handoff/workspace",
   requireScopes("handoff.read"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.getAgentWorkspace(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.getAgentWorkspace(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -453,7 +459,7 @@ router.get(
   "/leads/pipelines/:id/stages",
   requireScopes("leads.read"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.listLeadStages(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.listLeadStages(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -462,7 +468,7 @@ router.get(
   "/leads/:id",
   requireScopes("leads.read"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.getLead(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.getLead(req.apiAuth!, routeParam(req.params.id));
     if (!result.lead) {
       res.status(404).json({ error: { code: "NOT_FOUND", message: "Lead not found" } });
       return;
@@ -484,7 +490,7 @@ router.patch(
   "/leads/:id",
   requireScopes("leads.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.updateLead(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.updateLead(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -493,7 +499,7 @@ router.delete(
   "/leads/:id",
   requireScopes("leads.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.deleteLead(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.deleteLead(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -502,7 +508,7 @@ router.post(
   "/leads/:id/assign",
   requireScopes("leads.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.assignLead(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.assignLead(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -511,7 +517,7 @@ router.post(
   "/leads/:id/merge",
   requireScopes("leads.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.mergeLeads(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.mergeLeads(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -520,7 +526,7 @@ router.post(
   "/leads/:id/convert",
   requireScopes("leads.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.convertLead(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.convertLead(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -529,7 +535,7 @@ router.post(
   "/leads/:id/qualify",
   requireScopes("leads.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.qualifyLead(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.qualifyLead(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -538,7 +544,7 @@ router.post(
   "/leads/:id/stage",
   requireScopes("leads.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.changeLeadStage(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.changeLeadStage(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -549,7 +555,7 @@ router.get(
   withAudit(async (req, res) => {
     const result = await getIntegrationServices().gateway.listLeadActivities(
       req.apiAuth!,
-      req.params.id,
+      routeParam(req.params.id),
       req.query.limit ? Number(req.query.limit) : undefined,
     );
     res.json(result);
@@ -560,7 +566,7 @@ router.get(
   "/leads/:id/notes",
   requireScopes("leads.read"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.listLeadNotes(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.listLeadNotes(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -569,7 +575,7 @@ router.post(
   "/leads/:id/notes",
   requireScopes("leads.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.addLeadNote(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.addLeadNote(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.status(201).json(result);
   }),
 );
@@ -619,7 +625,7 @@ router.get(
   "/appointments/:id",
   requireScopes("bookings.read"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.getAppointment(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.getAppointment(req.apiAuth!, routeParam(req.params.id));
     if (!result.appointment) {
       res.status(404).json({ error: { code: "NOT_FOUND", message: "Appointment not found" } });
       return;
@@ -641,7 +647,7 @@ router.patch(
   "/appointments/:id",
   requireScopes("bookings.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.updateAppointment(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.updateAppointment(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -650,7 +656,7 @@ router.post(
   "/appointments/:id/cancel",
   requireScopes("bookings.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.cancelAppointment(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.cancelAppointment(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -659,7 +665,7 @@ router.post(
   "/appointments/:id/reschedule",
   requireScopes("bookings.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.rescheduleAppointment(req.apiAuth!, req.params.id, req.body ?? {});
+    const result = await getIntegrationServices().gateway.rescheduleAppointment(req.apiAuth!, routeParam(req.params.id), req.body ?? {});
     res.json(result);
   }),
 );
@@ -668,7 +674,7 @@ router.post(
   "/appointments/:id/confirm",
   requireScopes("bookings.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.confirmAppointment(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.confirmAppointment(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -677,7 +683,7 @@ router.post(
   "/appointments/:id/check-in",
   requireScopes("bookings.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.checkInAppointment(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.checkInAppointment(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );
@@ -686,7 +692,7 @@ router.post(
   "/appointments/:id/complete",
   requireScopes("bookings.write"),
   withAudit(async (req, res) => {
-    const result = await getIntegrationServices().gateway.completeAppointment(req.apiAuth!, req.params.id);
+    const result = await getIntegrationServices().gateway.completeAppointment(req.apiAuth!, routeParam(req.params.id));
     res.json(result);
   }),
 );

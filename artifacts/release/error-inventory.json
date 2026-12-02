@@ -1,0 +1,1746 @@
+{
+    "baselineCount":  193,
+    "byFile":  [
+                   {
+                       "count":  46,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "count":  46,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "count":  7,
+                       "file":  "src/services/quote-send/quote-send-approval-service.test.ts"
+                   },
+                   {
+                       "count":  7,
+                       "file":  "src/routes/whatsapp.ts"
+                   },
+                   {
+                       "count":  6,
+                       "file":  "src/routes/mobile-records.ts"
+                   },
+                   {
+                       "count":  6,
+                       "file":  "src/routes/omnichannel.ts"
+                   },
+                   {
+                       "count":  4,
+                       "file":  "../login-app/src/lib/api-server/normalize-api-base.ts"
+                   },
+                   {
+                       "count":  4,
+                       "file":  "src/platform/email-routing-ticket-adapter.test.ts"
+                   },
+                   {
+                       "count":  4,
+                       "file":  "src/routes/sales-follow-up-approval.ts"
+                   },
+                   {
+                       "count":  4,
+                       "file":  "../login-app/src/lib/i18n/resolve-app-language.ts"
+                   },
+                   {
+                       "count":  4,
+                       "file":  "src/services/public-web-chat/public-web-chat-rate-limit.live.test.ts"
+                   },
+                   {
+                       "count":  4,
+                       "file":  "../login-app/src/i18n.ts"
+                   },
+                   {
+                       "count":  4,
+                       "file":  "src/routes/instagram-health-diag.test.ts"
+                   },
+                   {
+                       "count":  3,
+                       "file":  "src/routes/webhooks.ts"
+                   },
+                   {
+                       "count":  3,
+                       "file":  "src/debug/omni-outbound-dispatch-audit.ts"
+                   },
+                   {
+                       "count":  2,
+                       "file":  "src/middleware/api-auth.middleware.test.ts"
+                   },
+                   {
+                       "count":  2,
+                       "file":  "../login-app/src/lib/communication/dispatcher/assert-communication-channel-commercial.ts"
+                   },
+                   {
+                       "count":  2,
+                       "file":  "src/routes/instagram-webhook-post.ts"
+                   },
+                   {
+                       "count":  2,
+                       "file":  "../login-app/src/hooks/use-rbac.ts"
+                   },
+                   {
+                       "count":  2,
+                       "file":  "src/platform/webhook-sales-order-ports.ts"
+                   },
+                   {
+                       "count":  2,
+                       "file":  "src/services/public-web-chat/public-web-chat-rate-limit.test.ts"
+                   },
+                   {
+                       "count":  2,
+                       "file":  "src/routes/auth.ts"
+                   },
+                   {
+                       "count":  2,
+                       "file":  "src/services/evolution-whatsapp/evolution-api-client.test.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/app.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/services/ticket-resolution-ai-draft.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/session-store.test.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/routes/sms-webhook-post.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/platform/email-acknowledgement-port.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "../login-app/src/hooks/billing/use-feature-definition-permissions.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "../login-app/src/lib/product-platform/product-alias-generation-flag.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/services/email-ai-draft.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/services/whatsapp-embedded-signup.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/routes/instagram.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/lib/local-outbound-guard.test.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "../login-app/src/lib/customer-timeline/hooks/use-customer-timeline.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/services/email-message-translate.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/platform/webhook-leads.integration.test.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "../login-app/src/lib/customer-timeline/index.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/platform/webhook-check-in-out.integration.test.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/mobile/mobile-push-storage.integration.test.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/routes/health.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/services/email-inbound-poll-worker.test.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/load-env.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/mobile/mobile-tenant-schema.integration.test.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "../login-app/src/hooks/billing/use-commercial-feature-lookup.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "../login-app/src/hooks/billing/use-company-permission-auth.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "../login-app/src/lib/runtime-env.ts"
+                   },
+                   {
+                       "count":  1,
+                       "file":  "src/platform/webhook-ai-employee-auth-context.test.ts"
+                   }
+               ],
+    "errors":  [
+                   {
+                       "id":  "E001",
+                       "message":  "Output file \u0027D:/ValueOR/wa-messenger-channel-sync/lib/db/dist/index.d.ts\u0027 has not been built from source file \u0027D:/ValueOR/wa-messenger-channel-sync/lib/db/src/index.ts\u0027.",
+                       "code":  "TS6305",
+                       "col":  22,
+                       "line":  3,
+                       "file":  "src/app.ts"
+                   },
+                   {
+                       "id":  "E002",
+                       "message":  "Subsequent variable declarations must have the same type.  Variable \u0027__META_GRAPH_OUTBOUND_AUDIT__\u0027 must be of type \u0027MetaGraphOutboundAuditState | undefined\u0027, but here has type \u0027{ path: string; startedAt: string; stages: unknown[]; metaGraphFailure: unknown; } | undefined\u0027.",
+                       "code":  "TS2403",
+                       "col":  7,
+                       "line":  53,
+                       "file":  "src/debug/omni-outbound-dispatch-audit.ts"
+                   },
+                   {
+                       "id":  "E003",
+                       "message":  "Subsequent variable declarations must have the same type.  Variable \u0027__traceOutboundValidationEnter__\u0027 must be of type \u0027OutboundValidationEnter | undefined\u0027, but here has type \u0027((input: { validationName: string; layer: string; file: string; function: string; line: number; requestPayload?: unknown; }) =\u003e Outbound400ValidationStep) | undefined\u0027.",
+                       "code":  "TS2403",
+                       "col":  7,
+                       "line":  343,
+                       "file":  "src/debug/omni-outbound-dispatch-audit.ts"
+                   },
+                   {
+                       "id":  "E004",
+                       "message":  "Subsequent variable declarations must have the same type.  Variable \u0027__traceOutboundValidationFail__\u0027 must be of type \u0027OutboundValidationFail | undefined\u0027, but here has type \u0027((input: { validationName: string; file: string; function: string; line: number; error: string; responseBody: unknown; rootCause: string; layer?: string | undefined; }) =\u003e never) | undefined\u0027.",
+                       "code":  "TS2403",
+                       "col":  7,
+                       "line":  347,
+                       "file":  "src/debug/omni-outbound-dispatch-audit.ts"
+                   },
+                   {
+                       "id":  "E005",
+                       "message":  "An import path can only end with a \u0027.ts\u0027 extension when \u0027allowImportingTsExtensions\u0027 is enabled.",
+                       "code":  "TS5097",
+                       "col":  8,
+                       "line":  6,
+                       "file":  "src/lib/local-outbound-guard.test.ts"
+                   },
+                   {
+                       "id":  "E006",
+                       "message":  "Could not find a declaration file for module \u0027../../../scripts/lib/env-mode.mjs\u0027. \u0027D:/ValueOR/wa-messenger-channel-sync/scripts/lib/env-mode.mjs\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7016",
+                       "col":  8,
+                       "line":  14,
+                       "file":  "src/load-env.ts"
+                   },
+                   {
+                       "id":  "E007",
+                       "message":  "Type \u0027Promise\u003c{ companyId: string; authType: \"api_key\"; authId: string; scopes: string[]; ipAddress: string; }\u003e\u0027 is not assignable to type \u0027Promise\u003cApiAuthContext | null\u003e\u0027.",
+                       "code":  "TS2322",
+                       "col":  39,
+                       "line":  71,
+                       "file":  "src/middleware/api-auth.middleware.test.ts"
+                   },
+                   {
+                       "id":  "E008",
+                       "message":  "Type \u0027Promise\u003c{ companyId: string; authType: \"api_key\"; authId: string; scopes: string[]; ipAddress: string; }\u003e\u0027 is not assignable to type \u0027Promise\u003cApiAuthContext | null\u003e\u0027.",
+                       "code":  "TS2322",
+                       "col":  39,
+                       "line":  189,
+                       "file":  "src/middleware/api-auth.middleware.test.ts"
+                   },
+                   {
+                       "id":  "E009",
+                       "message":  "Cannot find module \u0027pg\u0027 or its corresponding type declarations.",
+                       "code":  "TS2307",
+                       "col":  43,
+                       "line":  20,
+                       "file":  "src/mobile/mobile-push-storage.integration.test.ts"
+                   },
+                   {
+                       "id":  "E010",
+                       "message":  "Cannot find module \u0027pg\u0027 or its corresponding type declarations.",
+                       "code":  "TS2307",
+                       "col":  43,
+                       "line":  15,
+                       "file":  "src/mobile/mobile-tenant-schema.integration.test.ts"
+                   },
+                   {
+                       "id":  "E011",
+                       "message":  "Argument of type \u0027unknown\u0027 is not assignable to parameter of type \u0027string | Partial\u003cEmailSignatureConfig\u003e | null | undefined\u0027.",
+                       "code":  "TS2345",
+                       "col":  49,
+                       "line":  43,
+                       "file":  "src/platform/email-acknowledgement-port.ts"
+                   },
+                   {
+                       "id":  "E012",
+                       "message":  "Type \u0027\"test\"\u0027 is not assignable to type \u0027EmailRoutingClassificationSource\u0027.",
+                       "code":  "TS2322",
+                       "col":  13,
+                       "line":  152,
+                       "file":  "src/platform/email-routing-ticket-adapter.test.ts"
+                   },
+                   {
+                       "id":  "E013",
+                       "message":  "Type \u0027\"test\"\u0027 is not assignable to type \u0027\"classification\"\u0027.",
+                       "code":  "TS2322",
+                       "col":  13,
+                       "line":  160,
+                       "file":  "src/platform/email-routing-ticket-adapter.test.ts"
+                   },
+                   {
+                       "id":  "E014",
+                       "message":  "Type \u0027\"test\"\u0027 is not assignable to type \u0027EmailRoutingClassificationSource\u0027.",
+                       "code":  "TS2322",
+                       "col":  9,
+                       "line":  179,
+                       "file":  "src/platform/email-routing-ticket-adapter.test.ts"
+                   },
+                   {
+                       "id":  "E015",
+                       "message":  "Type \u0027\"test\"\u0027 is not assignable to type \u0027\"classification\"\u0027.",
+                       "code":  "TS2322",
+                       "col":  9,
+                       "line":  187,
+                       "file":  "src/platform/email-routing-ticket-adapter.test.ts"
+                   },
+                   {
+                       "id":  "E016",
+                       "message":  "Type \u0027(input: CreateToolExecutionInput) =\u003e Promise\u003c{ id: string; company_id: string; conversation_id: string; tool_definition_id: string; tool_key: string; input: Record\u003cstring, unknown\u003e; ... 8 more ...; created_by: string | ... 1 more ... | undefined; }\u003e\u0027 is not assignable to type \u0027(input: CreateToolExecutionInput) =\u003e Promise\u003cToolExecutionRecord\u003e\u0027.",
+                       "code":  "TS2322",
+                       "col":  11,
+                       "line":  66,
+                       "file":  "src/platform/webhook-ai-employee-auth-context.test.ts"
+                   },
+                   {
+                       "id":  "E017",
+                       "message":  "Type \u0027(input: CreateToolExecutionInput) =\u003e Promise\u003c{ id: string; company_id: string; conversation_id: string; tool_definition_id: string; tool_key: string; input: Record\u003cstring, unknown\u003e; ... 8 more ...; created_by: string | ... 1 more ... | undefined; }\u003e\u0027 is not assignable to type \u0027(input: CreateToolExecutionInput) =\u003e Promise\u003cToolExecutionRecord\u003e\u0027.",
+                       "code":  "TS2322",
+                       "col":  11,
+                       "line":  78,
+                       "file":  "src/platform/webhook-check-in-out.integration.test.ts"
+                   },
+                   {
+                       "id":  "E018",
+                       "message":  "Type \u0027(input: CreateToolExecutionInput) =\u003e Promise\u003c{ id: string; company_id: string; conversation_id: string; tool_definition_id: string; tool_key: string; input: Record\u003cstring, unknown\u003e; ... 8 more ...; created_by: string | ... 1 more ... | undefined; }\u003e\u0027 is not assignable to type \u0027(input: CreateToolExecutionInput) =\u003e Promise\u003cToolExecutionRecord\u003e\u0027.",
+                       "code":  "TS2322",
+                       "col":  11,
+                       "line":  151,
+                       "file":  "src/platform/webhook-leads.integration.test.ts"
+                   },
+                   {
+                       "id":  "E019",
+                       "message":  "Object literal may only specify known properties, and \u0027notifyCustomerOrderStatusWhatsApp\u0027 does not exist in type \u0027CreateSupabaseSalesOrderPortsOptions\u0027.",
+                       "code":  "TS2353",
+                       "col":  11,
+                       "line":  103,
+                       "file":  "src/platform/webhook-sales-order-ports.ts"
+                   },
+                   {
+                       "id":  "E020",
+                       "message":  "Parameter \u0027input\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7006",
+                       "col":  45,
+                       "line":  103,
+                       "file":  "src/platform/webhook-sales-order-ports.ts"
+                   },
+                   {
+                       "id":  "E021",
+                       "message":  "Output file \u0027D:/ValueOR/wa-messenger-channel-sync/lib/db/dist/index.d.ts\u0027 has not been built from source file \u0027D:/ValueOR/wa-messenger-channel-sync/lib/db/src/index.ts\u0027.",
+                       "code":  "TS6305",
+                       "col":  32,
+                       "line":  4,
+                       "file":  "src/routes/auth.ts"
+                   },
+                   {
+                       "id":  "E022",
+                       "message":  "Output file \u0027D:/ValueOR/wa-messenger-channel-sync/lib/api-zod/dist/index.d.ts\u0027 has not been built from source file \u0027D:/ValueOR/wa-messenger-channel-sync/lib/api-zod/src/index.ts\u0027.",
+                       "code":  "TS6305",
+                       "col":  8,
+                       "line":  12,
+                       "file":  "src/routes/auth.ts"
+                   },
+                   {
+                       "id":  "E023",
+                       "message":  "Output file \u0027D:/ValueOR/wa-messenger-channel-sync/lib/api-zod/dist/index.d.ts\u0027 has not been built from source file \u0027D:/ValueOR/wa-messenger-channel-sync/lib/api-zod/src/index.ts\u0027.",
+                       "code":  "TS6305",
+                       "col":  37,
+                       "line":  2,
+                       "file":  "src/routes/health.ts"
+                   },
+                   {
+                       "id":  "E024",
+                       "message":  "Type \u0027(name: string, value: string | number | readonly string[]) =\u003e Response\u003cany, Record\u003cstring, any\u003e\u003e\u0027 is not assignable to type \u0027(name: string, value: string | number | readonly string[]) =\u003e FakeRes\u0027.",
+                       "code":  "TS2322",
+                       "col":  3,
+                       "line":  36,
+                       "file":  "src/routes/instagram-health-diag.test.ts"
+                   },
+                   {
+                       "id":  "E025",
+                       "message":  "Type \u0027(code: number) =\u003e Response\u003cany, Record\u003cstring, any\u003e\u003e\u0027 is not assignable to type \u0027(code: number) =\u003e FakeRes\u0027.",
+                       "code":  "TS2322",
+                       "col":  3,
+                       "line":  40,
+                       "file":  "src/routes/instagram-health-diag.test.ts"
+                   },
+                   {
+                       "id":  "E026",
+                       "message":  "Type \u0027Send\u003cany, Response\u003cany, Record\u003cstring, any\u003e\u003e\u003e\u0027 is not assignable to type \u0027Send\u003cany, FakeRes\u003e\u0027.",
+                       "code":  "TS2322",
+                       "col":  3,
+                       "line":  44,
+                       "file":  "src/routes/instagram-health-diag.test.ts"
+                   },
+                   {
+                       "id":  "E027",
+                       "message":  "Type \u0027{ (name: \"set-cookie\"): string[] | undefined; (name: string): string | undefined; } | ((name: string) =\u003e \"https://valueor.org\" | \"Bearer SECRET_TOKEN_VALUE\" | undefined)\u0027 is not assignable to type \u0027{ (name: \"set-cookie\"): string[] | undefined; (name: string): string | undefined; } | undefined\u0027.",
+                       "code":  "TS2322",
+                       "col":  5,
+                       "line":  56,
+                       "file":  "src/routes/instagram-health-diag.test.ts"
+                   },
+                   {
+                       "id":  "E028",
+                       "message":  "Property \u0027is_enabled\u0027 does not exist on type \u0027ResolvedCompanyChannel\u0027. Did you mean \u0027isEnabled\u0027?",
+                       "code":  "TS2551",
+                       "col":  33,
+                       "line":  74,
+                       "file":  "src/routes/instagram-webhook-post.ts"
+                   },
+                   {
+                       "id":  "E029",
+                       "message":  "Property \u0027is_enabled\u0027 does not exist on type \u0027ResolvedCompanyChannel\u0027. Did you mean \u0027isEnabled\u0027?",
+                       "code":  "TS2551",
+                       "col":  33,
+                       "line":  98,
+                       "file":  "src/routes/instagram-webhook-post.ts"
+                   },
+                   {
+                       "id":  "E030",
+                       "message":  "Argument of type \u0027\"heal_instagram_business_account_id\"\u0027 is not assignable to parameter of type \u0027\"supabase_auth\" | \"company_scope\" | \"channel_lookup\" | \"credentials_load\" | \"meta_health\" | \"request_deadline\"\u0027.",
+                       "code":  "TS2345",
+                       "col":  45,
+                       "line":  129,
+                       "file":  "src/routes/instagram.ts"
+                   },
+                   {
+                       "id":  "E031",
+                       "message":  "Property \u0027status\u0027 does not exist on type \u0027AttachmentRejection | { ok: true; companyId: string; conversationId: string; }\u0027.",
+                       "code":  "TS2339",
+                       "col":  25,
+                       "line":  150,
+                       "file":  "src/routes/mobile-records.ts"
+                   },
+                   {
+                       "id":  "E032",
+                       "message":  "Property \u0027code\u0027 does not exist on type \u0027AttachmentRejection | { ok: true; companyId: string; conversationId: string; }\u0027.",
+                       "code":  "TS2339",
+                       "col":  53,
+                       "line":  150,
+                       "file":  "src/routes/mobile-records.ts"
+                   },
+                   {
+                       "id":  "E033",
+                       "message":  "Property \u0027message\u0027 does not exist on type \u0027AttachmentRejection | { ok: true; companyId: string; conversationId: string; }\u0027.",
+                       "code":  "TS2339",
+                       "col":  75,
+                       "line":  150,
+                       "file":  "src/routes/mobile-records.ts"
+                   },
+                   {
+                       "id":  "E034",
+                       "message":  "Property \u0027status\u0027 does not exist on type \u0027AttachmentRejection | { ok: true; companyId: string; conversationId: string; }\u0027.",
+                       "code":  "TS2339",
+                       "col":  25,
+                       "line":  192,
+                       "file":  "src/routes/mobile-records.ts"
+                   },
+                   {
+                       "id":  "E035",
+                       "message":  "Property \u0027code\u0027 does not exist on type \u0027AttachmentRejection | { ok: true; companyId: string; conversationId: string; }\u0027.",
+                       "code":  "TS2339",
+                       "col":  53,
+                       "line":  192,
+                       "file":  "src/routes/mobile-records.ts"
+                   },
+                   {
+                       "id":  "E036",
+                       "message":  "Property \u0027message\u0027 does not exist on type \u0027AttachmentRejection | { ok: true; companyId: string; conversationId: string; }\u0027.",
+                       "code":  "TS2339",
+                       "col":  75,
+                       "line":  192,
+                       "file":  "src/routes/mobile-records.ts"
+                   },
+                   {
+                       "id":  "E037",
+                       "message":  "Duplicate identifier \u0027FeatureNotEntitledError\u0027.",
+                       "code":  "TS2300",
+                       "col":  3,
+                       "line":  15,
+                       "file":  "src/routes/omnichannel.ts"
+                   },
+                   {
+                       "id":  "E038",
+                       "message":  "Duplicate identifier \u0027requireCompanyFeature\u0027.",
+                       "code":  "TS2300",
+                       "col":  3,
+                       "line":  16,
+                       "file":  "src/routes/omnichannel.ts"
+                   },
+                   {
+                       "id":  "E039",
+                       "message":  "Duplicate identifier \u0027resolveChannelCommercialFeatureCode\u0027.",
+                       "code":  "TS2300",
+                       "col":  3,
+                       "line":  17,
+                       "file":  "src/routes/omnichannel.ts"
+                   },
+                   {
+                       "id":  "E040",
+                       "message":  "Duplicate identifier \u0027FeatureNotEntitledError\u0027.",
+                       "code":  "TS2300",
+                       "col":  3,
+                       "line":  30,
+                       "file":  "src/routes/omnichannel.ts"
+                   },
+                   {
+                       "id":  "E041",
+                       "message":  "Duplicate identifier \u0027requireCompanyFeature\u0027.",
+                       "code":  "TS2300",
+                       "col":  3,
+                       "line":  31,
+                       "file":  "src/routes/omnichannel.ts"
+                   },
+                   {
+                       "id":  "E042",
+                       "message":  "Duplicate identifier \u0027resolveChannelCommercialFeatureCode\u0027.",
+                       "code":  "TS2300",
+                       "col":  3,
+                       "line":  32,
+                       "file":  "src/routes/omnichannel.ts"
+                   },
+                   {
+                       "id":  "E043",
+                       "message":  "Property \u0027supabaseUserId\u0027 does not exist on type \u0027Request\u003cParamsDictionary, any, any, ParsedQs, Record\u003cstring, any\u003e\u003e\u0027. Did you mean \u0027supabaseUser\u0027?",
+                       "code":  "TS2551",
+                       "col":  36,
+                       "line":  133,
+                       "file":  "src/routes/sales-follow-up-approval.ts"
+                   },
+                   {
+                       "id":  "E044",
+                       "message":  "Property \u0027supabaseUserId\u0027 does not exist on type \u0027Request\u003cParamsDictionary, any, any, ParsedQs, Record\u003cstring, any\u003e\u003e\u0027. Did you mean \u0027supabaseUser\u0027?",
+                       "code":  "TS2551",
+                       "col":  36,
+                       "line":  161,
+                       "file":  "src/routes/sales-follow-up-approval.ts"
+                   },
+                   {
+                       "id":  "E045",
+                       "message":  "Property \u0027supabaseUserId\u0027 does not exist on type \u0027Request\u003cParamsDictionary, any, any, ParsedQs, Record\u003cstring, any\u003e\u003e\u0027. Did you mean \u0027supabaseUser\u0027?",
+                       "code":  "TS2551",
+                       "col":  36,
+                       "line":  189,
+                       "file":  "src/routes/sales-follow-up-approval.ts"
+                   },
+                   {
+                       "id":  "E046",
+                       "message":  "Property \u0027supabaseUserId\u0027 does not exist on type \u0027Request\u003cParamsDictionary, any, any, ParsedQs, Record\u003cstring, any\u003e\u003e\u0027. Did you mean \u0027supabaseUser\u0027?",
+                       "code":  "TS2551",
+                       "col":  36,
+                       "line":  218,
+                       "file":  "src/routes/sales-follow-up-approval.ts"
+                   },
+                   {
+                       "id":  "E047",
+                       "message":  "Object literal may only specify known properties, and \u0027channelKey\u0027 does not exist in type \u0027(detail: Record\u003cstring, unknown\u003e, message: string) =\u003e void\u0027.",
+                       "code":  "TS2353",
+                       "col":  5,
+                       "line":  128,
+                       "file":  "src/routes/sms-webhook-post.ts"
+                   },
+                   {
+                       "id":  "E048",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  87,
+                       "line":  33,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E049",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  85,
+                       "line":  55,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E050",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  85,
+                       "line":  142,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E051",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  86,
+                       "line":  163,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E052",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  85,
+                       "line":  172,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E053",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  86,
+                       "line":  181,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E054",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  86,
+                       "line":  190,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E055",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  86,
+                       "line":  199,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E056",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  88,
+                       "line":  208,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E057",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  90,
+                       "line":  217,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E058",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  94,
+                       "line":  226,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E059",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  92,
+                       "line":  235,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E060",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  7,
+                       "line":  246,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E061",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  97,
+                       "line":  257,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E062",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  94,
+                       "line":  266,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E063",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  92,
+                       "line":  275,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E064",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  92,
+                       "line":  284,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E065",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  92,
+                       "line":  293,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E066",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  91,
+                       "line":  302,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E067",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  94,
+                       "line":  311,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E068",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  96,
+                       "line":  320,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E069",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  7,
+                       "line":  331,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E070",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  92,
+                       "line":  342,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E071",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  90,
+                       "line":  351,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E072",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  93,
+                       "line":  360,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E073",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  7,
+                       "line":  371,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E074",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  91,
+                       "line":  382,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E075",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  88,
+                       "line":  456,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E076",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  81,
+                       "line":  465,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E077",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  84,
+                       "line":  487,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E078",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  84,
+                       "line":  496,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E079",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  84,
+                       "line":  505,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E080",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  84,
+                       "line":  514,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E081",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  85,
+                       "line":  523,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E082",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  85,
+                       "line":  532,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E083",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  89,
+                       "line":  541,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E084",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  7,
+                       "line":  552,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E085",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  87,
+                       "line":  563,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E086",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  85,
+                       "line":  572,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E087",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  88,
+                       "line":  622,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E088",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  91,
+                       "line":  644,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E089",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  91,
+                       "line":  653,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E090",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  95,
+                       "line":  662,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E091",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  92,
+                       "line":  671,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E092",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  92,
+                       "line":  680,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E093",
+                       "message":  "Argument of type \u0027string | string[]\u0027 is not assignable to parameter of type \u0027string\u0027.",
+                       "code":  "TS2345",
+                       "col":  93,
+                       "line":  689,
+                       "file":  "src/routes/v1/resources.ts"
+                   },
+                   {
+                       "id":  "E094",
+                       "message":  "Argument of type \u0027\"webhook.template_status_update\"\u0027 is not assignable to parameter of type \u0027WebhookProcessingStep\u0027.",
+                       "code":  "TS2345",
+                       "col":  20,
+                       "line":  268,
+                       "file":  "src/routes/webhooks.ts"
+                   },
+                   {
+                       "id":  "E095",
+                       "message":  "Argument of type \u0027\"webhook.template_status_auth_rejected\"\u0027 is not assignable to parameter of type \u0027WebhookProcessingStep\u0027.",
+                       "code":  "TS2345",
+                       "col":  22,
+                       "line":  287,
+                       "file":  "src/routes/webhooks.ts"
+                   },
+                   {
+                       "id":  "E096",
+                       "message":  "Argument of type \u0027\"webhook.template_status_processing_failed\"\u0027 is not assignable to parameter of type \u0027WebhookProcessingStep\u0027.",
+                       "code":  "TS2345",
+                       "col":  20,
+                       "line":  332,
+                       "file":  "src/routes/webhooks.ts"
+                   },
+                   {
+                       "id":  "E097",
+                       "message":  "Argument of type \u0027SupabaseClient\u003cany, \"public\", \"public\", any, any\u003e\u0027 is not assignable to parameter of type \u0027SupabaseClient\u003cunknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }\u003e\u0027.",
+                       "code":  "TS2345",
+                       "col":  43,
+                       "line":  187,
+                       "file":  "src/routes/whatsapp.ts"
+                   },
+                   {
+                       "id":  "E098",
+                       "message":  "Argument of type \u0027SupabaseClient\u003cany, \"public\", \"public\", any, any\u003e\u0027 is not assignable to parameter of type \u0027SupabaseClient\u003cunknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }\u003e\u0027.",
+                       "code":  "TS2345",
+                       "col":  43,
+                       "line":  225,
+                       "file":  "src/routes/whatsapp.ts"
+                   },
+                   {
+                       "id":  "E099",
+                       "message":  "Argument of type \u0027SupabaseClient\u003cany, \"public\", \"public\", any, any\u003e\u0027 is not assignable to parameter of type \u0027SupabaseClient\u003cunknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }\u003e\u0027.",
+                       "code":  "TS2345",
+                       "col":  43,
+                       "line":  252,
+                       "file":  "src/routes/whatsapp.ts"
+                   },
+                   {
+                       "id":  "E100",
+                       "message":  "Argument of type \u0027SupabaseClient\u003cany, \"public\", \"public\", any, any\u003e\u0027 is not assignable to parameter of type \u0027SupabaseClient\u003cunknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }\u003e\u0027.",
+                       "code":  "TS2345",
+                       "col":  43,
+                       "line":  296,
+                       "file":  "src/routes/whatsapp.ts"
+                   },
+                   {
+                       "id":  "E101",
+                       "message":  "Argument of type \u0027SupabaseClient\u003cany, \"public\", \"public\", any, any\u003e\u0027 is not assignable to parameter of type \u0027SupabaseClient\u003cunknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }\u003e\u0027.",
+                       "code":  "TS2345",
+                       "col":  43,
+                       "line":  310,
+                       "file":  "src/routes/whatsapp.ts"
+                   },
+                   {
+                       "id":  "E102",
+                       "message":  "Argument of type \u0027SupabaseClient\u003cany, \"public\", \"public\", any, any\u003e\u0027 is not assignable to parameter of type \u0027WhatsAppLifecycleRpcClient\u0027.",
+                       "code":  "TS2345",
+                       "col":  7,
+                       "line":  696,
+                       "file":  "src/routes/whatsapp.ts"
+                   },
+                   {
+                       "id":  "E103",
+                       "message":  "Argument of type \u0027SupabaseClient\u003cany, \"public\", \"public\", any, any\u003e\u0027 is not assignable to parameter of type \u0027WhatsAppLifecycleRpcClient\u0027.",
+                       "code":  "TS2345",
+                       "col":  7,
+                       "line":  742,
+                       "file":  "src/routes/whatsapp.ts"
+                   },
+                   {
+                       "id":  "E104",
+                       "message":  "Object literal may only specify known properties, and \u0027totalTokens\u0027 does not exist in type \u0027RecordPlatformUsageInput\u0027.",
+                       "code":  "TS2353",
+                       "col":  7,
+                       "line":  505,
+                       "file":  "src/services/email-ai-draft.ts"
+                   },
+                   {
+                       "id":  "E105",
+                       "message":  "An import path can only end with a \u0027.ts\u0027 extension when \u0027allowImportingTsExtensions\u0027 is enabled.",
+                       "code":  "TS5097",
+                       "col":  8,
+                       "line":  9,
+                       "file":  "src/services/email-inbound-poll-worker.test.ts"
+                   },
+                   {
+                       "id":  "E106",
+                       "message":  "Object literal may only specify known properties, and \u0027totalTokens\u0027 does not exist in type \u0027RecordPlatformUsageInput\u0027.",
+                       "code":  "TS2353",
+                       "col":  7,
+                       "line":  430,
+                       "file":  "src/services/email-message-translate.ts"
+                   },
+                   {
+                       "id":  "E107",
+                       "message":  "Property \u0027number\u0027 does not exist on type \u0027never\u0027.",
+                       "code":  "TS2339",
+                       "col":  24,
+                       "line":  58,
+                       "file":  "src/services/evolution-whatsapp/evolution-api-client.test.ts"
+                   },
+                   {
+                       "id":  "E108",
+                       "message":  "Property \u0027text\u0027 does not exist on type \u0027never\u0027.",
+                       "code":  "TS2339",
+                       "col":  24,
+                       "line":  59,
+                       "file":  "src/services/evolution-whatsapp/evolution-api-client.test.ts"
+                   },
+                   {
+                       "id":  "E109",
+                       "message":  "Could not find a declaration file for module \u0027../../../../../lib/db/node_modules/pg/lib/index.js\u0027. \u0027D:/ValueOR/wa-messenger-channel-sync/lib/db/node_modules/pg/lib/index.js\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7016",
+                       "col":  16,
+                       "line":  7,
+                       "file":  "src/services/public-web-chat/public-web-chat-rate-limit.live.test.ts"
+                   },
+                   {
+                       "id":  "E110",
+                       "message":  "Parameter \u0027extra\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7006",
+                       "col":  22,
+                       "line":  52,
+                       "file":  "src/services/public-web-chat/public-web-chat-rate-limit.live.test.ts"
+                   },
+                   {
+                       "id":  "E111",
+                       "message":  "Parameter \u0027row\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7006",
+                       "col":  39,
+                       "line":  54,
+                       "file":  "src/services/public-web-chat/public-web-chat-rate-limit.live.test.ts"
+                   },
+                   {
+                       "id":  "E112",
+                       "message":  "Parameter \u0027extra\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7006",
+                       "col":  38,
+                       "line":  58,
+                       "file":  "src/services/public-web-chat/public-web-chat-rate-limit.live.test.ts"
+                   },
+                   {
+                       "id":  "E113",
+                       "message":  "Parameter \u0027fn\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7006",
+                       "col":  21,
+                       "line":  14,
+                       "file":  "src/services/public-web-chat/public-web-chat-rate-limit.test.ts"
+                   },
+                   {
+                       "id":  "E114",
+                       "message":  "Parameter \u0027args\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7006",
+                       "col":  25,
+                       "line":  14,
+                       "file":  "src/services/public-web-chat/public-web-chat-rate-limit.test.ts"
+                   },
+                   {
+                       "id":  "E115",
+                       "message":  "Property \u0027[AI_SEND_REQUEST_METADATA_KEY]\u0027 is missing in type \u0027Record\u003cstring, unknown\u003e\u0027 but required in type \u0027{ aiSendRequest: { status: string; channel: \"whatsapp\" | \"email\"; requestedAt: string; requestedByUserId: string; conversationId: string; resolvedAt: null; resolvedByUserId: null; attemptId: null; errorCode: null; }; }\u0027.",
+                       "code":  "TS2741",
+                       "col":  7,
+                       "line":  72,
+                       "file":  "src/services/quote-send/quote-send-approval-service.test.ts"
+                   },
+                   {
+                       "id":  "E116",
+                       "message":  "Property \u0027[AI_SEND_REQUEST_METADATA_KEY]\u0027 is missing in type \u0027Record\u003cstring, unknown\u003e\u0027 but required in type \u0027{ aiSendRequest: { status: string; channel: \"whatsapp\" | \"email\"; requestedAt: string; requestedByUserId: string; conversationId: string; resolvedAt: null; resolvedByUserId: null; attemptId: null; errorCode: null; }; }\u0027.",
+                       "code":  "TS2741",
+                       "col":  7,
+                       "line":  77,
+                       "file":  "src/services/quote-send/quote-send-approval-service.test.ts"
+                   },
+                   {
+                       "id":  "E117",
+                       "message":  "Property \u0027[AI_SEND_REQUEST_METADATA_KEY]\u0027 is missing in type \u0027Record\u003cstring, unknown\u003e\u0027 but required in type \u0027{ aiSendRequest: { status: string; channel: \"whatsapp\" | \"email\"; requestedAt: string; requestedByUserId: string; conversationId: string; resolvedAt: null; resolvedByUserId: null; attemptId: null; errorCode: null; }; }\u0027.",
+                       "code":  "TS2741",
+                       "col":  7,
+                       "line":  85,
+                       "file":  "src/services/quote-send/quote-send-approval-service.test.ts"
+                   },
+                   {
+                       "id":  "E118",
+                       "message":  "Type \u0027null\u0027 is not assignable to type \u0027string\u0027.",
+                       "code":  "TS2322",
+                       "col":  9,
+                       "line":  240,
+                       "file":  "src/services/quote-send/quote-send-approval-service.test.ts"
+                   },
+                   {
+                       "id":  "E119",
+                       "message":  "Type \u0027string\u0027 is not assignable to type \u0027null\u0027.",
+                       "code":  "TS2322",
+                       "col":  9,
+                       "line":  242,
+                       "file":  "src/services/quote-send/quote-send-approval-service.test.ts"
+                   },
+                   {
+                       "id":  "E120",
+                       "message":  "Type \u0027null\u0027 is not assignable to type \u0027string\u0027.",
+                       "code":  "TS2322",
+                       "col":  9,
+                       "line":  290,
+                       "file":  "src/services/quote-send/quote-send-approval-service.test.ts"
+                   },
+                   {
+                       "id":  "E121",
+                       "message":  "Type \u0027string\u0027 is not assignable to type \u0027null\u0027.",
+                       "code":  "TS2322",
+                       "col":  9,
+                       "line":  292,
+                       "file":  "src/services/quote-send/quote-send-approval-service.test.ts"
+                   },
+                   {
+                       "id":  "E122",
+                       "message":  "Object literal may only specify known properties, and \u0027metadata\u0027 does not exist in type \u0027RecordPlatformUsageInput\u0027.",
+                       "code":  "TS2353",
+                       "col":  7,
+                       "line":  504,
+                       "file":  "src/services/ticket-resolution-ai-draft.ts"
+                   },
+                   {
+                       "id":  "E123",
+                       "message":  "Argument of type \u0027SupabaseClient\u003cany, \"public\", \"public\", any, any\u003e\u0027 is not assignable to parameter of type \u0027WhatsAppLifecycleRpcClient\u0027.",
+                       "code":  "TS2345",
+                       "col":  7,
+                       "line":  679,
+                       "file":  "src/services/whatsapp-embedded-signup.ts"
+                   },
+                   {
+                       "id":  "E124",
+                       "message":  "Cannot find module \u0027pg\u0027 or its corresponding type declarations.",
+                       "code":  "TS2307",
+                       "col":  43,
+                       "line":  16,
+                       "file":  "src/session-store.test.ts"
+                   },
+                   {
+                       "id":  "E125",
+                       "message":  "Module \u0027@/pages/dashboard/company/company-workspace-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/company/company-workspace-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  208,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E126",
+                       "message":  "Module \u0027@/pages/dashboard/website/website-studio-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/website/website-studio-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  221,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E127",
+                       "message":  "Module \u0027@/pages/dashboard/conversations/omnichannel-console-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/conversations/omnichannel-console-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  234,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E128",
+                       "message":  "Module \u0027@/pages/dashboard/channels/channels-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/channels/channels-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  245,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E129",
+                       "message":  "Module \u0027@/pages/dashboard/communication/communication-center-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/communication/communication-center-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  257,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E130",
+                       "message":  "Module \u0027@/pages/campaigns\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/campaigns.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  269,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E131",
+                       "message":  "Module \u0027@/pages/email\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/email.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  280,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E132",
+                       "message":  "Module \u0027@/pages/sms\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/sms.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  291,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E133",
+                       "message":  "Module \u0027@/pages/dashboard/ai/ai-usage-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/ai/ai-usage-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  302,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E134",
+                       "message":  "Module \u0027@/pages/dashboard/ai/ai-analytics-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/ai/ai-analytics-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  314,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E135",
+                       "message":  "Module \u0027@/pages/dashboard/customers/customers-layout\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/customers/customers-layout.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  323,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E136",
+                       "message":  "Module \u0027@/pages/dashboard/tickets-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/tickets-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  333,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E137",
+                       "message":  "Module \u0027@/pages/dashboard/bookings-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/bookings-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  343,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E138",
+                       "message":  "Module \u0027@/pages/dashboard/calendar/calendar-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/calendar/calendar-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  354,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E139",
+                       "message":  "Module \u0027@/pages/dashboard/scheduling/scheduling-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/scheduling/scheduling-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  365,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E140",
+                       "message":  "Module \u0027@/pages/dashboard/product-demos-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/product-demos-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  374,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E141",
+                       "message":  "Module \u0027@/pages/dashboard/operations/operations-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/operations/operations-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  384,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E142",
+                       "message":  "Module \u0027@/pages/dashboard/leads-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/leads-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  394,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E143",
+                       "message":  "Module \u0027@/pages/dashboard/opportunities-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/opportunities-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  405,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E144",
+                       "message":  "Module \u0027@/pages/dashboard/products-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/products-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  417,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E145",
+                       "message":  "Module \u0027@/pages/dashboard/quotes-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/quotes-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  427,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E146",
+                       "message":  "Module \u0027@/pages/dashboard/quotes-send-requests-redirect-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/quotes-send-requests-redirect-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  439,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E147",
+                       "message":  "Module \u0027@/pages/dashboard/sales-orders-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/sales-orders-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  451,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E148",
+                       "message":  "Module \u0027@/pages/dashboard/invoices-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/invoices-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  461,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E149",
+                       "message":  "Module \u0027@/pages/dashboard/financial/financial-billing-dashboard-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/financial/financial-billing-dashboard-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  473,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E150",
+                       "message":  "Module \u0027@/pages/dashboard/executive/executive-dashboard-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/executive/executive-dashboard-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  486,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E151",
+                       "message":  "Module \u0027@/pages/dashboard/organization/organization-dashboard-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/organization/organization-dashboard-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  500,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E152",
+                       "message":  "Module \u0027@/pages/dashboard/integrations/integrations-dashboard-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/integrations/integrations-dashboard-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  513,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E153",
+                       "message":  "Module \u0027@/pages/dashboard/marketplace/marketplace-dashboard-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/marketplace/marketplace-dashboard-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  526,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E154",
+                       "message":  "Module \u0027@/pages/companies\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/companies.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  538,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E155",
+                       "message":  "Module \u0027@/pages/dashboard/platform/platform-ai-operations-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/platform/platform-ai-operations-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  20,
+                       "line":  548,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E156",
+                       "message":  "Module \u0027@/pages/dashboard/demo-scenarios-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/demo-scenarios-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  559,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E157",
+                       "message":  "Module \u0027@/pages/workspace\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/workspace.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  569,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E158",
+                       "message":  "Module \u0027@/pages/subscriptions\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/subscriptions.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  578,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E159",
+                       "message":  "Module \u0027@/pages/audit-logs\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/audit-logs.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  587,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E160",
+                       "message":  "Module \u0027@/pages/users\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/users.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  597,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E161",
+                       "message":  "Module \u0027@/pages/roles\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/roles.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  607,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E162",
+                       "message":  "Module \u0027@/pages/dashboard/whatsapp-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/whatsapp-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  617,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E163",
+                       "message":  "Module \u0027@/pages/ai-assistant\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/ai-assistant.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  628,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E164",
+                       "message":  "Module \u0027@/pages/dashboard/agents/agents-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/agents/agents-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  640,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E165",
+                       "message":  "Module \u0027@/pages/dashboard/ai-chat-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/ai-chat-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  651,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E166",
+                       "message":  "Module \u0027@/pages/knowledge\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/knowledge.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  663,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E167",
+                       "message":  "Module \u0027@/pages/prompts\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/prompts.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  34,
+                       "line":  674,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E168",
+                       "message":  "Module \u0027@/pages/dashboard/automation-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/automation-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  686,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E169",
+                       "message":  "Module \u0027@/pages/dashboard/reports-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/reports-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  696,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E170",
+                       "message":  "Module \u0027@/pages/dashboard/settings-page\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/pages/dashboard/settings-page.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  33,
+                       "line":  705,
+                       "file":  "../login-app/src/config/dashboard-route-registry.ts"
+                   },
+                   {
+                       "id":  "E171",
+                       "message":  "Module \u0027@/context/auth-context\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/context/auth-context.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  25,
+                       "line":  2,
+                       "file":  "../login-app/src/hooks/billing/use-commercial-feature-lookup.ts"
+                   },
+                   {
+                       "id":  "E172",
+                       "message":  "Module \u0027@/context/auth-context\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/context/auth-context.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  25,
+                       "line":  2,
+                       "file":  "../login-app/src/hooks/billing/use-company-permission-auth.ts"
+                   },
+                   {
+                       "id":  "E173",
+                       "message":  "Module \u0027@/context/auth-context\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/context/auth-context.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  25,
+                       "line":  16,
+                       "file":  "../login-app/src/hooks/billing/use-feature-definition-permissions.ts"
+                   },
+                   {
+                       "id":  "E174",
+                       "message":  "Module \u0027@/context/auth-context\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/context/auth-context.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  60,
+                       "line":  3,
+                       "file":  "../login-app/src/hooks/use-rbac.ts"
+                   },
+                   {
+                       "id":  "E175",
+                       "message":  "Parameter \u0027p\u0027 implicitly has an \u0027any\u0027 type.",
+                       "code":  "TS7006",
+                       "col":  48,
+                       "line":  125,
+                       "file":  "../login-app/src/hooks/use-rbac.ts"
+                   },
+                   {
+                       "id":  "E176",
+                       "message":  "Cannot find name \u0027document\u0027. Do you need to change your target library? Try changing the \u0027lib\u0027 compiler option to include \u0027dom\u0027.",
+                       "code":  "TS2584",
+                       "col":  14,
+                       "line":  43,
+                       "file":  "../login-app/src/i18n.ts"
+                   },
+                   {
+                       "id":  "E177",
+                       "message":  "Cannot find name \u0027document\u0027. Do you need to change your target library? Try changing the \u0027lib\u0027 compiler option to include \u0027dom\u0027.",
+                       "code":  "TS2584",
+                       "col":  3,
+                       "line":  48,
+                       "file":  "../login-app/src/i18n.ts"
+                   },
+                   {
+                       "id":  "E178",
+                       "message":  "Cannot find name \u0027document\u0027. Do you need to change your target library? Try changing the \u0027lib\u0027 compiler option to include \u0027dom\u0027.",
+                       "code":  "TS2584",
+                       "col":  3,
+                       "line":  49,
+                       "file":  "../login-app/src/i18n.ts"
+                   },
+                   {
+                       "id":  "E179",
+                       "message":  "Cannot find name \u0027document\u0027. Do you need to change your target library? Try changing the \u0027lib\u0027 compiler option to include \u0027dom\u0027.",
+                       "code":  "TS2584",
+                       "col":  3,
+                       "line":  50,
+                       "file":  "../login-app/src/i18n.ts"
+                   },
+                   {
+                       "id":  "E180",
+                       "message":  "Property \u0027env\u0027 does not exist on type \u0027ImportMeta\u0027.",
+                       "code":  "TS2339",
+                       "col":  55,
+                       "line":  14,
+                       "file":  "../login-app/src/lib/api-server/normalize-api-base.ts"
+                   },
+                   {
+                       "id":  "E181",
+                       "message":  "Property \u0027env\u0027 does not exist on type \u0027ImportMeta\u0027.",
+                       "code":  "TS2339",
+                       "col":  81,
+                       "line":  14,
+                       "file":  "../login-app/src/lib/api-server/normalize-api-base.ts"
+                   },
+                   {
+                       "id":  "E182",
+                       "message":  "Property \u0027env\u0027 does not exist on type \u0027ImportMeta\u0027.",
+                       "code":  "TS2339",
+                       "col":  22,
+                       "line":  15,
+                       "file":  "../login-app/src/lib/api-server/normalize-api-base.ts"
+                   },
+                   {
+                       "id":  "E183",
+                       "message":  "Cannot find name \u0027window\u0027.",
+                       "code":  "TS2304",
+                       "col":  14,
+                       "line":  20,
+                       "file":  "../login-app/src/lib/api-server/normalize-api-base.ts"
+                   },
+                   {
+                       "id":  "E184",
+                       "message":  "An import path can only end with a \u0027.ts\u0027 extension when \u0027allowImportingTsExtensions\u0027 is enabled.",
+                       "code":  "TS5097",
+                       "col":  53,
+                       "line":  2,
+                       "file":  "../login-app/src/lib/communication/dispatcher/assert-communication-channel-commercial.ts"
+                   },
+                   {
+                       "id":  "E185",
+                       "message":  "An import path can only end with a \u0027.ts\u0027 extension when \u0027allowImportingTsExtensions\u0027 is enabled.",
+                       "code":  "TS5097",
+                       "col":  8,
+                       "line":  6,
+                       "file":  "../login-app/src/lib/communication/dispatcher/assert-communication-channel-commercial.ts"
+                   },
+                   {
+                       "id":  "E186",
+                       "message":  "Module \u0027@/context/auth-context\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/context/auth-context.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  25,
+                       "line":  3,
+                       "file":  "../login-app/src/lib/customer-timeline/hooks/use-customer-timeline.ts"
+                   },
+                   {
+                       "id":  "E187",
+                       "message":  "Module \u0027./components/customer-timeline\u0027 was resolved to \u0027D:/ValueOR/wa-messenger-channel-sync/artifacts/login-app/src/lib/customer-timeline/components/customer-timeline.tsx\u0027, but \u0027--jsx\u0027 is not set.",
+                       "code":  "TS6142",
+                       "col":  57,
+                       "line":  24,
+                       "file":  "../login-app/src/lib/customer-timeline/index.ts"
+                   },
+                   {
+                       "id":  "E188",
+                       "message":  "Cannot find name \u0027window\u0027.",
+                       "code":  "TS2304",
+                       "col":  14,
+                       "line":  14,
+                       "file":  "../login-app/src/lib/i18n/resolve-app-language.ts"
+                   },
+                   {
+                       "id":  "E189",
+                       "message":  "Cannot find name \u0027window\u0027.",
+                       "code":  "TS2304",
+                       "col":  18,
+                       "line":  17,
+                       "file":  "../login-app/src/lib/i18n/resolve-app-language.ts"
+                   },
+                   {
+                       "id":  "E190",
+                       "message":  "Cannot find name \u0027window\u0027.",
+                       "code":  "TS2304",
+                       "col":  14,
+                       "line":  63,
+                       "file":  "../login-app/src/lib/i18n/resolve-app-language.ts"
+                   },
+                   {
+                       "id":  "E191",
+                       "message":  "Cannot find name \u0027window\u0027.",
+                       "code":  "TS2304",
+                       "col":  3,
+                       "line":  66,
+                       "file":  "../login-app/src/lib/i18n/resolve-app-language.ts"
+                   },
+                   {
+                       "id":  "E192",
+                       "message":  "Property \u0027env\u0027 does not exist on type \u0027ImportMeta\u0027.",
+                       "code":  "TS2339",
+                       "col":  30,
+                       "line":  14,
+                       "file":  "../login-app/src/lib/product-platform/product-alias-generation-flag.ts"
+                   },
+                   {
+                       "id":  "E193",
+                       "message":  "Cannot find name \u0027window\u0027.",
+                       "code":  "TS2304",
+                       "col":  14,
+                       "line":  25,
+                       "file":  "../login-app/src/lib/runtime-env.ts"
+                   }
+               ],
+    "generatedAt":  "2026-12-02T14:20:45.0518467Z",
+    "deltaVsClosure":  0,
+    "priorClosureCount":  193
+}

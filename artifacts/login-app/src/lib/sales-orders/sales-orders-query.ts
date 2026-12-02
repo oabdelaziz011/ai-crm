@@ -34,6 +34,7 @@ type OrderRow = {
   status: string;
   payment_method: string;
   customer_id: string | null;
+  lead_id?: string | null;
   customer_name: string | null;
   customer_phone: string | null;
   customer_email?: string | null;
@@ -164,6 +165,8 @@ function mapListRow(row: OrderRow, items: SalesOrderItem[]): SalesOrderListRow {
     paymentMethod: asPayment(row.payment_method),
     customerName: row.customer_name?.trim() || "",
     customerPhone: row.customer_phone?.trim() || "",
+    leadId: row.lead_id ? String(row.lead_id) : null,
+    customerId: row.customer_id ? String(row.customer_id) : null,
     itemsSummary: summary.summary,
     itemCount: summary.count,
     deliveryFee: toNumber(row.delivery_fee),
@@ -246,7 +249,7 @@ export async function listSalesOrdersPage(
   let query = client
     .from("sales_orders")
     .select(
-      "id, order_number, status, payment_method, customer_id, customer_name, customer_phone, conversation_id, delivery_zone_id, delivery_governorate, delivery_city_area, delivery_address, delivery_notes, delivery_fee, subtotal, total_amount, currency, require_human_approval, approved_at, approved_by, cancelled_at, created_at, updated_at",
+      "id, order_number, status, payment_method, customer_id, lead_id, customer_name, customer_phone, conversation_id, delivery_zone_id, delivery_governorate, delivery_city_area, delivery_address, delivery_notes, delivery_fee, subtotal, total_amount, currency, require_human_approval, approved_at, approved_by, cancelled_at, created_at, updated_at",
       { count: "exact" },
     )
     .eq("company_id", companyId)
@@ -544,6 +547,7 @@ export async function getSalesOrderDetail(
   return {
     ...list,
     customerId: row.customer_id,
+    leadId: row.lead_id ? String(row.lead_id) : null,
     conversationId,
     deliveryZoneId: row.delivery_zone_id,
     deliveryGovernorate: row.delivery_governorate ?? "",
@@ -767,33 +771,35 @@ export async function approveSalesOrder(
 ): Promise<AutoAssignDeliveryResult> {
   const detail = await getSalesOrderDetail(client, input.companyId, input.orderId);
   if (!detail) throw new Error("Order not found.");
-  if (detail.status !== "pending_approval") {
-    throw new Error("Only pending_approval orders can be approved.");
-  }
-  const now = new Date().toISOString();
-  const { error } = await client
-    .from("sales_orders")
-    .update({
-      status: "confirmed",
-      approved_at: now,
-      approved_by: input.userId,
-      updated_by: input.userId,
-      updated_at: now,
-    })
-    .eq("company_id", input.companyId)
-    .eq("id", input.orderId)
-    .eq("status", "pending_approval");
-  if (error) throw new Error(error.message);
 
-  const { error: eventError } = await client.from("sales_order_status_events").insert({
-    company_id: input.companyId,
-    order_id: input.orderId,
-    from_status: "pending_approval",
-    to_status: "confirmed",
-    note: input.note?.trim() || "Approved by human reviewer",
-    changed_by: input.userId,
+  const {
+    confirmSalesOrderPurchaseCore,
+    assertCanApprovePurchase,
+  } = await import("./sales-order-purchase-approval.js");
+  await assertCanApprovePurchase(client, input.companyId);
+  await confirmSalesOrderPurchaseCore(client, {
+    companyId: input.companyId,
+    orderId: input.orderId,
+    userId: input.userId,
+    note: input.note,
+    detail,
   });
-  if (eventError) throw new Error(eventError.message);
+
+  // Best-effort follow-up stop after purchase confirmation (does not send customer messages).
+  if (detail.leadId) {
+    try {
+      const { cancelSalesFollowUpAfterLeadStop } = await import(
+        "@workspace/automation-platform"
+      );
+      await cancelSalesFollowUpAfterLeadStop(client, {
+        companyId: input.companyId,
+        leadId: detail.leadId,
+        reason: "converted",
+      });
+    } catch {
+      // Follow-up cancel is best-effort.
+    }
+  }
 
   return tryAutoAssignDeliveryAfterConfirm(client, {
     companyId: input.companyId,

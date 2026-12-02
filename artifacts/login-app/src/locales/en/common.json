@@ -1470,51 +1470,6 @@
             "lastSync": "Last sync",
             "error": "Error"
           }
-        },
-        "tabsTitle": "WhatsApp connection",
-        "tabsIntro": "Choose Meta Cloud API or Evolution API (QR). Only one provider is active for send and receive at a time.",
-        "tabsNav": "WhatsApp settings tabs",
-        "activeBadge": "Active",
-        "tabs": {
-          "meta": "Meta",
-          "evolution": "Evolution"
-        },
-        "evolution": {
-          "title": "Evolution API (QR)",
-          "description": "Connect a personal WhatsApp by scanning a QR code via local Evolution API. This path is separate from Meta Business Cloud.",
-          "apiMissing": "Configure VITE_API_SERVER_URL to use Evolution WhatsApp.",
-          "featureOff": "Evolution WhatsApp is disabled on the server (EVOLUTION_WHATSAPP_ENABLED).",
-          "metaActiveBanner": "Meta is currently the active WhatsApp provider. Connect and activate Evolution to switch send/receive to Evolution.",
-          "activeBanner": "Evolution is the active WhatsApp provider for this company.",
-          "activeOnMetaTabBanner": "Evolution is currently active for send/receive.",
-          "switchToMeta": "Switch active provider to Meta",
-          "metaActivated": "Meta is now the active WhatsApp provider",
-          "baseUrl": "Evolution base URL",
-          "instance": "Instance",
-          "state": "Connection state",
-          "phone": "Phone",
-          "stateOpen": "Connected",
-          "stateConnecting": "Waiting for QR scan",
-          "stateClose": "Disconnected",
-          "scanHint": "Open WhatsApp on your phone → Linked devices → Link a device, then scan this QR.",
-          "qrAlt": "WhatsApp Evolution QR code",
-          "refresh": "Refresh",
-          "connect": "Show QR / Connect",
-          "reconnect": "Refresh QR",
-          "activate": "Use Evolution for send & receive",
-          "disconnect": "Disconnect",
-          "connectStarted": "Scan the QR code with WhatsApp",
-          "connectFailed": "Could not start Evolution connect",
-          "disconnected": "Evolution instance disconnected",
-          "disconnectFailed": "Could not disconnect Evolution",
-          "activated": "Evolution is now active for send & receive",
-          "activateFailed": "Could not switch active WhatsApp provider",
-          "statusFailed": "Could not load Evolution status",
-          "workflowHint": "Bind an automation workflow to this WhatsApp channel (same as Channels page).",
-          "saveWorkflow": "Save workflow binding",
-          "workflowSaved": "Workflow binding saved",
-          "workflowSaveFailed": "Could not save workflow binding",
-          "aiHint": "AI employees are selected by tags (channel:whatsapp). Assign tags on the AI Employees page — WhatsApp does not use a per-channel employee picker."
         }
       }
     },
@@ -4345,7 +4300,7 @@
         "calendar": "Calendar",
         "scheduling": "Scheduling",
         "ticketSla": "Ticket SLA",
-        "salesFollowUp": "Sales Follow-up",
+        "salesFollowUp": "Sales & product selling",
         "platformAi": "Platform AI"
       },
       "tickets": {
@@ -4372,8 +4327,8 @@
         }
       },
       "salesFollowUp": {
-        "title": "Sales follow-up automation",
-        "subtitle": "Configure delayed follow-up messages for eligible leads. Disabled until you turn it on.",
+        "title": "Sales & product selling",
+        "subtitle": "Configure order collection, delivery, quote send approvals, and follow-up in the recommended order.",
         "defaultOffHint": "Existing companies stay off by default. Draft mode prepares a message for approval; Automatic only sends after every eligibility check passes.",
         "enabled": "Enable sales follow-up automation",
         "enabledHelp": "When off, the scheduler never sends and never claims a delivery.",
@@ -4461,7 +4416,15 @@
           "orders": "Order Management",
           "delivery": "Delivery Settings",
           "workers": "Delivery Workers",
-          "approvals": "Order Approvals"
+          "approvals": "Order Approvals",
+          "ordersOrdered": "1. Order Management",
+          "deliveryOrdered": "2. Delivery Settings",
+          "workersOrdered": "3. Delivery Workers",
+          "approvalsOrdered": "4. Order Approvals",
+          "quoteApprovalsOrdered": "5. Quote send approvals",
+          "followUpOrdered": "6. Sales Follow-up",
+          "draftsOrdered": "7. Follow-up drafts",
+          "quoteApprovals": "Quote send approvals"
         },
         "save": "Save order settings",
         "saved": "Order settings saved",
@@ -4587,7 +4550,16 @@
           "defaultReviewerHelp": "Optional. Choose an active teammate from this company as the default order reviewer.",
           "notify": "Prefer notifications for orders awaiting approval",
           "notifyHelp": "Stores the preference only. Live notification delivery is not wired in this settings phase."
-        }
+        },
+        "setupOrderTitle": "Use these tabs in this order",
+        "setupOrderBody": "Configure product selling from first tab to last. Start with orders and delivery before follow-up or quote approvals.",
+        "setupOrderStep1": "Order Management — allow AI to collect orders and required fields.",
+        "setupOrderStep2": "Delivery Settings — zones, fees, and ETA.",
+        "setupOrderStep3": "Delivery Workers — who receives dispatch messages.",
+        "setupOrderStep4": "Order Approvals — human approval for new orders.",
+        "setupOrderStep5": "Quote send approvals — approve AI quote sends before the customer gets them.",
+        "setupOrderStep6": "Sales Follow-up — delayed messages after a lead is eligible.",
+        "setupOrderStep7": "Follow-up drafts — review AI follow-up text before send."
       },
       "security": {
         "changePassword": "Change Password",
@@ -17074,6 +17046,7 @@
       "attribution": "Source & assignment",
       "aiEmployee": "AI employee: {{id}}",
       "salesperson": "Salesperson: {{id}}",
+      "originatingLead": "Originating lead: {{id}}",
       "sourceChannel": "Source: {{channel}}",
       "preferredLanguage": "Language: {{lang}}",
       "locationUrl": "Open location",
@@ -17200,7 +17173,17 @@
         "pending_human_approval": "Pending approval",
         "sent": "Sent",
         "failed": "Send failed"
-      }
+      },
+      "hintTitle": "How this page works",
+      "hintBody": "This is the only inbox where AI-requested quote sends wait for a human. The AI never sends the quote by itself.",
+      "uniqueInbox": "Only this page approves AI quote-send requests. Manual send from a quote still uses quotes.send, but AI must come through here.",
+      "hintStep1": "AI creates a draft quote, then calls request_send_quote — that only queues a pending approval.",
+      "hintStep2": "A teammate with quotes.send opens this page, previews the quote, then Approve & send or Reject.",
+      "hintStep3": "Approve uses the existing live send service (email/WhatsApp). Channels must be connected and eligible.",
+      "tryTitle": "How to try it",
+      "tryStep1": "Put an active product in the catalog and link a published AI employee to WhatsApp or Web Chat.",
+      "tryStep2": "As a customer, ask for a quote on that product. AI should draft the quote and request send — not send yet.",
+      "tryStep3": "Refresh this tab. Approve & send (or Reject). Empty list means no AI send request is pending yet."
     },
     "subtitle": "Commercial quotes linked to opportunities and the product catalog.",
     "createFromOpportunity": "Create quote",

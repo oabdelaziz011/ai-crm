@@ -1,4 +1,4 @@
-import type { DashboardSectionId } from "@/config/dashboard-route-registry";
+import type { DashboardSectionId } from "@/config/dashboard-section-ids";
 
 const AI_DASHBOARD_SECTIONS = new Set<DashboardSectionId>([
   "ai-assistant",

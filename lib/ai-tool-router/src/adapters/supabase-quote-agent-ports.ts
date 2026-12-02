@@ -5,6 +5,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveEffectivePrice } from "@workspace/product-platform";
+import { recordVerifiedProductInterestForConversation } from "@workspace/opportunity-platform";
+import { applyStoredProductInterestAfterQualify } from "@workspace/opportunity-platform";
 import {
   QUOTE_PERMISSIONS,
   createNoopQuoteEventPublisher,
@@ -16,8 +18,13 @@ import type { QuoteDeliveryCommandDeps } from "../tools/quote-send-request.js";
 import {
   createDraftQuoteFromVerifiedInterest,
   type QuoteDraftCommandDeps,
+  type QuoteDraftPrepareResult,
 } from "../tools/quote-draft-from-interest.js";
 import { getQuoteDeliveryStatus, requestSendQuote } from "../tools/quote-send-request.js";
+import {
+  extractPurchaseContact,
+  messageHasExplicitPurchase,
+} from "../utils/explicit-purchase.js";
 
 /** Domain permissions after ToolRouter + commercial gates. No send/approve/delete. */
 const QUOTE_AGENT_DOMAIN_PERMISSIONS: ReadonlySet<string> = new Set([
@@ -287,9 +294,347 @@ export function createQuoteDraftCommandDeps(client: SupabaseClient): QuoteDraftC
         priceSource: preview?.source ?? "global",
       };
     },
+
+    async prepareLeadForQuote({ companyId, userId, conversationId, productId, productName }) {
+      return prepareLeadForQuoteDraft(client, deps, {
+        companyId,
+        userId,
+        conversationId,
+        productId,
+        productName,
+      });
+    },
   };
 
   return deps;
+}
+
+/**
+ * Honest CRM evidence for quote prepare: customer message text only.
+ * Never inject synthetic buy/quote phrases or product ids — that fabricated
+ * explicitBuyingIntent and qualified leads without real conversation proof.
+ */
+export function buildHonestQuotePrepareTexts(conversationTexts: readonly string[]): string[] {
+  return conversationTexts
+    .map((text) => (typeof text === "string" ? text.trim() : ""))
+    .filter((text) => text.length > 0)
+    .slice(-40);
+}
+
+async function loadIncomingConversationTexts(
+  client: SupabaseClient,
+  conversationId: string,
+): Promise<string[]> {
+  const { data, error } = await client
+    .from("conversation_messages")
+    .select("content")
+    .eq("conversation_id", conversationId)
+    .eq("message_type", "incoming")
+    .order("created_at", { ascending: true })
+    .limit(40);
+  if (error) {
+    console.warn(`[quote-agent] loadIncomingConversationTexts failed: ${error.message}`);
+    return [];
+  }
+  return buildHonestQuotePrepareTexts((data ?? []).map((row) => String(row.content ?? "")));
+}
+
+async function linkLeadToConversation(
+  client: SupabaseClient,
+  input: { companyId: string; conversationId: string; leadId: string },
+): Promise<void> {
+  await client
+    .from("conversations")
+    .update({ lead_id: input.leadId, updated_at: new Date().toISOString() })
+    .eq("id", input.conversationId)
+    .eq("company_id", input.companyId)
+    .is("deleted_at", null);
+  await client
+    .from("leads")
+    .update({ conversation_id: input.conversationId, updated_at: new Date().toISOString() })
+    .eq("id", input.leadId)
+    .eq("company_id", input.companyId)
+    .is("deleted_at", null)
+    .is("conversation_id", null);
+}
+
+/**
+ * Find or create a conversation-linked lead using real customer utterances only.
+ * Never invents contact details. Prefer existing lead/customer by phone before create.
+ */
+async function ensureLeadLinkedForQuoteConversation(
+  client: SupabaseClient,
+  deps: QuoteDraftCommandDeps,
+  input: { companyId: string; userId: string; conversationId: string },
+): Promise<
+  | { ok: true; leadId: string }
+  | { ok: false; missing: string[]; askCustomer: string; message: string }
+> {
+  const existing = await deps.loadLeadForConversation({
+    companyId: input.companyId,
+    conversationId: input.conversationId,
+  });
+  if (existing) return { ok: true, leadId: existing.leadId };
+
+  const conversationTexts = await loadIncomingConversationTexts(client, input.conversationId);
+  if (conversationTexts.length === 0) {
+    return {
+      ok: false,
+      missing: ["lead"],
+      askCustomer:
+        "I need a short buying or quote request plus your name and mobile before I can open a sales lead and prepare a quote draft.",
+      message: "No customer messages available to create a lead.",
+    };
+  }
+  if (!messageHasExplicitPurchase(conversationTexts)) {
+    return {
+      ok: false,
+      missing: ["lead"],
+      askCustomer:
+        "Tell me clearly that you want to buy or need a quote, with your name and mobile, then I can open a lead and prepare the draft for approval.",
+      message: "Conversation lacks explicit purchase/quote evidence for lead creation.",
+    };
+  }
+
+  let phoneE164: string | null = null;
+  let contactName: string | null = null;
+  for (const text of conversationTexts) {
+    const contact = extractPurchaseContact(text);
+    if (!phoneE164 && contact.phoneE164) phoneE164 = contact.phoneE164;
+    if (!contactName && contact.name) contactName = contact.name;
+  }
+  if (!phoneE164 && !contactName) {
+    return {
+      ok: false,
+      missing: ["contact"],
+      askCustomer:
+        "Please send your name and Egyptian mobile number so I can link a sales lead to this chat before preparing the quote draft.",
+      message: "Contact name/phone missing for lead ensure.",
+    };
+  }
+
+  const phoneDigits = phoneE164 ? phoneE164.replace(/\D/g, "") : "";
+  const phoneCandidates = phoneE164
+    ? Array.from(
+        new Set([
+          phoneE164,
+          phoneDigits,
+          phoneDigits.startsWith("20") ? `0${phoneDigits.slice(2)}` : "",
+          phoneDigits.startsWith("20") ? phoneDigits.slice(2) : "",
+        ].filter(Boolean)),
+      )
+    : [];
+
+  if (phoneCandidates.length > 0) {
+    const { data: byPhone } = await client
+      .from("leads")
+      .select("id")
+      .eq("company_id", input.companyId)
+      .in("phone", phoneCandidates)
+      .is("deleted_at", null)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (byPhone?.id) {
+      const leadId = String(byPhone.id);
+      await linkLeadToConversation(client, {
+        companyId: input.companyId,
+        conversationId: input.conversationId,
+        leadId,
+      });
+      return { ok: true, leadId };
+    }
+
+    const { data: customer } = await client
+      .from("customers")
+      .select("id")
+      .eq("company_id", input.companyId)
+      .or(
+        [
+          `phone_e164.eq.${phoneE164}`,
+          ...phoneCandidates.map((p) => `phone.eq.${p}`),
+        ].join(","),
+      )
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (customer?.id) {
+      const customerId = String(customer.id);
+      const { data: leadByCustomer } = await client
+        .from("leads")
+        .select("id")
+        .eq("company_id", input.companyId)
+        .eq("customer_id", customerId)
+        .is("deleted_at", null)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (leadByCustomer?.id) {
+        const leadId = String(leadByCustomer.id);
+        await linkLeadToConversation(client, {
+          companyId: input.companyId,
+          conversationId: input.conversationId,
+          leadId,
+        });
+        return { ok: true, leadId };
+      }
+    }
+  }
+
+  try {
+    const { createLeadPlatformServices, LEAD_PERMISSIONS } = await import("@workspace/lead-platform");
+    const leadPlatform = createLeadPlatformServices(client, {});
+    const leadCtx = {
+      userId: input.userId,
+      companyId: input.companyId,
+      isSuperAdmin: false,
+      hasPermission: (code: string) =>
+        code === LEAD_PERMISSIONS.view ||
+        code === LEAD_PERMISSIONS.edit ||
+        code === LEAD_PERMISSIONS.qualify ||
+        code === LEAD_PERMISSIONS.create,
+    };
+    const title =
+      contactName?.trim() ||
+      (phoneE164 ? `Quote lead ${phoneE164}` : "Web chat quote lead");
+    const created = await leadPlatform.commands.createLead(leadCtx, {
+      companyId: input.companyId,
+      title,
+      contactName: contactName ?? undefined,
+      phone: phoneE164 ?? undefined,
+      conversationId: input.conversationId,
+      metadata: {
+        source: "create_draft_quote_ensure_lead",
+        quotePrepare: true,
+      },
+    });
+    await linkLeadToConversation(client, {
+      companyId: input.companyId,
+      conversationId: input.conversationId,
+      leadId: created.lead.id,
+    });
+    return { ok: true, leadId: created.lead.id };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[quote-agent] ensureLeadLinkedForQuoteConversation failed: ${message}`);
+    return {
+      ok: false,
+      missing: ["lead"],
+      askCustomer:
+        "I could not open a sales lead for this chat yet. A teammate can create one, or send your name and mobile again.",
+      message,
+    };
+  }
+}
+
+async function prepareLeadForQuoteDraft(
+  client: SupabaseClient,
+  deps: QuoteDraftCommandDeps,
+  input: {
+    companyId: string;
+    userId: string;
+    conversationId: string;
+    productId: string;
+    productName?: string | null;
+  },
+): Promise<QuoteDraftPrepareResult> {
+  const ensured = await ensureLeadLinkedForQuoteConversation(client, deps, input);
+  if (!ensured.ok) {
+    return {
+      ok: false,
+      missing: ensured.missing,
+      askCustomer: ensured.askCustomer,
+      message: ensured.message,
+    };
+  }
+
+  const interest = await recordVerifiedProductInterestForConversation(client, {
+    companyId: input.companyId,
+    conversationId: input.conversationId,
+    productId: input.productId,
+    productName: input.productName ?? null,
+    source: "create_draft_quote_prepare",
+  });
+  if (!interest.linked && interest.reason === "no_lead") {
+    return {
+      ok: false,
+      missing: ["lead"],
+      askCustomer: "I need an active sales lead on this conversation before preparing a quote draft.",
+      message: "No lead is linked to this conversation.",
+    };
+  }
+  if (!interest.linked && interest.reason === "product_not_in_company") {
+    return {
+      ok: false,
+      missing: ["productInterest"],
+      askCustomer: "Which product should the quote cover? Send the catalog name or SKU.",
+      message: "Product is not in this company catalog.",
+    };
+  }
+
+  try {
+    const { createLeadPlatformServices, LEAD_PERMISSIONS } = await import("@workspace/lead-platform");
+    const leadPlatform = createLeadPlatformServices(client, {
+      // Quote prepare must not schedule follow-up side-effects twice; publisher stays noop default.
+    });
+    const leadCtx = {
+      userId: input.userId,
+      companyId: input.companyId,
+      isSuperAdmin: false,
+      hasPermission: (code: string) =>
+        code === LEAD_PERMISSIONS.view ||
+        code === LEAD_PERMISSIONS.edit ||
+        code === LEAD_PERMISSIONS.qualify ||
+        code === LEAD_PERMISSIONS.create,
+    };
+    const linked = await deps.loadLeadForConversation({
+      companyId: input.companyId,
+      conversationId: input.conversationId,
+    });
+    if (!linked) {
+      return {
+        ok: false,
+        missing: ["lead"],
+        askCustomer: "I need an active sales lead on this conversation before preparing a quote draft.",
+        message: "No lead is linked to this conversation.",
+      };
+    }
+    const conversationTexts = await loadIncomingConversationTexts(client, input.conversationId);
+    // Qualify only from real customer utterances. Empty history → skip (do not invent evidence).
+    if (conversationTexts.length > 0) {
+      await leadPlatform.commands.applyConversationQualification(leadCtx, {
+        companyId: input.companyId,
+        leadId: linked.leadId,
+        messageId: `quote-prepare:${input.conversationId}:${input.productId}`,
+        texts: conversationTexts,
+      });
+    }
+    await applyStoredProductInterestAfterQualify(client, {
+      companyId: input.companyId,
+      leadId: linked.leadId,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[quote-agent] prepareLeadForQuote failed: ${message}`);
+  }
+
+  const lead = await deps.loadLeadForConversation({
+    companyId: input.companyId,
+    conversationId: input.conversationId,
+  });
+  if (!lead) {
+    return {
+      ok: false,
+      missing: ["lead"],
+      askCustomer: "I need an active sales lead on this conversation before preparing a quote draft.",
+      message: "No lead is linked to this conversation.",
+    };
+  }
+  const opportunity = await deps.findOpenOpportunityForLead({
+    companyId: input.companyId,
+    leadId: lead.leadId,
+  });
+  return { ok: true, lead, opportunity };
 }
 
 export function createQuoteDeliveryCommandDeps(client: SupabaseClient): QuoteDeliveryCommandDeps {

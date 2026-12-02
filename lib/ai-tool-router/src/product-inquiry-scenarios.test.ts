@@ -292,9 +292,15 @@ describe("scenario B — search contract", () => {
   });
 
   it("B6/B7/B8/B21/B22 strips punctuation, diacritics, SQL fragments, and emoji before querying", () => {
-    assert.deepEqual(productSearchTerms("  Wireless!!!   Headphones?? "), ["wireless", "headphones"]);
-    assert.deepEqual(productSearchTerms("سمَّاعات"), ["سماعات"]);
-    assert.deepEqual(productSearchTerms("سماعة Sonic"), ["سماعه", "sonic"]);
+    const wireless = productSearchTerms("  Wireless!!!   Headphones?? ");
+    assert.ok(wireless.includes("wireless"));
+    assert.ok(wireless.includes("headphones"));
+    const arabicHeadphones = productSearchTerms("سمَّاعات");
+    assert.ok(arabicHeadphones.includes("سماعات"));
+    assert.ok(arabicHeadphones.includes("سماعه") || arabicHeadphones.includes("headphones"));
+    const sonic = productSearchTerms("سماعة Sonic");
+    assert.ok(sonic.includes("سماعه"));
+    assert.ok(sonic.includes("sonic"));
     assert.deepEqual(productSearchTerms("سممااعة"), ["سممااعه"]);
     assert.deepEqual(productSearchTerms("%' OR company_id.eq.bbbb ; drop table --"), ["or", "company", "id", "eq"]);
     assert.ok(productSearchTerms("%' OR company_id.eq.bbbb ; drop table --").every((term) => /^[\p{L}\p{N}-]+$/u.test(term)));

@@ -11,9 +11,13 @@ import {
 import { createChannelRuntimePort } from "./channel-platform-ports.js";
 import type { RuntimeIntegrationServices } from "@workspace/runtime-integration";
 import { ToolRouterService, createToolHandlerRegistry } from "@workspace/ai-tool-router";
-import type { Tool } from "@workspace/ai-tool-router";
-import type { ConversationReader } from "@workspace/ai-tool-router";
-import type { ToolDefinitionRepository, ToolExecutionRepository } from "@workspace/ai-tool-router";
+import type {
+  Tool,
+  ConversationReader,
+  ToolDefinitionRepository,
+  ToolExecutionRepository,
+  ToolExecutionRecord,
+} from "@workspace/ai-tool-router";
 
 type CapturedRuntimeCtx = {
   isSuperAdmin?: boolean;
@@ -63,6 +67,12 @@ function createMinimalDefinitionRepository(
 
 function createMinimalExecutionRepository(): ToolExecutionRepository {
   return {
+    async findById() {
+      return null;
+    },
+    async list() {
+      return [];
+    },
     async create(input) {
       return {
         id: "exec-1",
@@ -71,7 +81,7 @@ function createMinimalExecutionRepository(): ToolExecutionRepository {
         tool_definition_id: input.toolDefinitionId,
         tool_key: input.toolKey,
         input: input.input,
-        triggered_by: input.triggeredBy,
+        triggered_by: input.triggeredBy ?? "router",
         status: "running",
         output: null,
         error_code: null,
@@ -80,7 +90,7 @@ function createMinimalExecutionRepository(): ToolExecutionRepository {
         started_at: new Date().toISOString(),
         completed_at: null,
         created_by: input.createdBy,
-      };
+      } as ToolExecutionRecord;
     },
     async markRunning(executionId) {
       return {
@@ -99,7 +109,7 @@ function createMinimalExecutionRepository(): ToolExecutionRepository {
         started_at: new Date().toISOString(),
         completed_at: null,
         created_by: "actor-1",
-      };
+      } as ToolExecutionRecord;
     },
     async complete(input) {
       return {
@@ -118,7 +128,7 @@ function createMinimalExecutionRepository(): ToolExecutionRepository {
         started_at: new Date().toISOString(),
         completed_at: new Date().toISOString(),
         created_by: "actor-1",
-      };
+      } as ToolExecutionRecord;
     },
   };
 }

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import i18next from "i18next";
 import en from "@login-app/locales/en/common.json" with { type: "json" };
 import { MetaWhatsAppTransport } from "@login-app/lib/notifications/providers/whatsapp/adapter/meta-whatsapp-transport";
@@ -153,12 +153,19 @@ async function resolveWhatsAppTransport(
   }
 }
 
-async function createProvider(client: ReturnType<typeof createClient>, companyId = "") {
+async function createProvider(client: SupabaseClient, companyId = "") {
   const t = i18next.getFixedT("en", "common");
   const renderer = WhatsAppRenderer.fromI18n(t);
-  const transport = await resolveWhatsAppTransport(client, companyId);
-  return createWhatsAppProvider(client, transport, renderer, {
-    whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
+  // Supabase client generics differ between service-role factory and provider constructors.
+  const providerClient = client as unknown as Parameters<typeof createWhatsAppProvider>[0];
+  const transport = await resolveWhatsAppTransport(
+    client as unknown as Parameters<typeof resolveWhatsAppTransport>[0],
+    companyId,
+  );
+  return createWhatsAppProvider(providerClient, transport, renderer, {
+    whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(
+      client as unknown as Parameters<typeof createWhatsAppMessagesCommercialPort>[0],
+    ),
   });
 }
 

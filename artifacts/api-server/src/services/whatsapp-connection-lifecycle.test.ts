@@ -20,7 +20,7 @@ function mockClient(handlers: Record<string, (args: Record<string, unknown>) => 
     async rpc(fn, args) {
       const handler = handlers[fn];
       assert.ok(handler, `unexpected rpc ${fn}`);
-      return handler(args);
+      return handler(args ?? {});
     },
   };
 }

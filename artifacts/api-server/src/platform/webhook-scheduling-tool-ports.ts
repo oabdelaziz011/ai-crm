@@ -62,17 +62,20 @@ export function createWebhookSchedulingToolPorts(client: SupabaseClient): Schedu
         source: input.source ?? "whatsapp",
       });
       if (
+        result.bookingId &&
         demoBookingShouldSyncCrm({
           success: result.success,
           bookingId: result.bookingId,
           customerId: input.customerId,
+          leadId: input.leadId,
         })
       ) {
         try {
           await syncSalesDemoBookingToCrm(client, {
             companyId: input.companyId,
             userId: input.userId,
-            customerId: input.customerId,
+            customerId: input.customerId ?? null,
+            leadId: input.leadId ?? null,
             bookingId: result.bookingId,
             conversationId: input.conversationId ?? null,
           });

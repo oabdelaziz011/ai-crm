@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   PROMPT_TEMPLATE_DEFAULT_TOOL_KEYS,
+  SALES_DEMO_TOOL_KEYS,
   WEBHOOK_STUB_TOOL_KEYS,
   clearAvailableToolKeys,
   groupAvailableToolsByCapability,
@@ -14,6 +15,7 @@ import {
   selectAllAvailableToolKeys,
   splitAssignedToolKeys,
   toggleAvailableToolKey,
+  toolSatisfiesCommercialFeatures,
   upgradeLegacyKnowledgeToolKeys,
 } from "./ai-employee-capability-catalog.js";
 
@@ -278,5 +280,81 @@ describe("ai-employee-capability-catalog", () => {
       upgradeLegacyKnowledgeToolKeys(["faq", "search_customer", "knowledge_lookup", "knowledge_search"]),
       ["knowledge_search", "search_customer"],
     );
+  });
+
+  it("sales template defaults include product, quote, order, and demo tools", () => {
+    const sales = PROMPT_TEMPLATE_DEFAULT_TOOL_KEYS.sales;
+    for (const key of [
+      "search_products",
+      "get_product_details",
+      "create_draft_quote",
+      "request_send_quote",
+      "preview_sales_order",
+      "create_sales_order",
+      "create_demo_booking",
+      "qualify_lead",
+    ]) {
+      assert.ok(sales.includes(key), `sales template missing ${key}`);
+    }
+  });
+
+  it("DEMO-like features unlock sales sell-journey tools including demos via opportunities", () => {
+    const entitled = resolveEntitledToolKeys([
+      "ai_employee",
+      "customers",
+      "leads",
+      "opportunities",
+      "omnichannel",
+    ]);
+    for (const key of [
+      "search_products",
+      "create_draft_quote",
+      "create_sales_order",
+      "create_demo_booking",
+      "list_demo_types",
+      "qualify_lead",
+      "search_customer",
+      "escalate_to_human",
+    ]) {
+      assert.ok(entitled.has(key), `expected entitled ${key}`);
+    }
+    // Bookings-only appointment tools stay off without bookings SKU.
+    assert.equal(entitled.has("create_booking"), false);
+
+    const available = resolveAvailableEmployeeTools({
+      enabledFeatureCodes: ["ai_employee", "customers", "leads", "opportunities", "omnichannel"],
+      catalogTools: [
+        ...catalog,
+        { key: "search_products", displayName: "Search Products", category: "products" },
+        { key: "create_draft_quote", displayName: "Create Draft Quote", category: "sales" },
+        { key: "create_sales_order", displayName: "Create Sales Order", category: "sales" },
+      ],
+      webhookFacing: true,
+    }).map((tool) => tool.key);
+
+    const selected = intersectToolKeysWithAvailable(PROMPT_TEMPLATE_DEFAULT_TOOL_KEYS.sales, available);
+    assert.ok(selected.includes("search_products"));
+    assert.ok(selected.includes("create_draft_quote"));
+    assert.ok(selected.includes("create_demo_booking"));
+    assert.ok(selected.includes("create_sales_order"));
+    assert.equal(selected.includes("create_booking"), false);
+  });
+
+  it("sales demo tools satisfy commercial features with bookings OR opportunities", () => {
+    for (const key of SALES_DEMO_TOOL_KEYS) {
+      assert.equal(
+        toolSatisfiesCommercialFeatures(key, new Set(["ai_employee", "bookings"])),
+        true,
+      );
+      assert.equal(
+        toolSatisfiesCommercialFeatures(key, new Set(["ai_employee", "opportunities"])),
+        true,
+      );
+      assert.equal(toolSatisfiesCommercialFeatures(key, new Set(["ai_employee"])), false);
+      assert.equal(
+        toolSatisfiesCommercialFeatures(key, new Set(["ai_employee", "customers"])),
+        false,
+      );
+    }
   });
 });

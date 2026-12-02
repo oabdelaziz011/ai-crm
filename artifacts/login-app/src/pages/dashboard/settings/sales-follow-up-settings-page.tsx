@@ -12,16 +12,32 @@ import { SalesDeliverySettingsTab } from "@/components/settings/sales/sales-deli
 import { SalesDeliveryWorkersTab } from "@/components/settings/sales/sales-delivery-workers-tab";
 import { SalesOrderApprovalsTab } from "@/components/settings/sales/sales-order-approvals-tab";
 import { LeadsFollowUpDraftsPage } from "@/pages/dashboard/leads/leads-follow-up-drafts-page";
+import { QuotesSendRequestsPage } from "@/pages/dashboard/quotes-send-requests-page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
-const SALES_FOLLOW_UP_TABS = ["follow-up", "drafts", "orders", "delivery", "workers", "approvals"] as const;
-type SalesFollowUpTabId = (typeof SALES_FOLLOW_UP_TABS)[number];
+/**
+ * Recommended first-use order for selling products:
+ * 1 orders → 2 delivery → 3 workers → 4 order approvals →
+ * 5 quote send approvals → 6 follow-up → 7 follow-up drafts
+ */
+const SALES_SETTINGS_TABS = [
+  "orders",
+  "delivery",
+  "workers",
+  "approvals",
+  "quote-approvals",
+  "follow-up",
+  "drafts",
+] as const;
+type SalesSettingsTabId = (typeof SALES_SETTINGS_TABS)[number];
 
-function resolveSalesFollowUpTab(search: string): SalesFollowUpTabId {
+const DEFAULT_TAB: SalesSettingsTabId = "orders";
+
+function resolveSalesSettingsTab(search: string): SalesSettingsTabId {
   const raw = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search).get("tab");
-  return (SALES_FOLLOW_UP_TABS as readonly string[]).includes(raw ?? "")
-    ? (raw as SalesFollowUpTabId)
-    : "follow-up";
+  return (SALES_SETTINGS_TABS as readonly string[]).includes(raw ?? "")
+    ? (raw as SalesSettingsTabId)
+    : DEFAULT_TAB;
 }
 
 function useWorkerStatus() {
@@ -55,6 +71,9 @@ function useWorkerStatus() {
   return status;
 }
 
+const tabTriggerClass =
+  "rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent";
+
 export function SettingsSalesFollowUpPage() {
   const { t, i18n } = useTranslation("common");
   const { profile } = useAuth();
@@ -66,17 +85,17 @@ export function SettingsSalesFollowUpPage() {
   const dir = i18n.dir();
   const search = useSearch();
   const [, setLocation] = useLocation();
-  const tabFromUrl = useMemo(() => resolveSalesFollowUpTab(search), [search]);
-  const [tab, setTab] = useState<SalesFollowUpTabId>(tabFromUrl);
+  const tabFromUrl = useMemo(() => resolveSalesSettingsTab(search), [search]);
+  const [tab, setTab] = useState<SalesSettingsTabId>(tabFromUrl);
 
   useEffect(() => {
     setTab(tabFromUrl);
   }, [tabFromUrl]);
 
   const onTabChange = (value: string) => {
-    const next = (SALES_FOLLOW_UP_TABS as readonly string[]).includes(value)
-      ? (value as SalesFollowUpTabId)
-      : "follow-up";
+    const next = (SALES_SETTINGS_TABS as readonly string[]).includes(value)
+      ? (value as SalesSettingsTabId)
+      : DEFAULT_TAB;
     setTab(next);
     // Nested settings Router is mounted under /dashboard/settings — use ~/ for app-root paths.
     setLocation(`~/dashboard/settings/sales/follow-up?tab=${next}`);
@@ -94,50 +113,98 @@ export function SettingsSalesFollowUpPage() {
         </p>
       </div>
 
-      <div className="p-5 pt-3" dir={dir}>
+      <div className="space-y-4 p-5 pt-3" dir={dir}>
+        <Alert
+          data-testid="sales-settings-setup-order-hint"
+          className="border-sky-300/70 bg-sky-50 text-sky-950 dark:border-sky-700/60 dark:bg-sky-950/40 dark:text-sky-50"
+        >
+          <Info className="size-4 text-sky-700 dark:text-sky-300" />
+          <AlertTitle>
+            {t("dashboard.settings.salesOrder.setupOrderTitle", {
+              defaultValue: "Use these tabs in this order",
+            })}
+          </AlertTitle>
+          <AlertDescription className="space-y-2 text-sky-900/85 dark:text-sky-100/85">
+            <p>
+              {t("dashboard.settings.salesOrder.setupOrderBody", {
+                defaultValue:
+                  "Configure product selling from left to right. Start with orders and delivery before follow-up or quote approvals.",
+              })}
+            </p>
+            <ol className="list-decimal space-y-1 ps-4">
+              <li>{t("dashboard.settings.salesOrder.setupOrderStep1", { defaultValue: "Order Management — allow AI to collect orders and required fields." })}</li>
+              <li>{t("dashboard.settings.salesOrder.setupOrderStep2", { defaultValue: "Delivery Settings — zones, fees, and ETA." })}</li>
+              <li>{t("dashboard.settings.salesOrder.setupOrderStep3", { defaultValue: "Delivery Workers — who receives dispatch messages." })}</li>
+              <li>{t("dashboard.settings.salesOrder.setupOrderStep4", { defaultValue: "Order Approvals — human approval for new orders." })}</li>
+              <li>{t("dashboard.settings.salesOrder.setupOrderStep5", { defaultValue: "Quote send approvals — approve AI quote sends before the customer gets them." })}</li>
+              <li>{t("dashboard.settings.salesOrder.setupOrderStep6", { defaultValue: "Sales Follow-up — delayed messages after a lead is eligible." })}</li>
+              <li>{t("dashboard.settings.salesOrder.setupOrderStep7", { defaultValue: "Follow-up drafts — review AI follow-up text before send." })}</li>
+            </ol>
+          </AlertDescription>
+        </Alert>
+
         <Tabs value={tab} onValueChange={onTabChange} dir={dir}>
-          <TabsList className="flex h-auto w-full justify-start gap-0 rounded-none border-b border-border/60 bg-transparent p-0">
-            <TabsTrigger
-              value="follow-up"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
-            >
-              {t("dashboard.settings.salesOrder.tabs.followUp")}
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-0 rounded-none border-b border-border/60 bg-transparent p-0">
+            <TabsTrigger value="orders" className={tabTriggerClass} data-testid="sales-settings-tab-orders">
+              {t("dashboard.settings.salesOrder.tabs.ordersOrdered", {
+                defaultValue: "1. Order Management",
+              })}
             </TabsTrigger>
-            <TabsTrigger
-              value="drafts"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
-              data-testid="sales-settings-tab-drafts"
-            >
-              {t("dashboard.settings.salesOrder.tabs.drafts", {
-                defaultValue: "Follow-up drafts",
+            <TabsTrigger value="delivery" className={tabTriggerClass} data-testid="sales-settings-tab-delivery">
+              {t("dashboard.settings.salesOrder.tabs.deliveryOrdered", {
+                defaultValue: "2. Delivery Settings",
+              })}
+            </TabsTrigger>
+            <TabsTrigger value="workers" className={tabTriggerClass} data-testid="sales-settings-tab-workers">
+              {t("dashboard.settings.salesOrder.tabs.workersOrdered", {
+                defaultValue: "3. Delivery Workers",
+              })}
+            </TabsTrigger>
+            <TabsTrigger value="approvals" className={tabTriggerClass} data-testid="sales-settings-tab-approvals">
+              {t("dashboard.settings.salesOrder.tabs.approvalsOrdered", {
+                defaultValue: "4. Order Approvals",
               })}
             </TabsTrigger>
             <TabsTrigger
-              value="orders"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
+              value="quote-approvals"
+              className={tabTriggerClass}
+              data-testid="sales-settings-tab-quote-approvals"
             >
-              {t("dashboard.settings.salesOrder.tabs.orders")}
+              {t("dashboard.settings.salesOrder.tabs.quoteApprovalsOrdered", {
+                defaultValue: "5. Quote send approvals",
+              })}
             </TabsTrigger>
-            <TabsTrigger
-              value="delivery"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
-            >
-              {t("dashboard.settings.salesOrder.tabs.delivery")}
+            <TabsTrigger value="follow-up" className={tabTriggerClass} data-testid="sales-settings-tab-follow-up">
+              {t("dashboard.settings.salesOrder.tabs.followUpOrdered", {
+                defaultValue: "6. Sales Follow-up",
+              })}
             </TabsTrigger>
-            <TabsTrigger
-              value="workers"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
-            >
-              {t("dashboard.settings.salesOrder.tabs.workers")}
-            </TabsTrigger>
-            <TabsTrigger
-              value="approvals"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
-            >
-              {t("dashboard.settings.salesOrder.tabs.approvals")}
+            <TabsTrigger value="drafts" className={tabTriggerClass} data-testid="sales-settings-tab-drafts">
+              {t("dashboard.settings.salesOrder.tabs.draftsOrdered", {
+                defaultValue: "7. Follow-up drafts",
+              })}
             </TabsTrigger>
           </TabsList>
 
+          <TabsContent value="orders" className="mt-4">
+            <SalesOrderManagementTab companyId={companyId} canEdit={canEdit} />
+          </TabsContent>
+          <TabsContent value="delivery" className="mt-4">
+            <SalesDeliverySettingsTab companyId={companyId} canEdit={canEdit} />
+          </TabsContent>
+          <TabsContent value="workers" className="mt-4">
+            <SalesDeliveryWorkersTab
+              companyId={companyId}
+              canEdit={canEdit}
+              onOpenDeliverySettings={() => onTabChange("delivery")}
+            />
+          </TabsContent>
+          <TabsContent value="approvals" className="mt-4">
+            <SalesOrderApprovalsTab companyId={companyId} canEdit={canEdit} />
+          </TabsContent>
+          <TabsContent value="quote-approvals" className="mt-4">
+            <QuotesSendRequestsPage embedded />
+          </TabsContent>
           <TabsContent value="follow-up" className="mt-4">
             <SalesFollowUpTab companyId={companyId} canEdit={canEdit} workerStatus={workerStatus} />
           </TabsContent>
@@ -179,22 +246,6 @@ export function SettingsSalesFollowUpPage() {
               </AlertDescription>
             </Alert>
             <LeadsFollowUpDraftsPage />
-          </TabsContent>
-          <TabsContent value="orders" className="mt-4">
-            <SalesOrderManagementTab companyId={companyId} canEdit={canEdit} />
-          </TabsContent>
-          <TabsContent value="delivery" className="mt-4">
-            <SalesDeliverySettingsTab companyId={companyId} canEdit={canEdit} />
-          </TabsContent>
-          <TabsContent value="workers" className="mt-4">
-            <SalesDeliveryWorkersTab
-              companyId={companyId}
-              canEdit={canEdit}
-              onOpenDeliverySettings={() => onTabChange("delivery")}
-            />
-          </TabsContent>
-          <TabsContent value="approvals" className="mt-4">
-            <SalesOrderApprovalsTab companyId={companyId} canEdit={canEdit} />
           </TabsContent>
         </Tabs>
       </div>

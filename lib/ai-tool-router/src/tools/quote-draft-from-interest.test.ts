@@ -174,6 +174,38 @@ describe("createDraftQuoteFromVerifiedInterest", () => {
     assert.ok(result.missing.includes("lead_qualified"));
   });
 
+  it("prepareLeadForQuote can qualify + open opportunity in the same draft turn", async () => {
+    let prepared = false;
+    const deps = createDeps({
+      async loadLeadForConversation() {
+        return lead({
+          isQualified: prepared,
+          productInterest: prepared ? { productId: PRODUCT, productName: "Widget" } : null,
+        });
+      },
+      async findOpenOpportunityForLead() {
+        return prepared ? opportunity() : null;
+      },
+      async prepareLeadForQuote() {
+        prepared = true;
+        return {
+          ok: true as const,
+          lead: lead({ isQualified: true }),
+          opportunity: opportunity(),
+        };
+      },
+    });
+    const result = await createDraftQuoteFromVerifiedInterest(deps, {
+      companyId: COMPANY,
+      userId: USER,
+      conversationId: CONV,
+      productId: PRODUCT,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(prepared, true);
+    assert.equal(deps.calls.create, 1);
+  });
+
   it("asks when no open opportunity exists", async () => {
     const deps = createDeps({
       async findOpenOpportunityForLead() {

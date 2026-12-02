@@ -92,7 +92,9 @@ export function QuotesPage() {
         <div className="flex flex-wrap items-center gap-2">
           {canSend ? (
             <Button asChild type="button" variant="outline" size="sm" className="rounded-xl">
-              <Link href="~/dashboard/quotes/send-requests">{t("navigation.quoteSendRequests")}</Link>
+              <Link href="~/dashboard/settings/sales/follow-up?tab=quote-approvals">
+                {t("navigation.quoteSendRequests")}
+              </Link>
             </Button>
           ) : null}
           <Button asChild type="button" variant="outline" size="sm" className="rounded-xl">

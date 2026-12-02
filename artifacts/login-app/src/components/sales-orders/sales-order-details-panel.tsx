@@ -160,6 +160,7 @@ export function SalesOrderDetailsPanel({
   const { user } = useAuthUser();
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission("orders.edit");
+  const canApprovePurchase = hasPermission("orders.approve");
   const canAssign = hasPermission("orders.assign_delivery");
   const canApproveCancellation = hasPermission("orders.approve_cancellation");
   const order = detail.data;
@@ -338,7 +339,7 @@ export function SalesOrderDetailsPanel({
               </span>
             </div>
 
-            {order.status === "pending_approval" && canEdit && user?.id ? (
+            {order.status === "pending_approval" && canApprovePurchase && user?.id ? (
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -637,6 +638,11 @@ export function SalesOrderDetailsPanel({
                 <p className="text-xs text-muted-foreground">
                   {t("salesOrders.details.salesperson", {
                     id: order.assignedSalespersonName || order.assignedSalespersonId || "—",
+                  })}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("salesOrders.details.originatingLead", {
+                    id: order.leadId || "—",
                   })}
                 </p>
                 <p className="text-xs text-muted-foreground">

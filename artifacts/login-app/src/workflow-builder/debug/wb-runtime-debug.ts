@@ -76,7 +76,7 @@ export function readDomNodeTransforms(): Array<{
   top: number;
 }> {
   if (typeof document === "undefined") return [];
-  return [...document.querySelectorAll(".react-flow__node")].map((el) => {
+  return Array.from(document.querySelectorAll(".react-flow__node")).map((el) => {
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return {
@@ -142,7 +142,7 @@ export function getLastRfSelection(): string[] {
 
 export function readDomRfSelectedNodeIds(): string[] {
   if (typeof document === "undefined") return [];
-  return [...document.querySelectorAll(".react-flow__node.selected")]
+  return Array.from(document.querySelectorAll(".react-flow__node.selected"))
     .map((el) => el.getAttribute("data-id") ?? "")
     .filter(Boolean);
 }

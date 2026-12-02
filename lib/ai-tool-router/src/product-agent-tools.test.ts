@@ -429,7 +429,7 @@ describe("search_products", () => {
     assert.ok(!names(output).includes("Wireless Speaker"));
 
     const safeClause =
-      /^(?:(?:name|sku|brand|description|product_type)\.ilike\.%[\p{L}\p{N}-]+%|product_type\.eq\.[\p{L}\p{N}_-]+|tags\.cs\.\{[\p{L}\p{N}-]+\}|category_id\.in\.\([0-9a-f,-]+\)|(?:name|sku)\.ilike\."[\p{L}\p{N} -]+")$/u;
+      /^(?:(?:name|sku|brand|description|product_type)\.ilike\.%[\p{L}\p{N}-]+%|product_type\.eq\.[\p{L}\p{N}_-]+|tags\.cs\.\{[\p{L}\p{N}-]+\}|aliases\.cs\.\{(?:"[\p{L}\p{N} -]+"|[\p{L}\p{N}-]+)\}|category_id\.in\.\([0-9a-f,-]+\)|(?:name|sku)\.ilike\."[\p{L}\p{N} -]+")$/u;
     for (const query of queries) {
       for (const call of query.calls.filter((entry) => entry.method === "or")) {
         for (const clause of splitTopLevel(call.args[0] as string)) {
@@ -455,9 +455,27 @@ describe("search_products", () => {
 
   it("productSearchTerms keeps letters, digits and inner hyphens only", () => {
     assert.deepEqual(productSearchTerms("WH-100, (Sonic)!"), ["wh-100", "sonic"]);
-    assert.deepEqual(productSearchTerms("سَمّاعات"), ["سماعات"]);
+    const headphones = productSearchTerms("سَمّاعات");
+    assert.ok(headphones.includes("سماعات"));
+    assert.ok(headphones.includes("سماعه") || headphones.includes("headphones"));
     assert.deepEqual(productSearchTerms("a b c"), []);
     assert.equal(productSearchTerms("one two three four five six").length, 4);
+    const footwear = productSearchTerms("عايز اشتري جزه");
+    assert.ok(footwear.includes("جزه"));
+    assert.ok(footwear.includes("جزمه") || footwear.includes("حذاء") || footwear.includes("shoes"));
+    assert.equal(footwear.includes("عايز"), false);
+    assert.equal(footwear.includes("اشتري"), false);
+    const phone = productSearchTerms("ممكن وريني موبايل لو سمحت");
+    assert.ok(phone.includes("موبايل"));
+    assert.ok(phone.includes("phone") || phone.includes("جوال") || phone.includes("هاتف"));
+    assert.equal(phone.includes("ممكن"), false);
+    assert.equal(phone.includes("وريني"), false);
+    assert.equal(phone.includes("سمحت"), false);
+    const iphone = productSearchTerms("عندك موبايل ايفون");
+    assert.ok(iphone.includes("موبايل"));
+    assert.ok(iphone.includes("ايفون"));
+    assert.ok(iphone.includes("iphone"));
+    assert.equal(iphone.includes("عندك"), false);
   });
 });
 

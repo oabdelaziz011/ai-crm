@@ -73,8 +73,30 @@ describe("delivery-zone-match", () => {
 
   it("does not match unrelated zones", () => {
     assert.equal(
+      deliveryZoneMatchesInput(nasr, { governorate: "اسيوط", zoneName: "اسيوط" }),
+      false,
+    );
+    assert.equal(
       deliveryZoneMatchesInput(nasr, { governorate: "Cairo", zoneName: "Maadi" }),
       false,
+    );
+  });
+
+  it("place-only coverage matches governorate or zone aliases", () => {
+    assert.equal(
+      deliveryZoneMatchesInput(nasr, { governorate: "القاهرة", zoneName: "القاهرة" }),
+      true,
+    );
+    assert.equal(
+      deliveryZoneMatchesInput(nasr, { governorate: "مدينة نصر", zoneName: "مدينة نصر" }),
+      true,
+    );
+    assert.equal(
+      findAllMatchingDeliveryZones([nasr, maadi], {
+        governorate: "Cairo",
+        zoneName: "Cairo",
+      }).length,
+      2,
     );
   });
 });

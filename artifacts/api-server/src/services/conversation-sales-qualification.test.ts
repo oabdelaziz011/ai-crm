@@ -90,15 +90,26 @@ describe("automatic sales qualification gate", () => {
     assert.doesNotMatch(loginTurn, /createLeadPlatformServices\(client\)/);
   });
 
-  it("keeps public web chat off demo, quote, and qualification tools", () => {
+  it("keeps public web chat global allowlist off demo, quote, CRM qualify, and customer-search tools", () => {
     const allowed = new Set<string>(PUBLIC_WEB_CHAT_ALLOWED_TOOL_KEYS);
+    // Catalog + COD order tools are intentionally allowed for Local DEMO public widget E2E.
+    for (const toolKey of [
+      "search_products",
+      "get_product_details",
+      "validate_delivery_zone",
+      "preview_sales_order",
+      "create_sales_order",
+    ]) {
+      assert.equal(allowed.has(toolKey), true, toolKey);
+    }
+    // Write/CRM tools remain deny-by-default globally; Local DEMO may opt in per widget.config only.
     for (const toolKey of [
       "qualify_lead",
+      "search_customer",
+      "list_demo_types",
       "create_demo_booking",
       "create_draft_quote",
       "request_send_quote",
-      "search_products",
-      "get_product_details",
     ]) {
       assert.equal(allowed.has(toolKey), false, toolKey);
     }

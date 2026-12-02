@@ -13,6 +13,7 @@ import {
   type LeadAgentToolPorts,
   type ToolDefinitionRepository,
   type ToolExecutionRepository,
+  type ToolExecutionRecord,
 } from "@workspace/ai-tool-router";
 import { createWebhookToolRouterIntegrations } from "./create-webhook-tool-router-integrations.js";
 import { createWebhookAiEmployeeServiceContext } from "./webhook-ai-employee-auth-context.js";
@@ -148,6 +149,12 @@ function createDefinitionRepository(toolKey: string, requiredPermissions: string
 
 function createExecutionRepository(): ToolExecutionRepository {
   return {
+    async findById() {
+      return null;
+    },
+    async list() {
+      return [];
+    },
     async create(input) {
       return {
         id: "exec-1",
@@ -156,7 +163,7 @@ function createExecutionRepository(): ToolExecutionRepository {
         tool_definition_id: input.toolDefinitionId,
         tool_key: input.toolKey,
         input: input.input,
-        triggered_by: input.triggeredBy,
+        triggered_by: input.triggeredBy ?? "router",
         status: "running",
         output: null,
         error_code: null,
@@ -165,7 +172,7 @@ function createExecutionRepository(): ToolExecutionRepository {
         started_at: new Date().toISOString(),
         completed_at: null,
         created_by: input.createdBy,
-      };
+      } as ToolExecutionRecord;
     },
     async markRunning(executionId) {
       return {
@@ -184,7 +191,7 @@ function createExecutionRepository(): ToolExecutionRepository {
         started_at: new Date().toISOString(),
         completed_at: null,
         created_by: "actor-1",
-      };
+      } as ToolExecutionRecord;
     },
     async complete(input) {
       return {
@@ -203,7 +210,7 @@ function createExecutionRepository(): ToolExecutionRepository {
         started_at: new Date().toISOString(),
         completed_at: new Date().toISOString(),
         created_by: "actor-1",
-      };
+      } as ToolExecutionRecord;
     },
   };
 }

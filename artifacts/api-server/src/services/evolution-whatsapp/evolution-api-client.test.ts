@@ -55,7 +55,9 @@ describe("EvolutionApiClient", () => {
       text: "hello",
     });
     assert.equal(result.messageId, "msg-1");
-    assert.equal(body?.number, "201011404109");
-    assert.equal(body?.text, "hello");
+    const sentBody = body as Record<string, unknown> | null;
+    assert.ok(sentBody);
+    assert.equal(sentBody.number, "201011404109");
+    assert.equal(sentBody.text, "hello");
   });
 });

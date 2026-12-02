@@ -231,6 +231,7 @@ export function SalesFollowUpTab({
             {t("dashboard.settings.salesFollowUp.openDraftsQueueHelp")}{" "}
             <Link
               href="~/dashboard/settings/sales/follow-up?tab=drafts"
+              data-testid="sales-follow-up-open-drafts"
               className="font-medium text-foreground underline-offset-2 hover:underline"
             >
               {t("dashboard.settings.salesFollowUp.openDraftsQueue")}

@@ -2,7 +2,7 @@
  * Phase 1C — Interactive step-by-step guidance definitions.
  * Steps never perform configuration; they explain + optionally navigate.
  */
-import type { DashboardSectionId } from "@/config/dashboard-route-registry";
+import type { DashboardSectionId } from "@/config/dashboard-section-ids";
 import type { GuideTaskId } from "./permission-matrix";
 
 export type GuideWorkflowStep = {

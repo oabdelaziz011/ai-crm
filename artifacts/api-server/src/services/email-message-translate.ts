@@ -427,10 +427,8 @@ export async function translateEmailMessageServer(
       useCase: "chat",
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
-      totalTokens: usage.totalTokens,
       latencyMs,
       executionId,
-      metadata: { feature: "email_message_translate", neverSend: true, readOnly: true },
     });
   } catch {
     // Soft-fail observability — still return translation; never send.

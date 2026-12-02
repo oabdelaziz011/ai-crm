@@ -65,7 +65,7 @@ function createPorts(overrides: Partial<SalesOrderToolPorts> = {}): SalesOrderTo
       };
     },
     async upsertCustomerByPhone() {
-      return { customerId: "cust-1", created: true };
+      assert.fail("pending_approval must not create a CRM Customer");
     },
     async nextOrderNumber() {
       return "SO-TEST-0001";
@@ -76,15 +76,20 @@ function createPorts(overrides: Partial<SalesOrderToolPorts> = {}): SalesOrderTo
       assert.notEqual(input.aiEmployeeId, input.assignedSalespersonId);
       assert.equal(input.paymentStatus, "unpaid");
       assert.equal(input.status, "pending_approval");
+      assert.equal(input.customerId, null);
+      assert.equal(input.leadId, "lead-1");
       return {
         orderId: "order-1",
         orderNumber: input.orderNumber,
         status: input.status,
         customerId: input.customerId,
+        leadId: input.leadId,
         alreadyExisted: false,
       };
     },
-    async cancelFollowUpAfterPurchase() {},
+    async cancelFollowUpAfterPurchase() {
+      assert.fail("follow-up cancel must wait until purchase confirmation");
+    },
   };
   return { ...base, ...overrides };
 }
@@ -184,11 +189,14 @@ describe("createSalesOrderFromConfirmedConversation", () => {
     const ports = createPorts({
       async createSalesOrder(input) {
         wrote = true;
+        assert.equal(input.customerId, null);
+        assert.equal(input.leadId, "lead-1");
         return {
           orderId: "order-1",
           orderNumber: input.orderNumber,
           status: input.status,
           customerId: input.customerId,
+          leadId: input.leadId,
           alreadyExisted: false,
         };
       },
@@ -254,6 +262,7 @@ describe("createSalesOrderFromConfirmedConversation", () => {
             orderNumber: input.orderNumber,
             status: input.status,
             customerId: input.customerId,
+            leadId: input.leadId,
             alreadyExisted: false,
           };
         }
@@ -262,6 +271,7 @@ describe("createSalesOrderFromConfirmedConversation", () => {
           orderNumber: input.orderNumber,
           status: input.status,
           customerId: input.customerId,
+          leadId: input.leadId,
           alreadyExisted: true,
         };
       },

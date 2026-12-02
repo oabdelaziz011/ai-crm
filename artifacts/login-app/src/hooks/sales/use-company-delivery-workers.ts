@@ -181,5 +181,6 @@ export function useDeliveryWorkersForZone(companyId: string | null, zoneId: stri
     all.data?.filter(
       (worker) => worker.isActive && Boolean(zoneId) && worker.zoneIds.includes(zoneId!),
     ) ?? [];
-  return { ...all, workers };
+  // Zone filter only — no company-wide fallback (keeps assignment scoped to the zone).
+  return { ...all, workers, usedFallback: false as const };
 }

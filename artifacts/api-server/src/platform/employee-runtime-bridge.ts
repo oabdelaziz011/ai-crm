@@ -4,6 +4,7 @@ export {
   type AgentEmployeeExecutionContext,
 } from "@login-app/lib/ai-employees/utilities/agent-employee-execution-context.js";
 export {
+  clearConversationToolScope,
   registerConversationToolScope,
   resolveActiveToolScope,
   runWithEmployeeToolScope,

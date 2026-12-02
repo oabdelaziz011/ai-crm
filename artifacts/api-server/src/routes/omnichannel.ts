@@ -27,12 +27,6 @@ import { dispatchOmnichannelOutboundMessage } from "../services/omnichannel-outb
 import { assertOmnichannelReplyPermission } from "../lib/omnichannel-reply-permission.js";
 
 import {
-  FeatureNotEntitledError,
-  requireCompanyFeature,
-  resolveChannelCommercialFeatureCode,
-} from "../lib/require-company-feature.js";
-
-import {
 
   beginOutbound400Audit,
 

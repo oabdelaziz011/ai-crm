@@ -40,6 +40,10 @@ export function LeadsLayout() {
             <Route path="/dashboard">
               <Redirect to="/kanban" />
             </Route>
+            {/* Follow-up drafts moved under Sales settings. */}
+            <Route path="/follow-up-drafts">
+              <Redirect to="~/dashboard/settings/sales/follow-up?tab=drafts" />
+            </Route>
             {LEADS_ROUTE_REGISTRY.map((route) => (
               <Route key={route.id} path={route.nestedPath}>
                 <GuardedLeadsRoute route={route} />

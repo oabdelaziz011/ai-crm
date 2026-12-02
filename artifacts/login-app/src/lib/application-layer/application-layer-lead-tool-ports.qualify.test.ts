@@ -29,6 +29,7 @@ function qualifiedLead(overrides?: Record<string, unknown>) {
     email: null,
     phone: "+201000000001",
     companyName: null,
+    productInterestName: null,
     priority: "normal",
     estimatedValue: null,
     currency: "USD",

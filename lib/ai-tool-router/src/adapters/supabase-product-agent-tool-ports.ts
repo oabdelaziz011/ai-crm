@@ -329,6 +329,49 @@ async function loadExactProductMatches(
   return (data ?? []) as unknown as Row[];
 }
 
+function looksLikeSkuSearchTerm(term: string): boolean {
+  return /^[a-z0-9]{2,}[-_][a-z0-9._-]{1,40}$/i.test(term);
+}
+
+/** Short SKU-only PostgREST filter — avoids URI-too-long failures from synonym/alias expansion. */
+function buildSkuOnlyFilter(skuTerms: string[]): string {
+  const clauses: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of skuTerms) {
+    for (const variant of [raw, raw.toLocaleLowerCase(), raw.toLocaleUpperCase()]) {
+      const term = variant.trim();
+      if (!term || !SAFE_TERM_PATTERN.test(term) || seen.has(term.toLocaleLowerCase())) continue;
+      seen.add(term.toLocaleLowerCase());
+      clauses.push(`sku.ilike.${quoteFilterValue(term)}`, `sku.ilike.%${term}%`);
+    }
+  }
+  return clauses.join(",");
+}
+
+async function loadSkuOnlyProductMatches(
+  client: SupabaseClient,
+  companyId: string,
+  skuTerms: string[],
+  categoryId: string | null,
+  productType: string | null,
+  aliasSearch: boolean,
+): Promise<Row[]> {
+  const filter = buildSkuOnlyFilter(skuTerms);
+  if (!filter) return [];
+  let query = client
+    .from("catalog_products")
+    .select(productSelectColumns(aliasSearch))
+    .eq("company_id", companyId)
+    .eq("is_active", true)
+    .is("deleted_at", null)
+    .or(filter);
+  if (categoryId) query = query.eq("category_id", categoryId);
+  if (productType?.trim()) query = query.eq("product_type", productType.trim());
+  const { data, error } = await query.order("name", { ascending: true }).limit(SEARCH_CANDIDATE_LIMIT);
+  if (error) productLookupUnavailable(error);
+  return ((data ?? []) as unknown as Row[]).filter((row) => isVisibleProductRow(row, companyId));
+}
+
 export function createSupabaseProductAgentToolPorts(client: SupabaseClient): ProductAgentToolPorts {
   return {
     async searchProducts(input) {
@@ -336,6 +379,35 @@ export function createSupabaseProductAgentToolPorts(client: SupabaseClient): Pro
       const terms = input.terms.filter((term) => SAFE_TERM_PATTERN.test(term));
       if (input.terms.length > 0 && terms.length === 0) return { products: [], truncated: false };
       const aliasSearch = isProductAliasSearchEnabled();
+      const skuTerms = [...new Set([...terms, ...(input.baseTerms ?? [])].filter(looksLikeSkuSearchTerm))];
+
+      // Prefer a short SKU lookup first. Broad synonym+alias OR filters can exceed
+      // PostgREST GET URI limits ("URI too long") on multi-token Arabic+SKU queries.
+      if (skuTerms.length > 0) {
+        const skuRows = await loadSkuOnlyProductMatches(
+          client,
+          companyId,
+          skuTerms,
+          input.categoryId,
+          input.productType ?? null,
+          aliasSearch,
+        );
+        if (skuRows.length > 0) {
+          const categoryNames = await loadCategoryNames(
+            client,
+            companyId,
+            skuRows.map((row) => row.category_id).filter((id): id is string => typeof id === "string"),
+          );
+          const records = skuRows.map((row) => mapProductRow(row, categoryNames));
+          // Rank on SKU terms only — do not AND-gate descriptive fillers that arrived
+          // with the SKU (they previously helped blow past PostgREST URI limits).
+          const ranked = rankCatalogProducts(records, skuTerms, { baseTerms: skuTerms });
+          return {
+            products: ranked.slice(0, input.limit),
+            truncated: ranked.length > input.limit,
+          };
+        }
+      }
 
       const matchingCategoryIds = await findMatchingCategoryIds(client, companyId, expandedSearchTerms(terms));
 
@@ -386,7 +458,13 @@ export function createSupabaseProductAgentToolPorts(client: SupabaseClient): Pro
         rows.map((row) => row.category_id).filter((id): id is string => typeof id === "string"),
       );
       const records = rows.map((row) => mapProductRow(row, categoryNames));
-      const ranked = terms.length > 0 ? rankCatalogProducts(records, terms) : records;
+      const ranked =
+        terms.length > 0
+          ? rankCatalogProducts(records, terms, {
+              requiredGroups: input.requiredGroups,
+              baseTerms: input.baseTerms,
+            })
+          : records;
 
       return {
         products: ranked.slice(0, input.limit),

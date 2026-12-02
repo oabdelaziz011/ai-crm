@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/auth-context";
 import { useAgentRuntimeServices } from "@/lib/agent-runtime";
 import { aiEmployeeOperationsKey, invalidateAiEmployeeQueries } from "@/lib/ai-employees/cache";
-import { getAiEmployeeServices } from "@/lib/ai-employees";
+import { getAiEmployeeServices } from "@/lib/ai-employees/browser-services";
 import type { AiEmployeeOperationsControlAction, AiEmployeeRecord } from "@/lib/ai-employees/types";
 import { useAiEmployee } from "./use-ai-employees";
 

@@ -124,11 +124,17 @@ export async function processSmsWebhookPost(req: Request, res: Response): Promis
     return;
   }
 
-  const trace = createWebhookProcessingTrace({
-    channelKey: "sms",
-    companyChannelId,
-    requestId: req.requestId ?? null,
-  });
+  const trace = createWebhookProcessingTrace(
+    (detail, message) => {
+      void detail;
+      void message;
+    },
+    {
+      channelKey: "sms",
+      companyChannelId,
+      requestId: req.requestId ?? null,
+    },
+  );
 
   const result = await platform.smsHandler.handlePost({
     companyChannelId,

@@ -49,15 +49,7 @@ export type Outbound400AuditState = {
 declare global {
   // eslint-disable-next-line no-var
   var __OMNI_OUTBOUND_400_AUDIT__: Outbound400AuditState | undefined;
-  // eslint-disable-next-line no-var
-  var __META_GRAPH_OUTBOUND_AUDIT__:
-    | {
-        path: string;
-        startedAt: string;
-        stages: unknown[];
-        metaGraphFailure: unknown;
-      }
-    | undefined;
+  // __META_GRAPH_OUTBOUND_AUDIT__ is declared by @workspace/channel-platform
 }
 
 function captureStack(skipFrames = 2): string {
@@ -334,19 +326,9 @@ export function logOutbound400Response(input: {
   });
 }
 
-type OutboundValidationTracer = typeof enterOutboundValidation;
-type OutboundPassTracer = typeof passOutboundValidation;
-type OutboundFailTracer = typeof failOutboundValidation;
-
-declare global {
-  // eslint-disable-next-line no-var
-  var __traceOutboundValidationEnter__: OutboundValidationTracer | undefined;
-  // eslint-disable-next-line no-var
-  var __traceOutboundValidationPass__: OutboundPassTracer | undefined;
-  // eslint-disable-next-line no-var
-  var __traceOutboundValidationFail__: OutboundFailTracer | undefined;
-}
-
+// Bridge hooks are declared by @workspace/channel-platform; assign compatible implementations.
 globalThis.__traceOutboundValidationEnter__ = enterOutboundValidation;
 globalThis.__traceOutboundValidationPass__ = passOutboundValidation;
-globalThis.__traceOutboundValidationFail__ = failOutboundValidation;
+globalThis.__traceOutboundValidationFail__ = (input) => {
+  failOutboundValidation(input);
+};

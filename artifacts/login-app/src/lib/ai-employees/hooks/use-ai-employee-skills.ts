@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/auth-context";
 import { aiEmployeeSkillsKey } from "@/lib/ai-employees/cache";
-import { getAiEmployeeServices } from "@/lib/ai-employees";
+import { getAiEmployeeServices } from "@/lib/ai-employees/browser-services";
 import { invalidateAiEmployeeQueries } from "@/lib/ai-employees/cache/ai-employee-query-keys";
 import type { AiSkillListFilter, AiSkillPlatformSnapshot } from "@/lib/ai-employees/types";
 import { filterMarketplaceSkills } from "@/lib/ai-employees/selectors/skill-selectors";

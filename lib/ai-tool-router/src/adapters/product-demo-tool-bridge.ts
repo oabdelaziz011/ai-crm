@@ -232,7 +232,8 @@ export async function bridgeCreateDemoBooking(
   input: {
     companyId: string;
     userId: string;
-    customerId: string;
+    /** Optional when leadId is supplied (lead-only demo). Never invented here. */
+    customerId?: string;
     productId?: string;
     serviceId?: string;
     slotId?: string;
@@ -247,6 +248,16 @@ export async function bridgeCreateDemoBooking(
 ): Promise<CreateBookingResult> {
   const productId = (input.productId ?? input.serviceId ?? "").trim();
   const ctx = staffCtx(input);
+  const customerId = input.customerId?.trim() || null;
+  const leadId = input.leadId?.trim() || null;
+  if (!customerId && !leadId) {
+    return {
+      success: false,
+      errors: ["customer_or_lead_required"],
+      message: "customerId or leadId is required to book a product demo.",
+      customerFacingMessage: "محتاجين بيانات العميل عشان نحجز عرض المنتج.",
+    };
+  }
 
   try {
     let slotId = input.slotId?.trim() || "";
@@ -290,8 +301,8 @@ export async function bridgeCreateDemoBooking(
     const booking = await bridge.commands.confirmBooking(ctx, {
       companyId: input.companyId,
       slotId,
-      customerId: input.customerId,
-      leadId: input.leadId ?? null,
+      customerId,
+      leadId,
       conversationId: input.conversationId ?? null,
       notes: input.notes ?? null,
       clientRequestId: input.clientRequestId ?? null,

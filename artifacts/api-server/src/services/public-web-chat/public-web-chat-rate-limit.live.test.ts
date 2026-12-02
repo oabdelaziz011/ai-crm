@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import pg from "../../../../../lib/db/node_modules/pg/lib/index.js";
+import pg from "pg";
 
 const LOCAL_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const db = new pg.Client({ connectionString: LOCAL_DB_URL });
@@ -31,7 +31,8 @@ describe("Phase 2.3 shared web_chat_rate_limit_consume (live local)", () => {
       const b = await other.query(`select public.web_chat_rate_limit_consume($1, 2, 60000) as d`, [key]);
       const c = await consume(key, 2);
       assert.equal(a.allowed, true);
-      assert.equal(b.rows[0].d.allowed, true);
+      const bDecision = b.rows[0]?.d as { allowed?: boolean } | undefined;
+      assert.equal(bDecision?.allowed, true);
       assert.equal(c.allowed, false);
     } finally {
       await other.end();
@@ -49,13 +50,18 @@ describe("Phase 2.3 shared web_chat_rate_limit_consume (live local)", () => {
     );
     try {
       const results = await Promise.all(
-        clients.map((extra) => extra.query(`select public.web_chat_rate_limit_consume($1, 8, 60000) as d`, [key])),
+        clients.map((extra: InstanceType<typeof pg.Client>) =>
+          extra.query(`select public.web_chat_rate_limit_consume($1, 8, 60000) as d`, [key]),
+        ),
       );
-      const allowed = results.filter((row) => row.rows[0].d.allowed).length;
+      const allowed = results.filter((row) => {
+        const decision = row.rows[0]?.d as { allowed?: boolean } | undefined;
+        return decision?.allowed === true;
+      }).length;
       assert.equal(allowed, 8);
       assert.equal(results.length - allowed, 12);
     } finally {
-      await Promise.all(clients.map((extra) => extra.end()));
+      await Promise.all(clients.map((extra: InstanceType<typeof pg.Client>) => extra.end()));
     }
   });
 });

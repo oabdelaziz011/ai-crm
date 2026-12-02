@@ -5,8 +5,8 @@
 import {
   DASHBOARD_ROUTE_REGISTRY,
   getDashboardRouteById,
-  type DashboardSectionId,
 } from "@/config/dashboard-route-registry";
+import type { DashboardSectionId } from "@/config/dashboard-section-ids";
 import {
   GUIDE_TASK_PERMISSIONS,
   type GuideTaskId,
@@ -235,8 +235,12 @@ export const GUIDE_PRODUCT_MODULES: readonly GuideModuleKnowledge[] = Object.fre
     id: "quotes",
     nameKey: "floatingAi.guide.modules.quotes.name",
     descriptionKey: "floatingAi.guide.modules.quotes.description",
-    pages: [page("quotes", "floatingAi.guide.modules.quotes.pagePurpose")],
-    tasks: ["quotes.view", "quotes.create"],
+    pages: [
+      page("quotes", "floatingAi.guide.modules.quotes.pagePurpose"),
+      page("quotes-send-requests", "floatingAi.guide.modules.quoteSendApprovals.pagePurpose"),
+    ],
+    tasks: ["quotes.view", "quotes.create", "quotes.send"],
+    troubleshootingKeys: ["floatingAi.guide.modules.quoteSendApprovals.troubleshoot.noAccess"],
   },
   {
     id: "settings",

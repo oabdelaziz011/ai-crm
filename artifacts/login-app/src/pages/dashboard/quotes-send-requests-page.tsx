@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { Info, Loader2 } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/hooks/use-toast";
 import { useCanSendQuotes } from "@/hooks/quotes/use-quote-send";
@@ -26,6 +26,7 @@ import {
   DashboardTableSkeleton,
 } from "@/components/dashboard/ui";
 import { Quote360Workspace } from "@/components/quotes/quote360-workspace";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -110,7 +111,7 @@ function RequestCard({
   );
 }
 
-export function QuotesSendRequestsPage() {
+export function QuotesSendRequestsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation("common");
   const { toast } = useToast();
   const { profile, company } = useAuth();
@@ -283,22 +284,40 @@ export function QuotesSendRequestsPage() {
 
   return (
     <div className="flex flex-col gap-6" data-testid="quote-send-requests-page">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            {t("quotes.sendRequests.title")}
-          </h1>
-          <p className="max-w-2xl text-[13px] text-muted-foreground">
-            {t("quotes.sendRequests.subtitle")}
-          </p>
+      {!embedded ? (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              {t("quotes.sendRequests.title")}
+            </h1>
+            <p className="max-w-2xl text-[13px] text-muted-foreground">
+              {t("quotes.sendRequests.subtitle")}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="~/dashboard/quotes"
+              className="inline-flex min-h-9 items-center rounded-md border border-[var(--button-outline)] px-3 text-xs font-medium shadow-xs"
+            >
+              {t("quotes.sendRequests.backToQuotes")}
+            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : t("quotes.sendRequests.refresh")}
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="~/dashboard/quotes"
-            className="inline-flex min-h-9 items-center rounded-md border border-[var(--button-outline)] px-3 text-xs font-medium shadow-xs"
-          >
-            {t("quotes.sendRequests.backToQuotes")}
-          </Link>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h2 className="text-base font-semibold tracking-tight">{t("quotes.sendRequests.title")}</h2>
+            <p className="text-xs text-muted-foreground">{t("quotes.sendRequests.subtitle")}</p>
+          </div>
           <Button
             type="button"
             variant="outline"
@@ -309,7 +328,74 @@ export function QuotesSendRequestsPage() {
             {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : t("quotes.sendRequests.refresh")}
           </Button>
         </div>
-      </div>
+      )}
+
+      <Alert
+        data-testid="quote-send-requests-how-it-works"
+        className="border-amber-300/80 bg-amber-50 text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/45 dark:text-amber-50"
+      >
+        <Info className="size-4 text-amber-700 dark:text-amber-300" />
+        <AlertTitle>
+          {t("quotes.sendRequests.hintTitle", { defaultValue: "How this page works" })}
+        </AlertTitle>
+        <AlertDescription className="space-y-2 text-amber-950/85 dark:text-amber-50/85">
+          <p>
+            {t("quotes.sendRequests.hintBody", {
+              defaultValue:
+                "This is the only inbox where AI-requested quote sends wait for a human. The AI never sends the quote by itself.",
+            })}
+          </p>
+          <p className="font-medium text-amber-950 dark:text-amber-50">
+            {t("quotes.sendRequests.uniqueInbox", {
+              defaultValue:
+                "Only this page approves AI quote-send requests. Manual send from a quote still uses quotes.send, but AI must come through here.",
+            })}
+          </p>
+          <ol className="list-decimal space-y-1 ps-4">
+            <li>
+              {t("quotes.sendRequests.hintStep1", {
+                defaultValue:
+                  "AI creates a draft quote, then calls request_send_quote — that only queues a pending approval.",
+              })}
+            </li>
+            <li>
+              {t("quotes.sendRequests.hintStep2", {
+                defaultValue:
+                  "A teammate with quotes.send opens this page, previews the quote, then Approve & send or Reject.",
+              })}
+            </li>
+            <li>
+              {t("quotes.sendRequests.hintStep3", {
+                defaultValue:
+                  "Approve uses the existing live send service (email/WhatsApp). Channels must be connected and eligible.",
+              })}
+            </li>
+          </ol>
+          <p className="pt-1 font-medium text-amber-950 dark:text-amber-50">
+            {t("quotes.sendRequests.tryTitle", { defaultValue: "How to try it" })}
+          </p>
+          <ol className="list-decimal space-y-1 ps-4" start={1}>
+            <li>
+              {t("quotes.sendRequests.tryStep1", {
+                defaultValue:
+                  "Put an active product in the catalog and link a published AI employee to WhatsApp or Web Chat.",
+              })}
+            </li>
+            <li>
+              {t("quotes.sendRequests.tryStep2", {
+                defaultValue:
+                  "As a customer, ask for a quote on that product. AI should draft the quote and request send — not send yet.",
+              })}
+            </li>
+            <li>
+              {t("quotes.sendRequests.tryStep3", {
+                defaultValue:
+                  "Refresh this tab. Approve & send (or Reject). Empty list means no AI send request is pending yet.",
+              })}
+            </li>
+          </ol>
+        </AlertDescription>
+      </Alert>
 
       {inboxState === "loading" ? <DashboardTableSkeleton rows={4} /> : null}
 

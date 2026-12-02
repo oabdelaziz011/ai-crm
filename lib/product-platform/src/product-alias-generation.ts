@@ -342,6 +342,8 @@ export function buildAliasGenerationSystemPrompt(): string {
     "- If the product text clearly mixes languages, include aliases in those languages only.",
     "- Do NOT translate into every language automatically.",
     "- Produce useful search nicknames, common customer phrases, and short abbreviations.",
+    "- Include colloquial customer chat nicknames people would type (Egyptian dialect when the product text is Arabic, plus everyday MSA/English synonyms grounded in the product).",
+    "- Prefer how a shopper asks in WhatsApp (e.g. جزه for shoes, موبايل for phone) when that nickname clearly refers to THIS product — still grounded in name/description/type/category.",
     "- Do NOT invent features, integrations, brands, prices, discounts, locations, or availability.",
     "- Do NOT invent sale vs rent (or other intents) unless the product text states them.",
     "- Do NOT invent a different product.",

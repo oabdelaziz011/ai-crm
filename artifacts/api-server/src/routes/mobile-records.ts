@@ -147,7 +147,9 @@ router.get("/mobile/attachments", async (req, res, next) => {
     }
     if (!canReadConversation(principal)) {
       const denied = decideAttachmentRead({ canRead: false, sessionCompanyId: principal.company?.id ?? null, conversation: null });
-      res.status(denied.status).json({ code: denied.code, message: denied.message });
+      if (!denied.ok) {
+        res.status(denied.status).json({ code: denied.code, message: denied.message });
+      }
       return;
     }
     const conversation = await liveConversation(principal, String(req.query.conversationId ?? ""));
@@ -189,7 +191,9 @@ router.post("/mobile/attachments/download", async (req, res, next) => {
     }
     if (!canReadConversation(principal)) {
       const denied = decideAttachmentRead({ canRead: false, sessionCompanyId: principal.company?.id ?? null, conversation: null });
-      res.status(denied.status).json({ code: denied.code, message: denied.message });
+      if (!denied.ok) {
+        res.status(denied.status).json({ code: denied.code, message: denied.message });
+      }
       return;
     }
     const conversation = await liveConversation(principal, String(req.body?.conversationId ?? ""));

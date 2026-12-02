@@ -12,6 +12,7 @@ export function mapLeadReadModelToWorkspaceRow(lead: LeadReadModel): LeadWorkspa
     email: lead.email,
     phone: lead.phone,
     companyName: lead.companyName,
+    productInterestName: lead.productInterestName ?? null,
     ownerId: lead.ownerId,
     owner: lead.owner,
     stageId: lead.stageId,

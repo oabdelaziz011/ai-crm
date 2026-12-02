@@ -3,7 +3,7 @@
  * Codes must match locales/{en,ar,de}/permission-catalog.json and RBAC rows.
  * Do not invent codes.
  */
-import type { DashboardSectionId } from "@/config/dashboard-route-registry";
+import type { DashboardSectionId } from "@/config/dashboard-section-ids";
 
 export type GuideTaskId =
   | "customers.view"
@@ -48,6 +48,7 @@ export type GuideTaskId =
   | "channels.view"
   | "quotes.view"
   | "quotes.create"
+  | "quotes.send"
   | "automation.view"
   | "dashboard.home";
 
@@ -113,6 +114,7 @@ export const GUIDE_TASK_PERMISSIONS: Readonly<Record<GuideTaskId, GuidePermissio
     "channels.view": { allOf: ["channels.view"], routeId: "channels" },
     "quotes.view": { allOf: ["quotes.view"], routeId: "quotes" },
     "quotes.create": { allOf: ["quotes.view", "quotes.create"], routeId: "quotes" },
+    "quotes.send": { allOf: ["quotes.send"], routeId: "quotes-send-requests" },
     "automation.view": { allOf: ["automation.view"], routeId: "automation" },
   });
 

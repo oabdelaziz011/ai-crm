@@ -20,7 +20,7 @@ export const getLiveSelectedNodeIdsRef: { current: () => string[] } = {
 
 export function readDomSelectedNodeIds(): string[] {
   if (typeof window === "undefined") return [];
-  return [...window.document.querySelectorAll(".react-flow__node.selected")]
+  return Array.from(window.document.querySelectorAll(".react-flow__node.selected"))
     .map((element) => element.getAttribute("data-id") ?? "")
     .filter(Boolean);
 }

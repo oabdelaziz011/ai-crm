@@ -174,6 +174,8 @@ export type LeadReadModel = Readonly<{
   email: string | null;
   phone: string | null;
   companyName: string | null;
+  /** From leads.metadata.productInterest.productName when present. */
+  productInterestName: string | null;
   ownerId: string | null;
   owner: string | null;
   stageId: string;

@@ -16,6 +16,12 @@ import {
   CompanyPermissionDeniedError,
   requireCompanyPermission,
 } from "../lib/has-company-permission.js";
+import { logger } from "../lib/logger.js";
+import {
+  demoBookingShouldSyncCrm,
+  syncSalesDemoBookingCancelledToCrm,
+  syncSalesDemoBookingToCrm,
+} from "../services/sales-demo-crm-lifecycle.js";
 
 const router: IRouter = Router();
 router.use(requireSupabaseAuth);
@@ -317,7 +323,8 @@ router.post("/product-demos/bookings/confirm", async (req, res, next) => {
   try {
     const { companyId, ctx } = demoCtx(req, [PRODUCT_DEMO_PERMISSIONS.book]);
     await requirePerm(req, companyId, PRODUCT_DEMO_PERMISSIONS.book);
-    const services = createProductDemoSchedulingServices(getServiceClient());
+    const serviceClient = getServiceClient();
+    const services = createProductDemoSchedulingServices(serviceClient);
     const body = req.body ?? {};
     const booking = await services.commands.confirmBooking(ctx, {
       companyId,
@@ -328,6 +335,36 @@ router.post("/product-demos/bookings/confirm", async (req, res, next) => {
       notes: body.notes != null ? String(body.notes) : null,
       clientRequestId: body.clientRequestId != null ? String(body.clientRequestId) : null,
     });
+    // CRM follow-through (customer or lead-only). Booking is kept if CRM sync fails.
+    if (
+      demoBookingShouldSyncCrm({
+        success: true,
+        bookingId: booking.id,
+        customerId: booking.customerId,
+        leadId: booking.leadId,
+      })
+    ) {
+      try {
+        await syncSalesDemoBookingToCrm(serviceClient, {
+          companyId,
+          userId: ctx.userId,
+          customerId: booking.customerId,
+          leadId: booking.leadId,
+          bookingId: booking.id,
+          conversationId: booking.conversationId,
+        });
+      } catch (syncError) {
+        logger.warn(
+          {
+            event: "sales.demo.crm.sync_error",
+            companyId,
+            bookingId: booking.id,
+            err: syncError instanceof Error ? syncError.message : String(syncError),
+          },
+          "Staff demo confirm CRM sync failed (booking kept)",
+        );
+      }
+    }
     res.status(201).json({ booking });
   } catch (error) {
     next(error instanceof HttpError ? error : mapError(error));
@@ -384,12 +421,31 @@ router.post("/product-demos/bookings/:bookingId/cancel", async (req, res, next) 
   try {
     const { companyId, ctx } = demoCtx(req, [PRODUCT_DEMO_PERMISSIONS.book]);
     await requirePerm(req, companyId, PRODUCT_DEMO_PERMISSIONS.book);
-    const services = createProductDemoSchedulingServices(getServiceClient());
+    const serviceClient = getServiceClient();
+    const services = createProductDemoSchedulingServices(serviceClient);
     const booking = await services.commands.cancelBooking(ctx, {
       companyId,
       bookingId: String(req.params.bookingId),
       reason: req.body?.reason != null ? String(req.body.reason) : undefined,
     });
+    // Lead demo_scheduled → contacted (customer or lead-only). Cancel is never "completed".
+    try {
+      await syncSalesDemoBookingCancelledToCrm(serviceClient, {
+        companyId,
+        userId: ctx.userId,
+        bookingId: booking.id,
+      });
+    } catch (syncError) {
+      logger.warn(
+        {
+          event: "sales.demo.crm.cancel_sync_error",
+          companyId,
+          bookingId: booking.id,
+          err: syncError instanceof Error ? syncError.message : String(syncError),
+        },
+        "Staff demo cancel CRM sync failed (booking kept cancelled)",
+      );
+    }
     res.json({ booking });
   } catch (error) {
     next(error instanceof HttpError ? error : mapError(error));

@@ -1,22 +1,17 @@
 /** Pure helper for delivery-worker cancellation WhatsApp copy. */
 
+import { buildCancellationWorkerMessageLocalized } from "./sales-order-whatsapp-copy";
+
 export function buildCancellationWorkerMessage(input: {
   orderNumber: string;
   customerName: string;
   cancellationReason?: string | null;
+  language?: string | null;
 }): string {
-  const lines = [
-    "Order Cancellation Notice",
-    "",
-    `Order: ${input.orderNumber}`,
-    `Customer: ${input.customerName || "—"}`,
-    "",
-    "This order has been cancelled by the customer.",
-    "",
-    "Please do not proceed with preparation or delivery.",
-  ];
-  if (input.cancellationReason?.trim()) {
-    lines.push("", `Reason: ${input.cancellationReason.trim()}`);
-  }
-  return lines.join("\n");
+  return buildCancellationWorkerMessageLocalized({
+    orderNumber: input.orderNumber,
+    customerName: input.customerName,
+    cancellationReason: input.cancellationReason,
+    language: input.language,
+  });
 }

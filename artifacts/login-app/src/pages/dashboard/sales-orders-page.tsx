@@ -1,9 +1,15 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ClipboardList, Search } from "lucide-react";
+import { ClipboardList, MoreHorizontal, Search } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
+import { useRegisterFloatingAiContext } from "@/context/floating-ai-context";
 import { useAuthUser } from "@/hooks/use-rbac";
-import { useSalesOrdersList } from "@/hooks/sales/use-sales-orders";
+import { useToast } from "@/hooks/use-toast";
+import {
+  useSalesOrderApprovalActions,
+  useSalesOrdersList,
+} from "@/hooks/sales/use-sales-orders";
+import { allowedLifecycleTransitionsFrom } from "@/lib/sales-orders/sales-orders-query";
 import {
   SALES_ORDER_STATUSES,
   SALES_ORDERS_PAGE_SIZES,
@@ -17,10 +23,26 @@ import { DashboardErrorBanner } from "@/components/dashboard/ui";
 import { NumberedListPagination } from "@/components/ui/numbered-list-pagination";
 import { SalesOrderDetailsPanel } from "@/components/sales-orders/sales-order-details-panel";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+
+type LifecycleMenuStatus = "processing" | "out_for_delivery" | "delivered";
+
+const LIFECYCLE_MENU_STATUSES: readonly LifecycleMenuStatus[] = [
+  "processing",
+  "out_for_delivery",
+  "delivered",
+];
 
 function statusBadgeClass(status: SalesOrderStatus): string {
   switch (status) {
@@ -42,11 +64,46 @@ function statusBadgeClass(status: SalesOrderStatus): string {
 export function SalesOrdersPage() {
   const { t, i18n } = useTranslation("common");
   const { profile } = useAuth();
-  const { hasPermission, isSuperAdmin } = useAuthUser();
+  const { user, hasPermission, isSuperAdmin } = useAuthUser();
+  const { toast } = useToast();
   const companyId = profile?.company_id ?? null;
   const canView = isSuperAdmin || hasPermission("orders.view");
+  const canEdit = isSuperAdmin || hasPermission("orders.edit");
+  const { updateLifecycleStatus } = useSalesOrderApprovalActions(companyId);
+  const [statusUpdatingOrderId, setStatusUpdatingOrderId] = useState<string | null>(null);
+
+  const changeLifecycleStatus = (orderId: string, toStatus: LifecycleMenuStatus) => {
+    if (!user?.id) return;
+    setStatusUpdatingOrderId(orderId);
+    updateLifecycleStatus.mutate(
+      { orderId, userId: user.id, toStatus },
+      {
+        onSuccess: () => {
+          toast({
+            title: t("salesOrders.actions.statusUpdated", {
+              status: t(`salesOrders.status.${toStatus}`),
+            }),
+          });
+        },
+        onError: (error) => {
+          toast({
+            variant: "destructive",
+            title: t("salesOrders.actions.statusUpdateFailed"),
+            description: error instanceof Error ? error.message : undefined,
+          });
+        },
+        onSettled: () => setStatusUpdatingOrderId(null),
+      },
+    );
+  };
+  useRegisterFloatingAiContext({
+    page: "sales-orders",
+    moduleLabel: t("navigation.salesOrders"),
+    pageTitle: t("navigation.salesOrders"),
+  });
 
   const [search, setSearch] = useState("");
+
   const [status, setStatus] = useState<SalesOrderStatus | "all">("all");
   const [paymentMethod, setPaymentMethod] = useState<SalesOrderPaymentMethod | "all">("all");
   const [dateFrom, setDateFrom] = useState("");
@@ -80,6 +137,7 @@ export function SalesOrdersPage() {
       <div className="space-y-1">
         <h1 className="text-[1.35rem] font-semibold tracking-tight">{t("navigation.salesOrders")}</h1>
         <p className="max-w-2xl text-[13px] text-muted-foreground">{t("salesOrders.subtitle")}</p>
+        <p className="max-w-2xl text-[12px] text-muted-foreground">{t("salesOrders.listHint")}</p>
       </div>
 
       <div className="space-y-3 rounded-2xl border border-border/50 bg-card/40 p-4">
@@ -181,12 +239,13 @@ export function SalesOrdersPage() {
         />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-border/50 bg-card/40 shadow-sm">
-          <div className="hidden border-b border-border/40 bg-muted/20 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground xl:grid xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto] xl:gap-3">
+          <div className="hidden border-b border-border/40 bg-muted/20 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground xl:grid xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,0.7fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto] xl:gap-3">
             <span>{t("salesOrders.columns.orderNumber")}</span>
             <span>{t("salesOrders.columns.customer")}</span>
             <span>{t("salesOrders.columns.phone")}</span>
-            <span>{t("salesOrders.columns.items")}</span>
-            <span>{t("salesOrders.columns.total")}</span>
+            <span>{t("salesOrders.columns.product")}</span>
+            <span>{t("salesOrders.columns.quantity")}</span>
+            <span>{t("salesOrders.columns.lineTotal")}</span>
             <span>{t("salesOrders.columns.deliveryFee")}</span>
             <span>{t("salesOrders.columns.payment")}</span>
             <span>{t("salesOrders.columns.status")}</span>
@@ -194,59 +253,107 @@ export function SalesOrdersPage() {
           </div>
 
           <div className="divide-y divide-border/40">
-            {items.map((order) => (
+            {items.map((row) => (
               <div
-                key={order.id}
-                className="grid gap-2 px-4 py-3 text-sm xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto] xl:items-center xl:gap-3"
+                key={row.rowKey}
+                className="grid gap-2 px-4 py-3 text-sm xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,0.7fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto] xl:items-center xl:gap-3"
+                data-testid="sales-order-line-row"
+                data-order-id={row.orderId}
               >
                 <div>
-                  <p className="font-medium">{order.orderNumber}</p>
+                  <p className="font-medium">{row.orderNumber}</p>
                   <p className="text-xs text-muted-foreground xl:hidden">
-                    {new Date(order.createdAt).toLocaleString(i18n.language)}
+                    {new Date(row.createdAt).toLocaleString(i18n.language)}
                   </p>
                 </div>
-                <p>{order.customerName || "—"}</p>
+                <p className="min-w-0 text-start">{row.customerName || "—"}</p>
                 <p className="min-w-0 text-start">
                   <span dir="ltr" className="inline-block">
-                    {order.customerPhone || "—"}
+                    {row.customerPhone || "—"}
                   </span>
                 </p>
-                <p className="truncate text-muted-foreground">
-                  {order.itemsSummary || t("salesOrders.noItems")}
+                <p className="min-w-0 truncate text-start">{row.productName || t("salesOrders.noItems")}</p>
+                <p className="tabular-nums">{row.itemId ? row.quantity : "—"}</p>
+                <p className="tabular-nums">
+                  {row.itemId
+                    ? formatSalesMoney(row.lineTotal, row.currency, i18n.language)
+                    : "—"}
                 </p>
                 <p className="tabular-nums">
-                  {formatSalesMoney(order.totalAmount, order.currency, i18n.language)}
+                  {formatSalesMoney(row.deliveryFee, row.currency, i18n.language)}
                 </p>
-                <p className="tabular-nums">
-                  {formatSalesMoney(order.deliveryFee, order.currency, i18n.language)}
-                </p>
-                <p>{t(`salesOrders.payment.${order.paymentMethod}`)}</p>
+                <p>{t(`salesOrders.payment.${row.paymentMethod}`)}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                      statusBadgeClass(order.status),
+                      statusBadgeClass(row.status),
                     )}
                   >
-                    {t(`salesOrders.status.${order.status}`)}
+                    {t(`salesOrders.status.${row.status}`)}
                   </span>
                   <span className="hidden text-xs text-muted-foreground xl:inline">
-                    {new Date(order.createdAt).toLocaleDateString(i18n.language)}
+                    {new Date(row.createdAt).toLocaleDateString(i18n.language)}
                   </span>
                 </div>
-                <div>
+                <div className="flex items-center gap-1">
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
                     className="rounded-xl"
                     onClick={() => {
-                      setSelectedId(order.id);
+                      setSelectedId(row.orderId);
                       setDetailsOpen(true);
                     }}
                   >
                     {t("salesOrders.actions.view")}
                   </Button>
+                  {canEdit && user?.id
+                    ? (() => {
+                        const transitions = allowedLifecycleTransitionsFrom(row.status).filter(
+                          (next): next is LifecycleMenuStatus =>
+                            (LIFECYCLE_MENU_STATUSES as readonly string[]).includes(next),
+                        );
+                        if (transitions.length === 0) return null;
+                        const updating =
+                          updateLifecycleStatus.isPending && statusUpdatingOrderId === row.orderId;
+                        return (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-8 rounded-xl"
+                                disabled={updating}
+                                aria-label={t("salesOrders.actions.more")}
+                                data-testid="sales-order-status-menu"
+                              >
+                                <MoreHorizontal className="size-4" aria-hidden />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuLabel>{t("salesOrders.actions.changeStatus")}</DropdownMenuLabel>
+                              <DropdownMenuSeparator />
+                              {transitions.map((next) => (
+                                <DropdownMenuItem
+                                  key={next}
+                                  disabled={updateLifecycleStatus.isPending}
+                                  data-testid={`sales-order-status-option-${next}`}
+                                  aria-label={t("salesOrders.actions.setStatus", {
+                                    status: t(`salesOrders.status.${next}`),
+                                  })}
+                                  onSelect={() => changeLifecycleStatus(row.orderId, next)}
+                                >
+                                  {t(`salesOrders.status.${next}`)}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        );
+                      })()
+                    : null}
                 </div>
               </div>
             ))}

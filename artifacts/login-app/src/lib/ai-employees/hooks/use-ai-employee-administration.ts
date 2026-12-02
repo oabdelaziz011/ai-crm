@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAgentRuntimeServices } from "@/lib/agent-runtime";
 import { aiEmployeeAdministrationKey } from "@/lib/ai-employees/cache";
-import { getAiEmployeeServices } from "@/lib/ai-employees";
+import { getAiEmployeeServices } from "@/lib/ai-employees/browser-services";
 import type { AiControlTowerSnapshot } from "@/lib/ai-employees/types";
 import { filterEmployees } from "@/lib/ai-employees/selectors/administration-selectors";
 import { useAiEmployee } from "./use-ai-employees";

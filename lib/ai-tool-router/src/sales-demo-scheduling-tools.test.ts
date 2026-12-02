@@ -88,7 +88,7 @@ function createStubSchedulingPorts(
         success: true,
         searchedWindow: 7,
         slot: {
-          date: "2026-12-01",
+          date: "2099-12-01",
           start: "10:00",
           end: "10:30",
           resourceId: "resource-demo",
@@ -186,7 +186,7 @@ describe("sales demo scheduling tools", () => {
       {
         customerId: "1e6e345e-5180-46fc-9f2b-01f832a6a432",
         serviceId: "demo-1",
-        date: "2026-12-01",
+        date: "2099-12-01",
         slotStart: "10:00",
         clientRequestId: "idem-demo-1",
       },
@@ -205,7 +205,7 @@ describe("sales demo scheduling tools", () => {
         tools.create_booking.validate({
           customerId: "1e6e345e-5180-46fc-9f2b-01f832a6a432",
           serviceId: "service-1",
-          date: "2026-12-01",
+          date: "2099-12-01",
           slotStart: "10:00",
         }),
     );
@@ -237,7 +237,7 @@ describe("sales demo scheduling tools", () => {
         customerId: "1e6e345e-5180-46fc-9f2b-01f832a6a432",
         serviceId: "clinic-service",
         resourceId: "resource-1",
-        date: "2026-12-01",
+        date: "2099-12-01",
         slotStart: "10:00",
       },
     );
@@ -259,7 +259,7 @@ describe("create_demo_booking human handoff", () => {
   const input = {
     customerId,
     serviceId: "demo-1",
-    date: "2026-12-01",
+    date: "2099-12-01",
     slotStart: "10:00",
     clientRequestId: "idem-demo-handoff",
   };
@@ -335,7 +335,7 @@ describe("create_demo_booking human handoff", () => {
     assert.doesNotThrow(() =>
       tools.create_demo_booking.validate({
         serviceId: "demo-1",
-        date: "2026-12-01",
+        date: "2099-12-01",
         slotStart: "11:00",
       }),
     );
@@ -347,7 +347,7 @@ describe("create_demo_booking human handoff", () => {
     );
     const result = await tools.create_demo_booking.execute(ctx, {
       serviceId: "demo-1",
-      date: "2026-12-01",
+      date: "2099-12-01",
       slotStart: "11:00",
     });
     assert.equal(bookings, 1);
@@ -441,3 +441,374 @@ describe("create_demo_booking human handoff", () => {
     );
   });
 });
+
+describe("create_demo_booking lead-only (Phase 3)", () => {
+  const leadId = "7b0f6f1e-3f3a-4a55-9d3c-6f1f7a9a1111";
+  const otherLeadId = "9c1a2b3c-4d5e-4f60-8a7b-0c1d2e3f4a5b";
+  const customerId = "1e6e345e-5180-46fc-9f2b-01f832a6a432";
+  const noCustomerCtx = {
+    companyId: "company-1",
+    conversationId: "conv-1",
+    conversationState: "waiting_user" as const,
+    userId: "user-1",
+  };
+  const bookingInput = {
+    serviceId: "demo-1",
+    date: "2099-12-01",
+    slotStart: "10:00",
+  };
+  const okBooking = {
+    success: true,
+    bookingId: "booking-lead-1",
+    confirmationNumber: "BK-000401",
+    status: "confirmed",
+  };
+
+  it("schema accepts optional customerId + leadId and neither is required at validate time", () => {
+    const tools = createSchedulingAgentTools(createStubSchedulingPorts());
+    assert.doesNotThrow(() => tools.create_demo_booking.validate({ ...bookingInput, leadId }));
+    assert.doesNotThrow(() =>
+      tools.create_demo_booking.validate({ ...bookingInput, customerId, leadId }),
+    );
+    assert.doesNotThrow(() => tools.create_demo_booking.validate({ ...bookingInput }));
+  });
+
+  it("books lead-only using the server-resolved conversation lead, with no customer", async () => {
+    let captured: Record<string, unknown> | null = null;
+    let resolveInput: Record<string, unknown> | null = null;
+    const tools = createSchedulingAgentTools(
+      createStubSchedulingPorts({
+        async resolveLeadIdForBooking(input) {
+          resolveInput = { ...input };
+          return leadId;
+        },
+        async createDemoBooking(input) {
+          captured = { ...input };
+          return okBooking;
+        },
+      }),
+    );
+
+    const result = await tools.create_demo_booking.execute(noCustomerCtx, { ...bookingInput });
+
+    assert.equal(result.success, true);
+    assert.equal(captured?.leadId, leadId);
+    assert.equal("customerId" in (captured ?? {}), false);
+    assert.equal(resolveInput?.conversationId, "conv-1");
+    assert.equal(resolveInput?.companyId, "company-1");
+  });
+
+  it("gate: no trusted customer and no conversation lead => fails, never books or invents a customer", async () => {
+    let bookings = 0;
+    let handoffs = 0;
+    let customerLookups = 0;
+    const tools = createSchedulingAgentTools(
+      createStubSchedulingPorts({
+        async resolveLeadIdForBooking() {
+          return null;
+        },
+        async resolveCustomerIdForBooking() {
+          customerLookups += 1;
+          return null;
+        },
+        async createDemoBooking() {
+          bookings += 1;
+          return okBooking;
+        },
+        async handoffAfterDemoBooking() {
+          handoffs += 1;
+          return { succeeded: true, ownerType: "human_agent", assigned: true, queued: false };
+        },
+      }),
+    );
+
+    const result = await tools.create_demo_booking.execute(noCustomerCtx, { ...bookingInput });
+
+    assert.equal(result.success, false);
+    assert.deepEqual(result.errors, ["customer_or_lead_required"]);
+    assert.equal(result.bookingPersisted, false);
+    assert.equal(bookings, 0);
+    assert.equal(handoffs, 0);
+    assert.equal(customerLookups, 1);
+    assert.match(String(result.instruction), /Do not invent a customer or lead id/);
+  });
+
+  it("gate: no resolveLeadIdForBooking port and no customer => fails", async () => {
+    let bookings = 0;
+    const tools = createSchedulingAgentTools(
+      createStubSchedulingPorts({
+        async createDemoBooking() {
+          bookings += 1;
+          return okBooking;
+        },
+      }),
+    );
+    const result = await tools.create_demo_booking.execute(noCustomerCtx, {
+      ...bookingInput,
+      // A model-supplied lead id is never trusted without server verification.
+      leadId,
+    });
+    assert.equal(result.success, false);
+    assert.deepEqual(result.errors, ["customer_or_lead_required"]);
+    assert.equal(bookings, 0);
+  });
+
+  it("a model-supplied leadId is only a candidate: a foreign lead is rejected", async () => {
+    let bookings = 0;
+    let candidate: string | undefined;
+    const tools = createSchedulingAgentTools(
+      createStubSchedulingPorts({
+        async resolveLeadIdForBooking(input) {
+          candidate = input.candidate;
+          return null; // not this conversation's lead
+        },
+        async createDemoBooking() {
+          bookings += 1;
+          return okBooking;
+        },
+      }),
+    );
+    const result = await tools.create_demo_booking.execute(noCustomerCtx, {
+      ...bookingInput,
+      leadId: otherLeadId,
+    });
+    assert.equal(candidate, otherLeadId);
+    assert.equal(result.success, false);
+    assert.equal(bookings, 0);
+  });
+
+  it("a resolved lead id that is not a UUID is dropped and nothing is booked", async () => {
+    let captured: Record<string, unknown> | null = null;
+    const tools = createSchedulingAgentTools(
+      createStubSchedulingPorts({
+        async resolveLeadIdForBooking() {
+          return "not-a-uuid";
+        },
+        async createDemoBooking(input) {
+          captured = { ...input };
+          return okBooking;
+        },
+      }),
+    );
+    const result = await tools.create_demo_booking.execute(noCustomerCtx, { ...bookingInput });
+    assert.equal(result.success, false);
+    assert.equal(captured, null);
+  });
+
+  it("trusted customer wins and the lead is not resolved when a customer exists", async () => {
+    let leadLookups = 0;
+    let captured: Record<string, unknown> | null = null;
+    const tools = createSchedulingAgentTools(
+      createStubSchedulingPorts({
+        async resolveLeadIdForBooking() {
+          leadLookups += 1;
+          return leadId;
+        },
+        async createDemoBooking(input) {
+          captured = { ...input };
+          return okBooking;
+        },
+      }),
+    );
+    const result = await tools.create_demo_booking.execute(
+      { ...noCustomerCtx, trustedCustomerId: customerId },
+      { ...bookingInput, leadId: otherLeadId },
+    );
+    assert.equal(result.success, true);
+    assert.equal(captured?.customerId, customerId);
+    assert.equal("leadId" in (captured ?? {}), false);
+    assert.equal(leadLookups, 0);
+  });
+
+  it("lead-only booking still hands off to a human exactly once", async () => {
+    let handoffs = 0;
+    const tools = createSchedulingAgentTools(
+      createStubSchedulingPorts({
+        async resolveLeadIdForBooking() {
+          return leadId;
+        },
+        async createDemoBooking() {
+          return okBooking;
+        },
+        async handoffAfterDemoBooking() {
+          handoffs += 1;
+          return { succeeded: true, ownerType: "human_agent", assigned: true, queued: false };
+        },
+      }),
+    );
+    const result = await tools.create_demo_booking.execute(noCustomerCtx, { ...bookingInput });
+    assert.equal(result.success, true);
+    assert.equal(result.handoffSucceeded, true);
+    assert.equal(handoffs, 1);
+  });
+
+  it("LLM catalog advertises leadId as optional and never requires customerId", async () => {
+    const { TOOL_REGISTRY } = await import("./llm-tool-catalog.js");
+    const entry = TOOL_REGISTRY.find((tool) => tool.key === "create_demo_booking");
+    assert.ok(entry?.llmDefinition);
+    const parameters = entry.llmDefinition.function.parameters as {
+      properties: Record<string, unknown>;
+      required: string[];
+    };
+    assert.ok("leadId" in parameters.properties);
+    assert.ok("customerId" in parameters.properties);
+    assert.equal(parameters.required.includes("customerId"), false);
+    assert.equal(parameters.required.includes("leadId"), false);
+    assert.match(entry.llmDefinition.function.description, /never call create_customer/i);
+  });
+});
+
+describe("lead-only demo adapters (Phase 3)", () => {
+  const leadId = "7b0f6f1e-3f3a-4a55-9d3c-6f1f7a9a1111";
+
+  function leadsClient(rows: Array<{ id: string; lifecycle_status: string }>) {
+    const eqCalls: Array<[string, unknown]> = [];
+    const builder: unknown = new Proxy(
+      {},
+      {
+        get(_t, prop) {
+          if (prop === "then") {
+            return (resolve: (v: unknown) => unknown) =>
+              Promise.resolve({ data: rows, error: null }).then(resolve);
+          }
+          if (prop === "eq") {
+            return (column: string, value: unknown) => {
+              eqCalls.push([column, value]);
+              return builder;
+            };
+          }
+          return () => builder;
+        },
+      },
+    );
+    return { client: { from: () => builder } as never, eqCalls };
+  }
+
+  it("executeResolveLeadIdForBooking returns the conversation's open lead, company scoped", async () => {
+    const { executeResolveLeadIdForBooking } = await import("./adapters/scheduling-tool-ports.js");
+    const { client, eqCalls } = leadsClient([{ id: leadId, lifecycle_status: "contacted" }]);
+    const resolved = await executeResolveLeadIdForBooking(client, {
+      companyId: "company-1",
+      conversationId: "conv-1",
+    });
+    assert.equal(resolved, leadId);
+    assert.deepEqual(eqCalls, [
+      ["company_id", "company-1"],
+      ["conversation_id", "conv-1"],
+    ]);
+  });
+
+  it("executeResolveLeadIdForBooking rejects a foreign candidate and closed leads, and needs a conversation", async () => {
+    const { executeResolveLeadIdForBooking } = await import("./adapters/scheduling-tool-ports.js");
+    const open = leadsClient([{ id: leadId, lifecycle_status: "contacted" }]);
+    assert.equal(
+      await executeResolveLeadIdForBooking(open.client, {
+        companyId: "company-1",
+        conversationId: "conv-1",
+        candidate: "9c1a2b3c-4d5e-4f60-8a7b-0c1d2e3f4a5b",
+      }),
+      null,
+    );
+    assert.equal(
+      await executeResolveLeadIdForBooking(open.client, {
+        companyId: "company-1",
+        conversationId: "conv-1",
+        candidate: leadId.toUpperCase(),
+      }),
+      leadId,
+    );
+    const closed = leadsClient([{ id: leadId, lifecycle_status: "lost" }]);
+    assert.equal(
+      await executeResolveLeadIdForBooking(closed.client, {
+        companyId: "company-1",
+        conversationId: "conv-1",
+      }),
+      null,
+    );
+    assert.equal(
+      await executeResolveLeadIdForBooking(open.client, { companyId: "company-1" }),
+      null,
+    );
+  });
+
+  it("legacy executeCreateDemoBooking refuses lead-only and never creates a customer", async () => {
+    const { executeCreateDemoBooking } = await import("./adapters/scheduling-tool-ports.js");
+    let domainCalls = 0;
+    const bookingDomain = {
+      async createBooking() {
+        domainCalls += 1;
+        throw new Error("must not be called");
+      },
+    } as never;
+    const noClient = {
+      from() {
+        throw new Error("must not query before the identity gate");
+      },
+    } as never;
+    const leadOnly = await executeCreateDemoBooking(noClient, {} as never, bookingDomain, {
+      companyId: "company-1",
+      userId: "user-1",
+      leadId,
+      serviceId: "demo-1",
+      date: "2099-12-01",
+      slotStart: "10:00",
+    });
+    assert.equal(leadOnly.success, false);
+    assert.deepEqual(leadOnly.errors, ["lead_only_requires_product_demo"]);
+    const neither = await executeCreateDemoBooking(noClient, {} as never, bookingDomain, {
+      companyId: "company-1",
+      userId: "user-1",
+      serviceId: "demo-1",
+      date: "2099-12-01",
+      slotStart: "10:00",
+    });
+    assert.deepEqual(neither.errors, ["customer_or_lead_required"]);
+    assert.equal(domainCalls, 0);
+  });
+
+  it("product-demo bridge confirms lead-only with customerId null and rejects neither", async () => {
+    const { bridgeCreateDemoBooking } = await import("./adapters/product-demo-tool-bridge.js");
+    const confirms: Array<Record<string, unknown>> = [];
+    const bridge = {
+      queries: {},
+      commands: {
+        async confirmBooking(_ctx: unknown, input: Record<string, unknown>) {
+          confirms.push(input);
+          return {
+            id: "pdb-1",
+            confirmationNumber: "BK-000501",
+            status: "confirmed",
+            startAt: "2099-12-01T08:00:00.000Z",
+            endAt: "2099-12-01T08:30:00.000Z",
+            presenterUserId: "presenter-1",
+          };
+        },
+      },
+    } as never;
+
+    const ok = await bridgeCreateDemoBooking(bridge, {
+      companyId: "company-1",
+      userId: "user-1",
+      leadId,
+      slotId: "slot-1",
+      date: "2099-12-01",
+      slotStart: "10:00",
+      conversationId: "conv-1",
+    });
+    assert.equal(ok.success, true);
+    assert.equal(confirms[0]?.customerId, null);
+    assert.equal(confirms[0]?.leadId, leadId);
+
+    const rejected = await bridgeCreateDemoBooking(bridge, {
+      companyId: "company-1",
+      userId: "user-1",
+      slotId: "slot-1",
+      date: "2099-12-01",
+      slotStart: "10:00",
+    });
+    assert.equal(rejected.success, false);
+    assert.deepEqual(rejected.errors, ["customer_or_lead_required"]);
+    assert.equal(confirms.length, 1);
+  });
+});
+

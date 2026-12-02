@@ -95,6 +95,7 @@ export * from "./adapters/workflow-transfer-tool-ports.js";
 export * from "./tools/product-tool-definitions.js";
 export * from "./tools/product-agent-ports.js";
 export * from "./tools/catalog-search-language.js";
+export * from "./tools/arabic-dialect-lexicon.js";
 export * from "./tools/product-alias-search-flag.js";
 export * from "./tools/product-agent-tools.js";
 export * from "./tools/product-recommendation.js";

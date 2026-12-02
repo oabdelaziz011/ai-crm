@@ -157,6 +157,10 @@
   },
   "productDemos": {
     "subtitle": "verwalten Produkt demo offerings, work Tage, slots, und Buchungen.",
+    "tabs": {
+      "scheduling": "Demo-Planung",
+      "bookings": "Demo-Buchungen"
+    },
     "permissionDenied": "You do not have Berechtigung an anzeigen Produkt demo scheduling.",
     "manageDenied": "anzeigen only. Managing offerings und work Tage needs the demo scheduling verwalten Berechtigung.",
     "bookDenied": "anzeigen only. Confirming oder cancelling a Buchung needs the demo Buchung Berechtigung.",
@@ -220,6 +224,7 @@
       "6": "Samstag"
     },
     "scheduling": {
+      "pageHint": "So funktioniert die Seite: Demo-Angebot für ein Katalogprodukt anlegen, Präsentator zuweisen, Arbeitstage setzen, dann Slots erzeugen und veröffentlichen. Kunden und KI buchen nur veröffentlichte Slots. Guide/Assist auf dieser Seite kennen denselben Ablauf.",
       "createTitle": "erstellen offering",
       "product": "Produkt",
       "selectProduct": "auswählen Produkt…",
@@ -288,6 +293,7 @@
       "slotBlocked": "Zeitfenster blockiert"
     },
     "bookings": {
+      "pageHint": "So funktioniert die Seite: Produkt mit veröffentlichten Slots wählen, Tag und Uhrzeit setzen, dann Lead- oder Kundenbuchung bestätigen. Stornierung über die Liste. Planung muss Slots zuerst veröffentlichen. Guide/Assist verstehen diesen Buchungsablauf auf dieser Seite.",
       "bookTitle": "Buchen Sie eine Demo",
       "product": "Produkt",
       "selectProduct": "auswählen Produkt…",
@@ -513,6 +519,22 @@
           "name": "Angebote",
           "description": "Verkaufsangebote und Angebotsbereich.",
           "pagePurpose": "Angebote erstellen und verwalten, soweit erlaubt."
+        },
+        "quoteSendApprovals": {
+          "name": "Freigaben für Angebotsversand",
+          "description": "Menschlicher Freigabe-Posteingang für von der KI angeforderte Angebotsversände.",
+          "pagePurpose": "KI-Sendeanfragen prüfen, Angebot vorschauen, dann Live-Versand freigeben oder ablehnen. Erfordert quotes.send und verbundene Kanäle.",
+          "troubleshoot": {
+            "noAccess": "Sie benötigen quotes.send (und meist die Opportunities-Berechtigung), um Freigaben für Angebotsversand zu öffnen."
+          }
+        },
+        "productDemos": {
+          "name": "Produktdemos",
+          "description": "Produktdemo-Angebote, veröffentlichte Slots und Demo-Buchungen.",
+          "pagePurpose": "Angebote erstellen, Arbeitstage setzen, Slots veröffentlichen und Demos für Leads/Kunden buchen oder stornieren.",
+          "troubleshoot": {
+            "noAccess": "Sie benötigen product_demos.view für Produktdemos. Das Verwalten von Angeboten braucht product_demos.manage."
+          }
         },
         "settings": {
           "name": "Einstellungen",
@@ -4089,7 +4111,7 @@
         "calendar": "Kalender",
         "scheduling": "Terminplanung",
         "ticketSla": "Ticket-SLA",
-        "salesFollowUp": "Verkaufsverfolgung",
+        "salesFollowUp": "Verkauf & Produktvertrieb",
         "platformAi": "Plattform-KI"
       },
       "tickets": {
@@ -4116,8 +4138,8 @@
         }
       },
       "salesFollowUp": {
-        "title": "Automatisierung der Vertriebsnachverfolgung",
-        "subtitle": "Konfigurieren Sie verzögerte Folgenachrichten für berechtigte Leads. Deaktiviert, bis Sie es einschalten.",
+        "title": "Verkauf & Produktvertrieb",
+        "subtitle": "Bestellungen, Lieferung, Freigaben für Angebotsversand und Follow-up in der empfohlenen Reihenfolge einrichten.",
         "defaultOffHint": "Bestehende Unternehmen bleiben standardmäßig ausgeschaltet. Im Entwurfsmodus wird eine Nachricht zur Genehmigung vorbereitet. Automatisch wird nur gesendet, nachdem jede Berechtigungsprüfung bestanden wurde.",
         "enabled": "Aktivieren Sie die Automatisierung der Vertriebsnachverfolgung",
         "enabledHelp": "Wenn diese Option deaktiviert ist, sendet der Planer niemals eine Zustellung und fordert auch nie eine Zustellung an.",
@@ -4188,7 +4210,12 @@
         "saveFailed": "Die Einstellungen zur Verkaufsverfolgung konnten nicht gespeichert werden",
         "readOnly": "Um diese Einstellungen zu ändern, benötigen Sie „settings.edit“ oder „leads.manage“.",
         "openDraftsQueue": "Öffnen Sie den Posteingang für Folgeentwürfe",
-        "openDraftsQueueHelp": "Überprüfen, bearbeiten, genehmigen oder lehnen Sie KI-Entwürfe unter Leads → Follow-up-Entwürfe ab.",
+        "openDraftsQueueHelp": "Überprüfen, bearbeiten, genehmigen oder lehnen Sie KI-Entwürfe unter Einstellungen → Verkauf → Folgeentwürfe ab.",
+        "draftsHintTitle": "Wofür ist diese Seite?",
+        "draftsHintBody": "Von der KI geschriebene Follow-up-Nachrichten warten hier auf menschliche Prüfung, bevor der Kunde sie erhält.",
+        "draftsHintStep1": "Aktivieren Sie die Verkaufsverfolgung im Tab Follow-up und lassen Sie den Freigabemodus auf Entwurf.",
+        "draftsHintStep2": "Wenn ein Lead berechtigt ist, erstellt der Worker zur geplanten Zeit einen Entwurf.",
+        "draftsHintStep3": "Bearbeiten Sie den Text hier und wählen Sie Freigeben & senden, Neu planen oder Ablehnen. Freigeben nutzt den aktuellen Kanal des Leads.",
         "unconfiguredTitle": "Die Nachverfolgung ist noch nicht konfiguriert",
         "unconfiguredBody": "Für dieses Unternehmen wurden keine Nachverfolgungseinstellungen gespeichert, daher ist die Nachverfolgung deaktiviert. Nichts wird automatisch aktiviert. Überprüfen Sie die Optionen unten, aktivieren Sie dann die Option „Aktivieren“ und speichern Sie.",
         "disabledNotice": "Die Nachverfolgung wird als deaktiviert gespeichert. Es sind keine Nachverfolgungen geplant, bis Sie es aktivieren und speichern."
@@ -4196,10 +4223,19 @@
       "salesOrder": {
         "tabs": {
           "followUp": "Verkaufsverfolgung",
+          "drafts": "Folgeentwürfe",
           "orders": "Auftragsverwaltung",
           "delivery": "Lieferungseinstellungen",
           "workers": "Lieferfahrer",
-          "approvals": "Auftragsfreigaben"
+          "approvals": "Auftragsfreigaben",
+          "ordersOrdered": "1. Bestellverwaltung",
+          "deliveryOrdered": "2. Liefereinstellungen",
+          "workersOrdered": "3. Lieferboten",
+          "approvalsOrdered": "4. Bestellfreigaben",
+          "quoteApprovalsOrdered": "5. Freigaben für Angebotsversand",
+          "followUpOrdered": "6. Verkaufs-Follow-up",
+          "draftsOrdered": "7. Follow-up-Entwürfe",
+          "quoteApprovals": "Freigaben für Angebotsversand"
         },
         "save": "Auftragseinstellungen speichern",
         "saved": "Auftragseinstellungen gespeichert",
@@ -4325,7 +4361,16 @@
           "defaultReviewerHelp": "Optional. Wählen Sie einen aktiven Kollegen dieses Unternehmens als Standard-Auftragsprüfer.",
           "notify": "Benachrichtigungen für wartende Freigaben bevorzugen",
           "notifyHelp": "Speichert nur die Präferenz. Live-Benachrichtigungen sind in dieser Einstellungsphase nicht angebunden."
-        }
+        },
+        "setupOrderTitle": "Nutzen Sie die Tabs in dieser Reihenfolge",
+        "setupOrderBody": "Richten Sie den Produktvertrieb von links nach rechts ein. Beginnen Sie mit Bestellungen und Lieferung vor Follow-up oder Angebotsfreigaben.",
+        "setupOrderStep1": "Bestellverwaltung — KI-Auftragserfassung und Pflichtfelder aktivieren.",
+        "setupOrderStep2": "Liefereinstellungen — Zonen, Gebühren und ETA.",
+        "setupOrderStep3": "Lieferboten — wer Dispatch-Nachrichten erhält.",
+        "setupOrderStep4": "Bestellfreigaben — menschliche Freigabe neuer Bestellungen.",
+        "setupOrderStep5": "Freigaben für Angebotsversand — KI-Angebote vor dem Kunden freigeben.",
+        "setupOrderStep6": "Verkaufs-Follow-up — verzögerte Nachrichten nach Lead-Eignung.",
+        "setupOrderStep7": "Follow-up-Entwürfe — KI-Follow-up-Text vor dem Versand prüfen."
       },
       "security": {
         "changePassword": "Kennwort ändern",
@@ -16674,6 +16719,7 @@
   },
   "salesOrders": {
     "subtitle": "Prüfen Sie Verkaufsaufträge, Lieferdetails und Freigabestatus.",
+    "listHint": "Jede Produktzeile erscheint mit Menge als eigener Eintrag. Zeilen desselben Auftrags teilen Auftragsnummer und Kundendaten; öffnen Sie eine Zeile, um den gesamten Auftrag (Freigabe und Lieferung) zu verwalten.",
     "noPermission": "Sie benötigen die Berechtigung orders.view, um Verkaufsaufträge zu öffnen.",
     "emptyTitle": "Noch keine Verkaufsaufträge",
     "emptyBody": "Aufträge erscheinen hier, sobald sie für dieses Unternehmen erstellt wurden. KI-Auftragserstellung ist in dieser Phase nicht aktiviert.",
@@ -16693,6 +16739,9 @@
       "customer": "Kunde",
       "phone": "Telefon",
       "items": "Produkte / Positionen",
+      "product": "Produkt",
+      "quantity": "Menge",
+      "lineTotal": "Zeilensumme",
       "total": "Gesamt",
       "deliveryFee": "Liefergebühr",
       "payment": "Zahlung",
@@ -16700,14 +16749,19 @@
       "actions": "Aktionen"
     },
     "actions": {
-      "view": "Ansehen"
+      "view": "Ansehen",
+      "more": "Weitere Aktionen",
+      "changeStatus": "Status ändern",
+      "setStatus": "Status setzen: {{status}}",
+      "statusUpdated": "Status aktualisiert auf {{status}}",
+      "statusUpdateFailed": "Status konnte nicht aktualisiert werden"
     },
     "status": {
       "draft": "Entwurf",
       "pending_approval": "Freigabe ausstehend",
       "confirmed": "Bestätigt",
-      "processing": "In Bearbeitung",
-      "out_for_delivery": "Unterwegs",
+      "processing": "Erhalten – in Vorbereitung",
+      "out_for_delivery": "An Lieferung übergeben",
       "delivered": "Zugestellt",
       "cancelled": "Storniert"
     },
@@ -16730,33 +16784,45 @@
       "assignDeliveryHelp": "Wählen Sie einen Fahrer für diese Zone. WhatsApp erhält die Auftragsdaten.",
       "assignDeliveryNearDetails": "Die Zuweisung erfolgt hier, direkt neben den Lieferdetails dieses Auftrags.",
       "assignDeliverySelect": "Lieferfahrer",
-      "assignDeliveryEmpty": "Keine aktiven Fahrer für diese Zone.",
+      "assignDeliveryEmpty": "Keine aktiven Lieferfahrer für dieses Unternehmen.",
+      "assignDeliveryFallbackHint": "Keine Fahrer für diese Zone hinterlegt. Es werden alle aktiven Firmenfahrer angezeigt, damit Zuweisung und Neuzuweisung möglich bleiben.",
       "assignDeliverySuccess": "Zugewiesen an {{name}}",
       "assignDeliveryNotifyOk": "WhatsApp-Benachrichtigung gesendet.",
       "assignDeliveryNotifyFailed": "Zugewiesen, aber WhatsApp fehlgeschlagen: {{error}}",
       "assignmentPendingTitle": "Zuweisung ausstehend",
       "notifyStatus": "Benachrichtigungsstatus: {{status}}",
       "notifyStatusValue": {
-        "none": "keine",
-        "pending": "ausstehend",
-        "sent": "gesendet",
-        "failed": "fehlgeschlagen"
+        "none": "Keine",
+        "pending": "Ausstehend",
+        "sent": "Gesendet",
+        "failed": "Fehlgeschlagen",
+        "skipped": "Übersprungen",
+        "dry_run": "Trockenlauf"
       },
       "assignmentModeValue": {
         "manual": "Manuell",
         "ai": "Automatisch"
       },
+      "assignmentModeApplied": "Zuweisungsmodus: {{mode}}",
+      "noDeliveryAssigned": "Lieferfahrer: noch nicht zugewiesen",
       "retryNotify": "WhatsApp erneut senden",
       "retryNotifyOk": "WhatsApp erneut gesendet",
       "retryNotifyFailed": "WhatsApp-Retry fehlgeschlagen",
       "retryNotifySkipped": "Benachrichtigung bereits gesendet",
+      "partialCancel": "Artikel stornieren",
+      "partialCancelReduce": "Menge reduzieren",
+      "partialCancelSuccess": "Artikel aktualisiert",
+      "partialCancelFailed": "Artikel konnten nicht aktualisiert werden",
+      "partialCancelConfirm": "Ausgewählte Artikel entfernen/reduzieren und den Kunden benachrichtigen?",
       "reassignTitle": "Lieferfahrer neu zuweisen",
-      "reassignHelp": "Ersetzt den aktuellen Fahrer. Bestätigung und Grund sind erforderlich.",
+      "reassignHelp": "Wählen Sie einen bestimmten Lieferfahrer, bestätigen Sie und geben Sie einen Grund an.",
+      "reassignEmpty": "Keine anderen aktiven Lieferfahrer für die Neuzuweisung verfügbar.",
       "reassignReasonPlaceholder": "Grund für die Neuzuweisung",
       "reassignConfirm": "Ich bestätige den Austausch des aktuellen Lieferfahrers",
       "reassign": "Neu zuweisen",
       "reassignSuccess": "Neu zugewiesen an {{name}}",
       "assignmentHistory": "Zuweisungshistorie",
+      "noAssignmentHistory": "Noch keine Lieferzuweisungen vorhanden.",
       "assignmentOutcome": {
         "assigned": "Zugewiesen",
         "reassigned": "Neu zugewiesen",
@@ -16766,6 +16832,10 @@
       "assignedBy": "Von {{name}}",
       "assignedWorker": "Lieferfahrer: {{name}}",
       "etaSnapshot": "ETA: {{min}}–{{max}} {{unit}}",
+      "etaUnit": {
+        "hours": "Stunden",
+        "days": "Tage"
+      },
       "secondaryPhone": "Zweite Nummer: {{phone}}",
       "actionFailed": "Aktion fehlgeschlagen",
       "customer": "Kunde",
@@ -16774,9 +16844,10 @@
       "paymentStatus": "Zahlungsstatus: {{status}}",
       "humanApprovalRequired": "Menschliche Freigabe vor Bestätigung erforderlich.",
       "humanApprovalOff": "Für diesen Auftrag ist keine menschliche Freigabe erforderlich.",
-      "attribution": "Zuordnung",
+      "attribution": "Quelle & Zuweisung",
       "aiEmployee": "KI-Mitarbeiter: {{id}}",
       "salesperson": "Verkäufer: {{id}}",
+      "originatingLead": "Ursprünglicher Lead: {{id}}",
       "sourceChannel": "Quelle: {{channel}}",
       "preferredLanguage": "Sprache: {{lang}}",
       "delivery": "Lieferung",
@@ -16792,13 +16863,52 @@
       "noConversation": "Kein zugehöriger Chat verknüpft.",
       "statusHistory": "Statusverlauf",
       "noHistory": "Noch kein Statusverlauf vorhanden.",
+      "whatsappTemplatesBlockedTitle": "WhatsApp-Benachrichtigungen eingeschränkt",
+      "whatsappTemplatesBlockedHint": "Freigabe und Zuweisung funktionieren weiterhin. Proaktive WhatsApp-Benachrichtigungen bleiben aus, bis Vorlagen unter Einstellungen → WhatsApp → Nachrichtenvorlagen APPROVED sind. Der KI-Chat ist nicht betroffen.",
+      "tabs": {
+        "overview": "Übersicht",
+        "actionLog": "Aktionsprotokoll"
+      },
+      "actionLogHint": "Jeder Statuswechsel, jede Lieferzuweisung/-neuzuweisung und jedes Storno-Ereignis für diesen Auftrag.",
+      "cancellation": {
+        "title": "Stornierung",
+        "source": "Quelle",
+        "reason": "Grund",
+        "previousStatus": "Vorheriger Status",
+        "workerNotify": "Fahrer-WhatsApp",
+        "customerNotify": "Kundenbenachrichtigung",
+        "requestStatus": "Anfragestatus",
+        "requestedAt": "Angefragt am",
+        "decidedBy": "Entschieden von",
+        "decisionReason": "Entscheidungsgrund (optional)",
+        "approve": "Stornierung freigeben",
+        "reject": "Stornierung ablehnen",
+        "sourceValue": {
+          "customer": "Kunde",
+          "employee": "Mitarbeiter",
+          "system": "System"
+        },
+        "requestStatusValue": {
+          "pending": "Ausstehend",
+          "approved": "Freigegeben",
+          "rejected": "Abgelehnt"
+        }
+      },
       "notes": {
         "createdByAi": "Von der KI nach ausdrücklicher Kundenbestätigung erstellt",
+        "orderCreated": "Verkaufsauftrag erstellt",
         "approvedByHuman": "Freigegeben von {{name}}",
         "rejectedByHuman": "Abgelehnt von {{name}}",
         "approvedByHumanFallback": "Von einem menschlichen Prüfer freigegeben",
-        "rejectedByHumanFallback": "Von einem menschlichen Prüfer abgelehnt"
-      }
+        "rejectedByHumanFallback": "Von einem menschlichen Prüfer abgelehnt",
+        "assignedDelivery": "Lieferfahrer {{name}} zugewiesen ({{mode}})",
+        "reassignedDelivery": "Lieferung neu zugewiesen an {{name}} ({{mode}}). Grund: {{reason}}",
+        "assignmentPending": "Zuweisung ausstehend: {{reason}}",
+        "statusSet": "Status auf {{status}} gesetzt"
+      },
+      "whatsappEvolutionNotReady": "Evolution WhatsApp ist verbunden, aber noch nicht open ({{state}}). QR erneut scannen unter Einstellungen → WhatsApp → Evolution.",
+      "whatsappEvolutionActiveHint": "Bestellbenachrichtigungen nutzen den aktiven Evolution-WhatsApp-Pfad (Freitext, keine Meta-Vorlagen).",
+      "whatsappEvolutionNotReadyTitle": "Evolution WhatsApp nicht bereit"
     },
     "paymentStatus": {
       "unpaid": "Unbezahlt",
@@ -16848,6 +16958,7 @@
     "sendRequests": {
       "title": "Freigaben für Angebotsversand",
       "subtitle": "Von der KI angeforderte Angebote werden mit quotes.send gesendet und warten auf einen Menschen. Die Genehmigung liefert nur über den vorhandenen Sendedienst.",
+      "pageHint": "So funktioniert die Seite: Ein KI-Mitarbeiter kann einen Angebotsversand anfordern (request_send_quote), sendet aber nie allein. Ein Mensch mit quotes.send prüft, zeigt die Vorschau und wählt Genehmigen & senden (Live-Kanal) oder Ablehnen. E-Mail/WhatsApp müssen verbunden und geeignet sein. Guide/Assist kennen diesen Freigabe-Posteingang.",
       "empty": "Keine ausstehenden KI-Sendeanfragen für dieses Unternehmen.",
       "refresh": "Aktualisieren",
       "backToQuotes": "Zurück zu Zitaten",
@@ -16876,7 +16987,17 @@
         "pending_human_approval": "Genehmigung ausstehend",
         "sent": "Gesendet",
         "failed": "Senden fehlgeschlagen"
-      }
+      },
+      "hintTitle": "So funktioniert diese Seite",
+      "hintBody": "Dies ist der einzige Posteingang, in dem von der KI angeforderte Angebotsversande auf einen Menschen warten. Die KI sendet nie allein.",
+      "uniqueInbox": "Nur diese Seite freigibt KI-Angebotsversand. Manueller Versand aus dem Angebot nutzt weiterhin quotes.send, aber KI muss hierher.",
+      "hintStep1": "Die KI erstellt einen Angebotsentwurf und ruft request_send_quote auf — das stellt nur eine Freigabe in die Warteschlange.",
+      "hintStep2": "Ein Teammitglied mit quotes.send öffnet diese Seite, prüft die Vorschau und wählt Genehmigen & senden oder Ablehnen.",
+      "hintStep3": "Genehmigen nutzt den bestehenden Live-Sendedienst (E-Mail/WhatsApp). Kanäle müssen verbunden und geeignet sein.",
+      "tryTitle": "So testen Sie es",
+      "tryStep1": "Aktives Produkt im Katalog anlegen und einen veröffentlichten KI-Mitarbeiter an WhatsApp oder Webchat binden.",
+      "tryStep2": "Als Kunde ein Angebot zu dem Produkt anfragen. Die KI erstellt den Entwurf und fordert den Versand an — ohne selbst zu senden.",
+      "tryStep3": "Diesen Tab aktualisieren. Genehmigen & senden (oder Ablehnen). Leere Liste = noch keine ausstehende KI-Sendeanfrage."
     },
     "subtitle": "Kommerzielle Angebote, verknüpft mit Opportunities und dem Produktkatalog.",
     "createFromOpportunity": "Angebot erstellen",

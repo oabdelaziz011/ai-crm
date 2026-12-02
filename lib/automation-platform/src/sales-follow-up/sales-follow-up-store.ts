@@ -25,6 +25,7 @@ type SettingsRow = {
   stop_on_closed_request: boolean | null;
   stop_on_reassignment: boolean | null;
   company_daily_limit: number | null;
+  min_seconds_between_outbound: number | null;
 };
 
 export function mapSalesFollowUpSettingsRow(row: SettingsRow | null): SalesFollowUpSettings {
@@ -47,6 +48,7 @@ export function mapSalesFollowUpSettingsRow(row: SettingsRow | null): SalesFollo
     stopOnClosedRequest: row.stop_on_closed_request !== false,
     stopOnReassignment: row.stop_on_reassignment !== false,
     companyDailyLimit: row.company_daily_limit ?? undefined,
+    minSecondsBetweenOutbound: row.min_seconds_between_outbound ?? undefined,
   });
 }
 
@@ -69,6 +71,7 @@ export function salesFollowUpSettingsToRow(companyId: string, settings: SalesFol
     stop_on_closed_request: normalized.stopOnClosedRequest,
     stop_on_reassignment: normalized.stopOnReassignment,
     company_daily_limit: normalized.companyDailyLimit,
+    min_seconds_between_outbound: normalized.minSecondsBetweenOutbound,
     updated_at: new Date().toISOString(),
   };
 }

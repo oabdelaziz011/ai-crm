@@ -287,11 +287,12 @@ const CREATE_DEMO_BOOKING_LLM: LlmFunctionToolDefinition = {
   function: {
     name: "create_demo_booking",
     description:
-      "Book a sales demo once the demo service, date, and start time are known. Do not ask for or invent a customer id, time, or confirmation number — the server uses the trusted customer. resourceId is optional. Call once. After success, a human continues and you stop selling. If booking or handoff is unconfirmed, say so and do not book again. Do not use create_booking for demos.",
+      "Book a sales demo once the demo service, date, and start time are known. Do not ask for or invent a customer id, lead id, time, or confirmation number — the server uses the trusted conversation customer, or the conversation's CRM lead when no customer exists yet. Never call create_customer just to book a demo. resourceId is optional. Call once. After success, a human continues and you stop selling. If booking or handoff is unconfirmed, say so and do not book again. Do not use create_booking for demos.",
     parameters: {
       type: "object",
       properties: {
         customerId: { type: "string", description: "Omit. The server uses the trusted conversation customer." },
+        leadId: { type: "string", description: "Omit. The server uses the trusted conversation lead when there is no customer." },
         serviceId: { type: "string", description: "Sales demo service id from list_demo_types" },
         resourceId: { type: "string", description: "Optional; auto-assigned when omitted" },
         date: { type: "string", description: "Calendar date YYYY-MM-DD resolved from the supplied current date. Ask if missing. Do not guess a year." },
@@ -506,11 +507,14 @@ const SEARCH_PRODUCTS_LLM = {
   function: {
     name: "search_products",
     description:
-      "REQUIRED before stating a published price, exact specification, availability, or comparison. Read-only search of this company's active catalog. Do not answer those facts from earlier prompt text. General company knowledge that is not a current catalog fact does not need this tool. Returns at most 5 matches. Only describe returned products. If price.status is not_listed, tell the customer the price is not confirmed — never show not_listed or the words Not listed, and never call it free. Never claim stock, variants, warranty, delivery, or discounts.",
+      "REQUIRED before stating a published price, exact specification, availability, or comparison. Read-only search of this company's active catalog. Do not answer those facts from earlier prompt text. General company knowledge that is not a current catalog fact does not need this tool. Returns at most 5 matches. Only describe returned products. If price.status is not_listed, tell the customer the price is not confirmed — never show not_listed or the words Not listed, and never call it free. Never claim stock, variants, warranty, delivery, or discounts. Pass a short product query (name, brand, SKU, or product type). Strip buying filler (عايز/اشتري/want/buy). If nothing matches, say it is not in the catalog — never invent products.",
     parameters: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Product name, SKU, brand, or keywords from the customer's message" },
+        query: {
+          type: "string",
+          description: "Short product name, brand, SKU, or type from the customer — not the full chat sentence",
+        },
         categoryId: { type: "string", description: "Optional category id returned by a previous search_products result" },
         limit: { type: "number", description: "Maximum results (1-5, default 5)" },
       },

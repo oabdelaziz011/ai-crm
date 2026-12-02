@@ -22,6 +22,8 @@ export type SalesFollowUpSettings = {
   stopOnClosedRequest: boolean;
   stopOnReassignment: boolean;
   companyDailyLimit: number;
+  /** Min seconds between successful WhatsApp follow-up sends for this company (Meta pacing). */
+  minSecondsBetweenOutbound: number;
 };
 
 export type SalesFollowUpOutcome = "scheduled" | "sent" | "draft" | "skipped" | "failed" | "cancelled" | "retried";
@@ -77,6 +79,7 @@ export const DEFAULT_SALES_FOLLOW_UP_SETTINGS: SalesFollowUpSettings = {
   stopOnClosedRequest: true,
   stopOnReassignment: true,
   companyDailyLimit: 50,
+  minSecondsBetweenOutbound: 60,
 };
 
 /**
@@ -122,6 +125,12 @@ export function normalizeSalesFollowUpSettings(value: Partial<SalesFollowUpSetti
     stopOnClosedRequest: input.stopOnClosedRequest !== false,
     stopOnReassignment: input.stopOnReassignment !== false,
     companyDailyLimit: clampInt(input.companyDailyLimit, 1, 500, DEFAULT_SALES_FOLLOW_UP_SETTINGS.companyDailyLimit),
+    minSecondsBetweenOutbound: clampInt(
+      input.minSecondsBetweenOutbound,
+      0,
+      600,
+      DEFAULT_SALES_FOLLOW_UP_SETTINGS.minSecondsBetweenOutbound,
+    ),
   };
 }
 

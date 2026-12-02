@@ -5,6 +5,7 @@
  */
 
 import {
+  isSalesDemoToolKey,
   isToolMappedInCapabilityCatalog,
   resolveRequiredFeatureCodesForTool,
 } from "./ai-employee-capability-catalog.js";
@@ -94,14 +95,29 @@ export async function evaluateCommercialToolAccess(
     return { allowed: false, denialReason: "UNMAPPED_TOOL" };
   }
 
-  for (const featureCode of required) {
-    let enabled = false;
+  async function featureOn(featureCode: string): Promise<boolean> {
     try {
-      enabled = await input.isFeatureEnabled(companyId, featureCode);
+      return await input.isFeatureEnabled(companyId, featureCode);
     } catch {
+      return false;
+    }
+  }
+
+  // Sales demos: ai_employee + (bookings OR opportunities).
+  if (isSalesDemoToolKey(toolKey)) {
+    if (!(await featureOn("ai_employee"))) {
       return { allowed: false, denialReason: "FEATURE_NOT_ENTITLED" };
     }
-    if (!enabled) {
+    const bookingsOn = await featureOn("bookings");
+    const opportunitiesOn = await featureOn("opportunities");
+    if (!bookingsOn && !opportunitiesOn) {
+      return { allowed: false, denialReason: "FEATURE_NOT_ENTITLED" };
+    }
+    return { allowed: true };
+  }
+
+  for (const featureCode of required) {
+    if (!(await featureOn(featureCode))) {
       return { allowed: false, denialReason: "FEATURE_NOT_ENTITLED" };
     }
   }

@@ -46,6 +46,20 @@ export function mapLeadRecordToReadModel(
       ? (full.metadata as Record<string, unknown>)
       : undefined;
   const aiStatus = metadata ? toAiStatusDto(readAiCapture(metadata)) : undefined;
+  const productInterest =
+    metadata?.productInterest && typeof metadata.productInterest === "object"
+      ? (metadata.productInterest as Record<string, unknown>)
+      : null;
+  const productInterestNameFromMeta = productInterest?.productName
+    ? String(productInterest.productName).trim()
+    : "";
+  // List endpoints return LeadSummary (metadata stripped) — use the projected field.
+  const productInterestNameFromSummary =
+    "productInterestName" in record && typeof record.productInterestName === "string"
+      ? record.productInterestName.trim()
+      : "";
+  const productInterestName =
+    productInterestNameFromMeta || productInterestNameFromSummary || null;
 
   return Object.freeze({
     id: record.id,
@@ -55,6 +69,7 @@ export function mapLeadRecordToReadModel(
     email: "email" in full ? (full.email ?? null) : null,
     phone: "phone" in full ? (full.phone ?? null) : null,
     companyName: "companyName" in full ? (full.companyName ?? null) : null,
+    productInterestName,
     ownerId,
     owner: ownerId ? labels.owner : null,
     stageId: record.stageId,

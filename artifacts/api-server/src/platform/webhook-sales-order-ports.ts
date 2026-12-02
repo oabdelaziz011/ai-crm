@@ -13,6 +13,16 @@ import i18next from "i18next";
 import { WhatsAppRenderer } from "@login-app/lib/notifications/providers/whatsapp/renderer/whatsapp-renderer";
 import { createWhatsAppProvider } from "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-provider";
 import { createWhatsAppMessagesCommercialPort } from "./whatsapp-messages-commercial-adapter.js";
+import { resolveWhatsAppProviderTransport } from "./resolve-whatsapp-provider-transport.js";
+
+async function createCompanyWhatsAppProvider(client: SupabaseClient, companyId: string) {
+  const t = i18next.getFixedT("en", "common");
+  const renderer = WhatsAppRenderer.fromI18n(t);
+  const transport = await resolveWhatsAppProviderTransport(client, companyId);
+  return createWhatsAppProvider(client, transport, renderer, {
+    whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
+  });
+}
 
 export function createWebhookSalesOrderPorts(
   client: SupabaseClient,
@@ -59,15 +69,7 @@ export function createWebhookSalesOrderPorts(
           };
         }
 
-        const t = i18next.getFixedT("en", "common");
-        const renderer = WhatsAppRenderer.fromI18n(t);
-        const { resolveWhatsAppProviderTransport } = await import(
-          "./resolve-whatsapp-provider-transport.js"
-        );
-        const transport = await resolveWhatsAppProviderTransport(client, input.companyId);
-        const provider = createWhatsAppProvider(client, transport, renderer, {
-          whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
-        });
+        const provider = await createCompanyWhatsAppProvider(client, input.companyId);
         const { data: orderRow } = await client
           .from("sales_orders")
           .select("order_number, customer_name")
@@ -147,25 +149,32 @@ export function createWebhookSalesOrderPorts(
         const { buildCustomerOrderStatusMessage } = await import(
           "@login-app/lib/sales-orders/sales-order-customer-status-notify.js"
         );
+        const { buildBookingCompleteCustomerMessageLocalized } = await import(
+          "@login-app/lib/sales-orders/sales-order-whatsapp-copy.js"
+        );
         const { customerStatusToWhatsAppPurpose } = await import(
           "@login-app/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates.js"
         );
         const name = input.customerName.trim() || "there";
-        const message = buildCustomerOrderStatusMessage({
-          orderNumber: input.orderNumber,
-          status: input.status,
-          customerName: name,
-        });
+        const lang = input.preferredLanguage ?? null;
+        const message =
+          (input.status === "pending_approval" || input.status === "confirmed") && input.etaText
+            ? buildBookingCompleteCustomerMessageLocalized({
+                orderNumber: input.orderNumber,
+                customerName: name,
+                etaText: input.etaText,
+                language: lang,
+                paymentMethod: "COD",
+              })
+            : buildCustomerOrderStatusMessage({
+                orderNumber: input.orderNumber,
+                status: input.status,
+                customerName: name,
+                language: lang,
+                etaText: input.etaText,
+              });
         const purpose = customerStatusToWhatsAppPurpose(String(input.status));
-        const t = i18next.getFixedT("en", "common");
-        const renderer = WhatsAppRenderer.fromI18n(t);
-        const { resolveWhatsAppProviderTransport } = await import(
-          "./resolve-whatsapp-provider-transport.js"
-        );
-        const transport = await resolveWhatsAppProviderTransport(client, input.companyId);
-        const provider = createWhatsAppProvider(client, transport, renderer, {
-          whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
-        });
+        const provider = await createCompanyWhatsAppProvider(client, input.companyId);
 
         let result;
         if (sessionWindowOpen) {

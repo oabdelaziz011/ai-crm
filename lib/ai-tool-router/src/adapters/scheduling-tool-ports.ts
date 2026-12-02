@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isOpenLeadLifecycle } from "@workspace/lead-platform";
 import {
   buildEmptyAvailabilityResult,
   getNextAvailableSlot,
@@ -1055,6 +1056,38 @@ export async function executeResolveCustomerIdForBooking(
   return null;
 }
 
+/**
+ * Trusted Lead for a conversation (leads.conversation_id, same company, open lifecycle).
+ * Never creates a Lead or Customer. A model-supplied candidate is honoured only when it is
+ * that same lead — any other id resolves to null.
+ */
+export async function executeResolveLeadIdForBooking(
+  client: SupabaseClient,
+  input: {
+    companyId: string;
+    conversationId?: string;
+    candidate?: string;
+  },
+): Promise<string | null> {
+  const conversationId = input.conversationId?.trim();
+  if (!conversationId) return null;
+  const { data, error } = await client
+    .from("leads")
+    .select("id, lifecycle_status")
+    .eq("company_id", input.companyId)
+    .eq("conversation_id", conversationId)
+    .is("deleted_at", null)
+    .order("updated_at", { ascending: false })
+    .limit(10);
+  if (error) throw new Error(error.message);
+  const open = (data ?? []).find((row) => isOpenLeadLifecycle(String(row.lifecycle_status ?? "")));
+  if (!open) return null;
+  const leadId = String(open.id);
+  const candidate = input.candidate?.trim();
+  if (candidate && candidate.toLowerCase() !== leadId.toLowerCase()) return null;
+  return leadId;
+}
+
 function isBookingDomainError(error: unknown): error is { codes: string[]; name: string } {
   return (
     typeof error === "object" &&
@@ -1228,7 +1261,8 @@ export async function executeCreateDemoBooking(
   input: {
     companyId: string;
     userId: string;
-    customerId: string;
+    customerId?: string;
+    leadId?: string;
     serviceId: string;
     resourceId?: string;
     date: string;
@@ -1239,6 +1273,19 @@ export async function executeCreateDemoBooking(
     source?: CreateBookingInput["source"];
   },
 ): Promise<CreateBookingResult> {
+  // Legacy scheduling_bookings requires a CRM Customer. Lead-only demos use the product-demo
+  // bridge; this path never creates a Customer on the caller's behalf.
+  if (!input.customerId?.trim()) {
+    return {
+      success: false,
+      errors: [input.leadId?.trim() ? "lead_only_requires_product_demo" : "customer_or_lead_required"],
+      message: input.leadId?.trim()
+        ? "Lead-only demo booking requires the product demo scheduling bridge."
+        : "customerId or leadId is required to book a demo.",
+      customerFacingMessage: "حجز عرض المنتج غير متاح حالياً.",
+    };
+  }
+  const customerId = input.customerId.trim();
   const kind = await assertSalesDemoService(client, input.companyId, input.serviceId);
   if (!kind.ok) {
     return {
@@ -1301,7 +1348,7 @@ export async function executeCreateDemoBooking(
   try {
     const result = await bookingDomain.createBooking({
       companyId: input.companyId,
-      customerId: input.customerId,
+      customerId,
       resourceId,
       serviceId: input.serviceId,
       date: input.date,
@@ -2312,6 +2359,9 @@ export function createSchedulingToolPorts(
     resolveCustomerIdForBooking(input) {
       return executeResolveCustomerIdForBooking(client, input);
     },
+    resolveLeadIdForBooking(input) {
+      return executeResolveLeadIdForBooking(client, input);
+    },
     searchBookings(input) {
       return executeSearchBookings(client, input);
     },
@@ -2381,6 +2431,7 @@ export function createSchedulingToolPorts(
             companyId: input.companyId,
             userId: input.userId,
             customerId: input.customerId,
+            leadId: input.leadId,
             serviceId: input.serviceId,
             resourceId: input.resourceId,
             date: input.date,

@@ -30,7 +30,7 @@ export function ProductImageEditor({
   const upload = async (files: FileList | null) => {
     if (!files?.length || locked) return;
     const room = PRODUCT_PHOTO_LIMIT - photos.length;
-    const nextFiles = [...files].filter((file) => ACCEPTED.includes(file.type)).slice(0, room);
+    const nextFiles = Array.from(files).filter((file) => ACCEPTED.includes(file.type)).slice(0, room);
     if (!nextFiles.length) {
       toast({ title: t("products.images.type"), variant: "destructive" });
       return;

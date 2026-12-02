@@ -27,13 +27,21 @@ const DEMO_AGENT_PERMISSIONS: ReadonlySet<string> = new Set([
   LEAD_PERMISSIONS.manage,
 ]);
 
-/** A failed or customer-less booking must not move the lead. */
+/**
+ * A failed booking, or one with neither a Customer nor a Lead, must not move the lead.
+ * Lead-only bookings (no Customer) sync via the explicit leadId.
+ */
 export function demoBookingShouldSyncCrm(input: {
   success?: boolean;
   bookingId?: string | null;
   customerId?: string | null;
+  leadId?: string | null;
 }): boolean {
-  return input.success === true && Boolean(input.bookingId) && Boolean(input.customerId);
+  return (
+    input.success === true &&
+    Boolean(input.bookingId) &&
+    (Boolean(input.customerId?.trim()) || Boolean(input.leadId?.trim()))
+  );
 }
 
 export type SalesDemoCrmLifecycleResult = {
@@ -78,6 +86,28 @@ async function findOpenLeadForCustomer(
         conversation_id: open.conversation_id ? String(open.conversation_id) : null,
       }
     : null;
+}
+
+async function findOpenLeadById(
+  client: SupabaseClient,
+  companyId: string,
+  leadId: string,
+): Promise<{ id: string; lifecycle_status: string; pipeline_id: string; conversation_id: string | null } | null> {
+  const { data, error } = await client
+    .from("leads")
+    .select("id, lifecycle_status, pipeline_id, conversation_id")
+    .eq("company_id", companyId)
+    .eq("id", leadId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || !isOpenLeadLifecycle(String(data.lifecycle_status ?? ""))) return null;
+  return {
+    id: String(data.id),
+    lifecycle_status: String(data.lifecycle_status ?? "new"),
+    pipeline_id: String(data.pipeline_id),
+    conversation_id: data.conversation_id ? String(data.conversation_id) : null,
+  };
 }
 
 async function findOpenLeadForConversation(
@@ -244,7 +274,10 @@ export async function syncSalesDemoBookingToCrm(
   input: {
     companyId: string;
     userId: string;
-    customerId: string;
+    /** Optional: lead-only demos have no Customer. Never created here. */
+    customerId?: string | null;
+    /** Explicit (trusted) lead from the booking; preferred over conversation/customer lookup. */
+    leadId?: string | null;
     bookingId: string;
     conversationId?: string | null;
   },
@@ -253,10 +286,15 @@ export async function syncSalesDemoBookingToCrm(
   const platform = platformFactory(client);
   const ctx = buildCtx(input.userId, input.companyId);
 
-  let leadRow =
-    (input.conversationId
-      ? await findOpenLeadForConversation(client, input.companyId, input.conversationId)
-      : null) ?? (await findOpenLeadForCustomer(client, input.companyId, input.customerId));
+  const customerId = input.customerId?.trim() || null;
+  const explicitLeadId = input.leadId?.trim() || null;
+  // An explicit lead is authoritative: never fall back to a different lead for the same chat.
+  const leadRow = explicitLeadId
+    ? await findOpenLeadById(client, input.companyId, explicitLeadId)
+    : ((input.conversationId
+        ? await findOpenLeadForConversation(client, input.companyId, input.conversationId)
+        : null) ??
+      (customerId ? await findOpenLeadForCustomer(client, input.companyId, customerId) : null));
 
   if (!leadRow) {
     logger.info(
@@ -465,8 +503,10 @@ export async function syncSalesDemoBookingCancelledToCrm(
     }
   }
   if (!leadId) {
-    const open =
-      (await findOpenLeadForCustomer(client, input.companyId, ctxBooking.customerId)) ?? null;
+    // Lead-only bookings have no Customer — never query by an empty customer id.
+    const open = ctxBooking.customerId
+      ? ((await findOpenLeadForCustomer(client, input.companyId, ctxBooking.customerId)) ?? null)
+      : null;
     if (!open) {
       return {
         ok: true,
@@ -580,7 +620,8 @@ export async function syncSalesDemoBookingRescheduledToCrm(
     {
       companyId: input.companyId,
       userId: input.userId,
-      customerId: ctxBooking.customerId,
+      customerId: ctxBooking.customerId || null,
+      leadId: ctxBooking.leadId,
       bookingId: input.bookingId,
       conversationId: input.conversationId ?? null,
     },

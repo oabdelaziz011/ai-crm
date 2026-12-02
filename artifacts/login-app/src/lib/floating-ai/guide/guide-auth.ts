@@ -7,9 +7,9 @@ import {
   isDashboardRoutePermitted,
   type CommercialFeatureEnabledLookup,
   type DashboardRouteDefinition,
-  type DashboardSectionId,
   type PlatformFeatureEnabledLookup,
 } from "@/config/dashboard-route-registry";
+import type { DashboardSectionId } from "@/config/dashboard-section-ids";
 import {
   getGuideTaskRequirement,
   type GuideTaskId,

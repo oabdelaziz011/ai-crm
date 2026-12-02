@@ -675,7 +675,7 @@ export function Product360Workspace({
               </TabsList>
 
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 lg:px-8">
-                <TabsContent value="overview" className="mt-0 space-y-4">
+                <TabsContent value="overview" className="mt-0 space-y-4 text-start" dir={i18n.dir()}>
                   <ProductImageEditor
                     urls={product.imageUrls}
                     disabled={!canEdit || commands.update.isPending}
@@ -747,7 +747,7 @@ export function Product360Workspace({
                           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                             {t("products.fields.description")}
                           </p>
-                          <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-foreground">
+                          <p className="whitespace-pre-wrap text-start text-[14px] leading-relaxed text-foreground" dir={i18n.dir()}>
                             {product.description?.trim()
                               ? product.description
                               : t("products.workspace.noDescription")}
@@ -784,7 +784,15 @@ export function Product360Workspace({
                           ).map(([label, value]) => (
                             <div key={label} className="rounded-xl border border-border/60 px-3 py-2.5 text-start">
                               <dt className="m-0 text-[11px] font-medium text-muted-foreground">{label}</dt>
-                              <dd className="m-0 mt-1 text-[14px] font-medium break-words">{value}</dd>
+                              <dd className="m-0 mt-1 text-start text-[14px] font-medium break-words">
+                                {label === t("products.workspace.sku") ? (
+                                  <span dir="ltr" className="inline-block">
+                                    {value}
+                                  </span>
+                                ) : (
+                                  value
+                                )}
+                              </dd>
                             </div>
                           ))}
                         </dl>
@@ -971,7 +979,7 @@ export function Product360Workspace({
                   )}
                 </TabsContent>
 
-                <TabsContent value="pricing" className="mt-0 space-y-4">
+                <TabsContent value="pricing" className="mt-0 space-y-4 text-start" dir={i18n.dir()}>
                   <section className="rounded-xl border border-border/60 p-4">
                     <h3 className="text-[12px] font-semibold text-muted-foreground">
                       {t("products.workspace.pricing.global")}
@@ -1089,7 +1097,7 @@ export function Product360Workspace({
                   </section>
                 </TabsContent>
 
-                <TabsContent value="availability" className="mt-0">
+                <TabsContent value="availability" className="mt-0 text-start" dir={i18n.dir()}>
                   <EnterpriseEmptyState
                     compact
                     icon={<Package className="size-6" aria-hidden />}
@@ -1098,7 +1106,7 @@ export function Product360Workspace({
                   />
                 </TabsContent>
 
-                <TabsContent value="documents" className="mt-0">
+                <TabsContent value="documents" className="mt-0 text-start" dir={i18n.dir()}>
                   {product.documentUrls.length ? (
                     <ul className="space-y-2 text-[13px]">
                       {product.documentUrls.map((url) => (
@@ -1119,7 +1127,7 @@ export function Product360Workspace({
                   )}
                 </TabsContent>
 
-                <TabsContent value="ai" className="mt-0 space-y-3">
+                <TabsContent value="ai" className="mt-0 space-y-3 text-start" dir={i18n.dir()}>
                   {(
                     [
                       ["marketsTitle", "marketsBody"],
@@ -1138,7 +1146,7 @@ export function Product360Workspace({
                   ))}
                 </TabsContent>
 
-                <TabsContent value="audit" className="mt-0">
+                <TabsContent value="audit" className="mt-0 text-start" dir={i18n.dir()}>
                   {(data?.history ?? []).length ? (
                     <div className="overflow-x-auto rounded-lg border border-border/60">
                       <table className="w-full min-w-[520px] text-start text-[13px] [&_td]:text-start [&_th]:text-start">

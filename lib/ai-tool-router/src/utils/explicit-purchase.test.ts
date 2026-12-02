@@ -27,4 +27,18 @@ describe("explicit purchase identity", () => {
     assert.equal(messageHasExplicitPurchase(["عايز اعرف سعر السماعات"]), false);
     assert.equal(messageHasExplicitPurchase(["Please prepare a quote for one widget"]), true);
   });
+
+  it("treats Egyptian and Gulf buy / quote asks as explicit purchase", () => {
+    for (const text of ["عايز اشتري", "ابي اشتري", "بدي اشتري", "عرض سعر", "ابعتلي عرض"]) {
+      assert.equal(messageHasExplicitPurchase([text]), true, text);
+    }
+  });
+
+  it("extracts Arabic الاسم / رقمي contact pairs", () => {
+    const contact = extractPurchaseContact(
+      "عايز اشتري LOCAL-E2E-CHAIR. رقمي 01055563311 والاسم E2E Customer",
+    );
+    assert.equal(contact.phoneE164, "+201055563311");
+    assert.equal(contact.name, "E2E Customer");
+  });
 });

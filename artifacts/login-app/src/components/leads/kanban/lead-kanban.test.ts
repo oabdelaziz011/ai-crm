@@ -34,6 +34,7 @@ function lead(partial: Partial<LeadWorkspaceRow>): LeadWorkspaceRow {
     email: "omar@example.com",
     phone: "+966500000000",
     companyName: "ValueOR",
+    productInterestName: null,
     ownerId: "u1",
     owner: "Mohammed",
     stageId: "s1",
@@ -59,6 +60,30 @@ function lead(partial: Partial<LeadWorkspaceRow>): LeadWorkspaceRow {
     ...partial,
   };
 }
+
+describe("kanban card product subtitle", () => {
+  it("shows product interest name instead of a blank company dash", () => {
+    setCompanyLocaleRuntime({ currency: "EGP", intlLocale: "en-US" });
+    const t = makeT({
+      "leads.scoreBand.cold": "cold",
+      "leads.kanban.card.ownerUnassigned": "unassigned",
+      "leads.kanban.card.lastActivityNone": "none",
+      "leads.kanban.counters.notes": "notes",
+      "leads.kanban.counters.tags": "tags",
+      "leads.kanban.counters.tasks": "tasks",
+    });
+    const card = mapLeadToKanbanCard(
+      t,
+      lead({
+        companyName: null,
+        productInterestName: "LOCAL-E2E Demo Chair",
+        temperature: "cold",
+        scoreBand: "cold",
+      }),
+    );
+    assert.equal(card.subtitle, "LOCAL-E2E Demo Chair");
+  });
+});
 
 describe("lead stage localization", () => {
   it("never returns raw english lifecycle tokens when translations exist", () => {

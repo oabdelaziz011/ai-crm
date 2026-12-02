@@ -10618,6 +10618,15 @@ describe("help questions and the model's own booking searches", () => {
     assert.doesNotMatch(text, /BK-|شكوى/);
   });
 
+  it("Gulf help asks (وش تقدر تسوي / شلون تقدر تساعدني) list capabilities", async () => {
+    for (const ask of ["وش تقدر تسوي", "شلون تقدر تساعدني", "ايش تقدر تسوي لي"]) {
+      const { text, routed, modelCalls } = await run([...earlierChat, { role: "user", content: ask }]);
+      assert.deepEqual(routed, [], ask);
+      assert.equal(modelCalls, 0, ask);
+      assert.match(text, /^أقدر أساعدك في:/, ask);
+    }
+  });
+
   it("a help request that names a task goes on to the normal flow", async () => {
     const { text, modelCalls } = await run([...earlierChat, { role: "user", content: "تقدر تساعدني في حجز" }]);
     assert.doesNotMatch(text, /^أقدر أساعدك في:/);
@@ -10639,5 +10648,1142 @@ describe("help questions and the model's own booking searches", () => {
     const { routed } = await run([...earlierChat, { role: "user", content: "عايز ألغي حجز" }], true);
     const search = routed.find((call) => call.toolKey === "search_bookings");
     assert.equal(search?.purpose, "cancel");
+  });
+
+  it("compound help+services ask lists capabilities and never sticky-searches a SKU", async () => {
+    const queries: string[] = [];
+    const commercialKeys = [
+      "knowledge_search",
+      "search_products",
+      "get_product_details",
+      "validate_delivery_zone",
+      "create_sales_order",
+      "escalate_to_human",
+    ];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("compound help must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => commercialKeys,
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            queries.push(String(request.input?.query ?? ""));
+          }
+          throw new Error("compound help must not route tools");
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-help-compound",
+      gatewayRequest: {
+        messages: [
+          {
+            role: "assistant",
+            content: "- كرسي مكتب (LOCAL-E2E-CHAIR)",
+          },
+          {
+            role: "user",
+            content: "تقدر تساعدني اذاي او ايه الخدمات اللي عندكم ؟",
+          },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-help-compound",
+          userId: "user-1",
+        },
+      },
+      tools: commercialKeys.map((name) => ({ type: "function" as const, function: { name } })),
+      allowedToolKeys: commercialKeys,
+      catalogFocus: {
+        primary: {
+          productId: "chair-1",
+          sku: "LOCAL-E2E-CHAIR",
+          name: "كرسي مكتب",
+        },
+      },
+    });
+    assert.deepEqual(queries, []);
+    assert.match(result.response.text, /^أقدر أساعدك في:/);
+    assert.match(result.response.text, /معرفة المنتجات/);
+    assert.doesNotMatch(result.response.text, /LOCAL-E2E-CHAIR|كرسي/);
+  });
+
+  it("lists commercial tools (products, knowledge, delivery, orders) when booking is not enabled", async () => {
+    const commercialKeys = [
+      "knowledge_search",
+      "search_products",
+      "get_product_details",
+      "validate_delivery_zone",
+      "preview_sales_order",
+      "create_sales_order",
+      "escalate_to_human",
+      "queue_handoff",
+    ];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("help reply must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => commercialKeys,
+        route: async () => {
+          throw new Error("help reply must not route tools");
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-help-commercial",
+      gatewayRequest: {
+        messages: [...earlierChat, { role: "user", content: "تقدر تساعدني اذاي" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-help-commercial",
+          userId: "user-1",
+        },
+      },
+      tools: commercialKeys.map((name) => ({ type: "function" as const, function: { name } })),
+      allowedToolKeys: commercialKeys,
+    });
+    assert.match(result.response.text, /^أقدر أساعدك في:/);
+    assert.match(result.response.text, /معرفة المنتجات/);
+    assert.match(result.response.text, /معرفة الشركة/);
+    assert.match(result.response.text, /التوصيل/);
+    assert.match(result.response.text, /طلب شراء/);
+    assert.match(result.response.text, /خدمة العملاء/);
+    assert.doesNotMatch(result.response.text, /حجز موعد/);
+  });
+});
+
+describe("delivery coverage uses company zones", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+
+  it("بتوصلو في اسيوط answers from validate_delivery_zone when unsupported", async () => {
+    const routed: Array<{ toolKey: string; input?: Record<string, unknown> }> = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("delivery coverage must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["validate_delivery_zone", "search_products"],
+        route: async (_ctx, request) => {
+          routed.push({ toolKey: request.toolKey, input: request.input as Record<string, unknown> });
+          return {
+            toolKey: request.toolKey,
+            executionId: "exec-zone",
+            status: "succeeded" as const,
+            durationMs: 1,
+            output: {
+              success: false,
+              supported: false,
+              code: "zone_unsupported",
+              reason: "Delivery is not available for this governorate/area.",
+            },
+          };
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-delivery-asyut",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "بتوصلو في اسيوط ؟" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-delivery-asyut",
+          userId: "user-1",
+        },
+      },
+      tools: [{ type: "function", function: { name: "validate_delivery_zone" } }],
+      allowedToolKeys: ["validate_delivery_zone", "search_products"],
+    });
+    assert.equal(routed[0]?.toolKey, "validate_delivery_zone");
+    assert.match(String(routed[0]?.input?.governorate ?? ""), /اسيوط/);
+    assert.match(result.response.text, /منوصلش لـ اسيوط|اسيوط/);
+    assert.doesNotMatch(result.response.text, /مش فاهم قصدك|LOCAL-E2E-CHAIR/);
+  });
+
+  it("lists matching zones when the place covers more than one area", async () => {
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("delivery coverage must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["validate_delivery_zone"],
+        route: async () => ({
+          toolKey: "validate_delivery_zone",
+          executionId: "exec-zone",
+          status: "succeeded" as const,
+          durationMs: 1,
+          output: {
+            success: false,
+            supported: false,
+            code: "zone_ambiguous",
+            candidates: [
+              { governorate: "Cairo", zoneName: "Nasr City" },
+              { governorate: "Cairo", zoneName: "Maadi" },
+            ],
+          },
+        }),
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-delivery-cairo",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "بتوصلوا للقاهرة؟" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-delivery-cairo",
+          userId: "user-1",
+        },
+      },
+      tools: [{ type: "function", function: { name: "validate_delivery_zone" } }],
+      allowedToolKeys: ["validate_delivery_zone"],
+    });
+    assert.match(result.response.text, /بنوصل في النطاق ده/);
+    assert.match(result.response.text, /Nasr City/);
+    assert.match(result.response.text, /Maadi/);
+  });
+});
+
+describe("category availability asks", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+
+  async function runCategoryAsk(utterance: string) {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("category availability must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["search_products", "get_product_details"],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            queries.push(String(request.input?.query ?? ""));
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-search",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: { success: true, found: false, products: [] },
+            };
+          }
+          throw new Error(`unexpected tool ${request.toolKey}`);
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-clothes",
+      gatewayRequest: {
+        messages: [{ role: "user", content: utterance }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-clothes",
+          userId: "user-1",
+        },
+      },
+      tools: [
+        { type: "function", function: { name: "search_products" } },
+        { type: "function", function: { name: "get_product_details" } },
+      ],
+      allowedToolKeys: ["search_products", "get_product_details"],
+    });
+    return { text: result.response.text, queries };
+  }
+
+  it("عندك لبس says the category is missing instead of a named-product miss", async () => {
+    const { text, queries } = await runCategoryAsk("عندك لبس ؟");
+    assert.ok(queries.some((query) => /لبس/i.test(query)));
+    assert.match(text, /مفيش «لبس» في الكتالوج/);
+    assert.doesNotMatch(text, /ملقتش منتج بالوصف|مش لاقي المنتج ده|بالاسم/);
+  });
+
+  it("Gulf / Levantine availability asks keep category-miss copy", async () => {
+    for (const ask of ["فيكم لبس؟", "عندكم لبس", "عندكوا لبس"]) {
+      const { text, queries } = await runCategoryAsk(ask);
+      assert.ok(queries.some((query) => /لبس/i.test(query)), ask);
+      assert.match(text, /مفيش «لبس» في الكتالوج/, ask);
+      assert.doesNotMatch(text, /ملقتش منتج بالوصف|مش لاقي المنتج ده|بالاسم/, ask);
+    }
+  });
+});
+
+describe("demo asks and distinct software queries", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+  const chair = {
+    productId: "chair-1",
+    name: "كرسي مكتب",
+    sku: "LOCAL-E2E-CHAIR",
+    productType: "physical",
+    summary: "كرسي",
+    price: { status: "listed", amount: 500, currency: "EGP" },
+  };
+
+  it("عايز ديمو asks for day/time and never sticky-searches the chair", async () => {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("demo ask must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => [
+          "create_demo_booking",
+          "list_demo_types",
+          "search_products",
+          "get_product_details",
+        ],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            queries.push(String(request.input?.query ?? ""));
+          }
+          throw new Error(`demo ask must not route ${request.toolKey}`);
+        },
+      },
+    });
+    for (const ask of ["عايز ديمو", "ابي ديمو", "محتاج عرض تجريبي"]) {
+      queries.length = 0;
+      const result = await loop.run({
+        ctx,
+        conversationId: "conversation-demo",
+        gatewayRequest: {
+          messages: [
+            { role: "assistant", content: "- كرسي مكتب (LOCAL-E2E-CHAIR)" },
+            { role: "user", content: ask },
+          ],
+          providerKey: "mock",
+          model: "mock-gpt",
+          context: { companyId: "company-1", conversationId: "conversation-demo", userId: "user-1" },
+        },
+        tools: [
+          { type: "function", function: { name: "create_demo_booking" } },
+          { type: "function", function: { name: "search_products" } },
+        ],
+        allowedToolKeys: ["create_demo_booking", "list_demo_types", "search_products"],
+        catalogFocus: {
+          primary: { productId: "chair-1", name: "كرسي مكتب", sku: "LOCAL-E2E-CHAIR" },
+          offered: [{ productId: "chair-1", name: "كرسي مكتب", sku: "LOCAL-E2E-CHAIR" }],
+        },
+      });
+      assert.deepEqual(queries, [], ask);
+      assert.match(result.response.text, /اليوم والساعة|day and the start time|Tag und die Uhrzeit/i, ask);
+      assert.doesNotMatch(result.response.text, /LOCAL-E2E-CHAIR|كرسي|ملقتش/, ask);
+    }
+  });
+
+  it("demo slot follow-up never invokes create_sales_order when demo tools are missing", async () => {
+    const routed: string[] = [];
+    let modelCalls = 0;
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        modelCalls += 1;
+        throw new Error("demo follow-up must not fall through to the model/order tools");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["create_sales_order", "preview_sales_order", "search_products"],
+        route: async (_ctx, request) => {
+          routed.push(request.toolKey);
+          throw new Error(`demo follow-up must not route ${request.toolKey}`);
+        },
+      },
+    });
+    for (const ask of ["الديمو بكره الساعة 11 الصبح", "بكره الساعة 11 الصبح"]) {
+      routed.length = 0;
+      modelCalls = 0;
+      const result = await loop.run({
+        ctx,
+        conversationId: "conversation-demo-order-denial",
+        gatewayRequest: {
+          messages: [
+            { role: "user", content: "عايز ديمو على LOCAL-E2E-CHAIR" },
+            { role: "assistant", content: "حجز العرض مش متاح دلوقتي." },
+            { role: "user", content: ask },
+          ],
+          providerKey: "mock",
+          model: "mock-gpt",
+          context: {
+            companyId: "company-1",
+            conversationId: "conversation-demo-order-denial",
+            userId: "user-1",
+          },
+        },
+        tools: [
+          { type: "function", function: { name: "create_sales_order" } },
+          { type: "function", function: { name: "preview_sales_order" } },
+        ],
+        allowedToolKeys: ["create_sales_order", "preview_sales_order", "search_products"],
+      });
+      assert.equal(modelCalls, 0, ask);
+      assert.deepEqual(routed, [], ask);
+      assert.match(result.response.text, /حجز العرض مش متاح|Demo booking is not available/i, ask);
+      assert.doesNotMatch(result.response.text, /محتاجين اسم العميل ورقم موبايل|sales order|طلب شراء/i, ask);
+    }
+  });
+
+  it("عن السيستم searches سيستم instead of the sticky chair", async () => {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("system ask must stay deterministic");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["search_products", "get_product_details"],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            const query = String(request.input?.query ?? "");
+            queries.push(query);
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-search",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: { success: true, found: false, products: [] },
+            };
+          }
+          throw new Error(`unexpected ${request.toolKey}`);
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-system",
+      gatewayRequest: {
+        messages: [
+          { role: "assistant", content: "- كرسي مكتب (LOCAL-E2E-CHAIR)" },
+          { role: "user", content: "عن السيستم" },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: { companyId: "company-1", conversationId: "conversation-system", userId: "user-1" },
+      },
+      tools: [
+        { type: "function", function: { name: "search_products" } },
+        { type: "function", function: { name: "get_product_details" } },
+      ],
+      allowedToolKeys: ["search_products", "get_product_details"],
+      catalogFocus: {
+        primary: { productId: chair.productId, name: chair.name, sku: chair.sku },
+        offered: [{ productId: chair.productId, name: chair.name, sku: chair.sku }],
+      },
+    });
+    assert.ok(queries.some((query) => /سيستم/i.test(query)));
+    assert.equal(queries.some((query) => /LOCAL-E2E-CHAIR|كرسي/i.test(query)), false);
+    assert.doesNotMatch(result.response.text, /LOCAL-E2E-CHAIR/);
+  });
+});
+
+describe("agent identity asks are never catalog products", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+
+  it("انت مين introduces the agent and never returns a product miss", async () => {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("agent identity must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => [
+          "search_products",
+          "get_product_details",
+          "validate_delivery_zone",
+          "knowledge_search",
+          "escalate_to_human",
+        ],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            queries.push(String(request.input?.query ?? ""));
+          }
+          throw new Error(`identity ask must not route ${request.toolKey}`);
+        },
+      },
+    });
+    for (const ask of ["انت مين", "انت مين ؟", "مين انت", "who are you", "ايه اسمك"]) {
+      queries.length = 0;
+      const result = await loop.run({
+        ctx,
+        conversationId: "conversation-identity",
+        gatewayRequest: {
+          messages: [
+            {
+              role: "assistant",
+              content: "- كرسي مكتب (LOCAL-E2E-CHAIR)",
+            },
+            { role: "user", content: ask },
+          ],
+          providerKey: "mock",
+          model: "mock-gpt",
+          context: {
+            companyId: "company-1",
+            conversationId: "conversation-identity",
+            userId: "user-1",
+          },
+        },
+        tools: [
+          { type: "function", function: { name: "search_products" } },
+          { type: "function", function: { name: "get_product_details" } },
+        ],
+        allowedToolKeys: [
+          "search_products",
+          "get_product_details",
+          "validate_delivery_zone",
+          "knowledge_search",
+          "escalate_to_human",
+        ],
+        catalogFocus: {
+          primary: { productId: "chair-1", name: "كرسي مكتب", sku: "LOCAL-E2E-CHAIR" },
+          offered: [{ productId: "chair-1", name: "كرسي مكتب", sku: "LOCAL-E2E-CHAIR" }],
+        },
+      });
+      assert.deepEqual(queries, [], ask);
+      assert.match(result.response.text, /أنا المساعد الذكي/, ask);
+      assert.doesNotMatch(result.response.text, /ملقتش|مش لاقي المنتج|LOCAL-E2E-CHAIR|مفيش «مين»/, ask);
+      assert.match(result.response.text, /أقدر أساعدك في:/, ask);
+    }
+  });
+});
+
+describe("compound multi-intent sales turns", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+
+  it("انت مين وفيه كرسي answers identity and searches الكرسي not sticky alone", async () => {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("compound identity+product must stay deterministic");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["search_products", "get_product_details", "create_demo_booking"],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            const query = String(request.input?.query ?? "");
+            queries.push(query);
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-search",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: {
+                success: true,
+                found: true,
+                products: [
+                  {
+                    name: "كرسي مكتب",
+                    sku: "LOCAL-E2E-CHAIR",
+                    price: { status: "listed", amount: 500, currency: "EGP" },
+                  },
+                ],
+              },
+            };
+          }
+          throw new Error(`unexpected ${request.toolKey}`);
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-compound-id-product",
+      gatewayRequest: {
+        messages: [
+          { role: "assistant", content: "- كرسي مكتب (LOCAL-E2E-CHAIR)" },
+          { role: "user", content: "انت مين وفيه كرسي؟" },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-compound-id-product",
+          userId: "user-1",
+        },
+      },
+      tools: [
+        { type: "function", function: { name: "search_products" } },
+        { type: "function", function: { name: "create_demo_booking" } },
+      ],
+      allowedToolKeys: ["search_products", "get_product_details", "create_demo_booking"],
+      catalogFocus: {
+        primary: { productId: "chair-1", name: "كرسي مكتب", sku: "LOCAL-E2E-CHAIR" },
+        offered: [{ productId: "chair-1", name: "كرسي مكتب", sku: "LOCAL-E2E-CHAIR" }],
+      },
+    });
+    assert.equal(queries.length, 1);
+    assert.match(queries[0]!, /كرسي/);
+    assert.match(result.response.text, /المساعد الذكي/);
+    assert.match(result.response.text, /LOCAL-E2E-CHAIR|كرسي مكتب/);
+    assert.doesNotMatch(result.response.text, /اليوم والساعة/);
+  });
+
+  it("كام سعر الكرسي وعاملين ديمو answers price then demo day/time", async () => {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("compound price+demo must stay deterministic");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => [
+          "search_products",
+          "create_demo_booking",
+          "list_demo_types",
+        ],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            const query = String(request.input?.query ?? "");
+            queries.push(query);
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-search",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: {
+                success: true,
+                found: true,
+                products: [
+                  {
+                    name: "كرسي مكتب",
+                    sku: "LOCAL-E2E-CHAIR",
+                    price: { status: "listed", amount: 500, currency: "EGP" },
+                  },
+                ],
+              },
+            };
+          }
+          throw new Error(`unexpected ${request.toolKey}`);
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-compound-price-demo",
+      gatewayRequest: {
+        messages: [
+          { role: "assistant", content: "- كرسي مكتب (LOCAL-E2E-CHAIR)" },
+          { role: "user", content: "كام سعر الكرسي وعاملين ديمو امتى؟" },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-compound-price-demo",
+          userId: "user-1",
+        },
+      },
+      tools: [
+        { type: "function", function: { name: "search_products" } },
+        { type: "function", function: { name: "create_demo_booking" } },
+      ],
+      allowedToolKeys: ["search_products", "create_demo_booking", "list_demo_types"],
+      catalogFocus: {
+        primary: { productId: "chair-1", name: "كرسي مكتب", sku: "LOCAL-E2E-CHAIR" },
+        offered: [{ productId: "chair-1", name: "كرسي مكتب", sku: "LOCAL-E2E-CHAIR" }],
+      },
+    });
+    assert.equal(queries.length, 1);
+    assert.match(queries[0]!, /كرسي|سعر/);
+    assert.match(result.response.text, /500|LOCAL-E2E-CHAIR|كرسي/);
+    assert.match(result.response.text, /اليوم والساعة|day and the start time|Tag und die Uhrzeit/i);
+  });
+});
+
+describe("dialect product shopping cues", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+  const shoe = {
+    productId: "shoe-1",
+    name: "جزمة اختبار",
+    sku: "LOCAL-E2E-SHOE",
+    productType: "physical",
+    summary: "جزمة",
+    price: { status: "listed", amount: 300, currency: "EGP" },
+  };
+
+  it("Gulf want verbs search products and return the match", async () => {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("dialect product ask must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["search_products", "get_product_details"],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            queries.push(String(request.input?.query ?? ""));
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-search",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: { success: true, found: true, products: [shoe] },
+            };
+          }
+          if (request.toolKey === "get_product_details") {
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-details",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: { success: true, found: true, products: [shoe] },
+            };
+          }
+          throw new Error(`unexpected tool ${request.toolKey}`);
+        },
+      },
+    });
+    for (const ask of ["ابي جزمة", "بدي جزمة", "أبغى جزمة"]) {
+      queries.length = 0;
+      const result = await loop.run({
+        ctx,
+        conversationId: "conversation-dialect-product",
+        gatewayRequest: {
+          messages: [{ role: "user", content: ask }],
+          providerKey: "mock",
+          model: "mock-gpt",
+          context: {
+            companyId: "company-1",
+            conversationId: "conversation-dialect-product",
+            userId: "user-1",
+          },
+        },
+        tools: [
+          { type: "function", function: { name: "search_products" } },
+          { type: "function", function: { name: "get_product_details" } },
+        ],
+        allowedToolKeys: ["search_products", "get_product_details"],
+      });
+      assert.ok(queries.some((query) => /جزم/i.test(query)), ask);
+      assert.doesNotMatch(result.response.text, /ابي|ابغى|بدي/, ask);
+      assert.match(result.response.text, /جزمة|LOCAL-E2E-SHOE/, ask);
+    }
+  });
+});
+
+describe("unclear turns clarify instead of pitching products", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+  const chair = {
+    productId: "chair-1",
+    name: "كرسي مكتب",
+    sku: "LOCAL-E2E-CHAIR",
+    productType: "physical",
+    summary: "كرسي",
+    price: { status: "listed", amount: 500, currency: "EGP" },
+  };
+  const shoe = {
+    productId: "shoe-1",
+    name: "جزمة اختبار",
+    sku: "LOCAL-E2E-SHOE",
+    productType: "physical",
+    summary: "جزمة",
+    price: { status: "listed", amount: 300, currency: "EGP" },
+  };
+
+  it("عياده alone asks for clarification and does not search products", async () => {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("unclear clinic label must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["search_products", "get_product_details", "escalate_to_human"],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            queries.push(String(request.input?.query ?? ""));
+          }
+          throw new Error("unclear clinic label must not route tools");
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-unclear-clinic",
+      gatewayRequest: {
+        messages: [
+          { role: "assistant", content: `- كرسي مكتب (${chair.sku})` },
+          { role: "user", content: "عياده" },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-unclear-clinic",
+          userId: "user-1",
+        },
+      },
+      tools: [
+        { type: "function", function: { name: "search_products" } },
+        { type: "function", function: { name: "get_product_details" } },
+      ],
+      allowedToolKeys: ["search_products", "get_product_details", "escalate_to_human"],
+      catalogFocus: {
+        primary: { productId: chair.productId, sku: chair.sku, name: chair.name },
+      },
+    });
+    assert.deepEqual(queries, []);
+    assert.match(result.response.text, /مش فاهم قصدك|وضّح/);
+    assert.doesNotMatch(result.response.text, /LOCAL-E2E-CHAIR|كرسي/);
+  });
+
+  it("clear product name search returns the matching product, not a sticky SKU", async () => {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("clear product ask must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["search_products", "get_product_details"],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            const query = String(request.input?.query ?? "");
+            queries.push(query);
+            const hit = /جزه|جزمة|SHOE/i.test(query) ? shoe : null;
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-search",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: {
+                success: true,
+                found: Boolean(hit),
+                products: hit ? [hit] : [],
+              },
+            };
+          }
+          return {
+            toolKey: request.toolKey,
+            executionId: "exec-other",
+            status: "succeeded" as const,
+            durationMs: 1,
+            output: { success: true, products: [shoe] },
+          };
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-clear-shoe",
+      gatewayRequest: {
+        messages: [
+          { role: "assistant", content: `- كرسي مكتب (${chair.sku})` },
+          { role: "user", content: "عايز جزه" },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-clear-shoe",
+          userId: "user-1",
+        },
+      },
+      tools: [
+        { type: "function", function: { name: "search_products" } },
+        { type: "function", function: { name: "get_product_details" } },
+      ],
+      allowedToolKeys: ["search_products", "get_product_details"],
+      catalogFocus: {
+        primary: { productId: chair.productId, sku: chair.sku, name: chair.name },
+      },
+    });
+    assert.ok(queries.some((query) => /جزه/i.test(query)));
+    assert.doesNotMatch(queries.join("|"), /LOCAL-E2E-CHAIR/);
+    assert.match(result.response.text, /جزمة|LOCAL-E2E-SHOE/);
+    assert.doesNotMatch(result.response.text, /LOCAL-E2E-CHAIR|كرسي مكتب/);
+  });
+
+  it("multi-match product search asks which product instead of picking sticky", async () => {
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("multi-match must stay deterministic");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["search_products", "get_product_details"],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-multi",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: {
+                success: true,
+                found: true,
+                products: [
+                  {
+                    name: "كرسي مكتب",
+                    sku: "LOCAL-E2E-CHAIR",
+                    price: { status: "listed", amount: 500, currency: "EGP" },
+                  },
+                  {
+                    name: "كرسي اجتماعات",
+                    sku: "LOCAL-E2E-CHAIR-MTG",
+                    price: { status: "listed", amount: 800, currency: "EGP" },
+                  },
+                ],
+              },
+            };
+          }
+          throw new Error(`unexpected ${request.toolKey}`);
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-multi-match",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "عندك كرسي؟" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-multi-match",
+          userId: "user-1",
+        },
+      },
+      tools: [{ type: "function", function: { name: "search_products" } }],
+      allowedToolKeys: ["search_products", "get_product_details"],
+    });
+    assert.match(
+      result.response.text,
+      /أكتر من منتج|more than one product|Mehrere Produkte|المنتجات المتاحة|ابعت اسمه أو رمزه|Which product|Welches/i,
+    );
+    assert.match(result.response.text, /LOCAL-E2E-CHAIR/);
+    assert.match(result.response.text, /LOCAL-E2E-CHAIR-MTG/);
+    assert.match(result.response.text, /500|800/);
+    // Must not pretend a single sticky product was chosen.
+    assert.doesNotMatch(result.response.text, /^كرسي مكتب \(LOCAL-E2E-CHAIR\)\nSKU:/m);
+  });
+});
+
+describe("booking turns must not sticky-search catalog products", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+  const chair = {
+    productId: "chair-1",
+    name: "كرسي مكتب",
+    sku: "LOCAL-E2E-CHAIR",
+    productType: "physical",
+    summary: "كرسي",
+    price: { status: "listed", amount: 500, currency: "EGP" },
+  };
+
+  it("عياده after a booking service ask does not search products when booking tools are missing", async () => {
+    const queries: string[] = [];
+    let modelCalls = 0;
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        modelCalls += 1;
+        return {
+          text: "تمام",
+          model: "mock-gpt",
+          providerKey: "mock",
+          finishReason: "stop",
+          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          latencyMs: 1,
+        };
+      },
+    };
+    const commercialKeys = [
+      "search_products",
+      "get_product_details",
+      "validate_delivery_zone",
+      "create_sales_order",
+      "escalate_to_human",
+    ];
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => commercialKeys,
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            queries.push(String(request.input?.query ?? ""));
+          }
+          return {
+            toolKey: request.toolKey,
+            executionId: `exec-${request.toolKey}`,
+            status: "succeeded" as const,
+            durationMs: 1,
+            output: { success: true, found: true, products: [chair] },
+          };
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-clinic-no-book",
+      gatewayRequest: {
+        messages: [
+          { role: "user", content: "عندك حجز مواعيد ؟" },
+          {
+            role: "assistant",
+            content: "نعم، أقدر أساعدك في حجز مواعيد. ممكن تقولي نوع الخدمة اللي حابب تحجزها؟",
+          },
+          { role: "user", content: "عياده" },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-clinic-no-book",
+          userId: "user-1",
+        },
+      },
+      tools: commercialKeys.map((name) => ({ type: "function" as const, function: { name } })),
+      allowedToolKeys: commercialKeys,
+      catalogFocus: {
+        primary: {
+          productId: chair.productId,
+          sku: chair.sku,
+          name: chair.name,
+        },
+      },
+    });
+    assert.deepEqual(queries, []);
+    assert.equal(modelCalls, 0);
+    assert.match(result.response.text, /حجز المواعيد مش متاح/);
+    assert.doesNotMatch(result.response.text, /LOCAL-E2E-CHAIR|كرسي/);
+  });
+
+  it("عايز احجز معاد عياده without booking tools is honest and skips the sticky SKU", async () => {
+    const queries: string[] = [];
+    const commercialKeys = ["search_products", "get_product_details", "escalate_to_human"];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("booking-unavailable must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => commercialKeys,
+        route: async (_ctx, request) => {
+          queries.push(request.toolKey);
+          return {
+            toolKey: request.toolKey,
+            executionId: "exec",
+            status: "succeeded" as const,
+            durationMs: 1,
+            output: { success: true, found: true, products: [chair] },
+          };
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-book-clinic",
+      gatewayRequest: {
+        messages: [
+          {
+            role: "assistant",
+            content: `- كرسي مكتب (${chair.sku})`,
+          },
+          { role: "user", content: "عايز احجز معاد عياده" },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-book-clinic",
+          userId: "user-1",
+        },
+      },
+      tools: commercialKeys.map((name) => ({ type: "function" as const, function: { name } })),
+      allowedToolKeys: commercialKeys,
+      catalogFocus: {
+        primary: {
+          productId: chair.productId,
+          sku: chair.sku,
+          name: chair.name,
+        },
+      },
+    });
+    assert.deepEqual(queries, []);
+    assert.match(result.response.text, /حجز المواعيد مش متاح/);
+    assert.doesNotMatch(result.response.text, /LOCAL-E2E-CHAIR|كرسي/);
+  });
+
+  it("عندك حجز مواعيد؟ without booking tools does not claim booking", async () => {
+    const commercialKeys = ["search_products", "escalate_to_human"];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("booking capability ask must not hallucinate via the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => commercialKeys,
+        route: async () => {
+          throw new Error("must not route");
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-book-cap",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "عندك حجز مواعيد ؟" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-book-cap",
+          userId: "user-1",
+        },
+      },
+      tools: commercialKeys.map((name) => ({ type: "function" as const, function: { name } })),
+      allowedToolKeys: commercialKeys,
+    });
+    assert.match(result.response.text, /حجز المواعيد مش متاح/);
   });
 });

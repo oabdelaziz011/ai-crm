@@ -18,6 +18,7 @@ function remember(cache: Map<string, boolean>, key: string, value: boolean): boo
 export function createPublicWebChatChannelResolver(client: SupabaseClient): PublicWebChatChannelResolver {
   const channelCache = new Map<string, boolean>();
   const conversationCache = new Map<string, boolean>();
+  const widgetConfigCache = new Map<string, Record<string, unknown> | null>();
 
   const isPublicWebChatChannel = async (companyChannelId: string): Promise<boolean> => {
     const cached = channelCache.get(companyChannelId);
@@ -47,6 +48,25 @@ export function createPublicWebChatChannelResolver(client: SupabaseClient): Publ
           ? await isPublicWebChatChannel(data.company_channel_id)
           : false;
       return remember(conversationCache, conversationId, isPublic);
+    },
+    async resolveWidgetConfigByCompanyChannelId(companyChannelId: string) {
+      if (widgetConfigCache.has(companyChannelId)) {
+        return widgetConfigCache.get(companyChannelId) ?? null;
+      }
+      const { data, error } = await client
+        .from("web_chat_widgets")
+        .select("config")
+        .eq("company_channel_id", companyChannelId)
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      const config =
+        data?.config && typeof data.config === "object" && !Array.isArray(data.config)
+          ? (data.config as Record<string, unknown>)
+          : null;
+      if (widgetConfigCache.size >= MAX_CACHE_ENTRIES) widgetConfigCache.clear();
+      widgetConfigCache.set(companyChannelId, config);
+      return config;
     },
   };
 }

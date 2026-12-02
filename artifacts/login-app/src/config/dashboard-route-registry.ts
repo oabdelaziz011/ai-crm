@@ -43,62 +43,17 @@ import {
 import type { PlatformAIFeatureKey } from "@workspace/platform-ai-provider";
 import { PLATFORM_AI_FEATURE_KEY } from "@workspace/platform-ai-provider";
 import { isAnyChannelManagementEntitled } from "@/lib/billing/channel-management-entitlement";
+import {
+  DASHBOARD_BASE_PATH,
+  type DashboardSectionId,
+  type DashboardSidebarGroupId,
+} from "@/config/dashboard-section-ids";
 
-export const DASHBOARD_BASE_PATH = "/dashboard";
-
-export type DashboardSectionId =
-  | "omnichannel"
-  | "channels"
-  | "ai-usage"
-  | "ai-analytics"
-  | "company"
-  | "website"
-  | "customers"
-  | "tickets"
-  | "bookings"
-  | "calendar"
-  | "scheduling"
-  | "product-demos"
-  | "universal-operations"
-  | "leads"
-  | "opportunities"
-  | "products"
-  | "quotes"
-  | "quotes-send-requests"
-  | "sales-orders"
-  | "communication"
-  | "campaigns"
-  | "email"
-  | "sms"
-  | "invoices"
-  | "financial"
-  | "executive"
-  | "organization"
-  | "integrations"
-  | "marketplace"
-  | "companies"
-  | "workspace"
-  | "subscriptions"
-  | "audit-logs"
-  | "users"
-  | "roles"
-  | "whatsapp"
-  | "ai-assistant"
-  | "ai-employees"
-  | "ai-chat"
-  | "knowledge"
-  | "prompts"
-  | "automation"
-  | "reports"
-  | "settings"
-  | "demo-scenarios"
-  | "platform-ai-operations";
-
-export type DashboardSidebarGroupId =
-  | "user-management"
-  | "ai-platform"
-  | "company-hub"
-  | "sales";
+export {
+  DASHBOARD_BASE_PATH,
+  type DashboardSectionId,
+  type DashboardSidebarGroupId,
+} from "@/config/dashboard-section-ids";
 
 export type DashboardRouteDefinition = {
   id: DashboardSectionId;
@@ -178,7 +133,6 @@ export const DASHBOARD_SIDEBAR_GROUPS: readonly DashboardSidebarGroupDefinition[
       "products",
       "product-demos",
       "quotes",
-      "quotes-send-requests",
       "sales-orders",
     ],
   },
@@ -435,9 +389,10 @@ export const DASHBOARD_ROUTE_REGISTRY: readonly DashboardRouteDefinition[] = [
     icon: FileText,
     permission: "quotes.send",
     commercialFeatureCode: "opportunities",
+    // Inbox moved under Settings → Sales → Quote send approvals.
     Page: lazyNamed(
-      () => import("@/pages/dashboard/quotes-send-requests-page"),
-      "QuotesSendRequestsPage",
+      () => import("@/pages/dashboard/quotes-send-requests-redirect-page"),
+      "QuotesSendRequestsRedirectPage",
     ),
   },
   {

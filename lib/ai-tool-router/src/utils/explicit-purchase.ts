@@ -8,13 +8,16 @@ import {
  * Kept aligned with lead-platform conversation evidence, without importing that package here.
  */
 const EXPLICIT_PURCHASE =
-  /\b(i want to buy|i'd like to buy|i would like to buy|ready to buy|want to purchase|want to order|send me a quote|request a quote|please (?:send|prepare|draft) (?:me )?a quote)\b|(?<!not )(?<!not\s)\b(?:buy|purchase)\b|عايز(?:ة|ين)?\s*(?:أشتري|اشتري)|هشتري|أشتري|اشتري|نشتري|عرض\s*سعر|ا?بعت(?:لي|وا)?\s*عرض/iu;
+  /\b(i want to buy|i'd like to buy|i would like to buy|ready to buy|want to purchase|want to order|send me a quote|request a quote|please (?:send|prepare|draft) (?:me )?a quote)\b|(?<!not )(?<!not\s)\b(?:buy|purchase)\b|(?:عايز(?:ة|ه|ين)?|عاوز(?:ة|ه|ين)?|ابي|أبي|ابغى|أبغى|بدي|ودي)\s*(?:أشتري|اشتري|هشتري|أشتري)|هشتري|أشتري|اشتري|نشتري|عرض\s*(?:ال)?سعر|ا?بعت(?:لي|وا)?\s*عرض/iu;
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 
 const ENGLISH_NAME =
   /\b(?:my name is|i am|i'm)\s+([A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){1,3})\b/i;
-const ARABIC_NAME = /اسمي\s+([\u0600-\u06FF]{2,}(?:\s+[\u0600-\u06FF]{2,}){1,3})/u;
+const ARABIC_NAME =
+  /(?:اسمي|الاسم)\s*[:：]?\s*([A-Za-z0-9\u0600-\u06FF][A-Za-z0-9\u0600-\u06FF\s.'-]{1,40})/u;
+const ARABIC_NAME_INLINE =
+  /والاسم\s+([A-Za-z0-9\u0600-\u06FF][A-Za-z0-9\u0600-\u06FF\s.'-]{1,40})/u;
 
 export function messageHasExplicitPurchase(texts: readonly string[]): boolean {
   return texts.some((text) => EXPLICIT_PURCHASE.test(text));
@@ -45,10 +48,19 @@ export function extractPurchaseContact(text: string): {
   email: string | null;
   phoneE164: string | null;
 } {
-  const nameMatch = ENGLISH_NAME.exec(text) ?? ARABIC_NAME.exec(text);
+  const nameMatch =
+    ENGLISH_NAME.exec(text) ?? ARABIC_NAME.exec(text) ?? ARABIC_NAME_INLINE.exec(text);
   const emailMatch = EMAIL.exec(text);
+  let name = nameMatch?.[1]?.trim() ?? null;
+  if (name) {
+    name = name
+      .replace(/\s*(?:والرقم|ورقمي|والموبايل|ورقمي|ورقم|والهاتف|,|،).*$/u, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (name.length < 2) name = null;
+  }
   return {
-    name: nameMatch?.[1]?.trim() ?? null,
+    name,
     email: emailMatch?.[0]?.trim().toLowerCase() ?? null,
     phoneE164: extractSingleEgyptianMobileE164(text),
   };

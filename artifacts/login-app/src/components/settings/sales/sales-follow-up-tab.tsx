@@ -230,7 +230,8 @@ export function SalesFollowUpTab({
           <p className="text-xs text-muted-foreground">
             {t("dashboard.settings.salesFollowUp.openDraftsQueueHelp")}{" "}
             <Link
-              href="~/dashboard/leads/follow-up-drafts"
+              href="~/dashboard/settings/sales/follow-up?tab=drafts"
+              data-testid="sales-follow-up-open-drafts"
               className="font-medium text-foreground underline-offset-2 hover:underline"
             >
               {t("dashboard.settings.salesFollowUp.openDraftsQueue")}
@@ -411,6 +412,27 @@ export function SalesFollowUpTab({
               disabled={!canEdit}
               {...form.register("companyDailyLimit", { valueAsNumber: true })}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="minSecondsBetweenOutbound">
+              {t("dashboard.settings.salesFollowUp.minSecondsBetweenOutbound", {
+                defaultValue: "Min seconds between WhatsApp follow-ups",
+              })}
+            </Label>
+            <Input
+              id="minSecondsBetweenOutbound"
+              type="number"
+              min={0}
+              max={600}
+              disabled={!canEdit}
+              {...form.register("minSecondsBetweenOutbound", { valueAsNumber: true })}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("dashboard.settings.salesFollowUp.minSecondsBetweenOutboundHelp", {
+                defaultValue:
+                  "Spaces outbound WhatsApp follow-ups per company (default 60) to reduce Meta ban risk.",
+              })}
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="bhStart">{t("dashboard.settings.salesFollowUp.businessHoursStart")}</Label>

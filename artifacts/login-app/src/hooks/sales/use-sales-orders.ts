@@ -7,16 +7,45 @@ import {
   listCustomerSalesOrderHistory,
   listSalesOrdersPage,
   normalizeSalesOrdersFilters,
+  partialCancelSalesOrderItems,
   prepareDeliveryNotifyRetry,
   recordDeliveryNotifyProviderReceipt,
   recordDeliveryNotifyResult,
   reconcileDeliveryNotifyFromReceipt,
   rejectSalesOrder,
   updateSalesOrderLifecycleStatus,
+  type PartialCancelItemInput,
 } from "@/lib/sales-orders/sales-orders-query";
 import { notifyCustomerOrderStatusOnWhatsApp } from "@/lib/sales-orders/sales-order-customer-status-notify";
-import { sendWhatsAppPurposeMessage } from "@/lib/notifications/providers/whatsapp/services/whatsapp-api-client";
+import { buildPartialCancelCustomerMessageLocalized } from "@/lib/sales-orders/sales-order-whatsapp-copy";
+import { sendWhatsAppPurposeMessage, sendWhatsAppTextMessage } from "@/lib/notifications/providers/whatsapp/services/whatsapp-api-client";
 import type { SalesOrdersListFilters } from "@/lib/sales-orders/sales-order-types";
+import {
+  allowCompanyOutboundPace,
+  COMPANY_OUTBOUND_MIN_GAP_MS,
+  type CompanyOutboundPaceState,
+} from "@workspace/channel-platform";
+
+const deliveryNotifyPaceByCompany = new Map<string, CompanyOutboundPaceState>();
+
+async function waitForCompanyDeliveryPace(companyId: string): Promise<void> {
+  let state = deliveryNotifyPaceByCompany.get(companyId) ?? { lastSentAtMs: 0 };
+  let gate = allowCompanyOutboundPace({
+    state,
+    minGapMs: COMPANY_OUTBOUND_MIN_GAP_MS,
+  });
+  if (!gate.allowed && gate.waitMs > 0) {
+    await new Promise((r) => setTimeout(r, Math.min(gate.waitMs, 120_000)));
+    state = deliveryNotifyPaceByCompany.get(companyId) ?? state;
+    gate = allowCompanyOutboundPace({
+      state,
+      minGapMs: COMPANY_OUTBOUND_MIN_GAP_MS,
+    });
+  }
+  if (gate.allowed) {
+    deliveryNotifyPaceByCompany.set(companyId, gate.nextState);
+  }
+}
 
 async function dispatchCustomerStatusWhatsApp(input: {
   companyId: string;
@@ -38,6 +67,7 @@ async function dispatchCustomerStatusWhatsApp(input: {
     conversationId: detail.conversationId,
     customerPhone: detail.customerPhone,
     customerName: detail.customerName,
+    language: detail.preferredLanguage,
     idempotencyKey,
     dryRun: input.dryRun === true,
   });
@@ -146,6 +176,7 @@ async function dispatchWorkerWhatsApp(input: {
   }
 
   try {
+    await waitForCompanyDeliveryPace(input.companyId);
     const detail = await getSalesOrderDetail(supabase, input.companyId, input.orderId);
     // Reconcile prior Meta accept that never flipped status to sent — never send again.
     if (
@@ -184,24 +215,38 @@ async function dispatchWorkerWhatsApp(input: {
     ]
       .filter(Boolean)
       .join(" · ");
-    const result = await sendWhatsAppPurposeMessage(
-      input.companyId,
-      input.workerPhone,
-      "delivery_worker_dispatch",
-      {
-        orderNumber: detail?.orderNumber ?? input.orderId,
-        customerName: detail?.customerName ?? "customer",
-        deliveryAddress: address || "—",
-        customerPhone: detail?.customerPhone ?? "—",
-        totalAmount: detail
-          ? `${detail.totalAmount} ${detail.currency}`
-          : input.notifyMessage.slice(0, 60),
-      },
-    );
-    const messageId =
-      result && typeof result === "object" && "messageId" in result
-        ? String((result as { messageId?: string }).messageId ?? "")
-        : "";
+    let messageId = "";
+    // Prefer localized line-oriented freeform (Evolution / open session); fall back to Meta purpose template.
+    try {
+      const freeform = await sendWhatsAppTextMessage(
+        input.companyId,
+        input.workerPhone,
+        input.notifyMessage,
+      );
+      messageId =
+        freeform && typeof freeform === "object" && "messageId" in freeform
+          ? String((freeform as { messageId?: string }).messageId ?? "")
+          : "";
+    } catch {
+      const result = await sendWhatsAppPurposeMessage(
+        input.companyId,
+        input.workerPhone,
+        "delivery_worker_dispatch",
+        {
+          orderNumber: detail?.orderNumber ?? input.orderId,
+          customerName: detail?.customerName ?? "customer",
+          deliveryAddress: address || "—",
+          customerPhone: detail?.customerPhone ?? "—",
+          totalAmount: detail
+            ? `${detail.totalAmount} ${detail.currency}`
+            : input.notifyMessage.slice(0, 60),
+        },
+      );
+      messageId =
+        result && typeof result === "object" && "messageId" in result
+          ? String((result as { messageId?: string }).messageId ?? "")
+          : "";
+    }
     try {
       if (messageId) {
         // Durable receipt first — survives a later status-update failure.
@@ -221,7 +266,7 @@ async function dispatchWorkerWhatsApp(input: {
       });
       return { notifyOk: true as const, notifyError: null, messageId: messageId || null };
     } catch (persistError) {
-      // Meta already accepted — never mark as provider failure; keep receipt for reconcile.
+      // Provider already accepted — never mark as provider failure; keep receipt for reconcile.
       if (messageId) {
         try {
           await recordDeliveryNotifyProviderReceipt(supabase, {
@@ -372,7 +417,7 @@ export function useSalesOrderApprovalActions(companyId: string | null) {
     mutationFn: async (input: {
       orderId: string;
       userId: string;
-      toStatus: "processing" | "delivered";
+      toStatus: "processing" | "out_for_delivery" | "delivered";
       note?: string;
       dryRunNotify?: boolean;
     }) => {
@@ -512,6 +557,69 @@ export function useSalesOrderApprovalActions(companyId: string | null) {
     },
   });
 
+  const partialCancelItems = useMutation({
+    mutationFn: async (input: {
+      orderId: string;
+      userId: string;
+      items: PartialCancelItemInput[];
+      reason?: string;
+      dryRunNotify?: boolean;
+    }) => {
+      if (!companyId) throw new Error("Company required");
+      const result = await partialCancelSalesOrderItems(supabase, {
+        companyId,
+        orderId: input.orderId,
+        userId: input.userId,
+        items: input.items,
+        reason: input.reason,
+      });
+      const message = buildPartialCancelCustomerMessageLocalized({
+        orderNumber: result.detail.orderNumber,
+        customerName: result.detail.customerName,
+        removedItemsSummary: result.removedSummary,
+        newTotalAmount: result.newTotal,
+        currency: result.detail.currency,
+        language: result.detail.preferredLanguage,
+        fullyCancelled: result.fullyCancelled,
+      });
+      let customerNotifyOutcome: "sent" | "skipped" | "failed" | "already_sent" = "skipped";
+      let customerNotifyReason = "not_attempted";
+      if (input.dryRunNotify === true) {
+        customerNotifyOutcome = "sent";
+        customerNotifyReason = "dry_run";
+      } else if (result.detail.customerPhone) {
+        try {
+          if (result.fullyCancelled) {
+            const notify = await dispatchCustomerStatusWhatsApp({
+              companyId,
+              orderId: input.orderId,
+              status: "cancelled",
+            });
+            customerNotifyOutcome = notify.customerNotifyOutcome;
+            customerNotifyReason = notify.customerNotifyReason;
+          } else {
+            await sendWhatsAppTextMessage(
+              companyId,
+              result.detail.customerPhone,
+              message,
+            );
+            customerNotifyOutcome = "sent";
+            customerNotifyReason = "partial_cancel_freeform";
+          }
+        } catch (error) {
+          customerNotifyOutcome = "failed";
+          customerNotifyReason = error instanceof Error ? error.message : String(error);
+        }
+      } else {
+        customerNotifyReason = "no_customer_phone";
+      }
+      return { ...result, customerNotifyOutcome, customerNotifyReason, customerMessage: message };
+    },
+    onSuccess: async (_data, variables) => {
+      await invalidate(variables.orderId);
+    },
+  });
+
   return {
     approve,
     reject,
@@ -520,5 +628,6 @@ export function useSalesOrderApprovalActions(companyId: string | null) {
     retryDeliveryNotify,
     approveCancellation,
     rejectCancellation,
+    partialCancelItems,
   };
 }

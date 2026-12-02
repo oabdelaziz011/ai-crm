@@ -169,6 +169,7 @@ function createCreateDemoBookingTool(ports: SchedulingToolPorts): Tool {
           type: "object",
           properties: {
             customerId: { type: "string" },
+            leadId: { type: "string" },
             serviceId: { type: "string" },
             resourceId: { type: "string" },
             date: { type: "string" },
@@ -177,6 +178,7 @@ function createCreateDemoBookingTool(ports: SchedulingToolPorts): Tool {
             notes: { type: "string" },
             clientRequestId: { type: "string" },
           },
+          // customerId / leadId are optional in the schema; execute requires a trusted one of them.
           required: ["serviceId", "date", "slotStart"],
         },
         input,
@@ -221,19 +223,41 @@ function createCreateDemoBookingTool(ports: SchedulingToolPorts): Tool {
             candidate: customerId,
           })) ?? "";
       }
-      if (!isCustomerUuid(customerId)) {
+
+      // Lead-only demos: the Lead must be the conversation's own CRM Lead (server-resolved).
+      // A model-supplied leadId is never trusted on its own, and no Customer is created here.
+      let leadId = "";
+      if (!isCustomerUuid(customerId) && ports.resolveLeadIdForBooking) {
+        const rawLeadId = String(input.leadId ?? "").trim();
+        leadId =
+          (await ports.resolveLeadIdForBooking({
+            companyId: context.companyId,
+            userId,
+            conversationId: context.conversationId,
+            candidate: rawLeadId || undefined,
+          })) ?? "";
+        if (!isCustomerUuid(leadId)) leadId = "";
+      }
+
+      if (!isCustomerUuid(customerId) && !leadId) {
         return {
           success: false,
-          errors: ["invalid_customer_id"],
-          message: "customerId must be a CRM customer UUID.",
+          errors: ["customer_or_lead_required"],
+          message: "A trusted CRM customer or conversation lead is required to book a demo.",
           customerFacingMessage: "محتاجين بيانات العميل عشان نحجز عرض المنتج.",
+          instruction:
+            "Do not invent a customer or lead id. Do not call create_customer just to book a demo. Ask for contact details through the normal lead capture flow, then retry.",
+          bookingPersisted: false,
+          handoffAttempted: false,
+          handoffSucceeded: false,
         };
       }
 
       const result = await ports.createDemoBooking({
         companyId: context.companyId,
         userId,
-        customerId,
+        ...(isCustomerUuid(customerId) ? { customerId } : {}),
+        ...(leadId ? { leadId } : {}),
         serviceId: String(input.serviceId),
         resourceId: typeof input.resourceId === "string" ? input.resourceId : undefined,
         date: requestedDate,

@@ -92,6 +92,12 @@ export type CreateSupabaseSalesOrderPortsOptions = {
     companyId: string;
     leadId: string;
   }) => Promise<void>;
+  linkOriginatingLeadToCustomer?: (input: {
+    companyId: string;
+    leadId: string;
+    customerId: string;
+    userId: string | null;
+  }) => Promise<void>;
   notifyCancellationWorkerWhatsApp?: (input: {
     companyId: string;
     orderId: string;
@@ -99,7 +105,93 @@ export type CreateSupabaseSalesOrderPortsOptions = {
     message: string;
     idempotencyKey: string;
   }) => Promise<{ ok: boolean; messageId?: string | null; error?: string | null }>;
+  notifyCustomerOrderStatusWhatsApp?: (input: {
+    companyId: string;
+    orderId: string;
+    orderNumber: string;
+    status: string;
+    customerPhone: string;
+    customerName: string;
+    conversationId: string | null;
+    idempotencyKey: string;
+    preferredLanguage?: string | null;
+    etaText?: string | null;
+  }) => Promise<{ ok: boolean; skipped?: boolean; messageId?: string | null; error?: string | null }>;
 };
+
+/** Purchase-boundary: link exact originating Lead → Customer without picking another Lead. */
+export async function linkOriginatingLeadToCustomerForPurchase(
+  client: SupabaseClient,
+  input: {
+    companyId: string;
+    leadId: string;
+    customerId: string;
+    userId: string | null;
+  },
+): Promise<void> {
+  const { data: lead, error } = await client
+    .from("leads")
+    .select("id, company_id, customer_id, lifecycle_status")
+    .eq("id", input.leadId)
+    .eq("company_id", input.companyId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!lead) {
+    throw new Error("Originating Lead was not found for this company.");
+  }
+  const existingCustomerId = lead.customer_id ? String(lead.customer_id) : null;
+  if (existingCustomerId && existingCustomerId !== input.customerId) {
+    throw new Error("Originating Lead is already linked to a different CRM Customer.");
+  }
+
+  const now = new Date().toISOString();
+  const lifecycle = String(lead.lifecycle_status ?? "").toLowerCase();
+  const alreadyConverted = lifecycle === "converted" || lifecycle === "won";
+
+  if (!existingCustomerId || !alreadyConverted) {
+    const patch: Record<string, unknown> = {
+      customer_id: input.customerId,
+      is_qualified: true,
+      updated_at: now,
+    };
+    if (input.userId) patch.updated_by = input.userId;
+    if (!alreadyConverted) {
+      patch.lifecycle_status = "converted";
+      patch.converted_at = now;
+    }
+    const { error: updateError } = await client
+      .from("leads")
+      .update(patch)
+      .eq("id", input.leadId)
+      .eq("company_id", input.companyId);
+    if (updateError) throw new Error(updateError.message);
+  }
+
+  if (!alreadyConverted) {
+    const { data: priorHistory, error: histLookupError } = await client
+      .from("lead_conversion_history")
+      .select("id")
+      .eq("company_id", input.companyId)
+      .eq("lead_id", input.leadId)
+      .eq("customer_id", input.customerId)
+      .limit(1)
+      .maybeSingle();
+    if (histLookupError) throw new Error(histLookupError.message);
+    if (!priorHistory) {
+      const { error: histError } = await client.from("lead_conversion_history").insert({
+        company_id: input.companyId,
+        lead_id: input.leadId,
+        customer_id: input.customerId,
+        converted_by: input.userId,
+        preserved_payload: {
+          source: "sales_order_purchase_approval",
+        },
+      });
+      if (histError) throw new Error(histError.message);
+    }
+  }
+}
 
 export function createSupabaseSalesOrderPorts(
   client: SupabaseClient,
@@ -326,7 +418,10 @@ export function createSupabaseSalesOrderPorts(
           .is("deleted_at", null)
           .maybeSingle();
         if (leadError) throw new Error(leadError.message);
-        if (lead && !assignedSalespersonId && lead.assigned_user_id) {
+        if (!lead) {
+          // Cross-tenant / missing Lead is not trustworthy — persist NULL attribution.
+          leadId = null;
+        } else if (!assignedSalespersonId && lead.assigned_user_id) {
           assignedSalespersonId = String(lead.assigned_user_id);
         }
       }
@@ -465,12 +560,19 @@ export function createSupabaseSalesOrderPorts(
         created = true;
       }
 
-      await customerService.linkConversationCustomer?.({
-        conversationId: input.conversationId,
-        customerId,
-        customerName: input.name.trim(),
-        stampTrustedIdentity: true,
-      });
+      if (
+        input.conversationId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          input.conversationId,
+        )
+      ) {
+        await customerService.linkConversationCustomer?.({
+          conversationId: input.conversationId,
+          customerId,
+          customerName: input.name.trim(),
+          stampTrustedIdentity: true,
+        });
+      }
 
       const deliveryPatch: Record<string, unknown> = {
         updated_at: new Date().toISOString(),
@@ -510,15 +612,27 @@ export function createSupabaseSalesOrderPorts(
     },
 
     async nextOrderNumber(companyId) {
-      const prefix = `SO-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-`;
-      const { count, error } = await client
-        .from("sales_orders")
-        .select("id", { count: "exact", head: true })
-        .eq("company_id", companyId)
-        .like("order_number", `${prefix}%`);
+      const { data, error } = await client.rpc("allocate_sales_order_number", {
+        p_company_id: companyId,
+      });
       if (error) throw new Error(error.message);
-      const seq = String((count ?? 0) + 1).padStart(4, "0");
-      return `${prefix}${seq}`;
+      const allocated = typeof data === "string" ? data.trim() : "";
+      if (!allocated) {
+        throw new Error("allocate_sales_order_number returned empty");
+      }
+      return allocated;
+    },
+
+    async listCompanyHolidayDates(input) {
+      const { data, error } = await client
+        .from("scheduling_holidays")
+        .select("holiday_date")
+        .eq("company_id", input.companyId)
+        .gte("holiday_date", input.fromYmd);
+      if (error) return [];
+      return (data ?? [])
+        .map((r) => (r.holiday_date ? String(r.holiday_date).slice(0, 10) : ""))
+        .filter(Boolean);
     },
 
     async createSalesOrder(input) {
@@ -530,6 +644,7 @@ export function createSupabaseSalesOrderPorts(
         status: input.status,
         payment_method: "cash_on_delivery",
         customer_id: input.customerId,
+        lead_id: input.leadId,
         customer_name: input.customerName,
         customer_phone: input.customerPhone,
         customer_email: input.customerEmail,
@@ -586,11 +701,16 @@ export function createSupabaseSalesOrderPorts(
         orderNumber: String(row.order_number ?? input.orderNumber),
         status: String(row.status ?? input.status),
         customerId: row.customer_id ? String(row.customer_id) : input.customerId,
+        leadId: row.lead_id ? String(row.lead_id) : input.leadId,
         alreadyExisted: row.already_existed === true,
       };
     },
 
     cancelFollowUpAfterPurchase: options.cancelFollowUpAfterPurchase,
+
+    linkOriginatingLeadToCustomer:
+      options.linkOriginatingLeadToCustomer ??
+      ((input) => linkOriginatingLeadToCustomerForPurchase(client, input)),
 
     resolveConversationCustomerPhone,
 
@@ -846,6 +966,10 @@ export function createSupabaseSalesOrderPorts(
           }
           return result;
         }
+      : undefined,
+
+    notifyCustomerOrderStatusWhatsApp: options.notifyCustomerOrderStatusWhatsApp
+      ? async (input) => options.notifyCustomerOrderStatusWhatsApp!(input)
       : undefined,
 
     async createCustomerCancellationRequest(input) {

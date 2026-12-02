@@ -753,7 +753,7 @@ async function uploadResumableFileData(input: {
       file_offset: "0",
       "Content-Type": "application/octet-stream",
     },
-    body: input.bytes,
+    body: new Uint8Array(input.bytes),
   });
   const parsed = await readGraphJson(response);
   if (!parsed.ok) {

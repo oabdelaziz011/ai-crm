@@ -59,6 +59,17 @@ function fold(value: string): string {
     .trim();
 }
 
+/** Strip Arabic و-/ال- clitics from a folded token ("والجزمه" → "جزمه"). */
+function stripArabicCliticToken(token: string): string {
+  let next = token;
+  if (next.startsWith("و") && next.length >= 4) {
+    const withoutWaw = next.slice(1);
+    if (withoutWaw.startsWith("ال") || withoutWaw.length >= 3) next = withoutWaw;
+  }
+  if (next.startsWith("ال") && next.length >= 4) next = next.slice(2);
+  return next;
+}
+
 /** True when productId is a message-parsed synthetic ref (not a DB UUID). */
 export function isSyntheticProductRef(productId: string): boolean {
   return productId.startsWith("sku:") || productId.startsWith("name:");
@@ -135,6 +146,169 @@ function productKey(product: MemoryProduct): string {
   return product.sku || product.name || product.productId;
 }
 
+/**
+ * Common product-topic nouns / synonyms. When the residual query is (or contains)
+ * one of these and it does not match the sticky pool, treat it as a fresh search —
+ * never reuse the previous SKU.
+ */
+export const PRODUCT_TOPIC_SWITCH_NOUNS = [
+  "سيستم",
+  "سيستمز",
+  "نظام",
+  "انظمه",
+  "أنظمة",
+  "برنامج",
+  "برامج",
+  "منصه",
+  "منصة",
+  "جزم",
+  "جزمه",
+  "جزمة",
+  "احذيه",
+  "أحذية",
+  "كرسي",
+  "كراسي",
+  "مكتب",
+  "موبايل",
+  "موبايلات",
+  "ايفون",
+  "آيفون",
+  "لاب",
+  "لابتوب",
+  "كمبيوتر",
+  "بيتزا",
+  "لبس",
+  "ملابس",
+  "عقارات",
+  "عقار",
+  "software",
+  "system",
+  "systems",
+  "crm",
+  "erp",
+  "platform",
+  "chair",
+  "chairs",
+  "shoe",
+  "shoes",
+  "phone",
+  "phones",
+] as const;
+
+/** Synonym / plural packs so "كراسي" still resolves the focused "كرسي مكتب". */
+export const PRODUCT_NOUN_SYNONYM_PACKS: readonly (readonly string[])[] = [
+  ["كرسي", "كراسي", "chair", "chairs"],
+  ["جزم", "جزمه", "جزمة", "احذيه", "احذية", "أحذية", "shoe", "shoes"],
+  ["سيستم", "سيستمز", "نظام", "انظمه", "انظمة", "أنظمة", "برنامج", "برامج", "software", "system", "systems"],
+  ["موبايل", "موبايلات", "ايفون", "ايفون", "آيفون", "phone", "phones", "iphone"],
+  ["لبس", "ملابس", "clothing", "clothes"],
+];
+
+function expandProductNounSynonyms(token: string): Set<string> {
+  const folded = fold(token);
+  const out = new Set<string>(folded ? [folded] : []);
+  if (!folded) return out;
+  for (const pack of PRODUCT_NOUN_SYNONYM_PACKS) {
+    const foldedPack = pack.map((item) => fold(item)).filter(Boolean);
+    if (foldedPack.includes(folded)) {
+      for (const item of foldedPack) out.add(item);
+    }
+  }
+  return out;
+}
+
+function queryLooksLikeProductTopicSwitch(query: string): boolean {
+  const q = fold(query);
+  if (!q) return false;
+  const tokens = q
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => stripArabicCliticToken(token))
+    .filter((token) => token.length >= 2);
+  const foldedQuery = tokens.join(" ");
+  for (const noun of PRODUCT_TOPIC_SWITCH_NOUNS) {
+    const foldedNoun = fold(noun);
+    if (!foldedNoun) continue;
+    if (foldedQuery === foldedNoun || tokens.includes(foldedNoun) || q === foldedNoun) return true;
+    const synonyms = expandProductNounSynonyms(foldedNoun);
+    if ([...synonyms].some((syn) => foldedQuery === syn || tokens.includes(syn) || q === syn)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function looksLikeSkuFragment(token: string): boolean {
+  return /[a-z0-9]+[-_][a-z0-9._-]+/i.test(token) || /[-_]/.test(token);
+}
+
+function tokenOverlapsProductName(queryToken: string, nameToken: string): boolean {
+  if (!queryToken || !nameToken) return false;
+  if (queryToken === nameToken) return true;
+  // Hyphenated SKU fragments must not soft-prefix-match across products
+  // (e.g. "local-e2e" from CHAIR must not sticky-match "local-e2e-shoe").
+  if (looksLikeSkuFragment(queryToken) || looksLikeSkuFragment(nameToken)) {
+    return false;
+  }
+  if (queryToken.startsWith(nameToken) || nameToken.startsWith(queryToken)) return true;
+  const querySyn = expandProductNounSynonyms(queryToken);
+  const nameSyn = expandProductNounSynonyms(nameToken);
+  for (const syn of querySyn) {
+    if (nameSyn.has(syn)) return true;
+  }
+  return false;
+}
+
+/**
+ * True when the residual query is a new product noun (e.g. سيستم) that must not
+ * sticky-reuse an unrelated focused SKU (e.g. chair).
+ */
+export function isDistinctFreshProductQuery(query: string, pool: MemoryProduct[]): boolean {
+  const q = fold(query);
+  if (!q || q.length < 2) return false;
+  if (
+    /^(?:expensive|cheap|costly|damage|tho|pls|plz|please|second|first|last|other|one|it|that|this|those|them|available|availability|غالي|رخيص|بكام|بكم|كام|ده|دي|دا|متاح|متوفر)$/i.test(
+      q,
+    )
+  ) {
+    return false;
+  }
+  // English / Arabic follow-up questions are not product titles.
+  if (/^(?:what|whats|is|how|can|does|do|will|would)\b/i.test(q)) return false;
+  if (/^(?:هتدفع|بكام|بكم|كام|غالي|رخيص|متاح|فين|ازاي|امتى|ليه)(?:\s|$)/u.test(q)) return false;
+  // Price / evaluative Arabic follow-ups without a product noun keep sticky context.
+  if (
+    /(?:هتدفع|بكام|بكم|تقريبا|غالي|رخيص)/u.test(q) &&
+    !queryLooksLikeProductTopicSwitch(q)
+  ) {
+    return false;
+  }
+  // Multi-token Latin follow-ups ("is it expensive") keep sticky context.
+  if (/[a-z]/i.test(q) && q.split(/\s+/).length >= 3 && !queryLooksLikeProductTopicSwitch(q)) {
+    return false;
+  }
+  if (matchExplicitProductInUtterance(q, pool)) return false;
+  for (const item of pool) {
+    const blob = fold(`${item.name} ${item.sku}`);
+    const sku = fold(item.sku);
+    const name = fold(item.name);
+    if ((sku && (blob.includes(q) || q.includes(sku))) || (name && (blob.includes(q) || q.includes(name)))) {
+      return false;
+    }
+    // Soft stem / synonym overlap (كراسي vs كرسي مكتب) keeps sticky on the same family.
+    const nameTokens = name.split(/\s+/).filter((token) => token.length >= 3);
+    const queryTokens = q.split(/\s+/).filter(Boolean);
+    if (
+      nameTokens.some((nameToken) =>
+        queryTokens.some((queryToken) => tokenOverlapsProductName(queryToken, nameToken)),
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function readOptionalId(value: unknown): string | undefined {
   const id = asTrimmedString(value);
   return id || undefined;
@@ -158,8 +332,11 @@ export function matchExplicitProductInUtterance(
     if (sku && (folded === sku || folded.includes(sku) || sku.includes(folded))) score += 10;
     if (name) {
       if (folded.includes(name) || name.includes(folded)) score += 8;
-      for (const token of name.split(" ").filter((t) => t.length >= 4)) {
+      for (const token of name.split(" ").filter((t) => t.length >= 3)) {
         if (folded.includes(token)) score += 2;
+        for (const utteranceToken of folded.split(/\s+/).filter(Boolean)) {
+          if (tokenOverlapsProductName(utteranceToken, token)) score += 3;
+        }
       }
     }
     if (score > bestScore) {
@@ -307,6 +484,15 @@ export function resolveProductSearchQuery(input: {
         product: fromQuery,
       };
     }
+  }
+
+  // Fresh distinct product noun ("سيستم" after a chair focus) must NOT sticky-reuse primary.
+  if (utteranceQuery && isDistinctFreshProductQuery(utteranceQuery, pool)) {
+    return {
+      action: "search",
+      query: utteranceQuery,
+      reason: "fresh_distinct_product_query",
+    };
   }
 
   // 4. Context exists and residual tokens are not a product name → reuse primary/sticky.

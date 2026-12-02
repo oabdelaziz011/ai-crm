@@ -1,4 +1,4 @@
-import type { DashboardSectionId } from "@/config/dashboard-route-registry";
+import type { DashboardSectionId } from "@/config/dashboard-section-ids";
 
 type RoutePreloader = () => Promise<unknown>;
 

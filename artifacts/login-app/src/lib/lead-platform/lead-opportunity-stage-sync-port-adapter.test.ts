@@ -13,6 +13,8 @@ describe("Lead→Opportunity stage sync wiring", () => {
     assert.match(factory, /opportunityStageSync:\s*createLoginAppLeadOpportunityStageSyncPort/);
     assert.match(adapter, /syncOpportunityStageFromLeadLifecycle/);
     assert.match(adapter, /createManual/);
+    assert.match(adapter, /productInterest/);
+    assert.match(adapter, /primaryProductId/);
     assert.doesNotMatch(adapter, /fetch\(|WhatsApp|smtp|sendEmail|FakeProvider|allowProviderSend/i);
   });
 });

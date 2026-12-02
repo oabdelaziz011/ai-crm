@@ -71,7 +71,7 @@ export async function processInstagramWebhookPost(
         return matches.map((match) => ({
           id: match.id,
           companyId: match.companyId,
-          channelEnabled: match.is_enabled,
+          channelEnabled: match.isEnabled,
         }));
       }
 
@@ -95,7 +95,7 @@ export async function processInstagramWebhookPost(
         return {
           id: match.id,
           companyId: match.companyId,
-          channelEnabled: match.is_enabled,
+          channelEnabled: match.isEnabled,
           settingsEnabled: settings?.enabled ?? null,
           connectionStatus: settings?.connection_status ?? null,
           webhookSubscriptionStatus: settings?.webhook_subscription_status ?? null,

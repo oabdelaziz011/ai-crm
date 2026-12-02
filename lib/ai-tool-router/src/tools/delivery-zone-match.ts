@@ -26,6 +26,7 @@ const PLACE_SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ["cairo", "القاهره", "القاهرة", "محافظة القاهرة", "محافظة القاهره"],
   ["giza", "الجيزه", "الجيزة", "محافظة الجيزة", "محافظة الجيزه"],
   ["alexandria", "الاسكندريه", "الإسكندرية", "اسكندريه"],
+  ["asyut", "assiut", "assuit", "اسيوط", "أسيوط", "محافظة اسيوط", "محافظة أسيوط"],
   [
     "nasr city",
     "nasrcity",
@@ -82,22 +83,32 @@ export type DeliveryZoneMatchCandidate = {
 
 /**
  * True when customer governorate+zone match a stored zone (name, aliases, or synonym map).
+ * Coverage asks often send only a place ("بتوصلو في اسيوط" / "مدينة نصر"): when zoneName is
+ * empty or the same as governorate, match any zone whose governorate OR zone/alias overlaps.
  */
 export function deliveryZoneMatchesInput(
   candidate: DeliveryZoneMatchCandidate,
   input: { governorate: string; zoneName: string },
 ): boolean {
   const inputGov = expandSynonymKeys(input.governorate);
-  const inputZone = expandSynonymKeys(input.zoneName);
-  if (inputGov.size === 0 || inputZone.size === 0) return false;
+  if (inputGov.size === 0) return false;
 
   const zoneGov = expandSynonymKeys(candidate.governorate);
-  if (!setsOverlap(inputGov, zoneGov)) return false;
-
   const zoneNames = expandSynonymKeys(candidate.zoneName);
   for (const alias of candidate.aliases ?? []) {
     for (const key of expandSynonymKeys(alias)) zoneNames.add(key);
   }
+
+  const govRaw = foldDeliveryPlaceText(input.governorate);
+  const zoneRaw = foldDeliveryPlaceText(input.zoneName);
+  const placeOnly = !zoneRaw || zoneRaw === govRaw;
+  if (placeOnly) {
+    return setsOverlap(inputGov, zoneGov) || setsOverlap(inputGov, zoneNames);
+  }
+
+  const inputZone = expandSynonymKeys(input.zoneName);
+  if (inputZone.size === 0) return false;
+  if (!setsOverlap(inputGov, zoneGov)) return false;
   return setsOverlap(inputZone, zoneNames);
 }
 

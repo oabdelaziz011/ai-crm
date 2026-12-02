@@ -9,6 +9,7 @@ export const INSTAGRAM_HEALTH_DIAG_STAGES = [
   "channel_lookup",
   "credentials_load",
   "meta_health",
+  "heal_instagram_business_account_id",
   "request_deadline",
 ] as const;
 

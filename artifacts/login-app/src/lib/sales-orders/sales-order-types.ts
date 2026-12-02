@@ -58,10 +58,32 @@ export type SalesOrderListRow = {
   paymentMethod: SalesOrderPaymentMethod;
   customerName: string;
   customerPhone: string;
+  /** Originating Lead when reliably stamped at create; never inferred from customer_id. */
+  leadId: string | null;
+  customerId: string | null;
   itemsSummary: string;
   itemCount: number;
   deliveryFee: number;
   totalAmount: number;
+  currency: string;
+  createdAt: string;
+};
+
+/** Flattened list row: one UI row per order line item (shared order/customer fields). */
+export type SalesOrderLineListRow = {
+  rowKey: string;
+  orderId: string;
+  itemId: string | null;
+  orderNumber: string;
+  status: SalesOrderStatus;
+  paymentMethod: SalesOrderPaymentMethod;
+  customerName: string;
+  customerPhone: string;
+  productName: string;
+  quantity: number;
+  lineTotal: number;
+  deliveryFee: number;
+  orderTotalAmount: number;
   currency: string;
   createdAt: string;
 };
@@ -75,6 +97,8 @@ export type SalesOrderPaymentStatus =
 
 export type SalesOrderDetail = SalesOrderListRow & {
   customerId: string | null;
+  /** Originating Lead for this order when trustworthy; null for repeat/unattributed purchases. */
+  leadId: string | null;
   conversationId: string | null;
   deliveryZoneId: string | null;
   deliveryGovernorate: string;
@@ -105,7 +129,9 @@ export type SalesOrderDetail = SalesOrderListRow & {
   sourceChannel: string;
   paymentStatus: SalesOrderPaymentStatus;
   aiEmployeeId: string | null;
+  aiEmployeeName: string | null;
   assignedSalespersonId: string | null;
+  assignedSalespersonName: string | null;
   createdByAi: boolean;
   subtotal: number;
   requireHumanApproval: boolean;
@@ -158,7 +184,7 @@ export type SalesOrdersListFilters = {
 };
 
 export type SalesOrdersListPage = {
-  items: SalesOrderListRow[];
+  items: SalesOrderLineListRow[];
   total: number;
   page: number;
   pageSize: SalesOrdersPageSize;

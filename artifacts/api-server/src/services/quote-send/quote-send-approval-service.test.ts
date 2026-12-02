@@ -31,7 +31,11 @@ function memoryPorts(initial = pendingMeta()): QuoteSendApprovalPorts & {
   status: string;
   updatedAt: Date;
 } {
-  const state = {
+  const state: {
+    metadata: Record<string, unknown>;
+    status: string;
+    updatedAt: Date;
+  } = {
     metadata: { ...initial },
     status: "draft",
     updatedAt: new Date(),
@@ -237,9 +241,9 @@ describe("QuoteSendApprovalService", () => {
         channel: "email",
         requestedAt: new Date().toISOString(),
         requestedByUserId: "ai-1",
-        conversationId: null,
+        conversationId: "conv-1",
         resolvedAt: null,
-        resolvedByUserId: "human-1",
+        resolvedByUserId: null,
         attemptId: null,
         errorCode: null,
       },
@@ -287,9 +291,9 @@ describe("QuoteSendApprovalService", () => {
         channel: "email",
         requestedAt: new Date().toISOString(),
         requestedByUserId: "ai-1",
-        conversationId: null,
+        conversationId: "conv-1",
         resolvedAt: null,
-        resolvedByUserId: "human-1",
+        resolvedByUserId: null,
         attemptId: null,
         errorCode: null,
       },

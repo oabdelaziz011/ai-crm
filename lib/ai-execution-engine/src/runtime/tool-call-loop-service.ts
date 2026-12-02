@@ -15,12 +15,18 @@ import {
 import {
   customerRequestedProductPhotos,
   foldCatalogText,
+  foldCatalogToken,
+  isCatalogCategoryTerm,
   looksLikeProductRecommendationTurn,
   customerOptedOutOfRecommendations,
   recommendFromCatalog,
   normalizeUpdateTicketInput,
   omitProductDeliveryImages,
   PRODUCT_DETAILS_MAX_IDS,
+  arabicDialectWantAlternation,
+  arabicDialectHaveAlternation,
+  arabicDialectHowWhatAlternation,
+  arabicDialectCatalogStopwords,
 } from "@workspace/ai-tool-router";
 import type { RuntimeGatewayPort, RuntimeGatewayChatRequest, RuntimeGatewayChatResponse } from "../ports/runtime-ports.js";
 import type { RuntimeToolPort } from "../ports/runtime-ports.js";
@@ -57,10 +63,29 @@ import {
   looksLikeCompanyIntroQuestion,
   looksLikeCurrentCatalogFactQuestion,
   looksLikeProductCatalogQuestion,
+  looksLikeSoftwareProductDescriptor,
   productTypeChatDef,
   type ProductTypeChatCode,
 } from "./product-type-chat.js";
-import { trySalesConversationTurn } from "./sales-conversation-turn.js";
+import {
+  looksLikeDemoRequest,
+  looksLikeDemoSlotFollowUp,
+  looksLikeQuoteRequest,
+  trySalesConversationTurn,
+} from "./sales-conversation-turn.js";
+import {
+  looksLikeCustomerLookup,
+  tryCustomerLookupTurn,
+} from "./customer-lookup-turn.js";
+import {
+  looksLikeExplicitOrderConfirmation,
+  looksLikeSalesOrderIntent,
+  trySalesOrderTurn,
+} from "./sales-order-turn.js";
+import {
+  hasCompoundMixedSalesIntents,
+  tryCompoundSalesTurn,
+} from "./compound-sales-turn-planner.js";
 import { catalogFocusSearchKey, resolveCatalogFollowUpQuery } from "./catalog-focus.js";
 import {
   detectOfferedSelection,
@@ -294,9 +319,10 @@ function indexOfLastBookingAttemptStart(
     if (/^احجز\s+لي\b/iu.test(text)) continue;
     if (
       /^(?:حجز)[!.؟?\s]*$/iu.test(text) ||
-      /^(?:عايز\s*(?:ة|ه)?\s*(?:احجز|أحجز|حجز)ز*|محتاج(?:ة)?\s*(?:احجز|أحجز|حجز)ز*|أنا?\s+عايز(?:ة|ه)?\s+احجزز*|أ?حجز(?:ز*)?(?:\s+موعد)?|احجزلي|book(?:ing)?\b|احجزز*\b)/iu.test(
-        text,
-      )
+      new RegExp(
+        `^(?:(?:${arabicDialectWantAlternation()})\\s*(?:احجز|أحجز|حجز)ز*|أنا?\\s+(?:${arabicDialectWantAlternation()})\\s+احجزز*|أ?حجز(?:ز*)?(?:\\s+موعد)?|احجزلي|book(?:ing)?\\b|احجزز*\\b)`,
+        "iu",
+      ).test(text)
     ) {
       lastStart = index;
     }
@@ -759,9 +785,163 @@ function looksLikeBookingIntent(value: string): boolean {
   ) {
     return false;
   }
-  return /(?:عايز(?:ة|ه)?|أ?حجز|حجز|ميعاد|موعد|دكتور|doctor|adam|كشف|availability|booking|book)/i.test(
+  // "معاد" is a common colloquial spelling of ميعاد ("عايز احجز معاد عياده").
+  return /(?:عايز(?:ة|ه)?|أ?حجز|حجز|ميعاد|موعد|معاد|دكتور|doctor|adam|كشف|availability|booking|book)/i.test(
     trimmed,
   );
+}
+
+const BOOKING_CAPABILITY_TOOL_KEYS = [
+  "create_booking",
+  "search_availability",
+  "find_next_available",
+  "recommend_appointment",
+  "search_bookings",
+  "reschedule_booking",
+  "cancel_booking",
+] as const;
+
+const SALES_ORDER_CAPABILITY_TOOL_KEYS = [
+  "create_sales_order",
+  "preview_sales_order",
+  "create_sales_order_from_conversation",
+] as const;
+
+/** Short clinic / dental labels that answer "which service?" during booking. */
+function looksLikeClinicServiceLabel(value: string): boolean {
+  const trimmed = stripTrailingChatPunctuation(value);
+  return /^(?:ال)?عياد[ةه]?$|^clinic$|^(?:ال)?(?:اسنان|أسنان)$|^dental$/iu.test(trimmed);
+}
+
+function looksLikeBookingCapabilityQuestion(value: string): boolean {
+  const trimmed = stripTrailingChatPunctuation(value);
+  if (!trimmed) return false;
+  const have = arabicDialectHaveAlternation();
+  return new RegExp(
+    `(?:${have}|تقدر|بتقدر|ممكن|تقدرون|تقدرو).{0,28}(?:حجز|مواعيد|ميعاد|موعد|معاد)|(?:حجز|مواعيد).{0,16}(?:مواعيد|موعد|ميعاد)?$`,
+    "iu",
+  ).test(trimmed);
+}
+
+function assistantAskedBookingServiceType(
+  messages: RuntimeGatewayChatRequest["messages"],
+): boolean {
+  const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
+  const content = typeof lastAssistant?.content === "string" ? lastAssistant.content : "";
+  if (!content) return false;
+  if (textAsksForBookingService(content)) return true;
+  // LLM paraphrases ("ممكن تقولي نوع الخدمة اللي حابب تحجزها؟").
+  return (
+    /(?:نوع\s*الخدم|أنهي\s*خدم|انهي\s*خدم|which\s+service|what\s+service)/iu.test(content) &&
+    /(?:حجز|موعد|ميعاد|معاد|book|appointment)/iu.test(content)
+  );
+}
+
+function recentAssistantOfferedBooking(
+  messages: RuntimeGatewayChatRequest["messages"],
+): boolean {
+  let assistants = 0;
+  for (const message of [...messages].reverse()) {
+    if (message.role !== "assistant") continue;
+    assistants += 1;
+    if (assistants > 3) break;
+    const content = typeof message.content === "string" ? message.content : "";
+    if (!content) continue;
+    if (parseOfferedCatalogProducts(content).length > 0) continue;
+    if (
+      /(?:حجز\s*مواعيد|أقدر أساعدك في حجز|احجز(?:ي|وا)?\s*(?:موعد|ميعاد|معاد)?|موعد|ميعاد|معاد|appointment|booking)/iu.test(
+        content,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Complaints / payment problems that merely mention "حجز" are not booking turns. */
+function looksLikeComplaintOrProblemAboutBooking(value: string): boolean {
+  return /(?:مشكلة|مشكله|شكوى|شكوي|شكاوى|complaint|ticket|دفع|payment|فلوس|فلوس)/iu.test(value);
+}
+
+/**
+ * Explicit appointment / booking ask. Narrower than looksLikeBookingIntent
+ * (which also matches bare "عايز") so product turns like "عايز كرسي" stay catalog.
+ */
+function looksLikeSchedulingBookingRequest(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (customerWantsRescheduleFromText(trimmed)) return false;
+  if (looksLikeComplaintOrProblemAboutBooking(trimmed)) return false;
+  if (
+    /تسجيل\s*(?:حضور|انصراف)|check[_\s-]?in|check[_\s-]?out|أسجل\s*(?:حضور|انصراف)/i.test(
+      trimmed,
+    )
+  ) {
+    return false;
+  }
+  if (
+    /(?:احجز|أحجز|هحجز|حجز|ميعاد|موعد|معاد|availability|booking|\bbook(?:ing|ed)?\b)/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  return /(?:دكتور|doctor|كشف).{0,24}(?:موعد|ميعاد|معاد|حجز|احجز)|(?:موعد|ميعاد|معاد|حجز).{0,24}(?:دكتور|doctor|كشف)/i.test(
+    trimmed,
+  );
+}
+
+/**
+ * Booking / clinic scheduling turn — must never sticky-search catalog products
+ * ("عياده" after "نوع الخدمة اللي حابب تحجزها" must not pitch LOCAL-E2E-CHAIR).
+ */
+function isBookingOrientedCustomerTurn(
+  messages: RuntimeGatewayChatRequest["messages"],
+): boolean {
+  const latest = latestUserTextFromMessages(messages);
+  if (!latest || looksLikeCasualReply(latest)) return false;
+  if (looksLikeComplaintOrProblemAboutBooking(latest)) return false;
+  if (looksLikeBookingCapabilityQuestion(latest)) return true;
+  if (
+    /(?:احجز|أحجز|حجز).{0,48}(?:عياد|clinic|معاد|ميعاد|موعد)|(?:عياد|clinic).{0,48}(?:احجز|حجز|ميعاد|موعد|معاد)/iu.test(
+      latest,
+    )
+  ) {
+    return true;
+  }
+  if (looksLikeSchedulingBookingRequest(latest)) return true;
+  if (
+    looksLikeClinicServiceLabel(latest) &&
+    (assistantAskedBookingServiceType(messages) || recentAssistantOfferedBooking(messages))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function bookingToolsOffered(
+  input: ToolCallLoopInput,
+  tools: RuntimeToolPort | undefined,
+): boolean {
+  const offered = offeredToolKeys(input, tools);
+  return BOOKING_CAPABILITY_TOOL_KEYS.some((key) => offered.has(key));
+}
+
+/** Honest reply when the customer asks to book but booking tools are not enabled. */
+function bookingUnavailableWhenToolsMissing(
+  input: ToolCallLoopInput,
+  tools: RuntimeToolPort | undefined,
+): string | null {
+  if (bookingToolsOffered(input, tools)) return null;
+  const latest = latestUserTextFromMessages(input.gatewayRequest.messages);
+  // Product-demo / quote commercial turns are sales actions, not clinic booking.
+  if (looksLikeDemoRequest(latest) || looksLikeQuoteRequest(latest)) return null;
+  if (!isBookingOrientedCustomerTurn(input.gatewayRequest.messages)) return null;
+  return [
+    "حالياً حجز المواعيد مش متاح من خلال الشات ده.",
+    "أقدر أساعدك في المنتجات أو الطلبات أو التوصيل أو التواصل مع خدمة العملاء.",
+  ].join("\n");
 }
 
 function isSlotPickMessage(text: string): boolean {
@@ -801,8 +981,31 @@ function looksLikeCasualReply(value: string): boolean {
     .replace(/[!.,،?؟…]+$/gu, "")
     .trim();
   if (!trimmed) return false;
-  return /^(?:هاي|هااي|هلا|أهل[اً]|اهلا|مرحبا|مرحبًا|hi|hello|hey|yes|ok|okay|أ?يوه|ايوه|تمام|ماشي|thanks|thank you|شكرا|شكرًا|شكراً|متشكر|تسلم|سلام|السلام عليكم|(?:صباح|مساء)\s*(?:الخير|النور|الفل|الورد)|ازيك|إزيك|ازيّك|إزيّك|عامل(?:ة)?\s+ايه|كيفك|كيف حالك|اخبارك|أخبارك)(?:\s+يا\s+\S+)?$/iu.test(
+  // Greetings / acknowledgements / short compliments — never a catalog or booking turn.
+  // "انت ذكي ؟" must not sticky-search the last offered SKU.
+  return /^(?:هاي|هااي|هلا|أهل[اً]|اهلا|مرحبا|مرحبًا|hi|hello|hey|yes|ok|okay|أ?يوه|ايوه|تمام|ماشي|thanks|thank you|شكرا|شكرًا|شكراً|متشكر|تسلم|سلام|السلام عليكم|(?:صباح|مساء)\s*(?:الخير|النور|الفل|الورد)|ازيك|إزيك|ازيّك|إزيّك|عامل(?:ة)?\s+ايه|كيفك|كيف حالك|اخبارك|أخبارك|(?:انت|أنت|انتي|أنتي)?\s*ذكي(?:ة)?|(?:انت|أنت)?\s*(?:جامد|عظيم|تحفة|حلو|شاطر)|برافو|bravo|smart(?:\s+one)?|you(?:'re|\s+are)\s+smart|good\s+job|well\s+done)(?:\s+يا\s+\S+)?$/iu.test(
     trimmed,
+  );
+}
+
+/**
+ * "انت مين؟" / "who are you?" — agent identity, never a catalog product title.
+ */
+function looksLikeAgentIdentityQuestion(value: string): boolean {
+  const trimmed = stripTrailingChatPunctuation(value);
+  if (!trimmed) return false;
+  // Keep real product/booking speech out of the identity gate.
+  if (/(?:احجز|أحجز|حجز|منتج|كتالوج|\bsku\b|جزم|كرسي|لبس|بيتزا|موبايل|ايفون)/iu.test(trimmed)) {
+    return false;
+  }
+  return (
+    /^(?:(?:طب|طيب|قولي|قولّي|لو\s*سمحت)\s+)*(?:انت|أنت|انتي|أنتي)\s*(?:مين|منو|ايه|إيه|ايش|وش)(?:\s+يا\s+\S+)?$/iu.test(
+      trimmed,
+    ) ||
+    /^(?:(?:طب|طيب)\s+)*(?:مين|منو|من)\s*(?:انت|أنت|انتي|أنتي)(?:\s+يا\s+\S+)?$/iu.test(trimmed) ||
+    /^(?:ايه|إيه|ايش|وش)\s*(?:هو\s+)?اسمك$/iu.test(trimmed) ||
+    /^(?:عرف(?:ني)?|عرّف(?:ني)?)\s*(?:بنفسك|على\s*نفسك|نفسك)$/iu.test(trimmed) ||
+    /^(?:who\s+are\s+you|what(?:'s|\s+is)\s+your\s+name|introduce\s+yourself)$/iu.test(trimmed)
   );
 }
 
@@ -937,12 +1140,113 @@ export function customerSuppliesDeliveryAddress(value: string): boolean {
   if (!trimmed) return false;
   return (
     /(?:validate_delivery_zone|preview_sales_order|create_sales_order|customerConfirmed)/iu.test(trimmed) ||
-    /(?:توصيل|التوصيل|محافظة|المحافظة|منطقة|المنطقة|governorate|zone\b|delivery|shipping|lieferung|liefer)/iu.test(
+    /(?:توصيل|التوصيل|بتوصل|بتوصلو|بتوصلوا|توصلو|توصلون|محافظة|المحافظة|منطقة|المنطقة|governorate|zone\b|delivery|shipping|lieferung|liefer)/iu.test(
       trimmed,
     ) ||
     (/(?:عنوان|العنوان|\baddress\b|adresse)/iu.test(trimmed) &&
       /(?:شارع|street|strasse|straße|\d+)/iu.test(trimmed))
   );
+}
+
+/** "بتوصلو في اسيوط؟" / "في توصيل لمدينة نصر" — coverage check against company zones. */
+export function looksLikeDeliveryCoverageQuestion(value: string): boolean {
+  const trimmed = stripTrailingChatPunctuation(value);
+  if (!trimmed) return false;
+  return /(?:بتوصل|بتوصلو|بتوصلوا|توصلو|توصلون|توصّل|توصيل|التوصيل|delivery|shipping|liefern).{0,48}(?:ل|في|فى|الى|إلى|لـ)|(?:هل|فيه|فى|في)\s*(?:عندكم\s*)?(?:توصيل|delivery)|(?:توصيل|delivery).{0,24}(?:متاح|لـ|ل|في|فى)/iu.test(
+    trimmed,
+  );
+}
+
+export function extractDeliveryCoveragePlace(value: string): string | null {
+  const trimmed = stripTrailingChatPunctuation(value);
+  if (!trimmed) return null;
+  const patterns = [
+    /(?:بتوصل(?:و|وا|ون)?|توصل(?:و|وا|ون)?|توصّل(?:و|وا|ون)?|توصيل|التوصيل|delivery|shipping).{0,16}(?:ل|في|فى|الى|إلى|لـ)\s*(.+)$/iu,
+    /(?:ل|في|فى|الى|إلى)\s*(.+?)\s*(?:توصيل|delivery|shipping)/iu,
+    /(?:محافظة|المحافظة|منطقة|المنطقة|governorate|zone)\s*[:：]?\s*(.+)$/iu,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(trimmed);
+    const raw = match?.[1]?.trim();
+    if (!raw) continue;
+    const place = raw
+      .replace(/[?؟!.،,]+$/gu, "")
+      .replace(/^(?:محافظة|المحافظة|منطقة|المنطقة)\s+/iu, "")
+      .replace(/\s+/gu, " ")
+      .trim();
+    if (place.length >= 2) return place;
+  }
+  return null;
+}
+
+function formatDeliveryCoverageReply(
+  language: CustomerReplyLanguage,
+  place: string,
+  output: Record<string, unknown> | null,
+): string {
+  const supported = output?.supported === true || output?.success === true;
+  if (supported) {
+    const governorate = String(output?.governorate ?? "").trim();
+    const zoneName = String(output?.zoneName ?? "").trim();
+    const fee = output?.deliveryFee;
+    const etaMin = output?.etaMin;
+    const etaMax = output?.etaMax;
+    const etaUnit = String(output?.etaUnit ?? "days");
+    const where =
+      governorate && zoneName && governorate !== zoneName
+        ? `${governorate} / ${zoneName}`
+        : zoneName || governorate || place;
+    const feeText =
+      typeof fee === "number" && Number.isFinite(fee)
+        ? language === "en"
+          ? `Delivery fee: ${fee}.`
+          : language === "de"
+            ? `Liefergebühr: ${fee}.`
+            : `رسوم التوصيل: ${fee}.`
+        : "";
+    const etaText =
+      typeof etaMin === "number" && typeof etaMax === "number"
+        ? language === "en"
+          ? `ETA: ${etaMin}–${etaMax} ${etaUnit}.`
+          : language === "de"
+            ? `Lieferzeit: ${etaMin}–${etaMax} ${etaUnit}.`
+            : `مدة التوصيل: من ${etaMin} لـ ${etaMax} ${etaUnit === "hours" ? "ساعة" : "يوم"}.`
+        : "";
+    if (language === "en") {
+      return [`Yes — we deliver to ${where}.`, feeText, etaText].filter(Boolean).join("\n");
+    }
+    if (language === "de") {
+      return [`Ja — wir liefern nach ${where}.`, feeText, etaText].filter(Boolean).join("\n");
+    }
+    return [`أيوه، بنوصل لـ ${where}.`, feeText, etaText].filter(Boolean).join("\n");
+  }
+
+  const code = String(output?.code ?? "");
+  const candidates = Array.isArray(output?.candidates)
+    ? output.candidates.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+    : [];
+  if (code === "zone_ambiguous" || candidates.length > 0) {
+    const lines = candidates.slice(0, 8).map((row) => {
+      const gov = String(row.governorate ?? "").trim();
+      const zone = String(row.zoneName ?? "").trim();
+      return `- ${gov}${gov && zone ? " / " : ""}${zone}`.trim();
+    });
+    if (language === "en") {
+      return ["We deliver in that area — which zone exactly?", ...lines].join("\n");
+    }
+    if (language === "de") {
+      return ["Wir liefern in dieser Region — welche Zone genau?", ...lines].join("\n");
+    }
+    return ["بنوصل في النطاق ده — أنهي منطقة بالظبط؟", ...lines].join("\n");
+  }
+
+  if (language === "en") {
+    return `We don't currently deliver to ${place} based on the zones saved in the system. Send a registered governorate and area (for example Cairo — Nasr City) and I'll confirm.`;
+  }
+  if (language === "de") {
+    return `Aktuell liefern wir nicht nach ${place} laut den hinterlegten Zonen. Nennen Sie eine hinterlegte Region (z. B. Cairo — Nasr City), dann bestätige ich.`;
+  }
+  return `حالياً منوصلش لـ ${place} حسب مناطق التوصيل المسجّلة في السيستم. ابعت محافظة ومنطقة مسجّلين (مثلاً القاهرة — مدينة نصر أو المعادي) وأأكدلك.`;
 }
 
 export function companyContactKind(value: string): CompanyContactKind | null {
@@ -1395,6 +1699,9 @@ const CASUAL_CHAT_BLOCKED_TOOLS = new Set([
   "create_booking",
   "create_customer",
   "search_customer",
+  // Compliments / greetings must not re-fetch the sticky catalog product.
+  "search_products",
+  "get_product_details",
 ]);
 
 function gatewayToolsForCustomerTurn(
@@ -1404,6 +1711,29 @@ function gatewayToolsForCustomerTurn(
   const latest = latestUserTextFromMessages(messages);
   const unguidedYes = looksLikeBookingAffirmation(latest) && assistantAskedGenericBooking(messages);
   const freshBooking = looksLikeFreshBookingRequest(latest);
+  const bookingOriented = isBookingOrientedCustomerTurn(messages);
+  const helpAsk = isHelpOrCapabilitiesAsk(latest);
+  const allowProductTools =
+    !bookingOriented &&
+    !helpAsk &&
+    !looksLikeCasualReply(latest) &&
+    !looksLikeAgentIdentityQuestion(latest) &&
+    !looksLikeClinicServiceLabel(latest) &&
+    looksLikeClearProductIntent(latest, {
+      productQuery: productQueryFromText(latest),
+      recommendationTurn: looksLikeProductRecommendationTurn(latest),
+      explicitProductQuestion:
+        looksLikeProductCatalogQuestion(latest) || looksLikeCurrentCatalogFactQuestion(latest),
+      wantsProductCatalogIntro: looksLikeProductCatalogIntroQuestion(latest),
+      wantsCatalogBatch:
+        looksLikeMultiProductDetailQuestion(latest) || looksLikeMultiProductPriceQuestion(latest),
+      wantsCompare: looksLikeProductCompareQuestion(latest),
+      wantsSingleProduct:
+        looksLikeProductPhotoQuestion(latest) ||
+        looksLikeReferentialCatalogFollowUp(latest) ||
+        looksLikeCatalogProductPriceQuestion(latest, messages) ||
+        looksLikeProductDetailQuestion(latest, messages),
+    });
   const hideScheduling =
     looksLikeCasualReply(latest) ||
     looksLikeSchedulingInfoQuestion(latest, messages) ||
@@ -1422,6 +1752,13 @@ function gatewayToolsForCustomerTurn(
         : "";
     if (name === "find_next_available" && !allowFindNext) return false;
     if (hideScheduling && CASUAL_CHAT_BLOCKED_TOOLS.has(name)) return false;
+    // No clear product ask → hide catalog tools (prevents sticky SKU pitches).
+    if (
+      !allowProductTools &&
+      (name === "search_products" || name === "get_product_details")
+    ) {
+      return false;
+    }
     return true;
   });
 }
@@ -2105,9 +2442,10 @@ function latestUserMessageHasBookingSlot(text: string): boolean {
 }
 
 function isBareCreateBookingOpener(text: string): boolean {
-  return /^(?:حجز|عايز(?:ة|ه)?\s*(?:احجز|أحجز|حجز)ز*|محتاج(?:ة)?\s*(?:احجز|أحجز|حجز)ز*|أنا?\s+عايز(?:ة|ه)?\s+(?:احجز|أحجز|حجز)ز*|احجزلي)[!.؟?\s]*$/iu.test(
-    text.trim(),
-  );
+  return new RegExp(
+    `^(?:حجز|(?:${arabicDialectWantAlternation()})\\s*(?:احجز|أحجز|حجز)ز*|أنا?\\s+(?:${arabicDialectWantAlternation()})\\s+(?:احجز|أحجز|حجز)ز*|احجزلي)[!.؟?\\s]*$`,
+    "iu",
+  ).test(text.trim());
 }
 
 function isFreshCreateBookingStartWithoutSlot(
@@ -2558,6 +2896,14 @@ function parseExplicitSelectedBookingSlot(
     const message = messages[index];
     if (message?.role !== "user") continue;
     const text = typeof message.content === "string" ? message.content : "";
+    // Product-demo day/time replies must never activate clinic booking intake.
+    const priorAssistant = [...messages.slice(0, index)]
+      .reverse()
+      .find((row) => row.role === "assistant" && typeof row.content === "string");
+    const priorText = typeof priorAssistant?.content === "string" ? priorAssistant.content : null;
+    if (looksLikeDemoRequest(text) || looksLikeDemoSlotFollowUp(text, priorText)) {
+      continue;
+    }
     const iso = /\b(20\d{2}-\d{2}-\d{2})\b/.exec(text);
     const dmy = /\b(\d{2})-(\d{2})-(20\d{2})\b/.exec(text);
     // Allow "الساعة08:00" / "08:00." / trailing punctuation — not only whitespace boundaries.
@@ -5098,7 +5444,10 @@ function looksLikeFreshBookingRequest(value: string): boolean {
   if (/(?:ich\s+(?:moechte|will)|bitte)\s+(?:einen\s+)?termin\s+buchen/i.test(trimmed)) return true;
   if (/ich\s+möchte\s+(?:einen\s+)?termin\s+buchen/u.test(trimmed)) return true;
   if (/\btermin\s+buchen\b/i.test(trimmed)) return true;
-  return /(?:عايز(?:ة|ه)?|محتاج(?:ة)?|أبغى|ابغى)\s*(?:ان\s*)?(?:احجز|أحجز|حجز)|(?:احجز|أحجز)\s*(?:مع|عند|موعد)|حجز\s*موعد|(?:اعمل|أعمل|نعمل)\s*(?:ال)?حجز/u.test(
+  return new RegExp(
+    `(?:${arabicDialectWantAlternation()})\\s*(?:ان\\s*)?(?:احجز|أحجز|حجز)|(?:احجز|أحجز)\\s*(?:مع|عند|موعد)|حجز\\s*موعد|(?:اعمل|أعمل|نعمل)\\s*(?:ال)?حجز`,
+    "u",
+  ).test(
     trimmed,
   );
 }
@@ -5623,7 +5972,10 @@ function latestUserSwitchedAwayFromCancel(text: string): boolean {
   if (/^\+?\d[\d\s-]{7,}$/.test(trimmed.replace(/\s/g, ""))) return false;
   if (isSlotPickMessage(trimmed) || looksLikeBookingIntent(trimmed)) return true;
   if (/اسم(?:\s*المريض)?\s*[:：]/i.test(trimmed) && extractPhoneFromText(trimmed)) return true;
-  return /(?:أقرب موعد|موعد متاح|المواعيد المتاحة|availability|find[_ ]?next|recommend|اقترح|أنسب ميعاد|عايز أحجز|عايزة أحجز|عايز حجز|عايزة حجز|محتاج احجز|محتاجة احجز|احجز|حجز(?:\s+جديد)?|^حجز$|search_availability|check[_\s-]?in|check[_\s-]?out|تسجيل حضور|تسجيل انصراف|أسجل حضور|أسجل انصراف|حجوزاتي|اعرف حجوز|what bookings)/i.test(
+  return new RegExp(
+    `(?:أقرب موعد|موعد متاح|المواعيد المتاحة|availability|find[_ ]?next|recommend|اقترح|أنسب ميعاد|(?:${arabicDialectWantAlternation()})\\s*(?:أحجز|احجز|حجز)|احجز|حجز(?:\\s+جديد)?|^حجز$|search_availability|check[_\\s-]?in|check[_\\s-]?out|تسجيل حضور|تسجيل انصراف|أسجل حضور|أسجل انصراف|حجوزاتي|اعرف حجوز|what bookings)`,
+    "i",
+  ).test(
     trimmed,
   );
 }
@@ -9620,11 +9972,48 @@ function stripUnofferedComplaintCapability(
   return { ...response, text: kept.join("\n") };
 }
 
-const HELP_QUESTION =
-  /^(?:(?:طب|طيب|قولي|قولّي|هو|انت|إنت|ممكن)\s+)*(?:(?:تقدر|بتقدر|ممكن|تعرف)\s+)?[تب]?ساعدني\s+(?:(?:في|ف)\s+)?(?:ايه|إيه|اية|اي|ايش|ازاي|إزاي|اذاي|ازاى)$|^(?:(?:انت|إنت)\s+)?بتعمل\s+(?:ايه|إيه)$|^(?:ايه|إيه)\s+(?:هي\s+)?(?:خدماتك|الخدمات)$|^خدماتك\s+(?:ايه|إيه)$|^(?:how can you help(?: me)?|what can you do)$/iu;
+const HELP_HOW_WHAT = arabicDialectHowWhatAlternation();
+const HELP_QUESTION = new RegExp(
+  `^(?:(?:طب|طيب|قولي|قولّي|هو|انت|إنت|ممكن)\\s+)*(?:(?:تقدر|بتقدر|ممكن|تعرف|تقدرون|تقدرو)\\s+)?[تب]?ساعدني\\s+(?:(?:في|ف)\\s+)?(?:${HELP_HOW_WHAT})$|^(?:(?:انت|إنت)\\s+)?بتعمل\\s+(?:${HELP_HOW_WHAT})$|^(?:${HELP_HOW_WHAT})\\s+(?:هي\\s+)?(?:خدماتك|الخدمات)$|^خدماتك\\s+(?:${HELP_HOW_WHAT})$|^(?:وش|ايش|شنو)\\s+(?:تقدر|بتقدر|تقدرون)\\s+(?:تسوي|تسوون|تعمل|تعملون)(?:\\s+لي)?$|^(?:شلون|كيف)\\s+(?:تقدر|بتقدر)\\s+[تب]?ساعدني$|^(?:how can you help(?: me)?|what can you do)$`,
+  "iu",
+);
+
+function normalizeHelpUtterance(text: string): string {
+  return text.replace(/[?؟!.,،…]+/gu, " ").replace(/\s+/gu, " ").trim();
+}
 
 function isHelpQuestion(text: string): boolean {
-  return HELP_QUESTION.test(text.replace(/[?؟!.,،…]+/gu, " ").replace(/\s+/gu, " ").trim());
+  return HELP_QUESTION.test(normalizeHelpUtterance(text));
+}
+
+/**
+ * Capability / "what can you do" asks — including compounds like
+ * "تقدر تساعدني اذاي او ايه الخدمات اللي عندكم" / Gulf "وش تقدر تسوي".
+ * Named tasks ("تقدر تساعدني في حجز") stay on the normal flow.
+ */
+function isHelpOrCapabilitiesAsk(text: string): boolean {
+  const normalized = normalizeHelpUtterance(text);
+  if (!normalized) return false;
+  if (isHelpQuestion(normalized)) return true;
+  if (/(?:انت|إنت)\s+بتعمل\s+(?:ايه|إيه|ايش|وش|شنو|شو)/iu.test(normalized)) return true;
+  if (/^(?:how can you help(?: me)?|what can you do)\b/iu.test(normalized)) return true;
+  if (/(?:وش|ايش|شنو|شو)\s+(?:تقدر|بتقدر|تقدرون)\s+(?:تسوي|تسوون|تعمل|تعملون)/iu.test(normalized)) {
+    return true;
+  }
+  if (/(?:شلون|كيف)\s+(?:تقدر|بتقدر)\s+[تب]?ساعدني/iu.test(normalized)) return true;
+  if (/(?:تقدر|بتقدر|ممكن|تعرف|تقدرون|تقدرو)\s+[تب]?ساعدني/iu.test(normalized)) {
+    const namedTaskWithoutMeta =
+      /ساعدني\s+(?:(?:في|ف)\s+)?(?:حجز|احجز|أحجز|موعد|ميعاد|معاد|منتج|شكوى|شكوي|اوردر|طلب|book)/iu.test(
+        normalized,
+      ) &&
+      !new RegExp(
+        `(?:${HELP_HOW_WHAT}|ايه\\s+الخدمات|إيه\\s+الخدمات|how can|what can)`,
+        "iu",
+      ).test(normalized);
+    if (namedTaskWithoutMeta) return false;
+    return new RegExp(`(?:${HELP_HOW_WHAT}|how|what|خدمات)`, "iu").test(normalized);
+  }
+  return false;
 }
 
 function isPunctuationOnly(text: string): boolean {
@@ -9641,49 +10030,75 @@ function unansweredUserTexts(messages: RuntimeGatewayChatRequest["messages"]): s
   return texts;
 }
 
-/** "What can you help me with" is answered from the enabled tools, never by looking up bookings. */
-function capabilitiesReply(input: ToolCallLoopInput, tools: RuntimeToolPort | undefined): string | null {
-  const unanswered = unansweredUserTexts(input.gatewayRequest.messages);
-  if (!unanswered.some(isHelpQuestion)) return null;
-  if (!unanswered.every((text) => isHelpQuestion(text) || isPunctuationOnly(text))) return null;
+function enabledCapabilityLines(
+  input: ToolCallLoopInput,
+  tools: RuntimeToolPort | undefined,
+): string[] {
   const offered = offeredToolKeys(input, tools);
-  const abilities = [
+  return [
     offered.has("create_booking") ? "حجز موعد جديد" : null,
     offered.has("search_bookings") ? "معرفة حجوزاتك الجاية أو اللي فاتت" : null,
     offered.has("reschedule_booking") ? "تغيير ميعاد حجز" : null,
     offered.has("cancel_booking") ? "إلغاء موعد" : null,
     [...TICKET_TOOL_KEYS].some((key) => offered.has(key)) ? "تسجيل شكوى أو طلب" : null,
     offered.has("search_products") ? "معرفة المنتجات بالاسم أو الرمز" : null,
-    offered.has("escalate_to_human") ? "التواصل مع خدمة العملاء" : null,
+    offered.has("knowledge_search") ? "الإجابة عن أسئلة من معرفة الشركة" : null,
+    offered.has("validate_delivery_zone") ? "التحقق من توفر التوصيل لمنطقتك" : null,
+    SALES_ORDER_CAPABILITY_TOOL_KEYS.some((key) => offered.has(key))
+      ? "إنشاء طلب شراء ومتابعة الطلبات"
+      : null,
+    offered.has("escalate_to_human") || offered.has("queue_handoff")
+      ? "التواصل مع خدمة العملاء"
+      : null,
   ].filter((line): line is string => Boolean(line));
+}
+
+/** "What can you help me with" is answered from the enabled tools, never by looking up bookings. */
+function capabilitiesReply(input: ToolCallLoopInput, tools: RuntimeToolPort | undefined): string | null {
+  const unanswered = unansweredUserTexts(input.gatewayRequest.messages);
+  if (!unanswered.some(isHelpOrCapabilitiesAsk)) return null;
+  // Mixed multi-intent bubbles (help + product/demo/…) are handled by the compound planner.
+  if (unanswered.some((text) => hasCompoundMixedSalesIntents(text))) return null;
+  if (!unanswered.every((text) => isHelpOrCapabilitiesAsk(text) || isPunctuationOnly(text))) return null;
+  const abilities = enabledCapabilityLines(input, tools);
   if (abilities.length === 0) return null;
   return ["أقدر أساعدك في:", ...abilities.map((line) => `- ${line}`), "قولّي محتاج إيه؟"].join("\n");
+}
+
+/** "انت مين" — introduce the agent; never search the catalog for «مين». */
+function agentIdentityReply(input: ToolCallLoopInput, tools: RuntimeToolPort | undefined): string | null {
+  const unanswered = unansweredUserTexts(input.gatewayRequest.messages);
+  if (!unanswered.some(looksLikeAgentIdentityQuestion)) return null;
+  // "انت مين وفيه كرسي؟" must not short-circuit before the compound planner.
+  if (unanswered.some((text) => hasCompoundMixedSalesIntents(text))) return null;
+  if (
+    !unanswered.every(
+      (text) => looksLikeAgentIdentityQuestion(text) || isPunctuationOnly(text) || looksLikeCasualReply(text),
+    )
+  ) {
+    return null;
+  }
+  const abilities = enabledCapabilityLines(input, tools);
+  const intro = "أنا المساعد الذكي للشركة على الشات.";
+  if (abilities.length === 0) return `${intro} قولّي محتاج مساعدة في إيه.`;
+  return [intro, "أقدر أساعدك في:", ...abilities.map((line) => `- ${line}`), "قولّي محتاج إيه؟"].join(
+    "\n",
+  );
 }
 
 const POLICY_QUESTION =
   /(?:سياسه|سياسة).{0,40}(?:الشركه|الشركة|شركتكم)|(?:الشركه|الشركة).{0,24}(?:سياسه|سياسة)|company\s+policy|سياساتنا/iu;
 
 const PRODUCT_FILLER = new Set([
-  "عايز",
-  "عاوز",
+  ...arabicDialectCatalogStopwords().map((token) => foldCatalogToken(token)),
   "طب",
   "طيب",
   "اعرف",
-  "ايه",
-  "اي",
   "عن",
-  "عندكم",
-  "عندكو",
-  "عندك",
   "عندنا",
-  "في",
   "من",
-  "لو",
-  "سمحت",
   "فضلك",
-  "قولي",
   "قول",
-  "وريني",
   "عرفني",
   "تعرفني",
   "تفاصيل",
@@ -9692,7 +10107,6 @@ const PRODUCT_FILLER = new Set([
   "الوصف",
   "معلومات",
   "المعلومات",
-  "عن",
   "ع",
   "صور",
   "صوره",
@@ -9723,7 +10137,10 @@ const PRODUCT_FILLER = new Set([
   "asked",
   "ask",
   "asking",
-  "ممكن",
+  "تساعدني",
+  "ساعدني",
+  "او",
+  "أو",
   "عنه",
   "عنها",
   "عنهم",
@@ -9776,6 +10193,40 @@ const PRODUCT_FILLER = new Set([
   "الكود",
   "sku",
   "محتاج",
+  "انت",
+  "أنت",
+  "انتي",
+  "أنتي",
+  // Meta interrogatives / pronouns — never become a product title ("انت مين" → مين).
+  "مين",
+  "منو",
+  "ليه",
+  "ليش",
+  "فين",
+  "وين",
+  "امتى",
+  "امتي",
+  "متى",
+  "اسمك",
+  "نفسك",
+  "ديمو",
+  "demo",
+  "who",
+  "why",
+  "when",
+  "where",
+  "what",
+  "which",
+  "ذكي",
+  "ذكية",
+  "ذكى",
+  "جامد",
+  "عظيم",
+  "تحفة",
+  "برافو",
+  "bravo",
+  "smart",
+  "clever",
   "price",
   "prices",
   "cost",
@@ -9936,6 +10387,131 @@ function looksLikeCompanyPolicyQuestion(value: string): boolean {
 
 function looksLikeProductQuestion(value: string): boolean {
   return looksLikeProductCatalogQuestion(value);
+}
+
+function looksLikeProductSkuToken(value: string): boolean {
+  const token = value.trim();
+  if (!token || /\s/.test(token)) {
+    // Multi-token: any SKU-shaped piece counts.
+    return token.split(/\s+/).some((part) => looksLikeProductSkuToken(part));
+  }
+  return (
+    /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(token) ||
+    /^[A-Za-z]{2,}[-_][A-Za-z0-9._-]{1,39}$/.test(token)
+  );
+}
+
+/** Have/stock cues for shopping — exclude bare في/فيه (too common in Arabic). */
+const PRODUCT_SHOPPING_HAVE =
+  "عندك|عندكم|عندكو|عندكوا|عندكن|فيكم|فيكو|موجود|موجودة|متاح|متاحة|متوفر|متوفرة";
+const PRODUCT_SHOPPING_CUE = new RegExp(
+  `(?:${arabicDialectWantAlternation()}|وريني|ورجيني|فرجيني|عرفني|${PRODUCT_SHOPPING_HAVE}|ابحث|دورلي|دور\\s|بكام|بكم|سعر|المنتج|منتج|كتالوج|show\\s+me|\\bwant\\b|\\bneed\\b|looking\\s+for|\\bprice\\b)`,
+  "iu",
+);
+
+/**
+ * Products only when the customer clearly asks about the catalog / a product.
+ * Residual chat tokens must never open search_products.
+ */
+function looksLikeClearProductIntent(
+  text: string,
+  opts: {
+    productQuery: string;
+    recommendationTurn: boolean;
+    explicitProductQuestion: boolean;
+    wantsProductCatalogIntro: boolean;
+    wantsCatalogBatch: boolean;
+    wantsCompare: boolean;
+    wantsSingleProduct: boolean;
+  },
+): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (looksLikeClinicServiceLabel(trimmed)) return false;
+  if (isHelpOrCapabilitiesAsk(trimmed) || looksLikeCasualReply(trimmed)) return false;
+  if (looksLikeAgentIdentityQuestion(trimmed)) return false;
+  if (looksLikeDemoRequest(trimmed) || looksLikeQuoteRequest(trimmed)) return false;
+  if (
+    opts.recommendationTurn ||
+    opts.explicitProductQuestion ||
+    opts.wantsProductCatalogIntro ||
+    opts.wantsCatalogBatch ||
+    opts.wantsCompare ||
+    opts.wantsSingleProduct
+  ) {
+    return true;
+  }
+  if (looksLikeProductCatalogQuestion(trimmed) || looksLikeSoftwareProductDescriptor(trimmed)) {
+    return true;
+  }
+  const query = opts.productQuery.trim();
+  if (!query) return false;
+  if (looksLikeProductSkuToken(query)) return true;
+  if (PRODUCT_SHOPPING_CUE.test(trimmed) || looksLikeCatalogAvailabilityAsk(trimmed)) return true;
+  // Bare product-name style ("جزه" / "كرسي") — common WhatsApp pattern.
+  // Never treat leftover meta/interrogative tokens as a product title.
+  const tokens = query.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 3) return false;
+  if (tokens.every((token) => PRODUCT_FILLER.has(arabicWordKey(token)))) return false;
+  // Pronoun / "who/what are you" shells after filler strip must not open catalog search.
+  if (/^(?:انت|أنت|انتي|أنتي|مين|منو|who|what)(?:\s+\S+){0,2}$/iu.test(trimmed)) return false;
+  return true;
+}
+
+function unclearUtteranceClarifyReply(language: CustomerReplyLanguage): string {
+  if (language === "en") {
+    return "I'm not sure what you mean. Please clarify — if you want a product, send its name or SKU, or tell me how I can help.";
+  }
+  if (language === "de") {
+    return "Ich bin mir nicht sicher, was Sie meinen. Bitte präzisieren Sie — für ein Produkt senden Sie Name oder SKU, oder sagen Sie mir, wobei ich helfen soll.";
+  }
+  return "مش فاهم قصدك كويس. وضّح لي أكتر — لو بتسأل عن منتج ابعت اسمه أو رمزه، أو قولّي محتاج مساعدة في إيه.";
+}
+
+/**
+ * Unrecognized turns must ask for clarification instead of pitching catalog products.
+ */
+function shouldClarifyUnclearUtterance(
+  text: string,
+  messages: RuntimeGatewayChatRequest["messages"],
+  opts: {
+    clearProductIntent: boolean;
+    bookingOriented: boolean;
+    ticketTurn: boolean;
+    salesOrderCollectionTurn: boolean;
+  },
+): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || opts.clearProductIntent) return false;
+  if (opts.bookingOriented || opts.ticketTurn || opts.salesOrderCollectionTurn) return false;
+  if (looksLikeCasualReply(trimmed) || isHelpOrCapabilitiesAsk(trimmed)) return false;
+  if (looksLikeAgentIdentityQuestion(trimmed)) return false;
+  if (looksLikeDemoRequest(trimmed) || looksLikeQuoteRequest(trimmed)) return false;
+  if (looksLikeCompanyIntroQuestion(trimmed) || looksLikeCompanyPolicyQuestion(trimmed)) return false;
+  if (looksLikeSchedulingInfoQuestion(trimmed, messages)) return false;
+  if (looksLikeServiceCatalogQuestion(trimmed) || looksLikeProviderRosterQuestion(trimmed)) return false;
+  if (looksLikeBookingCapabilityQuestion(trimmed) || looksLikeSchedulingBookingRequest(trimmed)) return false;
+  if (looksLikeDeliveryCoverageQuestion(trimmed) || customerSuppliesDeliveryAddress(trimmed)) return false;
+  // Broader scheduling speech ("دكتور Adam فاضي امتى؟") must reach availability tools.
+  if (looksLikeBookingIntent(trimmed)) return false;
+  if (
+    /(?:فاضي|امتى|متى|متاح|availability|appointment|earliest|next\s+open|أقرب\s*موعد|find[_ ]?next|مواعيد|موعد|ميعاد|معاد|\bbook(?:ing)?\b)/iu.test(
+      trimmed,
+    )
+  ) {
+    return false;
+  }
+  if (isSlotPickMessage(trimmed) || looksLikeBookingAffirmation(trimmed)) return false;
+  if (looksLikeClinicServiceLabel(trimmed)) return true;
+  // Intake / identity fragments must reach booking or CRM handlers, not a clarify wall.
+  if (looksLikePatientName(trimmed, messages)) return false;
+  if (/\d{8,}/.test(trimmed.replace(/\s+/g, ""))) return false;
+  // Leftover content tokens that are not a clear product ask → clarify, don't search.
+  const query = productQueryFromText(trimmed);
+  if (query.trim().length > 0) return true;
+  // Short free-text with no recognized speech act.
+  const words = trimmed.replace(/[?؟!.,،…]+/gu, " ").split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.length <= 8;
 }
 
 function looksLikeCompanyOrServicesQuestion(value: string): boolean {
@@ -10159,7 +10735,9 @@ function productQueryFromText(value: string, typeCode: ProductTypeChatCode | nul
     })
     .map((word) => {
       const key = arabicWordKey(word);
-      return key.startsWith("ال") && key.length > 4 ? key.slice(2) : word;
+      // Strip Arabic conjunction + definite article so "والجزمة" → "جزمة".
+      const bare = key.replace(/^و(?=ال[\u0600-\u06FF]{2,}|[\u0600-\u06FF]{3,})/, "").replace(/^ال/, "");
+      return bare.length >= 2 ? bare : key.startsWith("ال") && key.length > 4 ? key.slice(2) : word;
     });
   return words.slice(0, 6).join(" ");
 }
@@ -10718,17 +11296,49 @@ function formatProductPriceOnly(
   return `سعر ${title} غير متاح حاليًا.`;
 }
 
+/** "عندك لبس؟" / "فيكم لبس؟" / "في جزمة؟" — category availability, not a literal product title. */
+function looksLikeCatalogAvailabilityAsk(value: string): boolean {
+  const trimmed = stripTrailingChatPunctuation(value);
+  if (!trimmed) return false;
+  if (/(?:احجز|أحجز|حجز|ميعاد|موعد|معاد|book)/iu.test(trimmed)) return false;
+  return new RegExp(`^(?:${arabicDialectHaveAlternation()}|عندكوو)\\s+\\S+`, "iu").test(trimmed);
+}
+
+function isCategoryStyleProductQuery(productWords: string[]): boolean {
+  const words = productWords.map((word) => word.trim()).filter(Boolean);
+  if (words.length === 0 || words.length > 3) return false;
+  return words.every((word) => isCatalogCategoryTerm(word));
+}
+
+function formatCategoryMissReply(
+  query: string,
+  language: CustomerReplyLanguage,
+): string {
+  const label = query.trim() || (language === "en" ? "that category" : language === "de" ? "diese Kategorie" : "الفئة دي");
+  if (language === "en") {
+    return `We don't have «${label}» in the catalog right now. Send a product name or SKU, or ask about another category.`;
+  }
+  if (language === "de") {
+    return `«${label}» ist im Katalog derzeit nicht verfügbar. Senden Sie einen Produktnamen/SKU oder fragen Sie nach einer anderen Kategorie.`;
+  }
+  return `مفيش «${label}» في الكتالوج دلوقتي. لو بتدور على منتج معيّن ابعت اسمه أو رمزه، أو قولي فئة تانية.`;
+}
+
 function formatProductFacing(
   output: Record<string, unknown> | null,
   specific: boolean,
   typeCode: ProductTypeChatCode | null = null,
   language: CustomerReplyLanguage = "ar",
+  options?: { categoryBrowse?: boolean; categoryQuery?: string },
 ): string {
   const typeDef = productTypeChatDef(typeCode);
   const products = (Array.isArray(output?.products) ? output.products : [])
     .map(productRecord)
     .filter((record): record is Record<string, unknown> => Boolean(record));
   if (products.length === 0) {
+    if (options?.categoryBrowse) {
+      return formatCategoryMissReply(options.categoryQuery ?? "", language);
+    }
     if (language === "en") {
       return specific
         ? "I could not find a product with that description. Send the product name or SKU."
@@ -10940,13 +11550,17 @@ async function groundDeferredCatalogAnswer(
       };
     }
     if (products.length > 1) {
-      const lines = products.slice(0, 5).map((record) => formatProductLine(record)).filter(Boolean);
+      // Multi-match: ask which product — include listed prices when available.
+      const lines = products
+        .slice(0, 5)
+        .map((record) => formatCatalogOfferLine(record))
+        .filter(Boolean);
       const ask =
         language === "ar"
-          ? "لقيتهم في الكتالوج. تحب تفاصيل أنهي منتج؟"
+          ? "لقيت أكتر من منتج. تحب أنهي واحد؟ ابعت الاسم أو الرمز."
           : language === "de"
-            ? "Diese Produkte stehen im Katalog. Welches soll ich beschreiben?"
-            : "These are in the catalog. Which product should I describe?";
+            ? "Mehrere Produkte gefunden. Welches meinen Sie? Name oder SKU senden."
+            : "I found more than one product. Which one do you mean? Send the name or SKU.";
       return { ...response, text: [ask, ...lines].join("\n"), finishReason: "stop" };
     }
     return { ...response, text: productPrompt(language, "notFound"), finishReason: "stop" };
@@ -10970,6 +11584,10 @@ export class ToolCallLoopService {
     if (complaintReply) return stoppedLoopResult(input, complaintReply);
     const helpReply = capabilitiesReply(input, this.deps.tools);
     if (helpReply) return stoppedLoopResult(input, helpReply);
+    const identityReply = agentIdentityReply(input, this.deps.tools);
+    if (identityReply) return stoppedLoopResult(input, identityReply);
+    const bookingMissingReply = bookingUnavailableWhenToolsMissing(input, this.deps.tools);
+    if (bookingMissingReply) return stoppedLoopResult(input, bookingMissingReply);
     const contactReply = companyContactReply(input.gatewayRequest.messages);
     if (contactReply) {
       return {
@@ -11275,35 +11893,196 @@ export class ToolCallLoopService {
 
       const latestCustomerText = latestUserTextFromMessages(sourceMessages);
 
+      // Pure coverage questions only. Order-placement turns that supply an address
+      // (or explicit confirmation) must reach preview/create_sales_order, not stop here.
+      if (
+        this.deps.tools &&
+        latestCustomerText.trim() &&
+        looksLikeDeliveryCoverageQuestion(latestCustomerText) &&
+        !customerSuppliesDeliveryAddress(latestCustomerText) &&
+        !/(?:customerConfirmed\s*(?:[:=]\s*)?true|أأكد\s+صراحة|اؤكد\s+صراحة|confirm(?:\s+the)?\s+order)/iu.test(
+          latestCustomerText,
+        ) &&
+        (input.allowedToolKeys.includes("validate_delivery_zone") ||
+          (typeof this.deps.tools.allowedToolKeys === "function" &&
+            this.deps.tools.allowedToolKeys().includes("validate_delivery_zone")))
+      ) {
+        const replyLanguage = customerReplyLanguage(sourceMessages);
+        const place = extractDeliveryCoveragePlace(latestCustomerText);
+        if (!place) {
+          return {
+            response: {
+              text:
+                replyLanguage === "en"
+                  ? "Tell me the governorate and area to check delivery."
+                  : replyLanguage === "de"
+                    ? "Nennen Sie Region und Gebiet zur Lieferprüfung."
+                    : "قولّي المحافظة والمنطقة عشان أتأكد من التوصيل.",
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+        try {
+          const routed = await this.deps.tools.route(input.ctx, {
+            conversationId: input.conversationId,
+            toolKey: "validate_delivery_zone",
+            input: { governorate: place, zoneName: place },
+            triggeredBy: "agent",
+          });
+          toolExecutions.push({
+            toolKey: routed.toolKey,
+            executionId: routed.executionId,
+            status: routed.status,
+            output: routed.output,
+            durationMs: routed.durationMs,
+          });
+          return {
+            response: {
+              text: formatDeliveryCoverageReply(
+                replyLanguage,
+                place,
+                (routed.output ?? null) as Record<string, unknown> | null,
+              ),
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        } catch {
+          return {
+            response: {
+              text:
+                replyLanguage === "en"
+                  ? "I couldn't check delivery zones right now. Please try again."
+                  : replyLanguage === "de"
+                    ? "Lieferzonen konnten gerade nicht geprüft werden. Bitte erneut versuchen."
+                    : "مقدرتش أتحقق من مناطق التوصيل دلوقتي. جرّب تاني.",
+              model: input.gatewayRequest.model ?? "unknown",
+              providerKey: input.gatewayRequest.providerKey ?? "unknown",
+              finishReason: "stop",
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              latencyMs: 0,
+            },
+            messages,
+            toolExecutions,
+          };
+        }
+      }
+
       if (this.deps.tools && latestCustomerText.trim() && !input.deferDeterministicSales) {
         try {
+          const focusPrimary =
+            projectCatalogFocus(
+              readEntityMemory(
+                input.entityMemory
+                  ? ({ entityMemory: input.entityMemory } as Record<string, unknown>)
+                  : input.catalogFocus
+                    ? ({ catalogFocus: input.catalogFocus } as Record<string, unknown>)
+                    : null,
+              ),
+            )?.primary ??
+            input.catalogFocus?.primary ??
+            null;
+          const focusProduct = focusPrimary
+            ? {
+                productId: focusPrimary.productId,
+                name: focusPrimary.name,
+                sku: focusPrimary.sku,
+              }
+            : null;
+          const salesRoute = async (toolKey: string, toolInput: Record<string, unknown>) => {
+            try {
+              const routed = await this.deps.tools!.route(input.ctx, {
+                conversationId: input.conversationId,
+                toolKey,
+                input: toolInput,
+                triggeredBy: "agent",
+              });
+              toolExecutions.push({
+                toolKey: routed.toolKey,
+                executionId: routed.executionId,
+                status: routed.status,
+                output: routed.output,
+                durationMs: routed.durationMs,
+              });
+              return {
+                status: routed.status,
+                output: routed.output,
+                errorMessage: routed.errorMessage,
+              };
+            } catch {
+              return { status: "failed", output: null, errorMessage: "failed" };
+            }
+          };
+
+          // Customer CRM lookup before catalog sticky / compound sales.
+          if (looksLikeCustomerLookup(latestCustomerText)) {
+            const lookupText = await tryCustomerLookupTurn({
+              text: latestCustomerText,
+              allowedToolKeys: input.allowedToolKeys,
+              route: salesRoute,
+            });
+            if (lookupText) {
+              return {
+                response: {
+                  text: lookupText,
+                  model: input.gatewayRequest.model ?? "unknown",
+                  providerKey: input.gatewayRequest.providerKey ?? "unknown",
+                  finishReason: "stop",
+                  usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+                  latencyMs: 0,
+                },
+                messages,
+                toolExecutions,
+              };
+            }
+          }
+
+          // Compound multi-intent first (price+demo, identity+product, …) so a demo
+          // half never swallows a product half and sticky focus never answers "انت مين".
+          const compoundText = await tryCompoundSalesTurn({
+            text: latestCustomerText,
+            allowedToolKeys: input.allowedToolKeys,
+            focusProduct,
+            capabilityLines: enabledCapabilityLines(input, this.deps.tools),
+            route: salesRoute,
+          });
+          if (compoundText) {
+            return {
+              response: {
+                text: compoundText,
+                model: input.gatewayRequest.model ?? "unknown",
+                providerKey: input.gatewayRequest.providerKey ?? "unknown",
+                finishReason: "stop",
+                usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+                latencyMs: 0,
+              },
+              messages,
+              toolExecutions,
+            };
+          }
+
+          const previousAssistantText = [...sourceMessages]
+            .reverse()
+            .find((message) => message.role === "assistant" && typeof message.content === "string")
+            ?.content;
           const salesText = await trySalesConversationTurn({
             text: latestCustomerText,
             allowedToolKeys: input.allowedToolKeys,
-            route: async (toolKey, toolInput) => {
-              try {
-                const routed = await this.deps.tools!.route(input.ctx, {
-                  conversationId: input.conversationId,
-                  toolKey,
-                  input: toolInput,
-                  triggeredBy: "agent",
-                });
-                toolExecutions.push({
-                  toolKey: routed.toolKey,
-                  executionId: routed.executionId,
-                  status: routed.status,
-                  output: routed.output,
-                  durationMs: routed.durationMs,
-                });
-                return {
-                  status: routed.status,
-                  output: routed.output,
-                  errorMessage: routed.errorMessage,
-                };
-              } catch {
-                return { status: "failed", output: null, errorMessage: "failed" };
-              }
-            },
+            focusProduct,
+            previousAssistantText:
+              typeof previousAssistantText === "string" ? previousAssistantText : null,
+            route: salesRoute,
           });
           if (salesText) {
             return {
@@ -11318,6 +12097,40 @@ export class ToolCallLoopService {
               messages,
               toolExecutions,
             };
+          }
+
+          // Deterministic order preview/create after zone+fields (never without confirmation).
+          {
+            const userTexts = sourceMessages
+              .filter((message) => message.role === "user")
+              .map((message) => String(message.content ?? "").trim())
+              .filter(Boolean);
+            if (
+              looksLikeSalesOrderIntent(latestCustomerText, userTexts) ||
+              looksLikeExplicitOrderConfirmation(latestCustomerText)
+            ) {
+              const orderText = await trySalesOrderTurn({
+                text: latestCustomerText,
+                conversationTexts: userTexts,
+                allowedToolKeys: input.allowedToolKeys,
+                focusProduct,
+                route: salesRoute,
+              });
+              if (orderText) {
+                return {
+                  response: {
+                    text: orderText,
+                    model: input.gatewayRequest.model ?? "unknown",
+                    providerKey: input.gatewayRequest.providerKey ?? "unknown",
+                    finishReason: "stop",
+                    usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+                    latencyMs: 0,
+                  },
+                  messages,
+                  toolExecutions,
+                };
+              }
+            }
           }
         } catch {
           // A sales-turn failure must not invent a booking or a sent quote.
@@ -11452,6 +12265,7 @@ export class ToolCallLoopService {
         };
       }
       const replyLanguage = customerReplyLanguage(sourceMessages);
+      const bookingOrientedTurn = isBookingOrientedCustomerTurn(sourceMessages);
       const productToolsOffered =
         input.allowedToolKeys.includes("search_products") ||
         (typeof this.deps.tools?.allowedToolKeys === "function" &&
@@ -11694,21 +12508,28 @@ export class ToolCallLoopService {
         }
       }
 
-      // P0 entity resolver: ordinal/comparative/context beat residual utterance queries.
-      // Only on follow-up / focused turns — do not hijack fresh discovery searches.
+      // P0 entity resolver: ONLY genuine product follow-ups.
+      // Root bug: bare hasCatalogFocus / residual productQuery sticky-searched the last SKU
+      // on help/services/booking turns ("تقدر تساعدني اذاي او ايه الخدمات" → LOCAL-E2E-CHAIR).
       const shouldResolveEntityQuery =
         productToolsOffered &&
+        !bookingOrientedTurn &&
         !wantsCatalogBatch &&
         !wantsProductCatalogIntro &&
+        !serviceMenuQuestion &&
+        !isHelpOrCapabilitiesAsk(latestCustomerText) &&
+        !looksLikeDemoRequest(latestCustomerText) &&
+        !looksLikeQuoteRequest(latestCustomerText) &&
         !looksLikeProductRecommendationTurn(latestCustomerText) &&
         (wantsSingleProduct ||
-          hasCatalogFocus ||
           plannerFollowUp ||
-          Boolean(productQuery) ||
+          hasExplicitInUtterance ||
           Boolean(catalogListOrdinal(latestCustomerText)) ||
           looksLikePreviousProductRef(latestCustomerText) ||
+          referentialFocusFollowUp ||
           wantsProductPrice ||
-          wantsProductDetail);
+          wantsProductDetail ||
+          wantsProductPhoto);
       if (shouldResolveEntityQuery) {
         const resolvePool: MemoryProduct[] =
           memoryOffered.length > 0 ? memoryOffered : catalogHistory.length > 0 ? catalogHistory : offeredProducts;
@@ -11828,6 +12649,7 @@ export class ToolCallLoopService {
       }
       // Structured conversation entity memory beats residual utterance tokens ("plz").
       // Do not overwrite an explicit/ordinal/comparative selection already locked by the resolver.
+      // Do not overwrite a distinct new product noun ("سيستم") with an unrelated sticky SKU.
       if (
         wantsSingleProduct &&
         catalogFocus?.primary &&
@@ -11835,12 +12657,23 @@ export class ToolCallLoopService {
         !detectOfferedSelection(latestCustomerText)
       ) {
         const focusKey = catalogFocusSearchKey(catalogFocus.primary);
-        productQuery = resolveCatalogFollowUpQuery({
-          catalogFocus,
-          utteranceQuery: productQuery,
-          isFollowUp: true,
-          stickySkuOrName: focusKey,
-        });
+        const focusFold = foldCatalogText(
+          `${catalogFocus.primary.name} ${catalogFocus.primary.sku}`,
+        );
+        const queryFold = foldCatalogText(productQuery);
+        const distinctFresh =
+          queryFold.length >= 2 &&
+          !focusFold.includes(queryFold) &&
+          !queryFold.includes(foldCatalogText(catalogFocus.primary.sku || "")) &&
+          !/^(?:expensive|cheap|pls|plz|please|غالي|رخيص|بكام|بكم|ده|دي|دا|متاح)$/i.test(queryFold);
+        if (!distinctFresh) {
+          productQuery = resolveCatalogFollowUpQuery({
+            catalogFocus,
+            utteranceQuery: productQuery,
+            isFollowUp: true,
+            stickySkuOrName: focusKey,
+          });
+        }
       }
       const productWords = productQuery.split(/\s+/).filter(Boolean);
       const ticketTurn = customerWantsAnyTicketFlow(sourceMessages);
@@ -11910,15 +12743,44 @@ export class ToolCallLoopService {
         /(?:validate_delivery_zone|preview_sales_order|create_sales_order|customerConfirmed)/iu.test(
           latestCustomerText,
         );
+      const clearProductIntent = looksLikeClearProductIntent(latestCustomerText, {
+        productQuery,
+        recommendationTurn,
+        explicitProductQuestion,
+        wantsProductCatalogIntro,
+        wantsCatalogBatch,
+        wantsCompare,
+        wantsSingleProduct,
+      });
       const tryProductLookup =
         !input.deferDeterministicSales &&
         !salesOrderCollectionTurn &&
+        !bookingOrientedTurn &&
+        !isHelpOrCapabilitiesAsk(latestCustomerText) &&
+        !looksLikeAgentIdentityQuestion(latestCustomerText) &&
+        !looksLikeDemoRequest(latestCustomerText) &&
+        !looksLikeQuoteRequest(latestCustomerText) &&
+        !looksLikeCustomerLookup(latestCustomerText) &&
+        !looksLikeSalesOrderIntent(
+          latestCustomerText,
+          sourceMessages
+            .filter((message) => message.role === "user")
+            .map((message) => String(message.content ?? "").trim())
+            .filter(Boolean),
+        ) &&
         productToolsOffered &&
         this.deps.tools &&
         !looksLikeCasualReply(latestCustomerText) &&
-        !/(?:احجز|أحجز|حجز)/u.test(latestCustomerText) &&
+        !/(?:احجز|أحجز|حجز|ميعاد|موعد|معاد)/u.test(latestCustomerText) &&
         !ticketTurn &&
-        (recommendationTurn || explicitProductQuestion || (productWords.length > 0 && productWords.length <= 8));
+        clearProductIntent &&
+        (recommendationTurn ||
+          explicitProductQuestion ||
+          wantsProductCatalogIntro ||
+          wantsCatalogBatch ||
+          wantsCompare ||
+          wantsSingleProduct ||
+          (productWords.length > 0 && productWords.length <= 8));
       if (tryProductLookup && this.deps.tools) {
         try {
           const searchProducts = async (
@@ -11991,9 +12853,22 @@ export class ToolCallLoopService {
             browseLimit,
           );
           // Listing questions with leftover filler ("اللي") must not fail as a specific search.
-          let specificLookup = productWords.length > 0;
-          if (explicitProductQuestion && specificLookup && products.length === 0 && !wantsSingleProduct) {
+          // "عندك لبس" is category availability — never a literal product-title miss.
+          const categoryBrowse =
+            looksLikeCatalogAvailabilityAsk(latestCustomerText) ||
+            isCategoryStyleProductQuery(productWords);
+          let specificLookup = productWords.length > 0 && !categoryBrowse;
+          if (
+            (explicitProductQuestion || categoryBrowse) &&
+            specificLookup &&
+            products.length === 0 &&
+            !wantsSingleProduct
+          ) {
             ({ routed, output, products } = await searchProducts("", productTypeIntent, PRODUCT_LIST_LIMIT));
+            specificLookup = false;
+          }
+          if (categoryBrowse && products.length === 0 && productWords.length > 0) {
+            // Keep the category query empty-result path (do not fall back to dumping the whole catalog).
             specificLookup = false;
           }
           // Price/detail follow-up with a residual filler query (e.g. "plz") must reuse the
@@ -12071,11 +12946,12 @@ export class ToolCallLoopService {
               toolExecutions,
             };
           }
+          // Clear product asks trust ranked search hits (aliases may live only in the search index).
           const matched =
-            explicitProductQuestion || keepFoundProducts
+            explicitProductQuestion || keepFoundProducts || clearProductIntent
               ? products
               : products.filter((record) => productMatchesTerms(record, productWords, productTypeIntent));
-          if (explicitProductQuestion || matched.length > 0) {
+          if (explicitProductQuestion || clearProductIntent || matched.length > 0) {
             toolExecutions.push({
               toolKey: routed.toolKey,
               executionId: routed.executionId,
@@ -12455,11 +13331,15 @@ export class ToolCallLoopService {
               };
             }
 
+            const facingSpecific = categoryBrowse ? false : specificLookup;
             const facing = formatProductFacing(
               { ...(output ?? {}), products: facingProducts },
-              explicitProductQuestion ? specificLookup : true,
+              facingSpecific,
               productTypeIntent,
               replyLanguage,
+              categoryBrowse
+                ? { categoryBrowse: true, categoryQuery: productQuery || productWords.join(" ") }
+                : undefined,
             );
             return {
               response: {
@@ -12490,6 +13370,27 @@ export class ToolCallLoopService {
             };
           }
         }
+      }
+      if (
+        shouldClarifyUnclearUtterance(latestCustomerText, sourceMessages, {
+          clearProductIntent,
+          bookingOriented: bookingOrientedTurn,
+          ticketTurn,
+          salesOrderCollectionTurn,
+        })
+      ) {
+        return {
+          response: {
+            text: unclearUtteranceClarifyReply(replyLanguage),
+            model: input.gatewayRequest.model ?? "unknown",
+            providerKey: input.gatewayRequest.providerKey ?? "unknown",
+            finishReason: "stop",
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            latencyMs: 0,
+          },
+          messages,
+          toolExecutions,
+        };
       }
       const bookingSetup = bookingSetupReply(sourceMessages);
       if (bookingSetup && "text" in bookingSetup) {
@@ -13072,16 +13973,58 @@ export class ToolCallLoopService {
             looksLikeSchedulingInfoQuestion(latestUserTextFromMessages(sourceMessages), sourceMessages)) &&
           CASUAL_CHAT_BLOCKED_TOOLS.has(toolCall.name)
         ) {
+          const productTool =
+            toolCall.name === "search_products" || toolCall.name === "get_product_details";
           messages.push({
             role: "tool",
             content: JSON.stringify({
               success: false,
               skipped: true,
-              message: "Customer is greeting or chatting. Do not start a booking.",
+              message: productTool
+                ? "Customer is greeting or chatting. Do not search or pitch catalog products."
+                : "Customer is greeting or chatting. Do not start a booking.",
             }),
             toolCallId: toolCall.id,
           });
           continue;
+        }
+
+        if (toolCall.name === "search_products" || toolCall.name === "get_product_details") {
+          const latestForSkip = latestUserTextFromMessages(sourceMessages);
+          const allowProductToolCall = looksLikeClearProductIntent(latestForSkip, {
+            productQuery: productQueryFromText(latestForSkip),
+            recommendationTurn: looksLikeProductRecommendationTurn(latestForSkip),
+            explicitProductQuestion:
+              looksLikeProductCatalogQuestion(latestForSkip) ||
+              looksLikeCurrentCatalogFactQuestion(latestForSkip),
+            wantsProductCatalogIntro: looksLikeProductCatalogIntroQuestion(latestForSkip),
+            wantsCatalogBatch:
+              looksLikeMultiProductDetailQuestion(latestForSkip) ||
+              looksLikeMultiProductPriceQuestion(latestForSkip),
+            wantsCompare: looksLikeProductCompareQuestion(latestForSkip),
+            wantsSingleProduct:
+              looksLikeProductPhotoQuestion(latestForSkip) ||
+              looksLikeReferentialCatalogFollowUp(latestForSkip) ||
+              looksLikeCatalogProductPriceQuestion(latestForSkip, sourceMessages) ||
+              looksLikeProductDetailQuestion(latestForSkip, sourceMessages),
+          });
+          if (!allowProductToolCall) {
+            messages.push({
+              role: "tool",
+              content: JSON.stringify({
+                success: false,
+                skipped: true,
+                message: isHelpOrCapabilitiesAsk(latestForSkip)
+                  ? "Customer asked what you can help with. List enabled capabilities; do not search or pitch catalog products."
+                  : isBookingOrientedCustomerTurn(sourceMessages) ||
+                      looksLikeClinicServiceLabel(latestForSkip)
+                    ? "Customer is asking about booking / clinic scheduling. Do not search or pitch catalog products."
+                    : "Customer message is unclear or not a product ask. Ask for clarification; do not search or pitch catalog products.",
+              }),
+              toolCallId: toolCall.id,
+            });
+            continue;
+          }
         }
 
         if (
@@ -13097,6 +14040,36 @@ export class ToolCallLoopService {
               skipped: true,
               message:
                 "Customer wants to open a ticket/complaint, not a booking. Do not call booking tools. Use create_ticket.",
+            }),
+            toolCallId: toolCall.id,
+          });
+          continue;
+        }
+
+        // Demo intent must never fall through into sales-order creation tools.
+        if (
+          (toolCall.name === "create_sales_order" ||
+            toolCall.name === "preview_sales_order" ||
+            toolCall.name === "create_sales_order_from_conversation") &&
+          (() => {
+            const latest = latestUserTextFromMessages(sourceMessages);
+            const priorAssistant = [...sourceMessages]
+              .reverse()
+              .find((row) => row.role === "assistant" && typeof row.content === "string");
+            const priorText =
+              typeof priorAssistant?.content === "string" ? priorAssistant.content : null;
+            return (
+              looksLikeDemoRequest(latest) || looksLikeDemoSlotFollowUp(latest, priorText)
+            );
+          })()
+        ) {
+          messages.push({
+            role: "tool",
+            content: JSON.stringify({
+              success: false,
+              skipped: true,
+              message:
+                "Customer asked for a product demo, not a sales order. Do not call order tools. Use create_demo_booking / list_demo_types, or say demo booking is unavailable.",
             }),
             toolCallId: toolCall.id,
           });

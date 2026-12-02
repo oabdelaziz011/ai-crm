@@ -57,7 +57,10 @@ export type CreateSalesOrderWriteInput = {
   orderNumber: string;
   status: "pending_approval" | "confirmed";
   requireHumanApproval: boolean;
-  customerId: string;
+  /** Null while pending_approval — CRM Customer is created only at human approval. */
+  customerId: string | null;
+  /** Originating Lead from conversations.lead_id when trustworthy; never inferred from customer. */
+  leadId: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail: string;
@@ -91,7 +94,8 @@ export type CreateSalesOrderWriteResult = {
   orderId: string;
   orderNumber: string;
   status: string;
-  customerId: string;
+  customerId: string | null;
+  leadId: string | null;
   alreadyExisted: boolean;
 };
 
@@ -144,12 +148,29 @@ export type SalesOrderToolPorts = {
 
   createSalesOrder(input: CreateSalesOrderWriteInput): Promise<CreateSalesOrderWriteResult>;
 
+  /**
+   * Purchase-boundary only: link the exact originating Lead to the resolved Customer
+   * and finalize conversion lifecycle. Must not pick another Lead for the same Customer.
+   */
+  linkOriginatingLeadToCustomer?(input: {
+    companyId: string;
+    leadId: string;
+    customerId: string;
+    userId: string | null;
+  }): Promise<void>;
+
   cancelFollowUpAfterPurchase?(input: {
     companyId: string;
     leadId: string;
   }): Promise<void>;
 
   nextOrderNumber(companyId: string): Promise<string>;
+
+  /** Optional: company holiday dates (YYYY-MM-DD) for ETA business-day math. */
+  listCompanyHolidayDates?(input: {
+    companyId: string;
+    fromYmd: string;
+  }): Promise<string[]>;
 
   /** Optional: resolve phone from conversation CRM link / latest order attribution. */
   resolveConversationCustomerPhone?(input: {
@@ -223,5 +244,7 @@ export type SalesOrderToolPorts = {
     customerName: string;
     conversationId: string | null;
     idempotencyKey: string;
+    preferredLanguage?: string | null;
+    etaText?: string | null;
   }): Promise<{ ok: boolean; skipped?: boolean; messageId?: string | null; error?: string | null }>;
 };

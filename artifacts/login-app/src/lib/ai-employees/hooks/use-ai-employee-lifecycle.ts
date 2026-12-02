@@ -9,7 +9,7 @@ import {
   aiEmployeeVersionsKey,
   invalidateAiEmployeeQueries,
 } from "@/lib/ai-employees/cache";
-import { getAiEmployeeServices } from "@/lib/ai-employees";
+import { getAiEmployeeServices } from "@/lib/ai-employees/browser-services";
 import { AiEmployeeLifecycleError } from "@/lib/ai-employees/services";
 import { buildReadinessScore, buildValidationResult } from "@/lib/ai-employees/services/ai-employee-validation-service";
 import type { AgentRuntimeConfiguration } from "@/lib/ai-employees/adapters";

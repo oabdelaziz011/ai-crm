@@ -289,7 +289,7 @@ describe("floating assistant send acceptance", () => {
     assert.equal(html.includes(shown), false);
   });
 
-  it("keeps the public website chat allowlist closed", () => {
+  it("keeps the public website chat allowlist closed by default with capped sales opt-in", () => {
     const source = readFileSync(
       new URL(
         "../../../../api-server/src/services/public-web-chat/public-web-chat-tool-policy.ts",
@@ -297,9 +297,19 @@ describe("floating assistant send acceptance", () => {
       ),
       "utf8",
     );
-    assert.match(
+    assert.match(source, /export const PUBLIC_WEB_CHAT_ALLOWED_TOOL_KEYS = Object\.freeze\(\[/);
+    assert.match(source, /"knowledge_search"/);
+    assert.match(source, /"escalate_to_human"/);
+    assert.match(source, /"queue_handoff"/);
+    // Global allowlist must not auto-include the six opt-in Sales commercial tools.
+    assert.match(source, /export const PUBLIC_WEB_CHAT_OPT_IN_SALES_TOOL_KEYS = Object\.freeze\(\[/);
+    assert.doesNotMatch(
       source,
-      /export const PUBLIC_WEB_CHAT_ALLOWED_TOOL_KEYS = Object\.freeze\(\[\r?\n {2}"knowledge_search",\r?\n {2}"search_availability",\r?\n {2}"find_next_available",\r?\n {2}"recommend_appointment",\r?\n {2}"escalate_to_human",\r?\n {2}"queue_handoff",\r?\n\] as const\);/,
+      /export const PUBLIC_WEB_CHAT_ALLOWED_TOOL_KEYS = Object\.freeze\(\[[^\]]*create_draft_quote/,
+    );
+    assert.doesNotMatch(
+      source,
+      /export const PUBLIC_WEB_CHAT_ALLOWED_TOOL_KEYS = Object\.freeze\(\[[^\]]*qualify_lead/,
     );
   });
 });

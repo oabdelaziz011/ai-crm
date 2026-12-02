@@ -136,11 +136,16 @@ export type CreateBookingResult = {
   customerFacingMessage?: string;
 };
 
-/** Sales demo create — resourceId optional (auto-assign). */
+/**
+ * Sales demo create — resourceId optional (auto-assign).
+ * At least one of customerId / leadId is required. Lead-only bookings never create a Customer.
+ */
 export type CreateDemoBookingInput = {
   companyId: string;
   userId: string;
-  customerId: string;
+  customerId?: string;
+  /** Trusted CRM Lead (conversation-linked) when no Customer exists yet. */
+  leadId?: string;
   serviceId: string;
   resourceId?: string;
   date: string;
@@ -425,6 +430,14 @@ export type ResolveCustomerIdForBookingInput = {
   candidate: string;
 };
 
+export type ResolveLeadIdForBookingInput = {
+  companyId: string;
+  userId: string;
+  conversationId?: string;
+  /** Optional LLM-supplied lead id; accepted only when it is the conversation's own lead. */
+  candidate?: string;
+};
+
 /** Channel-agnostic scheduling port — hosts wire SlotGenerationEngine + AvailabilityEngine + BookingDomainService. */
 export type SchedulingToolPorts = {
   searchAvailability(input: SearchAvailabilityInput): Promise<SearchAvailabilityResult>;
@@ -432,6 +445,11 @@ export type SchedulingToolPorts = {
   recommendAppointment(input: RecommendAppointmentInput): Promise<RecommendAppointmentResult>;
   createBooking(input: CreateBookingInput): Promise<CreateBookingResult>;
   resolveCustomerIdForBooking?(input: ResolveCustomerIdForBookingInput): Promise<string | null>;
+  /**
+   * Resolve the open CRM Lead linked to the conversation (company-scoped). Never creates a
+   * Lead or Customer. A candidate that is not that lead resolves to null.
+   */
+  resolveLeadIdForBooking?(input: ResolveLeadIdForBookingInput): Promise<string | null>;
   searchBookings(input: SearchBookingsInput): Promise<SearchBookingsResult>;
   rescheduleBooking(input: RescheduleBookingInput): Promise<RescheduleBookingResult>;
   cancelBooking(input: CancelBookingInput): Promise<CancelBookingResult>;

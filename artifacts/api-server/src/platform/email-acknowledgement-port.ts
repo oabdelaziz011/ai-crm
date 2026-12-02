@@ -8,6 +8,7 @@ import {
   normalizeEmailAcknowledgementConfig,
   renderEmailSignatureHtml,
   type EmailAcknowledgementPorts,
+  type EmailSignatureConfig,
 } from "@workspace/channel-platform";
 import type { ChannelConversationPort } from "@workspace/channel-platform";
 
@@ -40,7 +41,13 @@ export function createEmailAcknowledgementPorts(
       const logos = readRecord(branding.logos);
       return {
         acknowledgement: normalizeEmailAcknowledgementConfig(email.acknowledgement),
-        signatureHtml: renderEmailSignatureHtml(email.signature),
+        signatureHtml: renderEmailSignatureHtml(
+          typeof email.signature === "string"
+            ? email.signature
+            : email.signature && typeof email.signature === "object" && !Array.isArray(email.signature)
+              ? (email.signature as Partial<EmailSignatureConfig>)
+              : null,
+        ),
         logoUrl: resolveEmailLogoUrl(logos),
         showLegalFooter: email.showLegalFooter === true,
         legalText: typeof email.legalText === "string" ? email.legalText : "",

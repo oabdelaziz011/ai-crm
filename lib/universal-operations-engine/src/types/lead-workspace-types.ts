@@ -7,6 +7,8 @@ export type LeadWorkspaceRow = {
   email: string | null;
   phone: string | null;
   companyName: string | null;
+  /** Catalog product the lead expressed interest in (from metadata.productInterest). */
+  productInterestName: string | null;
   ownerId: string | null;
   owner: string | null;
   stageId: string;

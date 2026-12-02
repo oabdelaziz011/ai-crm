@@ -44,6 +44,19 @@ export type QuoteDraftCatalogPrice = {
   source: QuoteDraftPriceSource;
 };
 
+export type QuoteDraftPrepareResult =
+  | {
+      ok: true;
+      lead: QuoteDraftLeadContext;
+      opportunity: QuoteDraftOpportunityContext | null;
+    }
+  | {
+      ok: false;
+      missing: string[];
+      askCustomer: string;
+      message: string;
+    };
+
 export type QuoteDraftCommandDeps = {
   loadLeadForConversation(input: {
     companyId: string;
@@ -87,6 +100,19 @@ export type QuoteDraftCommandDeps = {
     grandTotal: number;
     priceSource: QuoteDraftPriceSource;
   }>;
+
+  /**
+   * Same-turn quote path: record verified product interest, qualify the lead from
+   * quote buying intent, and ensure an open opportunity exists. Optional so unit
+   * tests without CRM wiring keep the strict needs_data gates.
+   */
+  prepareLeadForQuote?(input: {
+    companyId: string;
+    userId: string;
+    conversationId: string;
+    productId: string;
+    productName?: string | null;
+  }): Promise<QuoteDraftPrepareResult>;
 };
 
 const GLOBAL_PRICE_NOTE =
@@ -145,7 +171,70 @@ export async function createDraftQuoteFromVerifiedInterest(
   }
 
   const quantity = clampQuantity(input.quantity);
-  const lead = await deps.loadLeadForConversation({ companyId, conversationId });
+  const requestedProductId = typeof input.productId === "string" ? input.productId.trim() : "";
+  let lead = await deps.loadLeadForConversation({ companyId, conversationId });
+  let opportunity = lead
+    ? await deps.findOpenOpportunityForLead({ companyId, leadId: lead.leadId })
+    : null;
+  let interest = lead?.productInterest ?? null;
+  let productId = interest?.productId?.trim() ?? "";
+
+  if (!productId && requestedProductId) {
+    productId = requestedProductId;
+  } else if (requestedProductId && productId && requestedProductId !== productId) {
+    return {
+      ok: false,
+      status: "needs_data",
+      missing: ["productId_match"],
+      askCustomer:
+        "The product you named does not match the verified product interest on this lead. Confirm the product first.",
+      message: "Requested productId does not match verified product interest.",
+    };
+  }
+
+  // Prepare may ensure/link a lead from conversation evidence, qualify, and open an opportunity.
+  // Call it when the lead is missing or not yet ready — never invent a quote without CRM linkage.
+  const needsPrepare =
+    !lead ||
+    !lead.isQualified ||
+    !opportunity?.isOpen ||
+    !interest?.productId?.trim() ||
+    (requestedProductId.length > 0 && !interest?.productId?.trim());
+  if (needsPrepare && typeof deps.prepareLeadForQuote === "function") {
+    if (!productId) {
+      return {
+        ok: false,
+        status: "needs_data",
+        missing: ["productInterest"],
+        askCustomer:
+          "Which product should the quote cover? I can search the catalog once you name it, then prepare an internal draft.",
+        message: "Verified product interest is missing on the lead.",
+      };
+    }
+    const prepared = await deps.prepareLeadForQuote({
+      companyId,
+      userId,
+      conversationId,
+      productId,
+      productName: interest?.productName ?? null,
+    });
+    if (!prepared.ok) {
+      return {
+        ok: false,
+        status: "needs_data",
+        missing: prepared.missing,
+        askCustomer: prepared.askCustomer,
+        message: prepared.message,
+      };
+    }
+    lead = prepared.lead;
+    interest = lead.productInterest;
+    productId = interest?.productId?.trim() || productId;
+    opportunity = prepared.opportunity?.isOpen
+      ? prepared.opportunity
+      : await deps.findOpenOpportunityForLead({ companyId, leadId: lead.leadId });
+  }
+
   if (!lead) {
     return {
       ok: false,
@@ -156,8 +245,7 @@ export async function createDraftQuoteFromVerifiedInterest(
     };
   }
 
-  const interest = lead.productInterest;
-  if (!interest?.productId?.trim()) {
+  if (!productId) {
     return {
       ok: false,
       status: "needs_data",
@@ -168,17 +256,8 @@ export async function createDraftQuoteFromVerifiedInterest(
     };
   }
 
-  const productId = interest.productId.trim();
-  const requestedProductId = typeof input.productId === "string" ? input.productId.trim() : "";
-  if (requestedProductId && requestedProductId !== productId) {
-    return {
-      ok: false,
-      status: "needs_data",
-      missing: ["productId_match"],
-      askCustomer:
-        "The product you named does not match the verified product interest on this lead. Confirm the product first.",
-      message: "Requested productId does not match verified product interest.",
-    };
+  if (!opportunity) {
+    opportunity = await deps.findOpenOpportunityForLead({ companyId, leadId: lead.leadId });
   }
 
   if (!lead.isQualified) {
@@ -191,7 +270,6 @@ export async function createDraftQuoteFromVerifiedInterest(
     };
   }
 
-  const opportunity = await deps.findOpenOpportunityForLead({ companyId, leadId: lead.leadId });
   if (!opportunity || !opportunity.isOpen) {
     return {
       ok: false,
@@ -256,7 +334,7 @@ export async function createDraftQuoteFromVerifiedInterest(
         opportunityId: opportunity.id,
         leadId: lead.leadId,
         productId,
-        productName: interest.productName,
+        productName: interest?.productName ?? null,
         quantity: line.quantity,
         currency: existing.currency,
         grandTotal: existing.grandTotal,
@@ -286,7 +364,7 @@ export async function createDraftQuoteFromVerifiedInterest(
         opportunityId: opportunity.id,
         leadId: lead.leadId,
         productId,
-        productName: interest.productName,
+        productName: interest?.productName ?? null,
         quantity,
         currency: ensured.currency,
         grandTotal: ensured.grandTotal,
@@ -341,7 +419,7 @@ export async function createDraftQuoteFromVerifiedInterest(
       opportunityId: opportunity.id,
       leadId: lead.leadId,
       productId,
-      productName: interest.productName,
+      productName: interest?.productName ?? null,
       quantity,
       currency: ensured.currency,
       grandTotal: ensured.grandTotal,

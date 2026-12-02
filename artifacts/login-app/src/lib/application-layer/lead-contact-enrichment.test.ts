@@ -15,6 +15,7 @@ function baseLead(overrides: Partial<LeadReadModel> = {}): LeadReadModel {
     email: null,
     phone: null,
     companyName: null,
+    productInterestName: null,
     ownerId: null,
     owner: null,
     stageId: "stage-1",

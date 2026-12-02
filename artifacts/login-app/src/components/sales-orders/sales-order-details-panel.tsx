@@ -16,17 +16,23 @@ import { formatSalesMoney } from "@/lib/sales/sales-localize";
 import type { SalesOrderStatus } from "@/lib/sales-orders/sales-order-types";
 import { DashboardErrorBanner } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuthUser, usePermissions } from "@/hooks/use-rbac";
 import { useDeliveryWorkersForZone } from "@/hooks/sales/use-company-delivery-workers";
 import { useToast } from "@/hooks/use-toast";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWhatsAppTemplateReadiness } from "@/hooks/notifications/use-whatsapp-templates";
 import {
   blockedReasonForWhatsAppPurpose,
   isWhatsAppPurposeApprovedForSend,
 } from "@/lib/notifications/providers/whatsapp/services/whatsapp-template-readiness";
+import {
+  getEvolutionWhatsAppStatus,
+  isWhatsAppEvolutionApiConfigured,
+} from "@/lib/channels/whatsapp-evolution-client";
+import type { ActiveWhatsAppProvider } from "@/lib/channels/whatsapp-settings-tabs";
 
 function statusClass(status: SalesOrderStatus): string {
   switch (status) {
@@ -50,6 +56,7 @@ const KNOWN_STATUS_NOTES: Record<string, string> = {
     "salesOrders.details.notes.createdByAi",
   "Approved by human reviewer": "salesOrders.details.notes.approvedByHuman",
   "Rejected by human reviewer": "salesOrders.details.notes.rejectedByHuman",
+  "Sales order created": "salesOrders.details.notes.orderCreated",
 };
 
 function translateStatusNote(
@@ -58,21 +65,73 @@ function translateStatusNote(
   t: (key: string, options?: Record<string, string>) => string,
 ): string {
   const key = KNOWN_STATUS_NOTES[note];
-  if (!key) return note;
-  if (
-    changedByName &&
-    (key === "salesOrders.details.notes.approvedByHuman" ||
-      key === "salesOrders.details.notes.rejectedByHuman")
-  ) {
-    return t(key, { name: changedByName });
+  if (key) {
+    if (
+      changedByName &&
+      (key === "salesOrders.details.notes.approvedByHuman" ||
+        key === "salesOrders.details.notes.rejectedByHuman")
+    ) {
+      return t(key, { name: changedByName });
+    }
+    if (key === "salesOrders.details.notes.approvedByHuman") {
+      return t("salesOrders.details.notes.approvedByHumanFallback");
+    }
+    if (key === "salesOrders.details.notes.rejectedByHuman") {
+      return t("salesOrders.details.notes.rejectedByHumanFallback");
+    }
+    return t(key);
   }
-  if (key === "salesOrders.details.notes.approvedByHuman") {
-    return t("salesOrders.details.notes.approvedByHumanFallback");
+
+  const assigned = note.match(/^Assigned to delivery worker (.+) \(mode=(manual|ai)\)$/i);
+  if (assigned) {
+    return t("salesOrders.details.notes.assignedDelivery", {
+      name: assigned[1] ?? "",
+      mode: t(`salesOrders.details.assignmentModeValue.${assigned[2] === "ai" ? "ai" : "manual"}`),
+    });
   }
-  if (key === "salesOrders.details.notes.rejectedByHuman") {
-    return t("salesOrders.details.notes.rejectedByHumanFallback");
+  const reassigned = note.match(
+    /^Reassigned delivery worker to (.+) \(mode=(manual|ai)\)\. Reason: (.+)$/i,
+  );
+  if (reassigned) {
+    return t("salesOrders.details.notes.reassignedDelivery", {
+      name: reassigned[1] ?? "",
+      mode: t(`salesOrders.details.assignmentModeValue.${reassigned[2] === "ai" ? "ai" : "manual"}`),
+      reason: reassigned[3] ?? "",
+    });
   }
-  return t(key);
+  const pending = note.match(/^Assignment pending: (.+)$/i);
+  if (pending) {
+    return t("salesOrders.details.notes.assignmentPending", { reason: pending[1] ?? "" });
+  }
+  const statusSet = note.match(/^Status set to (.+)$/i);
+  if (statusSet) {
+    return t("salesOrders.details.notes.statusSet", { status: statusSet[1] ?? "" });
+  }
+  return note;
+}
+
+function translateNotifyStatus(
+  status: string,
+  t: (key: string, options?: Record<string, string>) => string,
+): string {
+  return t(`salesOrders.details.notifyStatusValue.${status}`, { defaultValue: status });
+}
+
+function translateCancellationSource(
+  source: string | null,
+  t: (key: string, options?: Record<string, string>) => string,
+): string {
+  if (!source) return "—";
+  return t(`salesOrders.details.cancellation.sourceValue.${source}`, { defaultValue: source });
+}
+
+function translateCancellationRequestStatus(
+  status: string,
+  t: (key: string, options?: Record<string, string>) => string,
+): string {
+  return t(`salesOrders.details.cancellation.requestStatusValue.${status}`, {
+    defaultValue: status,
+  });
 }
 
 export function SalesOrderDetailsPanel({
@@ -96,46 +155,113 @@ export function SalesOrderDetailsPanel({
     retryDeliveryNotify,
     approveCancellation,
     rejectCancellation,
+    partialCancelItems,
   } = useSalesOrderApprovalActions(companyId);
   const { user } = useAuthUser();
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission("orders.edit");
+  const canApprovePurchase = hasPermission("orders.approve");
   const canAssign = hasPermission("orders.assign_delivery");
   const canApproveCancellation = hasPermission("orders.approve_cancellation");
   const order = detail.data;
-  const { workers } = useDeliveryWorkersForZone(companyId, order?.deliveryZoneId ?? null);
+  const { workers, usedFallback } = useDeliveryWorkersForZone(
+    companyId,
+    order?.deliveryZoneId ?? null,
+  );
+  const [detailsTab, setDetailsTab] = useState("overview");
+  const [activeWaProvider, setActiveWaProvider] = useState<ActiveWhatsAppProvider>("meta_cloud");
+  const [evolutionState, setEvolutionState] = useState<"close" | "connecting" | "open" | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!companyId || !open || !isWhatsAppEvolutionApiConfigured()) return;
+    let cancelled = false;
+    void getEvolutionWhatsAppStatus(companyId)
+      .then((status) => {
+        if (cancelled) return;
+        setActiveWaProvider(status.activeProvider);
+        setEvolutionState(status.connectionState);
+      })
+      .catch(() => {
+        /* Evolution status optional until feature is enabled */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId, open]);
+  const evolutionActive = activeWaProvider === "evolution_api";
   const { readiness: waTemplateReadiness } = useWhatsAppTemplateReadiness(companyId, {
-    enabled: Boolean(companyId) && open,
+    enabled: Boolean(companyId) && open && !evolutionActive,
   });
-  const workerDispatchReady = isWhatsAppPurposeApprovedForSend(
-    waTemplateReadiness,
-    "delivery_worker_dispatch",
-  );
-  const workerCancelReady = isWhatsAppPurposeApprovedForSend(
-    waTemplateReadiness,
-    "delivery_worker_cancellation",
-  );
-  const customerConfirmedReady = isWhatsAppPurposeApprovedForSend(
-    waTemplateReadiness,
-    "customer_order_status_confirmed",
-  );
-  const waNotifyBlockedReasons = [
-    !workerDispatchReady
-      ? blockedReasonForWhatsAppPurpose(waTemplateReadiness, "delivery_worker_dispatch")
-      : null,
-    !customerConfirmedReady
-      ? blockedReasonForWhatsAppPurpose(waTemplateReadiness, "customer_order_status_confirmed")
-      : null,
-    !workerCancelReady
-      ? blockedReasonForWhatsAppPurpose(waTemplateReadiness, "delivery_worker_cancellation")
-      : null,
-  ].filter(Boolean);
+  const workerDispatchReady =
+    evolutionActive ||
+    isWhatsAppPurposeApprovedForSend(waTemplateReadiness, "delivery_worker_dispatch");
+  const workerCancelReady =
+    evolutionActive ||
+    isWhatsAppPurposeApprovedForSend(waTemplateReadiness, "delivery_worker_cancellation");
+  const customerConfirmedReady =
+    evolutionActive ||
+    isWhatsAppPurposeApprovedForSend(waTemplateReadiness, "customer_order_status_confirmed");
+  const waNotifyBlockedReasons = evolutionActive
+    ? evolutionState && evolutionState !== "open"
+      ? [
+          t("salesOrders.details.whatsappEvolutionNotReady", {
+            state: evolutionState,
+            defaultValue:
+              "Evolution WhatsApp is connected but not open yet (state: {{state}}). Re-scan QR in Settings → WhatsApp → Evolution.",
+          }),
+        ]
+      : []
+    : [
+        !workerDispatchReady
+          ? blockedReasonForWhatsAppPurpose(waTemplateReadiness, "delivery_worker_dispatch")
+          : null,
+        !customerConfirmedReady
+          ? blockedReasonForWhatsAppPurpose(waTemplateReadiness, "customer_order_status_confirmed")
+          : null,
+        !workerCancelReady
+          ? blockedReasonForWhatsAppPurpose(waTemplateReadiness, "delivery_worker_cancellation")
+          : null,
+      ].filter(Boolean);
   const [workerId, setWorkerId] = useState("");
   const [reassignWorkerId, setReassignWorkerId] = useState("");
   const [reassignReason, setReassignReason] = useState("");
   const [reassignConfirm, setReassignConfirm] = useState(false);
   const [cancelDecisionReason, setCancelDecisionReason] = useState("");
+  /** Pending remaining quantity per item id (absolute; 0 removes the line). */
+  const [partialEdits, setPartialEdits] = useState<Record<string, number>>({});
+  useEffect(() => {
+    setPartialEdits({});
+  }, [orderId]);
+  const canPartialCancel =
+    (order?.status === "pending_approval" || order?.status === "confirmed") &&
+    canEdit &&
+    Boolean(user?.id) &&
+    (order?.items.length ?? 0) > 0;
+  const submitPartialCancel = async () => {
+    if (!order || !user?.id) return;
+    const items = order.items
+      .filter((item) => {
+        const remaining = partialEdits[item.id];
+        return remaining !== undefined && remaining < item.quantity;
+      })
+      .map((item) => ({ itemId: item.id, remainingQuantity: partialEdits[item.id]! }));
+    if (items.length === 0) return;
+    if (!window.confirm(t("salesOrders.details.partialCancelConfirm"))) return;
+    try {
+      await partialCancelItems.mutateAsync({ orderId: order.id, userId: user.id, items });
+      setPartialEdits({});
+      toast({ title: t("salesOrders.details.partialCancelSuccess") });
+    } catch (error) {
+      toast({
+        title: t("salesOrders.details.partialCancelFailed"),
+        description: error instanceof Error ? error.message : undefined,
+        variant: "destructive",
+      });
+    }
+  };
   const busy =
+    partialCancelItems.isPending ||
     approve.isPending ||
     reject.isPending ||
     assignDelivery.isPending ||
@@ -163,7 +289,7 @@ export function SalesOrderDetailsPanel({
         ) : !order ? (
           <p className="text-sm text-muted-foreground">{t("salesOrders.details.notFound")}</p>
         ) : (
-          <div className="space-y-5 text-sm">
+          <div className="space-y-5 text-start text-sm">
             {waNotifyBlockedReasons.length > 0 ? (
               <div
                 className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-100"
@@ -171,9 +297,11 @@ export function SalesOrderDetailsPanel({
                 data-testid="sales-order-whatsapp-template-blocker"
               >
                 <p className="font-medium">
-                  {t("salesOrders.details.whatsappTemplatesBlockedTitle", {
-                    defaultValue: "WhatsApp notifications limited",
-                  })}
+                  {evolutionActive
+                    ? t("salesOrders.details.whatsappEvolutionNotReadyTitle", {
+                        defaultValue: "Evolution WhatsApp not ready",
+                      })
+                    : t("salesOrders.details.whatsappTemplatesBlockedTitle")}
                 </p>
                 <ul className="mt-1 list-disc ps-4 space-y-0.5">
                   {waNotifyBlockedReasons.map((reason) => (
@@ -181,11 +309,18 @@ export function SalesOrderDetailsPanel({
                   ))}
                 </ul>
                 <p className="mt-1 text-muted-foreground">
-                  {t("salesOrders.details.whatsappTemplatesBlockedHint", {
-                    defaultValue:
-                      "Approving or assigning the order still works. Proactive WhatsApp notifies stay off until templates are APPROVED in Settings → WhatsApp → Message Templates. AI chat is unaffected.",
-                  })}
+                  {evolutionActive
+                    ? t("salesOrders.details.whatsappEvolutionActiveHint")
+                    : t("salesOrders.details.whatsappTemplatesBlockedHint")}
                 </p>
+              </div>
+            ) : evolutionActive ? (
+              <div
+                className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-100"
+                role="status"
+                data-testid="sales-order-whatsapp-evolution-active"
+              >
+                {t("salesOrders.details.whatsappEvolutionActiveHint")}
               </div>
             ) : null}
             <div className="flex flex-wrap items-center gap-2">
@@ -204,7 +339,7 @@ export function SalesOrderDetailsPanel({
               </span>
             </div>
 
-            {order.status === "pending_approval" && canEdit && user?.id ? (
+            {order.status === "pending_approval" && canApprovePurchase && user?.id ? (
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -288,50 +423,49 @@ export function SalesOrderDetailsPanel({
                 data-testid="sales-order-cancellation-panel"
               >
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t("salesOrders.details.cancellation.title", {
-                    defaultValue: "Cancellation",
-                  })}
+                  {t("salesOrders.details.cancellation.title")}
                 </h3>
                 <dl className="grid gap-1 text-sm">
                   <div>
                     <dt className="text-xs text-muted-foreground">
-                      {t("salesOrders.details.cancellation.source", { defaultValue: "Source" })}
+                      {t("salesOrders.details.cancellation.source")}
                     </dt>
-                    <dd>{order.cancellationSource || "—"}</dd>
+                    <dd>{translateCancellationSource(order.cancellationSource, t)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">
-                      {t("salesOrders.details.cancellation.reason", { defaultValue: "Reason" })}
+                      {t("salesOrders.details.cancellation.reason")}
                     </dt>
                     <dd>{order.cancellationReason || "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">
-                      {t("salesOrders.details.cancellation.previousStatus", {
-                        defaultValue: "Previous status",
-                      })}
+                      {t("salesOrders.details.cancellation.previousStatus")}
                     </dt>
-                    <dd>{order.cancelledFromStatus || "—"}</dd>
+                    <dd>
+                      {order.cancelledFromStatus
+                        ? t(`salesOrders.status.${order.cancelledFromStatus}`)
+                        : "—"}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">
-                      {t("salesOrders.details.cancellation.workerNotify", {
-                        defaultValue: "Worker WhatsApp",
-                      })}
+                      {t("salesOrders.details.cancellation.workerNotify")}
                     </dt>
                     <dd data-testid="sales-order-cancel-worker-notify">
-                      {order.cancellationNotifyStatus}
+                      {translateNotifyStatus(order.cancellationNotifyStatus, t)}
                     </dd>
                   </div>
                   {order.pendingCancellationRequest ? (
                     <div>
                       <dt className="text-xs text-muted-foreground">
-                        {t("salesOrders.details.cancellation.customerNotify", {
-                          defaultValue: "Customer notify",
-                        })}
+                        {t("salesOrders.details.cancellation.customerNotify")}
                       </dt>
                       <dd data-testid="sales-order-cancel-customer-notify">
-                        {order.pendingCancellationRequest.customerNotifyStatus}
+                        {translateNotifyStatus(
+                          order.pendingCancellationRequest.customerNotifyStatus,
+                          t,
+                        )}
                       </dd>
                     </div>
                   ) : null}
@@ -339,28 +473,29 @@ export function SalesOrderDetailsPanel({
                     <>
                       <div>
                         <dt className="text-xs text-muted-foreground">
-                          {t("salesOrders.details.cancellation.requestStatus", {
-                            defaultValue: "Request status",
-                          })}
+                          {t("salesOrders.details.cancellation.requestStatus")}
                         </dt>
                         <dd data-testid="sales-order-cancel-request-status">
-                          {order.pendingCancellationRequest.status}
+                          {translateCancellationRequestStatus(
+                            order.pendingCancellationRequest.status,
+                            t,
+                          )}
                         </dd>
                       </div>
                       <div>
                         <dt className="text-xs text-muted-foreground">
-                          {t("salesOrders.details.cancellation.requestedAt", {
-                            defaultValue: "Requested at",
-                          })}
+                          {t("salesOrders.details.cancellation.requestedAt")}
                         </dt>
-                        <dd>{order.pendingCancellationRequest.requestedAt}</dd>
+                        <dd>
+                          {new Date(
+                            order.pendingCancellationRequest.requestedAt,
+                          ).toLocaleString(i18n.language)}
+                        </dd>
                       </div>
                       {order.pendingCancellationRequest.decidedByName ? (
                         <div>
                           <dt className="text-xs text-muted-foreground">
-                            {t("salesOrders.details.cancellation.decidedBy", {
-                              defaultValue: "Decided by",
-                            })}
+                            {t("salesOrders.details.cancellation.decidedBy")}
                           </dt>
                           <dd>{order.pendingCancellationRequest.decidedByName}</dd>
                         </div>
@@ -373,9 +508,7 @@ export function SalesOrderDetailsPanel({
                 user?.id ? (
                   <div className="mt-3 space-y-2">
                     <Label htmlFor="cancel-decision-reason">
-                      {t("salesOrders.details.cancellation.decisionReason", {
-                        defaultValue: "Decision reason (optional)",
-                      })}
+                      {t("salesOrders.details.cancellation.decisionReason")}
                     </Label>
                     <Input
                       id="cancel-decision-reason"
@@ -398,9 +531,7 @@ export function SalesOrderDetailsPanel({
                           })
                         }
                       >
-                        {t("salesOrders.details.cancellation.approve", {
-                          defaultValue: "Approve cancellation",
-                        })}
+                        {t("salesOrders.details.cancellation.approve")}
                       </Button>
                       <Button
                         type="button"
@@ -417,9 +548,7 @@ export function SalesOrderDetailsPanel({
                           })
                         }
                       >
-                        {t("salesOrders.details.cancellation.reject", {
-                          defaultValue: "Reject cancellation",
-                        })}
+                        {t("salesOrders.details.cancellation.reject")}
                       </Button>
                     </div>
                   </div>
@@ -438,6 +567,13 @@ export function SalesOrderDetailsPanel({
                 </p>
               </div>
             ) : null}
+
+            <Tabs value={detailsTab} onValueChange={setDetailsTab} className="w-full">
+              <TabsList className="grid w-full grid-cols-2" dir={i18n.dir()} data-testid="sales-order-details-tabs">
+                <TabsTrigger value="overview">{t("salesOrders.details.tabs.overview")}</TabsTrigger>
+                <TabsTrigger value="actionLog">{t("salesOrders.details.tabs.actionLog")}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="overview" className="mt-4 space-y-5 text-start" dir={i18n.dir()}>
 
             <section className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-border/60 p-3">
@@ -496,12 +632,17 @@ export function SalesOrderDetailsPanel({
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   {t("salesOrders.details.aiEmployee", {
-                    id: order.aiEmployeeId || "—",
+                    id: order.aiEmployeeName || order.aiEmployeeId || "—",
                   })}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {t("salesOrders.details.salesperson", {
-                    id: order.assignedSalespersonId || "—",
+                    id: order.assignedSalespersonName || order.assignedSalespersonId || "—",
+                  })}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("salesOrders.details.originatingLead", {
+                    id: order.leadId || "—",
                   })}
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -513,6 +654,29 @@ export function SalesOrderDetailsPanel({
                       : "—",
                   })}
                 </p>
+                {order.deliveryAssignmentModeApplied ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("salesOrders.details.assignmentModeApplied", {
+                      mode: t(
+                        `salesOrders.details.assignmentModeValue.${order.deliveryAssignmentModeApplied}`,
+                      ),
+                    })}
+                  </p>
+                ) : null}
+                {order.assignedDeliveryWorkerName ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("salesOrders.details.assignedWorker", {
+                      name: order.assignedDeliveryWorkerName,
+                    })}
+                    {order.assignedDeliveryWorkerPhone ? (
+                      <span dir="ltr"> · {order.assignedDeliveryWorkerPhone}</span>
+                    ) : null}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {t("salesOrders.details.noDeliveryAssigned")}
+                  </p>
+                )}
                 {order.preferredLanguage ? (
                   <p className="text-xs text-muted-foreground">
                     {t("salesOrders.details.preferredLanguage", {
@@ -536,7 +700,7 @@ export function SalesOrderDetailsPanel({
                     {t("salesOrders.details.etaSnapshot", {
                       min: String(order.etaMinSnapshot),
                       max: String(order.etaMaxSnapshot),
-                      unit: order.etaUnitSnapshot,
+                      unit: t(`salesOrders.details.etaUnit.${order.etaUnitSnapshot}`),
                     })}
                   </p>
                 ) : null}
@@ -592,10 +756,16 @@ export function SalesOrderDetailsPanel({
                   </p>
                 ) : (
                   <div className="flex flex-wrap items-end gap-2">
+                    {usedFallback ? (
+                      <p className="w-full text-xs text-amber-800 dark:text-amber-200">
+                        {t("salesOrders.details.assignDeliveryFallbackHint")}
+                      </p>
+                    ) : null}
                     <select
                       className="flex h-10 min-w-[14rem] flex-1 rounded-md border border-input bg-background px-3 text-sm"
                       value={workerId}
                       onChange={(event) => setWorkerId(event.target.value)}
+                      data-testid="sales-order-assign-worker-select"
                     >
                       <option value="">—</option>
                       {workers.map((worker) => (
@@ -714,10 +884,22 @@ export function SalesOrderDetailsPanel({
                   <p className="text-xs text-muted-foreground">
                     {t("salesOrders.details.reassignHelp")}
                   </p>
+                  {usedFallback ? (
+                    <p className="text-xs text-amber-800 dark:text-amber-200">
+                      {t("salesOrders.details.assignDeliveryFallbackHint")}
+                    </p>
+                  ) : null}
+                  {workers.filter((worker) => worker.id !== order.assignedDeliveryWorkerId)
+                    .length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("salesOrders.details.reassignEmpty")}
+                    </p>
+                  ) : null}
                   <select
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                     value={reassignWorkerId}
                     onChange={(event) => setReassignWorkerId(event.target.value)}
+                    data-testid="sales-order-reassign-worker-select"
                   >
                     <option value="">—</option>
                     {workers
@@ -791,56 +973,6 @@ export function SalesOrderDetailsPanel({
               </div>
             ) : null}
 
-            {order.deliveryAssignments.length > 0 ? (
-              <section
-                className="rounded-xl border border-border/60 p-3"
-                data-testid="sales-order-assignment-history"
-              >
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t("salesOrders.details.assignmentHistory")}
-                </h3>
-                <ul className="space-y-2">
-                  {order.deliveryAssignments.map((entry) => (
-                    <li key={entry.id} className="text-xs">
-                      <span className="font-medium">
-                        {t(`salesOrders.details.assignmentOutcome.${entry.outcome}`)}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {" · "}
-                        {t(`salesOrders.details.assignmentModeValue.${entry.assignmentMode}`)}
-                      </span>
-                      {entry.newWorkerName ? (
-                        <span className="text-muted-foreground">
-                          {" → "}
-                          {entry.newWorkerName}
-                        </span>
-                      ) : null}
-                      {entry.previousWorkerName ? (
-                        <span className="text-muted-foreground">
-                          {" ("}
-                          {t("salesOrders.details.previousWorker", {
-                            name: entry.previousWorkerName,
-                          })}
-                          {")"}
-                        </span>
-                      ) : null}
-                      <span className="ms-2 text-muted-foreground">
-                        {new Date(entry.createdAt).toLocaleString(i18n.language)}
-                      </span>
-                      {entry.assignedByName ? (
-                        <p className="mt-0.5 text-muted-foreground">
-                          {t("salesOrders.details.assignedBy", { name: entry.assignedByName })}
-                        </p>
-                      ) : null}
-                      {entry.reassignmentReason ? (
-                        <p className="mt-0.5 text-muted-foreground">{entry.reassignmentReason}</p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-
             <section className="rounded-xl border border-border/60 p-3">
               <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t("salesOrders.details.items")}
@@ -854,9 +986,9 @@ export function SalesOrderDetailsPanel({
                       key={item.id}
                       className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2 last:border-0 last:pb-0"
                     >
-                      <div>
-                        <p className="font-medium">{item.productName}</p>
-                        <p className="text-xs text-muted-foreground">
+                      <div className="min-w-0 text-start">
+                        <p className="font-medium text-start">{item.productName}</p>
+                        <p className="text-xs text-muted-foreground text-start">
                           {item.productSku
                             ? t("salesOrders.details.skuQty", {
                                 sku: item.productSku,
@@ -865,11 +997,78 @@ export function SalesOrderDetailsPanel({
                             : t("salesOrders.details.qtyOnly", { qty: item.quantity })}
                         </p>
                       </div>
-                      <p className="tabular-nums">
-                        {formatSalesMoney(item.lineTotal, order.currency, i18n.language)}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canPartialCancel ? (
+                          <>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={Math.max(item.quantity - 1, 0)}
+                              step={1}
+                              className="h-8 w-20"
+                              aria-label={t("salesOrders.details.partialCancelReduce")}
+                              placeholder={String(item.quantity)}
+                              value={partialEdits[item.id] ?? ""}
+                              disabled={busy}
+                              data-testid={`sales-order-partial-cancel-qty-${item.id}`}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setPartialEdits((prev) => {
+                                  const next = { ...prev };
+                                  if (raw === "") {
+                                    delete next[item.id];
+                                    return next;
+                                  }
+                                  const n = Math.floor(Number(raw));
+                                  if (!Number.isFinite(n) || n < 0 || n >= item.quantity) {
+                                    delete next[item.id];
+                                  } else {
+                                    next[item.id] = n;
+                                  }
+                                  return next;
+                                });
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={partialEdits[item.id] === 0 ? "destructive" : "outline"}
+                              disabled={busy}
+                              data-testid={`sales-order-partial-cancel-item-${item.id}`}
+                              onClick={() =>
+                                setPartialEdits((prev) => {
+                                  const next = { ...prev };
+                                  if (next[item.id] === 0) delete next[item.id];
+                                  else next[item.id] = 0;
+                                  return next;
+                                })
+                              }
+                            >
+                              {t("salesOrders.details.partialCancel")}
+                            </Button>
+                          </>
+                        ) : null}
+                        <p className="tabular-nums">
+                          {formatSalesMoney(item.lineTotal, order.currency, i18n.language)}
+                        </p>
+                      </div>
                     </div>
                   ))}
+                  {canPartialCancel && Object.keys(partialEdits).length > 0 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy}
+                      data-testid="sales-order-partial-cancel-submit"
+                      onClick={() => void submitPartialCancel()}
+                    >
+                      {partialCancelItems.isPending ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        t("salesOrders.details.partialCancelReduce")
+                      )}
+                    </Button>
+                  ) : null}
                 </div>
               )}
               <div className="mt-3 space-y-1 border-t border-border/50 pt-3 text-xs">
@@ -906,37 +1105,131 @@ export function SalesOrderDetailsPanel({
             ) : (
               <p className="text-xs text-muted-foreground">{t("salesOrders.details.noConversation")}</p>
             )}
+              </TabsContent>
 
-            <section className="rounded-xl border border-border/60 p-3">
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {t("salesOrders.details.statusHistory")}
-              </h3>
-              {order.statusHistory.length === 0 ? (
-                <p className="text-muted-foreground">{t("salesOrders.details.noHistory")}</p>
-              ) : (
-                <ul className="space-y-2">
-                  {order.statusHistory.map((event) => (
-                    <li key={event.id} className="text-xs">
-                      <span className="font-medium">{t(`salesOrders.status.${event.toStatus}`)}</span>
-                      {event.fromStatus ? (
-                        <span className="text-muted-foreground">
-                          {" "}
-                          ← {t(`salesOrders.status.${event.fromStatus}`)}
-                        </span>
-                      ) : null}
-                      <span className="ms-2 text-muted-foreground">
-                        {new Date(event.createdAt).toLocaleString(i18n.language)}
-                      </span>
-                      {event.note ? (
-                        <p className="mt-0.5 text-muted-foreground">
-                          {translateStatusNote(event.note, event.changedByName, t)}
-                        </p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+              <TabsContent value="actionLog" className="mt-4 space-y-4 text-start" dir={i18n.dir()} data-testid="sales-order-action-log">
+                <p className="text-xs text-muted-foreground">{t("salesOrders.details.actionLogHint")}</p>
+
+                <section className="rounded-xl border border-border/60 p-3">
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t("salesOrders.details.statusHistory")}
+                  </h3>
+                  {order.statusHistory.length === 0 ? (
+                    <p className="text-muted-foreground">{t("salesOrders.details.noHistory")}</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {order.statusHistory.map((event) => (
+                        <li key={event.id} className="text-xs" data-testid="sales-order-status-event">
+                          <span className="font-medium">{t(`salesOrders.status.${event.toStatus}`)}</span>
+                          {event.fromStatus ? (
+                            <span className="text-muted-foreground">
+                              {" "}
+                              ← {t(`salesOrders.status.${event.fromStatus}`)}
+                            </span>
+                          ) : null}
+                          <span className="ms-2 text-muted-foreground">
+                            {new Date(event.createdAt).toLocaleString(i18n.language)}
+                          </span>
+                          {event.changedByName ? (
+                            <p className="mt-0.5 text-muted-foreground">
+                              {t("salesOrders.details.assignedBy", { name: event.changedByName })}
+                            </p>
+                          ) : null}
+                          {event.note ? (
+                            <p className="mt-0.5 text-muted-foreground">
+                              {translateStatusNote(event.note, event.changedByName, t)}
+                            </p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                <section
+                  className="rounded-xl border border-border/60 p-3"
+                  data-testid="sales-order-assignment-history"
+                >
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t("salesOrders.details.assignmentHistory")}
+                  </h3>
+                  {order.deliveryAssignments.length === 0 ? (
+                    <p className="text-muted-foreground">{t("salesOrders.details.noAssignmentHistory")}</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {order.deliveryAssignments.map((entry) => (
+                        <li key={entry.id} className="text-xs">
+                          <span className="font-medium">
+                            {t(`salesOrders.details.assignmentOutcome.${entry.outcome}`)}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {" · "}
+                            {t(`salesOrders.details.assignmentModeValue.${entry.assignmentMode}`)}
+                          </span>
+                          {entry.newWorkerName ? (
+                            <span className="text-muted-foreground">
+                              {" → "}
+                              {entry.newWorkerName}
+                            </span>
+                          ) : null}
+                          {entry.previousWorkerName ? (
+                            <span className="text-muted-foreground">
+                              {" ("}
+                              {t("salesOrders.details.previousWorker", {
+                                name: entry.previousWorkerName,
+                              })}
+                              {")"}
+                            </span>
+                          ) : null}
+                          <span className="ms-2 text-muted-foreground">
+                            {new Date(entry.createdAt).toLocaleString(i18n.language)}
+                          </span>
+                          {entry.assignedByName ? (
+                            <p className="mt-0.5 text-muted-foreground">
+                              {t("salesOrders.details.assignedBy", { name: entry.assignedByName })}
+                            </p>
+                          ) : null}
+                          {entry.reassignmentReason ? (
+                            <p className="mt-0.5 text-muted-foreground">{entry.reassignmentReason}</p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                {(order.cancellationSource ||
+                  order.pendingCancellationRequest ||
+                  order.status === "cancelled") && (
+                  <section className="rounded-xl border border-border/60 p-3">
+                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {t("salesOrders.details.cancellation.title")}
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {translateCancellationSource(order.cancellationSource, t)}
+                      {order.cancellationReason ? ` · ${order.cancellationReason}` : ""}
+                    </p>
+                    {order.cancelledAt ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {new Date(order.cancelledAt).toLocaleString(i18n.language)}
+                      </p>
+                    ) : null}
+                    {order.pendingCancellationRequest ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {translateCancellationRequestStatus(
+                          order.pendingCancellationRequest.status,
+                          t,
+                        )}
+                        {" · "}
+                        {new Date(
+                          order.pendingCancellationRequest.requestedAt,
+                        ).toLocaleString(i18n.language)}
+                      </p>
+                    ) : null}
+                  </section>
+                )}
+              </TabsContent>
+            </Tabs>
           </div>
         )}
       </DialogContent>

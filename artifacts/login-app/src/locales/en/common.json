@@ -157,6 +157,10 @@
   },
   "productDemos": {
     "subtitle": "Manage product demo offerings, work days, slots, and bookings.",
+    "tabs": {
+      "scheduling": "Demo scheduling",
+      "bookings": "Demo bookings"
+    },
     "permissionDenied": "You do not have permission to view product demo scheduling.",
     "manageDenied": "View only. Managing offerings and work days needs the demo scheduling manage permission.",
     "bookDenied": "View only. Confirming or cancelling a booking needs the demo booking permission.",
@@ -220,6 +224,7 @@
       "6": "Saturday"
     },
     "scheduling": {
+      "pageHint": "How this page works: create a demo offering for a catalog product, assign a presenter, mark work days, then generate and publish slots. Customers and AI can only book published slots. Use Guide/Assist on this page for the same business flow.",
       "createTitle": "Create offering",
       "product": "Product",
       "selectProduct": "Select product…",
@@ -288,6 +293,7 @@
       "slotBlocked": "Slot blocked"
     },
     "bookings": {
+      "pageHint": "How this page works: pick a product with published slots, choose day and time, then confirm a lead or customer booking. Cancel from the list when needed. Scheduling must publish slots first. Guide/Assist understand this booking flow when you are on this page.",
       "bookTitle": "Book a demo",
       "product": "Product",
       "selectProduct": "Select product…",
@@ -644,6 +650,22 @@
           "name": "Quotes",
           "description": "Sales quotes and quote workspace.",
           "pagePurpose": "Create and manage quotes you are allowed to access."
+        },
+        "quoteSendApprovals": {
+          "name": "Quote send approvals",
+          "description": "Human approval inbox for AI-requested quote sends.",
+          "pagePurpose": "Review AI quote-send requests, preview the quote, then approve live send or reject. Requires quotes.send and connected channels.",
+          "troubleshoot": {
+            "noAccess": "You need quotes.send (and usually the opportunities entitlement) to open Quote send approvals."
+          }
+        },
+        "productDemos": {
+          "name": "Product demos",
+          "description": "Product demo offerings, published slots, and demo bookings.",
+          "pagePurpose": "Create offerings, set work days, publish slots, then book or cancel demos for leads and customers.",
+          "troubleshoot": {
+            "noAccess": "You need product_demos.view to open Product demos. Managing offerings needs product_demos.manage."
+          }
         },
         "settings": {
           "name": "Settings",
@@ -4278,7 +4300,7 @@
         "calendar": "Calendar",
         "scheduling": "Scheduling",
         "ticketSla": "Ticket SLA",
-        "salesFollowUp": "Sales Follow-up",
+        "salesFollowUp": "Sales & product selling",
         "platformAi": "Platform AI"
       },
       "tickets": {
@@ -4305,8 +4327,8 @@
         }
       },
       "salesFollowUp": {
-        "title": "Sales follow-up automation",
-        "subtitle": "Configure delayed follow-up messages for eligible leads. Disabled until you turn it on.",
+        "title": "Sales & product selling",
+        "subtitle": "Configure order collection, delivery, quote send approvals, and follow-up in the recommended order.",
         "defaultOffHint": "Existing companies stay off by default. Draft mode prepares a message for approval; Automatic only sends after every eligibility check passes.",
         "enabled": "Enable sales follow-up automation",
         "enabledHelp": "When off, the scheduler never sends and never claims a delivery.",
@@ -4377,7 +4399,12 @@
         "saveFailed": "Could not save sales follow-up settings",
         "readOnly": "You need settings.edit or leads.manage to change these settings.",
         "openDraftsQueue": "Open follow-up drafts inbox",
-        "openDraftsQueueHelp": "Review, edit, approve, or reject AI drafts under Leads → Follow-up drafts.",
+        "openDraftsQueueHelp": "Review, edit, approve, or reject AI drafts under Settings → Sales → Follow-up drafts.",
+        "draftsHintTitle": "What is this page?",
+        "draftsHintBody": "AI-written follow-up messages wait here for human review before the customer receives them.",
+        "draftsHintStep1": "Enable Sales Follow-up on the Follow-up tab and keep approval mode on Draft.",
+        "draftsHintStep2": "When a lead becomes eligible, the worker creates a draft at the scheduled time.",
+        "draftsHintStep3": "Edit the text here, then Approve & send, Reschedule, or Reject. Approve uses the lead’s current channel.",
         "unconfiguredTitle": "Follow-up is not configured yet",
         "unconfiguredBody": "No follow-up settings have been saved for this company, so follow-up is off. Nothing is enabled automatically. Review the options below, then turn on the enable option and save.",
         "disabledNotice": "Follow-up is saved as disabled. No follow-ups are scheduled until you enable it and save."
@@ -4385,10 +4412,19 @@
       "salesOrder": {
         "tabs": {
           "followUp": "Sales Follow-up",
+          "drafts": "Follow-up drafts",
           "orders": "Order Management",
           "delivery": "Delivery Settings",
           "workers": "Delivery Workers",
-          "approvals": "Order Approvals"
+          "approvals": "Order Approvals",
+          "ordersOrdered": "1. Order Management",
+          "deliveryOrdered": "2. Delivery Settings",
+          "workersOrdered": "3. Delivery Workers",
+          "approvalsOrdered": "4. Order Approvals",
+          "quoteApprovalsOrdered": "5. Quote send approvals",
+          "followUpOrdered": "6. Sales Follow-up",
+          "draftsOrdered": "7. Follow-up drafts",
+          "quoteApprovals": "Quote send approvals"
         },
         "save": "Save order settings",
         "saved": "Order settings saved",
@@ -4514,7 +4550,16 @@
           "defaultReviewerHelp": "Optional. Choose an active teammate from this company as the default order reviewer.",
           "notify": "Prefer notifications for orders awaiting approval",
           "notifyHelp": "Stores the preference only. Live notification delivery is not wired in this settings phase."
-        }
+        },
+        "setupOrderTitle": "Use these tabs in this order",
+        "setupOrderBody": "Configure product selling from first tab to last. Start with orders and delivery before follow-up or quote approvals.",
+        "setupOrderStep1": "Order Management — allow AI to collect orders and required fields.",
+        "setupOrderStep2": "Delivery Settings — zones, fees, and ETA.",
+        "setupOrderStep3": "Delivery Workers — who receives dispatch messages.",
+        "setupOrderStep4": "Order Approvals — human approval for new orders.",
+        "setupOrderStep5": "Quote send approvals — approve AI quote sends before the customer gets them.",
+        "setupOrderStep6": "Sales Follow-up — delayed messages after a lead is eligible.",
+        "setupOrderStep7": "Follow-up drafts — review AI follow-up text before send."
       },
       "security": {
         "changePassword": "Change Password",
@@ -16861,6 +16906,7 @@
   },
   "salesOrders": {
     "subtitle": "Review company sales orders, delivery details, and approval status.",
+    "listHint": "Each product line appears as its own row with quantity. Rows from the same order share customer and order number; open any row to manage the full order (approval and delivery).",
     "noPermission": "You need orders.view permission to open Sales Orders.",
     "emptyTitle": "No sales orders yet",
     "emptyBody": "Orders will appear here once they are created for this company.",
@@ -16880,6 +16926,9 @@
       "customer": "Customer",
       "phone": "Phone",
       "items": "Products / items",
+      "product": "Product",
+      "quantity": "Qty",
+      "lineTotal": "Line total",
       "total": "Total",
       "deliveryFee": "Delivery fee",
       "payment": "Payment",
@@ -16887,14 +16936,19 @@
       "actions": "Actions"
     },
     "actions": {
-      "view": "View"
+      "view": "View",
+      "more": "More actions",
+      "changeStatus": "Change status",
+      "setStatus": "Set status: {{status}}",
+      "statusUpdated": "Status updated to {{status}}",
+      "statusUpdateFailed": "Could not update status"
     },
     "status": {
       "draft": "Draft",
       "pending_approval": "Pending approval",
       "confirmed": "Confirmed",
-      "processing": "Processing",
-      "out_for_delivery": "Out for delivery",
+      "processing": "Received — preparing",
+      "out_for_delivery": "Handed to delivery",
       "delivered": "Delivered",
       "cancelled": "Cancelled"
     },
@@ -16932,33 +16986,45 @@
       "assignDeliveryHelp": "Choose a worker who covers this order zone. WhatsApp will receive the order details.",
       "assignDeliveryNearDetails": "Assignment happens here, next to the delivery details on this order.",
       "assignDeliverySelect": "Delivery worker",
-      "assignDeliveryEmpty": "No active workers mapped to this zone.",
+      "assignDeliveryEmpty": "No active delivery workers are available for this company.",
+      "assignDeliveryFallbackHint": "No workers are mapped to this zone. Showing all active company delivery workers so you can still assign or reassign.",
       "assignDeliverySuccess": "Assigned to {{name}}",
       "assignDeliveryNotifyOk": "WhatsApp dispatch sent.",
       "assignDeliveryNotifyFailed": "Assigned, but WhatsApp notify failed: {{error}}",
       "assignmentPendingTitle": "Pending assignment",
       "notifyStatus": "Notify status: {{status}}",
       "notifyStatusValue": {
-        "none": "none",
-        "pending": "pending",
-        "sent": "sent",
-        "failed": "failed"
+        "none": "None",
+        "pending": "Pending",
+        "sent": "Sent",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "dry_run": "Dry run"
       },
       "assignmentModeValue": {
         "manual": "Manual",
         "ai": "Automatic"
       },
+      "assignmentModeApplied": "Assignment mode: {{mode}}",
+      "noDeliveryAssigned": "Delivery worker: not assigned yet",
       "retryNotify": "Retry WhatsApp notify",
       "retryNotifyOk": "WhatsApp notify resent",
       "retryNotifyFailed": "WhatsApp notify retry failed",
       "retryNotifySkipped": "Notify already sent",
+      "partialCancel": "Cancel item",
+      "partialCancelReduce": "Reduce qty",
+      "partialCancelSuccess": "Items updated",
+      "partialCancelFailed": "Could not update items",
+      "partialCancelConfirm": "Remove/reduce selected items and notify the customer?",
       "reassignTitle": "Reassign delivery worker",
-      "reassignHelp": "Replace the current worker. Confirmation and a reason are required.",
+      "reassignHelp": "Choose a specific delivery worker, confirm, and provide a reason.",
+      "reassignEmpty": "No other active delivery workers are available to reassign to.",
       "reassignReasonPlaceholder": "Reason for reassignment",
       "reassignConfirm": "I confirm replacing the current delivery worker",
       "reassign": "Reassign",
       "reassignSuccess": "Reassigned to {{name}}",
       "assignmentHistory": "Assignment history",
+      "noAssignmentHistory": "No delivery assignment events yet.",
       "assignmentOutcome": {
         "assigned": "Assigned",
         "reassigned": "Reassigned",
@@ -16968,24 +17034,67 @@
       "assignedBy": "By {{name}}",
       "assignedWorker": "Delivery worker: {{name}}",
       "etaSnapshot": "ETA: {{min}}–{{max}} {{unit}}",
+      "etaUnit": {
+        "hours": "hours",
+        "days": "days"
+      },
       "secondaryPhone": "Second phone: {{phone}}",
       "actionFailed": "Action failed",
       "updatedAt": "Updated {{date}}",
       "openCustomer": "Open CRM customer",
       "paymentStatus": "Payment status: {{status}}",
-      "attribution": "Attribution",
+      "attribution": "Source & assignment",
       "aiEmployee": "AI employee: {{id}}",
       "salesperson": "Salesperson: {{id}}",
+      "originatingLead": "Originating lead: {{id}}",
       "sourceChannel": "Source: {{channel}}",
       "preferredLanguage": "Language: {{lang}}",
       "locationUrl": "Open location",
+      "whatsappTemplatesBlockedTitle": "WhatsApp notifications limited",
+      "whatsappTemplatesBlockedHint": "Approving or assigning the order still works. Proactive WhatsApp notifies stay off until templates are APPROVED in Settings → WhatsApp → Message Templates. AI chat is unaffected.",
+      "tabs": {
+        "overview": "Overview",
+        "actionLog": "Action log"
+      },
+      "actionLogHint": "Every status change, delivery assign/reassign, and cancellation event for this order.",
+      "cancellation": {
+        "title": "Cancellation",
+        "source": "Source",
+        "reason": "Reason",
+        "previousStatus": "Previous status",
+        "workerNotify": "Worker WhatsApp",
+        "customerNotify": "Customer notify",
+        "requestStatus": "Request status",
+        "requestedAt": "Requested at",
+        "decidedBy": "Decided by",
+        "decisionReason": "Decision reason (optional)",
+        "approve": "Approve cancellation",
+        "reject": "Reject cancellation",
+        "sourceValue": {
+          "customer": "Customer",
+          "employee": "Employee",
+          "system": "System"
+        },
+        "requestStatusValue": {
+          "pending": "Pending",
+          "approved": "Approved",
+          "rejected": "Rejected"
+        }
+      },
       "notes": {
         "createdByAi": "Created by AI after explicit customer confirmation",
+        "orderCreated": "Sales order created",
         "approvedByHuman": "Approved by {{name}}",
         "rejectedByHuman": "Rejected by {{name}}",
         "approvedByHumanFallback": "Approved by human reviewer",
-        "rejectedByHumanFallback": "Rejected by human reviewer"
-      }
+        "rejectedByHumanFallback": "Rejected by human reviewer",
+        "assignedDelivery": "Assigned to delivery worker {{name}} ({{mode}})",
+        "reassignedDelivery": "Reassigned delivery to {{name}} ({{mode}}). Reason: {{reason}}",
+        "assignmentPending": "Assignment pending: {{reason}}",
+        "statusSet": "Status set to {{status}}"
+      },
+      "whatsappEvolutionNotReady": "Evolution WhatsApp is connected but not open yet (state: {{state}}). Re-scan QR in Settings → WhatsApp → Evolution.",
+      "whatsappEvolutionActiveHint": "Order notifications use the active Evolution WhatsApp path (freeform text, no Meta templates)."
     },
     "paymentStatus": {
       "unpaid": "Unpaid",
@@ -17035,6 +17144,7 @@
     "sendRequests": {
       "title": "Quote send approvals",
       "subtitle": "AI requested quote sends waiting for a human with quotes.send. Approval delivers only through the existing send service.",
+      "pageHint": "How this page works: an AI employee can queue a quote send (request_send_quote), but never sends alone. A human with quotes.send reviews, previews, then Approve & send (live channel) or Reject. Email/WhatsApp must be connected and eligible. Guide/Assist on this page know this approval inbox.",
       "empty": "No pending AI send requests for this company.",
       "refresh": "Refresh",
       "backToQuotes": "Back to quotes",
@@ -17063,7 +17173,17 @@
         "pending_human_approval": "Pending approval",
         "sent": "Sent",
         "failed": "Send failed"
-      }
+      },
+      "hintTitle": "How this page works",
+      "hintBody": "This is the only inbox where AI-requested quote sends wait for a human. The AI never sends the quote by itself.",
+      "uniqueInbox": "Only this page approves AI quote-send requests. Manual send from a quote still uses quotes.send, but AI must come through here.",
+      "hintStep1": "AI creates a draft quote, then calls request_send_quote — that only queues a pending approval.",
+      "hintStep2": "A teammate with quotes.send opens this page, previews the quote, then Approve & send or Reject.",
+      "hintStep3": "Approve uses the existing live send service (email/WhatsApp). Channels must be connected and eligible.",
+      "tryTitle": "How to try it",
+      "tryStep1": "Put an active product in the catalog and link a published AI employee to WhatsApp or Web Chat.",
+      "tryStep2": "As a customer, ask for a quote on that product. AI should draft the quote and request send — not send yet.",
+      "tryStep3": "Refresh this tab. Approve & send (or Reject). Empty list means no AI send request is pending yet."
     },
     "subtitle": "Commercial quotes linked to opportunities and the product catalog.",
     "createFromOpportunity": "Create quote",

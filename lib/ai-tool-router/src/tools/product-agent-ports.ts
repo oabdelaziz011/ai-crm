@@ -34,6 +34,13 @@ export type SearchProductsPortInput = {
   companyId: string;
   /** Sanitized search words (letters, digits, hyphen only). Empty means browse. */
   terms: string[];
+  /**
+   * AND groups from customer base tokens (each group = OR synonyms).
+   * Ranking drops rows that miss any group so "موبايل ايفون" cannot return a random phone.
+   */
+  requiredGroups?: readonly (readonly string[])[];
+  /** Customer tokens before synonym expansion — used to prefer exact language matches. */
+  baseTerms?: readonly string[];
   categoryId: string | null;
   /** Optional catalog product_type filter (e.g. service, real_estate). */
   productType?: string | null;

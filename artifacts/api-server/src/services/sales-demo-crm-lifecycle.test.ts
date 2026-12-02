@@ -4,7 +4,9 @@ import {
   advanceLeadToDemoScheduled,
   completeSalesDemo,
   completeSalesDemoAsProposalSent,
+  demoBookingShouldSyncCrm,
   syncSalesDemoBookingCancelledToCrm,
+  syncSalesDemoBookingToCrm,
 } from "./sales-demo-crm-lifecycle.js";
 import type { LeadPlatformServices, LeadRecord, LeadServiceContext } from "@workspace/lead-platform";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -462,5 +464,235 @@ describe("sales-demo-crm-lifecycle", () => {
     );
     assert.equal(result.ok, true);
     assert.equal(result.reason, "not_sales_demo");
+  });
+});
+
+/** Chainable fake: every filter returns the builder; awaiting / maybeSingle yields table rows. */
+function fakeCrmClient(tables: Record<string, unknown[]>) {
+  const updates: Array<{ table: string; payload: Record<string, unknown> }> = [];
+  const inserts: string[] = [];
+  const eqCalls: Array<{ table: string; column: string; value: unknown }> = [];
+  const client = {
+    from(table: string) {
+      const rows = tables[table] ?? [];
+      const builder: unknown = new Proxy(
+        {},
+        {
+          get(_target, prop) {
+            if (prop === "then") {
+              return (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+                Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+            }
+            if (prop === "maybeSingle" || prop === "single") {
+              return async () => ({ data: rows[0] ?? null, error: null });
+            }
+            if (prop === "update") {
+              return (payload: Record<string, unknown>) => {
+                updates.push({ table, payload });
+                return builder;
+              };
+            }
+            if (prop === "insert" || prop === "upsert") {
+              return () => {
+                inserts.push(table);
+                return builder;
+              };
+            }
+            if (prop === "eq") {
+              return (column: string, value: unknown) => {
+                eqCalls.push({ table, column, value });
+                return builder;
+              };
+            }
+            return () => builder;
+          },
+        },
+      );
+      return builder;
+    },
+  } as unknown as SupabaseClient;
+  return { client, updates, inserts, eqCalls };
+}
+
+function stagePlatform(options: { current: LeadRecord["lifecycleStatus"]; stageCalls: string[] }) {
+  return {
+    queries: {
+      async listStages() {
+        return {
+          stages: [
+            { id: "s-demo", lifecycleStatus: "demo_scheduled", pipelineId: "p1" },
+            { id: "s-contact", lifecycleStatus: "contacted", pipelineId: "p1" },
+          ],
+        };
+      },
+      async getLead() {
+        return {
+          lead: lead({
+            id: "lead-9",
+            lifecycleStatus: options.current,
+            pipelineId: "p1",
+            customerId: null,
+          }),
+        };
+      },
+    },
+    commands: {
+      async changeLeadStage(_c: LeadServiceContext, input: { stageId: string }) {
+        options.stageCalls.push(input.stageId);
+        return {
+          lead: lead({
+            id: "lead-9",
+            lifecycleStatus: (input.stageId === "s-demo"
+              ? "demo_scheduled"
+              : "contacted") as LeadRecord["lifecycleStatus"],
+            pipelineId: "p1",
+            customerId: null,
+          }),
+        };
+      },
+    },
+  } as unknown as LeadPlatformServices;
+}
+
+describe("sales-demo-crm-lifecycle lead-only demos (Phase 3)", () => {
+  it("demoBookingShouldSyncCrm allows a lead without a customer, but never neither", () => {
+    assert.equal(
+      demoBookingShouldSyncCrm({ success: true, bookingId: "bk-1", customerId: null, leadId: "lead-9" }),
+      true,
+    );
+    assert.equal(
+      demoBookingShouldSyncCrm({ success: true, bookingId: "bk-1", customerId: "cust-1" }),
+      true,
+    );
+    assert.equal(demoBookingShouldSyncCrm({ success: true, bookingId: "bk-1" }), false);
+    assert.equal(
+      demoBookingShouldSyncCrm({ success: true, bookingId: "bk-1", customerId: " ", leadId: "" }),
+      false,
+    );
+    assert.equal(
+      demoBookingShouldSyncCrm({ success: false, bookingId: "bk-1", leadId: "lead-9" }),
+      false,
+    );
+    assert.equal(
+      demoBookingShouldSyncCrm({ success: true, bookingId: null, leadId: "lead-9" }),
+      false,
+    );
+  });
+
+  it("sync advances a lead-only booking's lead to demo_scheduled without a customer", async () => {
+    const stageCalls: string[] = [];
+    const { client, updates, inserts, eqCalls } = fakeCrmClient({
+      leads: [
+        { id: "lead-9", lifecycle_status: "contacted", pipeline_id: "p1", conversation_id: "conv-1" },
+      ],
+      product_demo_bookings: [{ id: "bk-1" }],
+    });
+
+    const result = await syncSalesDemoBookingToCrm(
+      client,
+      {
+        companyId: "co-1",
+        userId: "user-1",
+        customerId: null,
+        leadId: "lead-9",
+        bookingId: "bk-1",
+        conversationId: "conv-1",
+      },
+      () => stagePlatform({ current: "contacted", stageCalls }),
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(result.leadId, "lead-9");
+    assert.equal(result.lifecycleStatus, "demo_scheduled");
+    assert.deepEqual(stageCalls, ["s-demo"]);
+    // Booking is linked to the lead; no Customer is looked up or created.
+    assert.ok(updates.some((u) => u.table === "product_demo_bookings" && u.payload.lead_id === "lead-9"));
+    assert.equal(eqCalls.some((c) => c.column === "customer_id"), false);
+    assert.equal(inserts.includes("customers"), false);
+    assert.equal(updates.some((u) => u.table === "customers"), false);
+  });
+
+  it("an explicit lead is authoritative: unknown/closed lead does not fall back to another lead", async () => {
+    const stageCalls: string[] = [];
+    const { client } = fakeCrmClient({ leads: [], product_demo_bookings: [{ id: "bk-1" }] });
+    const result = await syncSalesDemoBookingToCrm(
+      client,
+      {
+        companyId: "co-1",
+        userId: "user-1",
+        leadId: "lead-gone",
+        bookingId: "bk-1",
+        conversationId: "conv-1",
+      },
+      () => stagePlatform({ current: "contacted", stageCalls }),
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, "no_open_lead");
+    assert.deepEqual(stageCalls, []);
+  });
+
+  it("cancel moves a lead-only booking's lead demo_scheduled → contacted without a customer", async () => {
+    const stageCalls: string[] = [];
+    const { client, eqCalls } = fakeCrmClient({
+      product_demo_bookings: [{ id: "bk-1", customer_id: null, lead_id: "lead-9" }],
+    });
+
+    const result = await syncSalesDemoBookingCancelledToCrm(
+      client,
+      { companyId: "co-1", userId: "user-1", bookingId: "bk-1" },
+      () => stagePlatform({ current: "demo_scheduled", stageCalls }),
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(result.leadId, "lead-9");
+    assert.equal(result.lifecycleStatus, "contacted");
+    assert.deepEqual(stageCalls, ["s-contact"]);
+    assert.equal(eqCalls.some((c) => c.column === "customer_id"), false);
+  });
+
+  it("cancel for a lead-only booking whose lead is closed does not query by an empty customer", async () => {
+    const stageCalls: string[] = [];
+    const { client, eqCalls } = fakeCrmClient({
+      product_demo_bookings: [{ id: "bk-1", customer_id: null, lead_id: "lead-9" }],
+    });
+    const platform = {
+      queries: {
+        async getLead() {
+          return {
+            lead: lead({ id: "lead-9", lifecycleStatus: "lost", pipelineId: "p1", customerId: null }),
+          };
+        },
+      },
+      commands: {
+        async changeLeadStage() {
+          stageCalls.push("x");
+          throw new Error("must not change a closed lead");
+        },
+      },
+    } as unknown as LeadPlatformServices;
+
+    const result = await syncSalesDemoBookingCancelledToCrm(
+      client,
+      { companyId: "co-1", userId: "user-1", bookingId: "bk-1" },
+      () => platform,
+    );
+    assert.equal(result.reason, "no_open_lead");
+    assert.deepEqual(stageCalls, []);
+    assert.equal(eqCalls.some((c) => c.column === "customer_id"), false);
+  });
+
+  it("staff product-demos confirm/cancel routes are wired to CRM sync", async () => {
+    const source = await import("node:fs").then((fs) =>
+      fs.readFileSync(new URL("../routes/product-demos.ts", import.meta.url), "utf8"),
+    );
+    const confirm = source.slice(
+      source.indexOf('"/product-demos/bookings/confirm"'),
+      source.indexOf('router.get("/product-demos/bookings"'),
+    );
+    assert.match(confirm, /demoBookingShouldSyncCrm\(/);
+    assert.match(confirm, /syncSalesDemoBookingToCrm\(/);
+    assert.match(confirm, /leadId: booking\.leadId/);
+    const cancel = source.slice(source.indexOf('"/product-demos/bookings/:bookingId/cancel"'));
+    assert.match(cancel, /syncSalesDemoBookingCancelledToCrm\(/);
   });
 });

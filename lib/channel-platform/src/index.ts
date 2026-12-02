@@ -47,6 +47,13 @@ export * from "./ports/email-routing-ticket-action-port.js";
 export * from "./ports/ai-email-routing-commercial-port.js";
 export * from "./ports/ai-employee-email-commercial-port.js";
 export * from "./ports/whatsapp-messages-commercial-port.js";
+export {
+  allowAiFreeformBurst,
+  allowCompanyOutboundPace,
+  COMPANY_OUTBOUND_MIN_GAP_MS,
+  type CompanyOutboundPaceState,
+  type FreeformBurstState,
+} from "./whatsapp-meta-send-safeguards.js";
 export * from "./ports/emails-sent-commercial-port.js";
 export * from "./ports/channel-commercial-entitlement-port.js";
 export * from "./services/assert-channel-commercial-access.js";

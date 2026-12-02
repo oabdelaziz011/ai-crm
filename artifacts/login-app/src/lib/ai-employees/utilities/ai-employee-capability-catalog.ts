@@ -23,8 +23,28 @@ export type AiEmployeeCapabilityFeatureCode =
   | "opportunities";
 
 /**
+ * Sales demo scheduling tools.
+ * Commercially entitled when `ai_employee` is on AND (`bookings` OR `opportunities`) —
+ * sales journeys need demos without requiring a full bookings SKU.
+ */
+export const SALES_DEMO_TOOL_KEYS = [
+  "list_demo_types",
+  "search_demo_availability",
+  "find_next_demo",
+  "create_demo_booking",
+] as const;
+
+const SALES_DEMO_TOOL_KEY_SET = new Set<string>(SALES_DEMO_TOOL_KEYS);
+
+export function isSalesDemoToolKey(toolKey: string): boolean {
+  return SALES_DEMO_TOOL_KEY_SET.has(toolKey.trim());
+}
+
+/**
  * Canonical feature → tool keys.
  * Tools without a safe mapping are intentionally omitted (never exposed by default).
+ * Demo tools stay listed under `bookings` for reverse-map discovery; `resolveEntitledToolKeys`
+ * and commercial offer checks also unlock them via `opportunities` (OR gate).
  */
 export const FEATURE_TOOL_KEYS: Readonly<Record<AiEmployeeCapabilityFeatureCode, readonly string[]>> = {
   ai_employee: ["knowledge_search"],
@@ -47,10 +67,7 @@ export const FEATURE_TOOL_KEYS: Readonly<Record<AiEmployeeCapabilityFeatureCode,
     "check_in",
     "check_out",
     "booking_search",
-    "list_demo_types",
-    "search_demo_availability",
-    "find_next_demo",
-    "create_demo_booking",
+    ...SALES_DEMO_TOOL_KEYS,
   ],
   ticketing: [...TICKET_TOOL_KEYS],
   ai_ticketing: [...TICKET_TOOL_KEYS],
@@ -180,8 +197,13 @@ const TICKET_TOOL_KEY_SET = new Set<string>(TICKET_TOOL_KEYS);
  * Reverse lookup: tool → required commercial feature codes (fail-closed when null).
  * Always includes `ai_employee` when the tool is mapped.
  * Ticket tools require both `ticketing` and `ai_ticketing` (preserves existing dual gate).
+ * Sales demo tools require `ai_employee` + (`bookings` OR `opportunities`) — see
+ * {@link toolSatisfiesCommercialFeatures} / {@link evaluateCommercialToolAccess}.
  * Handoff tools (omnichannel catalog) require `ai_employee` + `omnichannel` at route time —
  * same codes used by {@link resolveEntitledToolKeys} for offer/scope unlock.
+ *
+ * Note: for demo tools this returns the primary listing (`bookings`) for discovery only.
+ * Offer/route checks must use {@link toolSatisfiesCommercialFeatures} (OR with opportunities).
  */
 export function resolveRequiredFeatureCodesForTool(
   toolKey: string,
@@ -191,6 +213,12 @@ export function resolveRequiredFeatureCodesForTool(
 
   if (TICKET_TOOL_KEY_SET.has(key)) {
     return ["ai_employee", "ticketing", "ai_ticketing"];
+  }
+
+  // Primary reverse-map listing stays bookings; OR unlock via opportunities is enforced
+  // in toolSatisfiesCommercialFeatures / resolveEntitledToolKeys / evaluateCommercialToolAccess.
+  if (isSalesDemoToolKey(key)) {
+    return ["ai_employee", "bookings"];
   }
 
   const domainCodes: AiEmployeeCapabilityFeatureCode[] = [];
@@ -210,6 +238,31 @@ export function resolveRequiredFeatureCodesForTool(
   if (!listedAnywhere) return null;
   if (domainCodes.length === 0) return ["ai_employee"];
   return ["ai_employee", ...domainCodes];
+}
+
+/**
+ * Whether a tool is commercially offerable given enabled feature codes.
+ * Sales demos: ai_employee + (bookings OR opportunities). All other mapped tools: AND of
+ * {@link resolveRequiredFeatureCodesForTool}.
+ */
+export function toolSatisfiesCommercialFeatures(
+  toolKey: string,
+  enabledFeatureCodes: ReadonlySet<string> | Iterable<string>,
+): boolean {
+  const enabled =
+    enabledFeatureCodes instanceof Set
+      ? enabledFeatureCodes
+      : new Set([...enabledFeatureCodes].map((code) => String(code).trim()).filter(Boolean));
+
+  if (!enabled.has("ai_employee")) return false;
+
+  if (isSalesDemoToolKey(toolKey)) {
+    return enabled.has("bookings") || enabled.has("opportunities");
+  }
+
+  const required = resolveRequiredFeatureCodesForTool(toolKey);
+  if (!required) return false;
+  return required.every((code) => enabled.has(code));
 }
 
 /**
@@ -241,6 +294,11 @@ export async function resolveEntitledAssignedToolKeys(input: {
     const required = resolveRequiredFeatureCodesForTool(toolKey);
     if (!required) continue;
     for (const code of required) codesNeeded.add(code);
+    // Demo tools also unlock via opportunities — probe that code even though
+    // resolveRequiredFeatureCodesForTool lists bookings as the primary reverse map.
+    if (isSalesDemoToolKey(toolKey)) {
+      codesNeeded.add("opportunities");
+    }
   }
 
   const enabled: string[] = [];
@@ -267,14 +325,24 @@ export const PROMPT_TEMPLATE_DEFAULT_TOOL_KEYS: Readonly<Record<string, readonly
   support: ["search_customer", "search_ticket", "create_ticket", "knowledge_search", "add_ticket_comment"],
   sales: [
     "search_customer",
+    "create_customer",
     "create_lead",
     "search_lead",
     "qualify_lead",
     "suggest_next_action",
-    "list_demo_types",
-    "search_demo_availability",
-    "find_next_demo",
-    "create_demo_booking",
+    "search_products",
+    "get_product_details",
+    "create_draft_quote",
+    "request_send_quote",
+    "get_quote_delivery_status",
+    "validate_delivery_zone",
+    "preview_sales_order",
+    "create_sales_order",
+    "list_customer_orders",
+    "get_customer_order_status",
+    ...SALES_DEMO_TOOL_KEYS,
+    "escalate_to_human",
+    "knowledge_search",
   ],
   receptionist: ["search_customer", "search_availability", "create_booking", "create_customer"],
   operations: ["search_customer", "search_availability", "create_booking", "search_ticket", "knowledge_search"],
@@ -320,7 +388,11 @@ export function resolveEntitledToolKeys(enabledFeatureCodes: Iterable<string>): 
   if (featureIsEnabled(enabled, "finance")) addAll(FEATURE_TOOL_KEYS.finance);
   if (featureIsEnabled(enabled, "omnichannel")) addAll(FEATURE_TOOL_KEYS.omnichannel);
   if (featureIsEnabled(enabled, "workflow_automation")) addAll(FEATURE_TOOL_KEYS.workflow_automation);
-  if (featureIsEnabled(enabled, "opportunities")) addAll(FEATURE_TOOL_KEYS.opportunities);
+  if (featureIsEnabled(enabled, "opportunities")) {
+    addAll(FEATURE_TOOL_KEYS.opportunities);
+    // Sales demos unlock with opportunities even when bookings SKU is off.
+    addAll(SALES_DEMO_TOOL_KEYS);
+  }
   if (featureIsEnabled(enabled, "ai_employee")) addAll(FEATURE_TOOL_KEYS.ai_employee);
 
   if (featureIsEnabled(enabled, "ticketing") && featureIsEnabled(enabled, "ai_ticketing")) {

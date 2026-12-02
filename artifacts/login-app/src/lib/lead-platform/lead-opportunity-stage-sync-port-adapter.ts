@@ -110,6 +110,22 @@ async function ensureOpportunityForKanbanColumn(
 
   const open = listed.items.find((item) => !item.wonAt && !item.lostAt) ?? null;
   const name = opportunityNameFromLead(lead);
+  const interest =
+    lead.metadata?.productInterest && typeof lead.metadata.productInterest === "object"
+      ? (lead.metadata.productInterest as Record<string, unknown>)
+      : null;
+  const productId = interest?.productId ? String(interest.productId).trim() : "";
+  const productName = interest?.productName ? String(interest.productName).trim() : "";
+  const productInterestMeta = interest
+    ? {
+        productInterest: {
+          ...interest,
+          productId: productId || undefined,
+          productName: productName || undefined,
+        },
+      }
+    : {};
+
   if (!open) {
     await createLoginAppOpportunityPlatformServices(client).commands.createManual(
       {
@@ -130,19 +146,48 @@ async function ensureOpportunityForKanbanColumn(
         currency: lead.currency || undefined,
         companyDefaultCurrency: getCompanyCurrency() || undefined,
         expectedCloseDate: lead.expectedCloseDate,
-        metadata: { createdFrom: "lead_kanban_opportunity_column" },
+        // primaryProductId requires customerId (uniqueness scope); always keep productInterest in metadata.
+        primaryProductId: lead.customerId && productId ? productId : undefined,
+        metadata: {
+          createdFrom: "lead_kanban_opportunity_column",
+          ...productInterestMeta,
+        },
       },
     );
     return;
   }
 
+  const patch: {
+    companyId: string;
+    opportunityId: string;
+    updatedBy: string | null;
+    customerId?: string;
+    primaryProductId?: string | null;
+    metadata?: Record<string, unknown>;
+  } = {
+    companyId: input.companyId,
+    opportunityId: open.id,
+    updatedBy: input.actorUserId,
+  };
+  let needsUpdate = false;
   if (input.lifecycle === "converted" && lead.customerId && open.customerId !== lead.customerId) {
-    await opportunities.updateOpportunity({
-      companyId: input.companyId,
-      opportunityId: open.id,
-      updatedBy: input.actorUserId,
-      customerId: lead.customerId,
-    });
+    patch.customerId = lead.customerId;
+    needsUpdate = true;
+  }
+  const resolvedCustomerId = patch.customerId ?? open.customerId ?? lead.customerId;
+  if (productId && !open.primaryProductId && resolvedCustomerId) {
+    patch.primaryProductId = productId;
+    needsUpdate = true;
+  }
+  if (Object.keys(productInterestMeta).length > 0) {
+    patch.metadata = {
+      ...(open.metadata ?? {}),
+      ...productInterestMeta,
+    };
+    needsUpdate = true;
+  }
+  if (needsUpdate) {
+    await opportunities.updateOpportunity(patch);
   }
 }
 

@@ -36,29 +36,29 @@ function createFakeRes(): FakeRes {
   res.setHeader = ((name: string, value: string | number | readonly string[]) => {
     res.headers[String(name).toLowerCase()] = Array.isArray(value) ? value.join(",") : String(value);
     return res;
-  }) as Response["setHeader"];
+  }) as FakeRes["setHeader"];
   res.status = ((code: number) => {
     res.statusCode = code;
     return res;
-  }) as Response["status"];
+  }) as FakeRes["status"];
   res.json = ((body: unknown) => {
     res.body = body;
     res.headersSent = true;
     res.writableEnded = true;
     queueMicrotask(() => res.emit("finish"));
     return res;
-  }) as Response["json"];
+  }) as FakeRes["json"];
   return res;
 }
 
 function createCorsHealthReq(overrides: Partial<Request> = {}): Request {
   return createHealthReq({
-    header(name: string) {
+    header: ((name: string) => {
       const lower = name.toLowerCase();
       if (lower === "authorization") return "Bearer SECRET_TOKEN_VALUE";
       if (lower === "origin") return "https://valueor.org";
       return undefined;
-    },
+    }) as Request["header"],
     ...overrides,
   });
 }

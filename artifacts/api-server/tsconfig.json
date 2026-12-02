@@ -4,13 +4,18 @@
     "incremental": true,
     "tsBuildInfoFile": ".tsbuildinfo",
     "outDir": "dist",
+    "jsx": "react-jsx",
+    "lib": ["es2023", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": false,
     "types": ["node"],
     "paths": {
       "@login-app/*": ["../login-app/src/*"],
       "@/*": ["../login-app/src/*"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "src/types/**/*.d.ts"],
   "references": [
     {
       "path": "../../lib/db"

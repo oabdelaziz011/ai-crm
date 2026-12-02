@@ -196,6 +196,13 @@ export function looksLikeCompanyIntroQuestion(text: string): boolean {
 export function looksLikeSoftwareProductDescriptor(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
+  // Bare "السيستم / النظام / البرنامج" is a software catalog ask, not a sticky retail follow-up.
+  if (/^(?:ال)?(?:سيستم|نظام|برنامج|منصه|منصة|software|system|platform|erp|crm)$/iu.test(trimmed)) {
+    return true;
+  }
+  if (/^(?:عن|حول|بخصوص)\s+(?:ال)?(?:سيستم|نظام|برنامج|software|system)$/iu.test(trimmed)) {
+    return true;
+  }
   return /(?:سيستم|نظام|برنامج|منصه|منصة|software|system|platform|erp|crm).{0,28}(?:عياد|عياده|عيادة|عيادات|محاسب|مبيعات|مخزون|clinic|hospital|hospitality)|(?:عياد|عياده|عيادة|عيادات|محاسب|مبيعات|مخزون|clinic).{0,28}(?:سيستم|نظام|برنامج|منصه|منصة|software|system|platform)|(?:عندكم|عندك|موجود|متاح).{0,40}(?:سيستم|نظام|برنامج|software|system)|(?:سيستم|نظام|برنامج|software|system).{0,20}(?:عندكم|عندك|موجود|متاح)/iu.test(
     trimmed,
   );

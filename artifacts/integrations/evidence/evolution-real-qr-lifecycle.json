@@ -1,0 +1,39 @@
+{
+    "kind":  "real_evolution_api",
+    "baseUrl":  "http://127.0.0.1:8080",
+    "instance":  "valueor-meta-audit-5085",
+    "steps":  [
+                  {
+                      "detail":  "status_present; qrBase64Length=13250; state=",
+                      "ok":  true,
+                      "name":  "create_instance"
+                  },
+                  {
+                      "detail":  "state=connecting",
+                      "ok":  true,
+                      "name":  "connection_state_after_create"
+                  },
+                  {
+                      "detail":  "qrBase64Length=13250; state=",
+                      "ok":  true,
+                      "name":  "qr_refresh_connect"
+                  },
+                  {
+                      "detail":  "state=connecting; Connected_only_if_open=false_expected_without_scan",
+                      "ok":  true,
+                      "name":  "pairing_not_assumed_connected"
+                  },
+                  {
+                      "detail":  "ok",
+                      "ok":  true,
+                      "name":  "logout"
+                  },
+                  {
+                      "detail":  "ok",
+                      "ok":  true,
+                      "name":  "delete_instance"
+                  }
+              ],
+    "verifiedAt":  "2026-12-02T23:56:38.0351904Z",
+    "pass":  true
+}

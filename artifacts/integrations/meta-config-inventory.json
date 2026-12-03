@@ -1,0 +1,132 @@
+{
+  "generatedAt": "2026-12-03",
+  "branch": "feat/meta-integrations-readiness",
+  "productionMetaAppId": {
+    "value": null,
+    "status": "UNKNOWN_BLOCKED",
+    "evidence": "artifacts/integrations/production-meta-app-id-discovery.json"
+  },
+  "developmentMetaAppId": {
+    "value": "1400885884891475",
+    "label": "ValueOR Local Test",
+    "source": "docs/operations/whatsapp-meta-owner-checklist.md + .env.localstack presence",
+    "notProduction": true
+  },
+  "whatsAppProviderModel": {
+    "mode": "one_active_provider_per_company",
+    "values": ["meta_cloud", "evolution_api"],
+    "tables": [
+      "company_whatsapp_active_provider",
+      "company_evolution_whatsapp_settings"
+    ],
+    "migration": "supabase/migrations/487_evolution_whatsapp_provider.sql"
+  },
+  "envVarNames": {
+    "whatsappMeta": [
+      "META_EMBEDDED_SIGNUP_APP_ID",
+      "META_EMBEDDED_SIGNUP_APP_SECRET",
+      "META_EMBEDDED_SIGNUP_CLOUD_API_CONFIG_ID",
+      "WHATSAPP_EMBEDDED_SIGNUP_ENABLED",
+      "WHATSAPP_COEXISTENCE_ENABLED"
+    ],
+    "evolution": [
+      "EVOLUTION_WHATSAPP_ENABLED",
+      "EVOLUTION_API_BASE_URL",
+      "EVOLUTION_API_KEY",
+      "EVOLUTION_WEBHOOK_BASE_URL"
+    ],
+    "instagram": [
+      "META_INSTAGRAM_LOGIN_ENABLED",
+      "META_INSTAGRAM_LOGIN_APP_ID",
+      "META_INSTAGRAM_LOGIN_APP_SECRET",
+      "META_INSTAGRAM_LOGIN_ALLOWED_COMPANY_IDS",
+      "VITE_META_INSTAGRAM_LOGIN_ENABLED"
+    ],
+    "messenger": [
+      "META_MESSENGER_OAUTH_ENABLED",
+      "META_MESSENGER_OAUTH_APP_ID",
+      "META_MESSENGER_OAUTH_APP_SECRET",
+      "META_MESSENGER_OAUTH_ALLOWED_COMPANY_IDS",
+      "VITE_META_MESSENGER_OAUTH_ENABLED"
+    ]
+  },
+  "permissionMatrix": [
+    {
+      "permission": "whatsapp_business_messaging",
+      "requiredBy": "Meta Cloud outbound/inbound messaging",
+      "requiredAccess": "Advanced Access for production customer onboarding (per Meta)",
+      "currentAccess": "BLOCKED — owner Meta dashboard evidence required",
+      "approvalStatus": "BLOCKED",
+      "evidence": "docs/operations/whatsapp-meta-owner-checklist.md (Access Verification pending 2026-11-11); no live dashboard this session"
+    },
+    {
+      "permission": "whatsapp_business_management",
+      "requiredBy": "WABA management, templates, business profile",
+      "requiredAccess": "Advanced Access where Meta requires it",
+      "currentAccess": "BLOCKED — owner evidence required",
+      "approvalStatus": "BLOCKED",
+      "evidence": "lib/channel-platform/.../whatsapp-outbound-health.ts required scopes list; owner checklist"
+    },
+    {
+      "permission": "pages_messaging",
+      "requiredBy": "Messenger Page messaging",
+      "requiredAccess": "Advanced Access for public companies",
+      "currentAccess": "BLOCKED — owner evidence required",
+      "approvalStatus": "BLOCKED",
+      "codeScopes": "META_MESSENGER_OAUTH_SCOPES in meta-pages-oauth-flags.ts"
+    },
+    {
+      "permission": "pages_show_list",
+      "requiredBy": "Messenger/Instagram Page selection",
+      "requiredAccess": "As required by Meta for Pages Login",
+      "currentAccess": "BLOCKED",
+      "approvalStatus": "BLOCKED",
+      "codeScopes": "META_MESSENGER_OAUTH_SCOPES / META_INSTAGRAM_OAUTH_SCOPES"
+    },
+    {
+      "permission": "pages_manage_metadata",
+      "requiredBy": "Webhook subscription on Pages",
+      "requiredAccess": "As required by Meta",
+      "currentAccess": "BLOCKED",
+      "approvalStatus": "BLOCKED"
+    },
+    {
+      "permission": "pages_read_engagement",
+      "requiredBy": "Messenger Pages Login package",
+      "requiredAccess": "As required by Meta",
+      "currentAccess": "BLOCKED",
+      "approvalStatus": "BLOCKED"
+    },
+    {
+      "permission": "instagram_basic",
+      "requiredBy": "Instagram Professional account identity",
+      "requiredAccess": "Advanced Access for public companies",
+      "currentAccess": "BLOCKED",
+      "approvalStatus": "BLOCKED",
+      "codeScopes": "META_INSTAGRAM_OAUTH_SCOPES"
+    },
+    {
+      "permission": "instagram_manage_messages",
+      "requiredBy": "Instagram messaging send/receive",
+      "requiredAccess": "Advanced Access for public companies",
+      "currentAccess": "BLOCKED",
+      "approvalStatus": "BLOCKED",
+      "codeScopes": "META_INSTAGRAM_OAUTH_SCOPES"
+    }
+  ],
+  "primaryCodePaths": {
+    "whatsappMetaRoutes": "artifacts/api-server/src/routes/whatsapp.ts",
+    "whatsappEvolutionRoutes": "artifacts/api-server/src/routes/whatsapp-evolution.ts",
+    "transportResolver": "artifacts/api-server/src/platform/resolve-whatsapp-provider-transport.ts",
+    "evolutionAwareAdapter": "lib/channel-platform/src/adapters/whatsapp/evolution-aware-whatsapp-adapter.ts",
+    "settingsUi": {
+      "whatsapp": "artifacts/login-app/src/pages/dashboard/settings/whatsapp-settings-page.tsx",
+      "instagram": "artifacts/login-app/src/pages/dashboard/settings/instagram-settings-page.tsx",
+      "messenger": "artifacts/login-app/src/pages/dashboard/settings/messenger-settings-page.tsx"
+    }
+  },
+  "silentFallbackFix": {
+    "status": "implemented",
+    "behavior": "When active provider is evolution_api, missing credentials/flag/errors throw EvolutionWhatsAppActiveProviderError — never MetaWhatsAppTransport"
+  }
+}

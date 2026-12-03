@@ -325,13 +325,25 @@ export function WhatsAppEmbeddedSignupPanel({
             coexistenceEligible: mode === "coexistence",
           });
 
-          toast({
-            title: t("notifications.whatsapp.settings.embeddedSignup.success"),
-            description:
-              result.connectionTestOk === false
-                ? t("notifications.whatsapp.settings.embeddedSignup.connectionTestPending")
-                : undefined,
-          });
+          // Never celebrate "connected" until Meta onboarding completed AND backend verified
+          // (webhook subscribed + Graph phone probe). Credentials may still be persisted.
+          if (result.fullyOnboarded === true && result.connectionTestOk === true) {
+            toast({
+              title: t("notifications.whatsapp.settings.embeddedSignup.success"),
+            });
+          } else {
+            toast({
+              title: t("notifications.whatsapp.settings.embeddedSignup.connectionTestPending"),
+              description: t(
+                "notifications.whatsapp.settings.embeddedSignup.connectionVerifyIncompleteHint",
+                {
+                  defaultValue:
+                    "Meta returned assets and credentials were saved for this company, but ValueOR has not fully verified the connection yet (webhook subscribe and/or Graph phone probe). Run Connection test and confirm webhook status before treating WhatsApp as connected.",
+                },
+              ),
+              variant: "destructive",
+            });
+          }
           await refreshStatus();
           onCompleted?.();
         } catch (error) {

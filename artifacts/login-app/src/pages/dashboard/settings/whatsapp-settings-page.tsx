@@ -124,12 +124,12 @@ export function SettingsWhatsAppPage() {
     search,
     hash: typeof window !== "undefined" ? window.location.hash : "",
   });
-  const [activeProvider, setActiveProvider] = useState<ActiveWhatsAppProvider>("meta_cloud");
+  const [activeProvider, setActiveProvider] = useState<ActiveWhatsAppProvider>("none");
 
   useEffect(() => {
     if (!companyId || !isWhatsAppEvolutionApiConfigured()) return;
     void getEvolutionWhatsAppStatus(companyId)
-      .then((status) => setActiveProvider(status.activeProvider))
+      .then((status) => setActiveProvider(status.activeProvider ?? "none"))
       .catch(() => {
         /* status endpoint optional until Evolution is enabled */
       });
@@ -395,6 +395,18 @@ export function SettingsWhatsAppPage() {
         <WhatsAppEvolutionPanel companyId={companyId} onActiveProviderChange={setActiveProvider} />
       ) : (
         <>
+      {activeProvider === "none" ? (
+        <p
+          className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100"
+          data-testid="whatsapp-messaging-unavailable-meta-tab"
+        >
+          {t("notifications.whatsapp.settings.lifecycle.messagingUnavailable", {
+            defaultValue:
+              "WhatsApp messaging is unavailable. Connect a provider, then use Switch/Activate to make it active.",
+          })}
+        </p>
+      ) : null}
+
       {activeProvider === "evolution_api" ? (
         <p className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
           {t("notifications.whatsapp.settings.evolution.activeOnMetaTabBanner")}{" "}

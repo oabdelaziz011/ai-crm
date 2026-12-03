@@ -72,6 +72,10 @@ describe("API CORS origin parsing", () => {
     assert.ok(origins.includes("https://www.valueor.org"));
     assert.ok(origins.includes("http://localhost:5180"));
     assert.ok(origins.includes("http://127.0.0.1:5180"));
+    assert.ok(origins.includes("https://localhost"));
+    assert.ok(origins.includes("https://127.0.0.1"));
+    assert.ok(origins.includes("https://localhost:5180"));
+    assert.ok(origins.includes("https://127.0.0.1:5180"));
   });
 
   it("merges FRONTEND_ORIGIN / CORS_ALLOWED_ORIGINS without duplicating slashes", () => {

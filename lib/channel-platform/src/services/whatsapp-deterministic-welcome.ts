@@ -31,17 +31,24 @@ export function shouldAttemptWhatsAppDeterministicWelcome(input: {
  * After welcome is delivered on this turn, skip a second AI greeting reply.
  */
 /** Later pure greetings still get a reply. They do not open a booking. */
+function stripArabicTashkeel(value: string): string {
+  return value.replace(/[\u064B-\u065F\u0670]/gu, "");
+}
+
 export function greetingFollowUpReply(text: string): string {
-  const trimmed = text.trim();
+  const trimmed = stripArabicTashkeel(text).trim();
   if (/مساء/u.test(trimmed)) return "مساء الفل، أهلاً بيك. تحب أساعدك في إيه؟";
   if (/صباح/u.test(trimmed)) return "صباح النور، أهلاً بيك. تحب أساعدك في إيه؟";
   return "أهلاً بيك. تحب أساعدك في إيه؟";
 }
 
 export function isGreetingOnlyInboundText(text: string | null | undefined): boolean {
-  const trimmed = typeof text === "string" ? text.trim() : "";
+  const trimmed =
+    typeof text === "string" ? stripArabicTashkeel(text).trim() : "";
   if (!trimmed || trimmed.length > 48) return false;
-  return /^(?:(?:مساء|صباح)\s*(?:الخير|النور|الفل|الورد)|السلام\s*عليكم(?:\s*ورحمة\s*الله(?:\s*وبركاته)?)?|سلام|أهلاً?(?:\s*بك)?|اهلا(?:\s*بيك)?|مرحبا(?:ً)?|هاي|hello|hi|hey)[!!.؟?\s]*$/iu.test(
+  // Strip tashkeel/tanween first so WhatsApp "مساءً الخير" is greeting-only.
+  // Optional trailing ا covers stripped tanween forms like "صباحًا" → "صباحا".
+  return /^(?:(?:مساء|صباح)ا?\s*(?:الخير|النور|الفل|الورد)|السلام\s*عليكم(?:\s*ورحمة\s*الله(?:\s*وبركاته)?)?|سلام|أهلاً?(?:\s*بك)?|اهلا(?:\s*بيك)?|مرحبا(?:ً)?|هاي|hello|hi|hey)[!!.؟?\s]*$/iu.test(
     trimmed,
   );
 }

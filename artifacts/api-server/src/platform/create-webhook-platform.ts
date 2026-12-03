@@ -457,6 +457,13 @@ export function getWebhookPlatform(): WebhookPlatform {
       ? {
           enabled: true,
           credentialsLoader: whatsAppCredentialsLoader,
+          // Same company-scoped resolver as EvolutionAware — never Meta-bypass when none/Evolution.
+          resolveActiveProvider: async (companyId) => {
+            const {
+              getActiveWhatsAppProvider,
+            } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
+            return getActiveWhatsAppProvider(client, companyId);
+          },
           onResponse: (detail) =>
             logger.info(
               { ...detail, event: "whatsapp.direct_outbound_bypass" },

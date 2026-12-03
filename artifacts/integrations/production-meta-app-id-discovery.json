@@ -1,0 +1,37 @@
+{
+  "discoveredAt": "2026-12-03T00:00:00.000Z",
+  "branch": "feat/meta-integrations-readiness",
+  "productionAppId": null,
+  "confidence": "unknown",
+  "status": "UNKNOWN_BLOCKED_FOR_PRODUCTION_APP_REVIEW",
+  "notAssumed": {
+    "developmentAppId": "1400885884891475",
+    "label": "ValueOR Local Test",
+    "reason": "Documented and present in local .env.localstack as Development only; must not be treated as Production."
+  },
+  "sourcesChecked": [
+    {
+      "source": "deploy/vps/production.env.example",
+      "keys": [
+        "META_EMBEDDED_SIGNUP_APP_ID",
+        "META_MESSENGER_OAUTH_APP_ID",
+        "META_INSTAGRAM_LOGIN_APP_ID",
+        "META_PAGES_OAUTH_APP_ID"
+      ],
+      "result": "placeholders empty — no Production App ID committed"
+    },
+    {
+      "source": "docs/operations/whatsapp-meta-owner-checklist.md",
+      "result": "Development App ID 1400885884891475 only; Access Verification pending as of 2026-11-11"
+    },
+    {
+      "source": ".env.localstack (presence probe, values redacted)",
+      "result": "META_EMBEDDED_SIGNUP_APP_ID set; prefix matches Development 140088…; not evidence of Production"
+    },
+    {
+      "source": "Meta Developer dashboard",
+      "result": "owner-only this session — not queried"
+    }
+  ],
+  "ownerActionRequired": "Provide the Production Meta App public App ID (digits only) and dashboard screenshot/export naming the Live/Production app before any Production App Review submission."
+}

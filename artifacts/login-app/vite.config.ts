@@ -1,14 +1,50 @@
 import { execSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { visualizer } from 'rollup-plugin-visualizer';
-import { defineConfig } from 'vite';
+import { defineConfig, type ServerOptions } from 'vite';
 import { resolveManualChunk } from './src/lib/bundle/manual-chunks';
 
 // Dedicated FE port — do not reuse API PORT (often 3001).
 const port = Number(process.env.VITE_DEV_PORT ?? process.env.FRONTEND_PORT ?? 5180);
 const basePath = process.env.BASE_PATH ?? '/';
+
+function envFlagTrue(raw: string | undefined): boolean {
+  const v = String(raw ?? '').trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on';
+}
+
+/** Optional local HTTPS via mkcert PEMs. Default remains HTTP. */
+function resolveDevHttps(): ServerOptions['https'] | undefined {
+  if (!envFlagTrue(process.env.LOGIN_APP_DEV_HTTPS) && !envFlagTrue(process.env.VITE_DEV_HTTPS)) {
+    return undefined;
+  }
+
+  const certFile =
+    String(process.env.LOGIN_APP_HTTPS_CERT ?? '').trim() ||
+    path.resolve(import.meta.dirname, 'certs/local/localhost.pem');
+  const keyFile =
+    String(process.env.LOGIN_APP_HTTPS_KEY ?? '').trim() ||
+    path.resolve(import.meta.dirname, 'certs/local/localhost-key.pem');
+
+  if (!existsSync(certFile) || !existsSync(keyFile)) {
+    throw new Error(
+      [
+        'LOGIN_APP_DEV_HTTPS is enabled but mkcert files are missing.',
+        `  cert: ${certFile}`,
+        `  key:  ${keyFile}`,
+        'Run: pnpm --dir artifacts/login-app run certs:https',
+      ].join('\n'),
+    );
+  }
+
+  return {
+    cert: readFileSync(certFile),
+    key: readFileSync(keyFile),
+  };
+}
 
 function resolveBuildSha(): string {
   const fromEnv = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '';
@@ -42,6 +78,7 @@ function buildIdentityPlugin() {
 
 export default defineConfig(({ mode }) => {
   const analyzeBundle = mode === 'analyze';
+  const https = resolveDevHttps();
 
   return {
   base: basePath,
@@ -125,14 +162,21 @@ export default defineConfig(({ mode }) => {
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
+    ...(https ? { https } : {}),
     fs: {
       strict: true,
+      // Allow reading local mkcert PEMs outside the Vite root denial list when customized.
+      allow: [
+        path.resolve(import.meta.dirname),
+        path.resolve(import.meta.dirname, 'certs/local'),
+      ],
     },
   },
   preview: {
     port,
     host: '0.0.0.0',
     allowedHosts: true,
+    ...(https ? { https } : {}),
   },
   };
 });

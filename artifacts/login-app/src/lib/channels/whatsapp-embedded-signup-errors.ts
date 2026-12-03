@@ -32,6 +32,9 @@ const CODE_TO_DESCRIPTION: Record<string, string> = {
   ES_CODE_EXCHANGE_FAILED: "codeExchangeFailed",
   ES_PHONE_IN_USE: "phoneInUse",
   ES_INVALID_REQUEST: "invalidRequest",
+  auth_rate_limit_exceeded: "rateLimited",
+  provider_rate_limit_exceeded: "rateLimited",
+  rate_limit_exceeded: "rateLimited",
 };
 
 export function resolveEmbeddedSignupErrorPresentation(input: {

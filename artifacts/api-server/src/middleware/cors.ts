@@ -5,6 +5,11 @@ import { PUBLIC_WEB_CHAT_ROUTE_PREFIX } from "../services/public-web-chat/public
 export const API_CORS_DEFAULT_ORIGINS = [
   "http://localhost:5180",
   "http://127.0.0.1:5180",
+  // Local mkcert Vite HTTPS (Meta Embedded Signup / FB JS SDK)
+  "https://localhost",
+  "https://127.0.0.1",
+  "https://localhost:5180",
+  "https://127.0.0.1:5180",
   "https://valueor.org",
   "https://www.valueor.org",
   "https://app.valueor.org",

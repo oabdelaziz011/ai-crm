@@ -2,21 +2,14 @@ import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import i18next from "i18next";
 import en from "@login-app/locales/en/common.json" with { type: "json" };
-import { MetaWhatsAppTransport } from "@login-app/lib/notifications/providers/whatsapp/adapter/meta-whatsapp-transport";
-import { EvolutionWhatsAppTransport } from "@login-app/lib/notifications/providers/whatsapp/adapter/evolution-whatsapp-transport";
 import { WhatsAppRenderer } from "@login-app/lib/notifications/providers/whatsapp/renderer/whatsapp-renderer";
 import { createWhatsAppProvider } from "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-provider";
-import type { WhatsAppTransport } from "@login-app/lib/notifications/providers/whatsapp/types/whatsapp-types";
 import { createWhatsAppMessagesCommercialPort } from "../platform/whatsapp-messages-commercial-adapter.js";
 import {
-  getActiveWhatsAppProvider,
-  loadEvolutionSettings,
-} from "../services/evolution-whatsapp/evolution-whatsapp-service.js";
-import {
-  isEvolutionWhatsAppEnabled,
-  resolveEvolutionApiBaseUrl,
-  resolveEvolutionApiKey,
-} from "../services/evolution-whatsapp/evolution-whatsapp-flags.js";
+  EvolutionWhatsAppActiveProviderError,
+  resolveWhatsAppProviderTransport,
+} from "../platform/resolve-whatsapp-provider-transport.js";
+import { WhatsAppActiveProviderResolutionError } from "../services/evolution-whatsapp/evolution-whatsapp-service.js";
 import {
   parseWhatsAppChannelReferences,
   performWhatsAppOutboundHealthCheck,
@@ -130,27 +123,22 @@ function getServiceClient() {
   return createClient(url, key);
 }
 
+/** Fail-closed: never silent-fall back to Meta when Evolution is selected. */
 async function resolveWhatsAppTransport(
-  client: ReturnType<typeof createClient>,
+  client: SupabaseClient,
   companyId: string,
-): Promise<WhatsAppTransport> {
-  if (!companyId || !isEvolutionWhatsAppEnabled()) {
-    return new MetaWhatsAppTransport();
+) {
+  return resolveWhatsAppProviderTransport(client, companyId);
+}
+
+function mapWhatsAppProviderResolutionError(error: unknown): never {
+  if (
+    error instanceof EvolutionWhatsAppActiveProviderError ||
+    error instanceof WhatsAppActiveProviderResolutionError
+  ) {
+    throw new HttpError(503, error.message, error.code);
   }
-  try {
-    const active = await getActiveWhatsAppProvider(client, companyId);
-    if (active !== "evolution_api") return new MetaWhatsAppTransport();
-    const settings = await loadEvolutionSettings(client, companyId);
-    const apiKey = resolveEvolutionApiKey();
-    if (!settings.instanceName || !apiKey) return new MetaWhatsAppTransport();
-    return new EvolutionWhatsAppTransport({
-      baseUrl: resolveEvolutionApiBaseUrl(),
-      apiKey,
-      instanceName: settings.instanceName,
-    });
-  } catch {
-    return new MetaWhatsAppTransport();
-  }
+  throw error;
 }
 
 async function createProvider(client: SupabaseClient, companyId = "") {
@@ -158,10 +146,12 @@ async function createProvider(client: SupabaseClient, companyId = "") {
   const renderer = WhatsAppRenderer.fromI18n(t);
   // Supabase client generics differ between service-role factory and provider constructors.
   const providerClient = client as unknown as Parameters<typeof createWhatsAppProvider>[0];
-  const transport = await resolveWhatsAppTransport(
-    client as unknown as Parameters<typeof resolveWhatsAppTransport>[0],
-    companyId,
-  );
+  let transport;
+  try {
+    transport = await resolveWhatsAppTransport(client, companyId);
+  } catch (error) {
+    mapWhatsAppProviderResolutionError(error);
+  }
   return createWhatsAppProvider(providerClient, transport, renderer, {
     whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(
       client as unknown as Parameters<typeof createWhatsAppMessagesCommercialPort>[0],
@@ -702,6 +692,24 @@ router.post("/whatsapp/disconnect", async (req, res, next) => {
       },
       client,
     );
+    // Clear Meta from the routing selector when it was active — do not leave
+    // outbound resolving to Meta after credentials are wiped.
+    try {
+      const {
+        getActiveWhatsAppProvider,
+        setActiveWhatsAppProvider,
+      } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
+      const active = await getActiveWhatsAppProvider(client, companyId);
+      if (active === "meta_cloud") {
+        await setActiveWhatsAppProvider(client, companyId, "none");
+      }
+    } catch (clearActiveError) {
+      console.warn("[whatsapp.lifecycle.disconnect] clear active_provider failed", {
+        companyId,
+        error:
+          clearActiveError instanceof Error ? clearActiveError.message : String(clearActiveError),
+      });
+    }
     console.info("[whatsapp.lifecycle.disconnect]", {
       companyId: result.companyId ?? companyId,
       phoneNumberId: result.phoneNumberId,

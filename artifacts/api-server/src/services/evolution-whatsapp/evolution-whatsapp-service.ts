@@ -11,8 +11,21 @@ import {
   resolveEvolutionApiKey,
 } from "./evolution-whatsapp-flags.js";
 
-export type ActiveWhatsAppProvider = "meta_cloud" | "evolution_api";
+export type ActiveWhatsAppProvider = "meta_cloud" | "evolution_api" | "none";
 export type EvolutionConnectionState = "close" | "connecting" | "open";
+
+/**
+ * Thrown when the active WhatsApp provider cannot be determined from the database.
+ * Callers must not dispatch outbound messages and must not invent a Meta selection.
+ */
+export class WhatsAppActiveProviderResolutionError extends Error {
+  readonly code = "WHATSAPP_ACTIVE_PROVIDER_RESOLUTION_FAILED";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "WhatsAppActiveProviderResolutionError";
+  }
+}
 
 export type EvolutionWhatsAppSettingsRow = {
   companyId: string;
@@ -45,6 +58,13 @@ export function createEvolutionApiClientFromEnv(
   });
 }
 
+export function normalizeActiveWhatsAppProvider(value: unknown): ActiveWhatsAppProvider {
+  if (value === "evolution_api") return "evolution_api";
+  if (value === "meta_cloud") return "meta_cloud";
+  if (value === "none") return "none";
+  return "none";
+}
+
 export async function getActiveWhatsAppProvider(
   client: SupabaseClient,
   companyId: string,
@@ -52,15 +72,14 @@ export async function getActiveWhatsAppProvider(
   const { data, error } = await client.rpc("get_company_whatsapp_active_provider", {
     p_company_id: companyId,
   });
-  // Fail soft to Meta when migration 487 is not applied yet — keeps outbound alive.
+  // Never invent Meta on RPC failure — that would silently cross providers.
   if (error) {
-    console.warn("[whatsapp.provider] active provider lookup failed; defaulting to meta_cloud", {
-      companyId,
-      error: error.message,
-    });
-    return "meta_cloud";
+    throw new WhatsAppActiveProviderResolutionError(
+      `Unable to resolve active WhatsApp provider for company (${error.message}). Outbound was not dispatched; retry after provider resolution recovers.`,
+    );
   }
-  return data === "evolution_api" ? "evolution_api" : "meta_cloud";
+  // Missing/unknown → none (messaging unavailable until an explicit activate).
+  return normalizeActiveWhatsAppProvider(data);
 }
 
 export async function setActiveWhatsAppProvider(
@@ -73,7 +92,7 @@ export async function setActiveWhatsAppProvider(
     p_provider: provider,
   });
   if (error) throw new Error(error.message);
-  return data === "evolution_api" ? "evolution_api" : "meta_cloud";
+  return normalizeActiveWhatsAppProvider(data);
 }
 
 export async function loadEvolutionSettings(
@@ -275,11 +294,8 @@ export async function connectEvolutionWhatsApp(input: {
     lastError: null,
   });
 
-  const activeProvider = await setActiveWhatsAppProvider(
-    input.client,
-    input.companyId,
-    "evolution_api",
-  );
+  // Connect/QR pairing must NOT flip active_provider — activate is explicit.
+  const activeProvider = await getActiveWhatsAppProvider(input.client, input.companyId);
 
   // Auto-create/enable WhatsApp company channel so inbox + webhooks work without
   // a manual Channels page create/link step.
@@ -323,4 +339,13 @@ export async function disconnectEvolutionWhatsApp(input: {
     phoneNumber: settings.phoneNumber,
     lastError: null,
   });
+  // If Evolution was the active router, clear it — never keep routing to a disconnected provider.
+  try {
+    const active = await getActiveWhatsAppProvider(input.client, input.companyId);
+    if (active === "evolution_api") {
+      await setActiveWhatsAppProvider(input.client, input.companyId, "none");
+    }
+  } catch {
+    // Best-effort; caller/manager may still force none.
+  }
 }

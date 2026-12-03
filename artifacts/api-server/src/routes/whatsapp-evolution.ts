@@ -6,19 +6,20 @@ import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { HttpError } from "../middleware/error-handler.js";
 import { assertRouteCommercialFeature } from "../lib/route-commercial-auth.js";
 import { isEvolutionWhatsAppEnabled } from "../services/evolution-whatsapp/evolution-whatsapp-flags.js";
-import { ensureEvolutionWhatsAppChannel } from "../services/evolution-whatsapp/ensure-evolution-whatsapp-channel.js";
 import {
   connectEvolutionWhatsApp,
   disconnectEvolutionWhatsApp,
   getEvolutionWhatsAppStatus,
-  loadEvolutionSettings,
-  setActiveWhatsAppProvider,
 } from "../services/evolution-whatsapp/evolution-whatsapp-service.js";
+import {
+  activateWhatsAppProvider,
+  getCompanyWhatsAppProviderSnapshot,
+} from "../services/whatsapp-provider-manager/whatsapp-provider-manager.js";
 
 const router: IRouter = Router();
 
-router.use(providerOpsRateLimiter);
 router.use(confineToPathPrefixes("/whatsapp/evolution"));
+router.use(providerOpsRateLimiter);
 router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
 
@@ -92,14 +93,19 @@ router.post("/whatsapp/evolution/activate", async (req, res, next) => {
       throw new HttpError(403, "Evolution WhatsApp is disabled.", "EVOLUTION_DISABLED");
     }
     const client = getServiceClient();
-    const activeProvider = await setActiveWhatsAppProvider(client, companyId, "evolution_api");
-    const settings = await loadEvolutionSettings(client, companyId);
-    const channel = await ensureEvolutionWhatsAppChannel(client, {
+    const snapshot = await activateWhatsAppProvider({
+      client,
       companyId,
-      phoneNumber: settings.phoneNumber,
-      instanceName: settings.instanceName,
+      target: "evolution_api",
     });
-    res.json({ activeProvider, companyChannelId: channel.companyChannelId });
+    const evo = snapshot.methods.find((m) => m.method === "evolution_qr");
+    res.json({
+      activeProvider: snapshot.activeProvider,
+      messagingAvailable: snapshot.messagingAvailable,
+      companyChannelId: undefined,
+      evolutionStatus: evo?.status ?? null,
+      snapshot,
+    });
   } catch (error) {
     next(error);
   }
@@ -113,8 +119,55 @@ router.post("/whatsapp/evolution/deactivate", async (req, res, next) => {
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
     const client = getServiceClient();
-    const activeProvider = await setActiveWhatsAppProvider(client, companyId, "meta_cloud");
-    res.json({ activeProvider });
+    // Activate Meta only when Meta is ready — otherwise leave Evolution or set none via explicit disconnect.
+    const snapshot = await activateWhatsAppProvider({
+      client,
+      companyId,
+      target: "meta_cloud",
+    });
+    res.json({
+      activeProvider: snapshot.activeProvider,
+      messagingAvailable: snapshot.messagingAvailable,
+      snapshot,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/whatsapp/evolution/provider-manager/status", async (req, res, next) => {
+  try {
+    const companyId = String(req.query?.companyId ?? req.body?.companyId ?? "").trim();
+    if (!companyId) {
+      throw new HttpError(400, "companyId required", "bad_request");
+    }
+    await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    const client = getServiceClient();
+    const snapshot = await getCompanyWhatsAppProviderSnapshot(client, companyId);
+    res.json(snapshot);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/whatsapp/evolution/provider-manager/activate", async (req, res, next) => {
+  try {
+    const companyId = String(req.body?.companyId ?? "").trim();
+    const target = String(req.body?.target ?? "").trim();
+    if (!companyId) {
+      throw new HttpError(400, "companyId required", "bad_request");
+    }
+    if (target !== "meta_cloud" && target !== "evolution_api") {
+      throw new HttpError(400, "target must be meta_cloud or evolution_api", "bad_request");
+    }
+    await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    const client = getServiceClient();
+    const snapshot = await activateWhatsAppProvider({
+      client,
+      companyId,
+      target,
+    });
+    res.json(snapshot);
   } catch (error) {
     next(error);
   }

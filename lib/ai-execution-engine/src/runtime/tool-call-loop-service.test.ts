@@ -11606,6 +11606,184 @@ describe("unclear turns clarify instead of pitching products", () => {
   });
 });
 
+describe("WhatsApp greeting / intent intelligence regressions", () => {
+  const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
+
+  function productLoop(gatewayText: string) {
+    const queries: string[] = [];
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        return {
+          text: gatewayText,
+          model: "mock-gpt",
+          providerKey: "mock",
+          finishReason: "stop",
+          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          latencyMs: 1,
+        };
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => ["search_products", "get_product_details", "escalate_to_human"],
+        route: async (_ctx, request) => {
+          if (request.toolKey === "search_products") {
+            queries.push(String(request.input?.query ?? ""));
+            return {
+              toolKey: request.toolKey,
+              executionId: "exec-search",
+              status: "succeeded" as const,
+              durationMs: 1,
+              output: { success: true, found: false, products: [] },
+            };
+          }
+          throw new Error(`unexpected ${request.toolKey}`);
+        },
+      },
+    });
+    return { loop, queries };
+  }
+
+  it("مساء الخير / مساءً الخير / السلام عليكم do not call search_products", async () => {
+    for (const phrase of ["مساء الخير", "مساءً الخير", "السلام عليكم"]) {
+      const { loop, queries } = productLoop("مساء الفل، أهلاً بيك. تحب أساعدك في إيه؟");
+      const result = await loop.run({
+        ctx,
+        conversationId: `conversation-greeting-${phrase}`,
+        gatewayRequest: {
+          messages: [{ role: "user", content: phrase }],
+          providerKey: "mock",
+          model: "mock-gpt",
+          context: {
+            companyId: "company-1",
+            conversationId: `conversation-greeting-${phrase}`,
+            userId: "user-1",
+          },
+        },
+        tools: [
+          { type: "function", function: { name: "search_products" } },
+          { type: "function", function: { name: "get_product_details" } },
+        ],
+        allowedToolKeys: ["search_products", "get_product_details", "escalate_to_human"],
+      });
+      assert.deepEqual(queries, [], phrase);
+      assert.doesNotMatch(result.response.text, /ملقتش منتج|ابعت اسم المنتج/, phrase);
+    }
+  });
+
+  it("عايز أعرف مواعيد العمل does not call search_products", async () => {
+    const { loop, queries } = productLoop("مواعيد العمل متاحة حسب جدول الشركة.");
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-hours",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "عايز أعرف مواعيد العمل" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-hours",
+          userId: "user-1",
+        },
+      },
+      tools: [{ type: "function", function: { name: "search_products" } }],
+      allowedToolKeys: ["search_products", "get_product_details"],
+    });
+    assert.deepEqual(queries, []);
+    assert.doesNotMatch(result.response.text, /ملقتش منتج/);
+  });
+
+  it("عندكم منتجات إيه؟ searches the catalog", async () => {
+    const { loop, queries } = productLoop("unused");
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-catalog-intro",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "عندكم منتجات إيه؟" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-catalog-intro",
+          userId: "user-1",
+        },
+      },
+      tools: [{ type: "function", function: { name: "search_products" } }],
+      allowedToolKeys: ["search_products", "get_product_details"],
+    });
+    assert.equal(queries.length > 0, true);
+    assert.doesNotMatch(result.response.text, /ملقتش منتج بالوصف ده/);
+  });
+
+  it("بكام المنتج الكرسي؟ searches products", async () => {
+    const { loop, queries } = productLoop("unused");
+    await loop.run({
+      ctx,
+      conversationId: "conversation-price-ask",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "بكام المنتج الكرسي؟" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-price-ask",
+          userId: "user-1",
+        },
+      },
+      tools: [{ type: "function", function: { name: "search_products" } }],
+      allowedToolKeys: ["search_products", "get_product_details"],
+    });
+    assert.equal(queries.some((query) => /كرسي/.test(query)), true);
+  });
+
+  it("latin gibberish clarifies instead of product-not-found", async () => {
+    const { loop, queries } = productLoop("unused");
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-gibberish",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "Eh elll" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-gibberish",
+          userId: "user-1",
+        },
+      },
+      tools: [{ type: "function", function: { name: "search_products" } }],
+      allowedToolKeys: ["search_products", "get_product_details"],
+    });
+    assert.deepEqual(queries, []);
+    assert.match(result.response.text, /مش فاهم قصدك|وضّح|clarify/i);
+    assert.doesNotMatch(result.response.text, /ملقتش منتج/);
+  });
+
+  it("unknown Arabic product name asks for clarification after empty search", async () => {
+    const { loop, queries } = productLoop("unused");
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-product-miss",
+      gatewayRequest: {
+        messages: [{ role: "user", content: "بكام زبزوب؟" }],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-product-miss",
+          userId: "user-1",
+        },
+      },
+      tools: [{ type: "function", function: { name: "search_products" } }],
+      allowedToolKeys: ["search_products", "get_product_details"],
+    });
+    assert.equal(queries.length > 0, true);
+    assert.match(result.response.text, /ملقتش|ابعت اسم|رمز|وضّح|مش فاهم/i);
+    assert.doesNotMatch(result.response.text, /LOCAL-E2E-CHAIR|500\s*EGP/);
+  });
+});
+
 describe("booking turns must not sticky-search catalog products", () => {
   const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
   const chair = {

@@ -8,13 +8,17 @@ import { dirname, join } from "node:path";
  * looksLikeCasualReply / looksLikeAgentIdentityQuestion are module-private.
  * Mirror production patterns so meta chat never becomes a catalog turn.
  */
+function stripArabicTashkeel(value: string): string {
+  return value.replace(/[\u064B-\u065F\u0670]/gu, "");
+}
+
 function looksLikeCasualReply(value: string): boolean {
-  const trimmed = value
+  const trimmed = stripArabicTashkeel(value)
     .trim()
     .replace(/[!.,،?؟…]+$/gu, "")
     .trim();
   if (!trimmed) return false;
-  return /^(?:هاي|هااي|هلا|أهل[اً]|اهلا|مرحبا|مرحبًا|hi|hello|hey|yes|ok|okay|أ?يوه|ايوه|تمام|ماشي|thanks|thank you|شكرا|شكرًا|شكراً|متشكر|تسلم|سلام|السلام عليكم|(?:صباح|مساء)\s*(?:الخير|النور|الفل|الورد)|ازيك|إزيك|ازيّك|إزيّك|عامل(?:ة)?\s+ايه|كيفك|كيف حالك|اخبارك|أخبارك|(?:انت|أنت|انتي|أنتي)?\s*ذكي(?:ة)?|(?:انت|أنت)?\s*(?:جامد|عظيم|تحفة|حلو|شاطر)|برافو|bravo|smart(?:\s+one)?|you(?:'re|\s+are)\s+smart|good\s+job|well\s+done)(?:\s+يا\s+\S+)?$/iu.test(
+  return /^(?:هاي|هااي|هلا|أهل[اًا]?|اهلا|مرحبا|مرحباً?|hi|hello|hey|yes|ok|okay|أ?يوه|ايوه|تمام|ماشي|thanks|thank you|شكرا|شكراً?|متشكر|تسلم|سلام|السلام عليكم|(?:صباح|مساء)ا?\s*(?:الخير|النور|الفل|الورد)|ازيك|إزيك|عامل(?:ة)?\s+ايه|كيفك|كيف حالك|اخبارك|أخبارك|(?:انت|أنت|انتي|أنتي)?\s*ذكي(?:ة)?|(?:انت|أنت)?\s*(?:جامد|عظيم|تحفة|حلو|شاطر)|برافو|bravo|smart(?:\s+one)?|you(?:'re|\s+are)\s+smart|good\s+job|well\s+done)(?:\s+يا\s+\S+)?$/iu.test(
     trimmed,
   );
 }
@@ -40,6 +44,14 @@ function looksLikeAgentIdentityQuestion(value: string): boolean {
 }
 
 describe("casual compliment replies", () => {
+  it("treats Arabic greetings with tanween/tashkeel as casual chat", () => {
+    assert.equal(looksLikeCasualReply("مساء الخير"), true);
+    assert.equal(looksLikeCasualReply("مساءً الخير"), true);
+    assert.equal(looksLikeCasualReply("صباح الخير"), true);
+    assert.equal(looksLikeCasualReply("صباحًا الخير"), true);
+    assert.equal(looksLikeCasualReply("السلام عليكم"), true);
+  });
+
   it("treats انت ذكي as casual chat, not a product turn", () => {
     assert.equal(looksLikeCasualReply("انت ذكي ؟"), true);
     assert.equal(looksLikeCasualReply("انت ذكي"), true);
@@ -47,6 +59,13 @@ describe("casual compliment replies", () => {
     assert.equal(looksLikeCasualReply("you are smart"), true);
     assert.equal(looksLikeCasualReply("عايز كرسي"), false);
     assert.equal(looksLikeCasualReply("جزه"), false);
+  });
+
+  it("keeps stripArabicTashkeel in production casual gate", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const source = readFileSync(join(here, "tool-call-loop-service.ts"), "utf8");
+    assert.match(source, /stripArabicTashkeel/);
+    assert.match(source, /مساءً الخير/);
   });
 
   it("treats انت مين as agent identity, not a product title", () => {

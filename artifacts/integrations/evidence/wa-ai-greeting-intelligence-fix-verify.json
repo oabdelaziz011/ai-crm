@@ -1,0 +1,23 @@
+{
+  "capturedAt": "2026-12-03T16:31:19.433Z",
+  "environment": "local",
+  "productionTouched": false,
+  "activeProviderUnchanged": true,
+  "gateChecks": {
+    "greetingCasual": {
+      "مساء الخير": true,
+      "مساءً الخير": true,
+      "السلام عليكم": true,
+      "صباح الخير": true,
+      "صباحًا الخير": true
+    },
+    "allGreetingsCasual": true,
+    "gibberishNotCasual": true
+  },
+  "unitTestCommand": "pnpm --dir lib/ai-execution-engine exec node --import tsx --test --test-name-pattern \"WhatsApp greeting\" src/runtime/tool-call-loop-service.test.ts",
+  "notes": [
+    "Live conversation 6152aafa showed search_products query مساءً خير before fix.",
+    "Post-fix: looksLikeCasualReply(مساءً الخير)=true blocks tryProductLookup.",
+    "Human takeover remains gated by evaluateInboundAiGate (inbound-ai-gate.test.ts)."
+  ]
+}

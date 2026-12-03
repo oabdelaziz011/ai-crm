@@ -17,8 +17,8 @@ import {
 
 const router: IRouter = Router();
 
-router.use(providerOpsRateLimiter);
 router.use(confineToPathPrefixes("/whatsapp"));
+router.use(providerOpsRateLimiter);
 router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
 

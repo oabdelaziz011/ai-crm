@@ -38,4 +38,4 @@ export function whatsappSettingsTabHref(tab: WhatsAppSettingsTabId | string): st
   return `~/dashboard/settings/whatsapp?tab=${canonical}`;
 }
 
-export type ActiveWhatsAppProvider = "meta_cloud" | "evolution_api";
+export type ActiveWhatsAppProvider = "meta_cloud" | "evolution_api" | "none";

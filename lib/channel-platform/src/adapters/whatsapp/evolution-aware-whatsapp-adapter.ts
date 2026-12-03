@@ -19,7 +19,7 @@ export type EvolutionOutboundCredentials = {
 
 export type EvolutionAwareWhatsAppAdapterOptions = {
   meta: WhatsAppCloudAdapter;
-  resolveActiveProvider: (companyId: string) => Promise<"meta_cloud" | "evolution_api">;
+  resolveActiveProvider: (companyId: string) => Promise<"meta_cloud" | "evolution_api" | "none">;
   resolveEvolutionCredentials: (companyId: string) => Promise<EvolutionOutboundCredentials | null>;
   fetchFn?: typeof fetch;
 };
@@ -64,6 +64,11 @@ export class EvolutionAwareWhatsAppAdapter implements ChannelAdapterPort {
   ): Promise<ChannelAdapterSendResult> {
     const companyId = ctx.companyChannel.companyId;
     const active = await this.options.resolveActiveProvider(companyId);
+    if (active === "none") {
+      throw new ValidationError(
+        "No active WhatsApp provider is selected for this company. Activate Evolution or Meta before sending. Message was not sent.",
+      );
+    }
     if (active !== "evolution_api") {
       return this.options.meta.sendOutbound(ctx, formattedPayload);
     }
@@ -81,10 +86,9 @@ export class EvolutionAwareWhatsAppAdapter implements ChannelAdapterPort {
         : String(payload.body ?? "").trim();
 
     if (!to || !textBody) {
-      // Templates / interactive / media: fall back to Meta only if still configured;
-      // Evolution MVP is text-first — surface a clear error instead of silent Meta send.
+      // Evolution MVP is text-first. Never silent-fall-back to Meta while Evolution is active.
       throw new ValidationError(
-        "Evolution WhatsApp currently supports text outbound only. Convert this reply to text or switch the active provider to Meta.",
+        "Evolution WhatsApp currently supports text outbound only. Convert this reply to text or switch the active provider to Meta Cloud. Message was not sent via Meta.",
       );
     }
 

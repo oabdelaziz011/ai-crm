@@ -1,7 +1,10 @@
 import { supabase } from "@/lib/supabase";
 
 export const COMPANY_BRANDING_BUCKET = "company-branding";
+/** Brand-center images stay at 5 MiB. */
 export const COMPANY_BRAND_MAX_BYTES = 5 * 1024 * 1024;
+/** Website studio videos may use the shared branding bucket up to 25 MiB. */
+export const COMPANY_BRAND_VIDEO_MAX_BYTES = 25 * 1024 * 1024;
 
 export type BrandUploadErrorCode =
   | "empty"
@@ -64,12 +67,17 @@ function resolveSupabaseUrl(): string {
   return envUrl.replace(/\/$/, "");
 }
 
+function maxBytesForMime(mimeType: string): number {
+  return mimeType.startsWith("video/") ? COMPANY_BRAND_VIDEO_MAX_BYTES : COMPANY_BRAND_MAX_BYTES;
+}
+
 export function validateCompanyBrandImage(
   file: File,
 ): { ok: true } | { ok: false; code: BrandUploadErrorCode } {
   if (!file || file.size <= 0) return { ok: false, code: "empty" };
-  if (!resolveMime(file)) return { ok: false, code: "unsupported_type" };
-  if (file.size > COMPANY_BRAND_MAX_BYTES) return { ok: false, code: "too_large" };
+  const mimeType = resolveMime(file);
+  if (!mimeType) return { ok: false, code: "unsupported_type" };
+  if (file.size > maxBytesForMime(mimeType)) return { ok: false, code: "too_large" };
   return { ok: true };
 }
 

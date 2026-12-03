@@ -120,10 +120,24 @@ export function WhatsAppEvolutionPanel({ companyId, onActiveProviderChange }: Pr
   };
 
   const onDisconnect = async () => {
+    const currentlyActive = status?.activeProvider === "evolution_api";
+    if (currentlyActive) {
+      const confirmed =
+        typeof window !== "undefined"
+          ? window.confirm(
+              t("notifications.whatsapp.settings.evolution.disconnectActiveConfirm", {
+                defaultValue:
+                  "Evolution is the active WhatsApp provider. Disconnecting will stop WhatsApp messaging until you activate another connected provider. Continue?",
+              }),
+            )
+          : true;
+      if (!confirmed) return;
+    }
     setBusy(true);
     try {
       await disconnectEvolutionWhatsApp(companyId);
       setQrcodeBase64(null);
+      onActiveProviderChange?.("none");
       toast({ title: t("notifications.whatsapp.settings.evolution.disconnected") });
       await refresh();
     } catch (error) {
@@ -193,7 +207,19 @@ export function WhatsAppEvolutionPanel({ companyId, onActiveProviderChange }: Pr
 
   const featureOff = Boolean(status && !status.featureEnabled);
   const isActive = status?.activeProvider === "evolution_api";
+  const noActiveProvider = status?.activeProvider === "none" || !status?.activeProvider;
   const isOpen = status?.connectionState === "open";
+  const connectionLabel = !status
+    ? "—"
+    : isActive && isOpen
+      ? t("notifications.whatsapp.settings.lifecycle.active", { defaultValue: "Active" })
+      : isOpen
+        ? t("notifications.whatsapp.settings.lifecycle.connected", { defaultValue: "Connected" })
+        : status.connectionState === "connecting"
+          ? t("notifications.whatsapp.settings.lifecycle.connecting", { defaultValue: "Connecting" })
+          : t("notifications.whatsapp.settings.lifecycle.disconnected", {
+              defaultValue: "Disconnected",
+            });
 
   return (
     <DashboardCard className="p-6 space-y-5" data-testid="whatsapp-evolution-panel">
@@ -205,6 +231,13 @@ export function WhatsAppEvolutionPanel({ companyId, onActiveProviderChange }: Pr
           </div>
           <p className="text-sm text-muted-foreground">
             {t("notifications.whatsapp.settings.evolution.description")}
+          </p>
+          <p className="text-xs text-muted-foreground" data-testid="whatsapp-evolution-lifecycle-status">
+            {t("notifications.whatsapp.settings.lifecycle.methodEvolution", {
+              defaultValue: "Connection method: Evolution QR",
+            })}
+            {" · "}
+            {connectionLabel}
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void refresh()} disabled={loading || busy}>
@@ -219,13 +252,30 @@ export function WhatsAppEvolutionPanel({ companyId, onActiveProviderChange }: Pr
         </p>
       ) : null}
 
-      {!isActive ? (
+      {noActiveProvider ? (
+        <p
+          className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100"
+          data-testid="whatsapp-messaging-unavailable"
+        >
+          {t("notifications.whatsapp.settings.lifecycle.messagingUnavailable", {
+            defaultValue:
+              "WhatsApp messaging is unavailable. Connect a provider, then use Switch/Activate to make it active.",
+          })}
+        </p>
+      ) : !isActive ? (
         <p className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
           {t("notifications.whatsapp.settings.evolution.metaActiveBanner")}
         </p>
-      ) : (
+      ) : isOpen ? (
         <p className="text-sm rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-900 dark:text-emerald-100">
           {t("notifications.whatsapp.settings.evolution.activeBanner")}
+        </p>
+      ) : (
+        <p
+          className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100"
+          data-testid="whatsapp-evolution-active-not-paired"
+        >
+          {t("notifications.whatsapp.settings.evolution.activeNotPairedBanner")}
         </p>
       )}
 
@@ -281,9 +331,17 @@ export function WhatsAppEvolutionPanel({ companyId, onActiveProviderChange }: Pr
             : t("notifications.whatsapp.settings.evolution.connect")}
         </Button>
         {!isActive ? (
-          <Button type="button" variant="secondary" onClick={() => void onActivate()} disabled={busy || !isOpen || featureOff}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void onActivate()}
+            disabled={busy || !isOpen || featureOff}
+            data-testid="whatsapp-evolution-switch-activate"
+          >
             <Zap className="w-4 h-4 mr-1.5" />
-            {t("notifications.whatsapp.settings.evolution.activate")}
+            {t("notifications.whatsapp.settings.evolution.activate", {
+              defaultValue: "Switch to this provider",
+            })}
           </Button>
         ) : null}
         <Button type="button" variant="outline" onClick={() => void onDisconnect()} disabled={busy || featureOff}>

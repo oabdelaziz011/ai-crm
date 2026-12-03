@@ -166,6 +166,20 @@ export function loadProjectEnv(projectRoot, options = {}) {
       "VITE_APP_ORIGIN",
       "FRONTEND_ORIGIN",
       "LOGIN_APP_URL",
+      // WhatsApp Embedded Signup / Coexistence — .env.localstack must win over a stale
+      // shell export (e.g. WHATSAPP_COEXISTENCE_ENABLED=false from a prior probe).
+      "WHATSAPP_EMBEDDED_SIGNUP_ENABLED",
+      "WHATSAPP_COEXISTENCE_ENABLED",
+      "WHATSAPP_EMBEDDED_SIGNUP_ALLOWED_COMPANY_IDS",
+      "WHATSAPP_EMBEDDED_SIGNUP_AUTO_SUBSCRIBE",
+      "WHATSAPP_EMBEDDED_SIGNUP_ALLOW_PRODUCTION_SUBSCRIBE",
+      "WHATSAPP_EMBEDDED_SIGNUP_REGISTER_PHONE",
+      "META_EMBEDDED_SIGNUP_APP_ID",
+      "META_EMBEDDED_SIGNUP_CLOUD_API_CONFIG_ID",
+      "META_EMBEDDED_SIGNUP_COEXISTENCE_CONFIG_ID",
+      "META_EMBEDDED_SIGNUP_GRAPH_VERSION",
+      "VITE_WHATSAPP_EMBEDDED_SIGNUP_ENABLED",
+      "VITE_WHATSAPP_COEXISTENCE_ENABLED",
     ]);
     for (const [key, value] of Object.entries(process.env)) {
       if (typeof value !== "string" || !value.trim()) continue;

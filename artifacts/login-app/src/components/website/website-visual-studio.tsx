@@ -9,7 +9,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { BrandIcon } from "@/components/website/website-brand-icon";
 import { WebsiteGalleryEditor } from "@/components/website/website-gallery-editor";
 import { ImageField } from "@/components/website/website-studio-controls";
-import { uploadCompanyBrandAsset } from "@/lib/company-workspace/services/company-brand-upload";
+import {
+  BrandUploadError,
+  uploadCompanyBrandAsset,
+} from "@/lib/company-workspace/services/company-brand-upload";
 import { WebsiteBuilderPreview, type WebsiteBuilderPreviewModel } from "@/components/website/website-builder-preview";
 import { WebsiteVideoPlayer } from "@/components/website/website-visitor-body";
 import { ProductFramePicker } from "@/components/website/website-product-showcase";
@@ -1448,7 +1451,13 @@ function VideoField({ companyId, locked, video, onChange }: { companyId: string;
       const uploaded = await uploadCompanyBrandAsset({ companyId, slot: "website-video", file });
       onChange({ ...video, url: uploaded.publicUrl });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("websiteBuilder.builder.frame.uploadFailed"));
+      if (err instanceof BrandUploadError) {
+        const key = `companyWorkspace.brand.uploadErrors.${err.code}` as const;
+        const translated = t(key, { defaultValue: "" });
+        setError(translated || err.message || t("websiteBuilder.builder.frame.uploadFailed"));
+      } else {
+        setError(err instanceof Error ? err.message : t("websiteBuilder.builder.frame.uploadFailed"));
+      }
     } finally {
       setUploading(false);
     }

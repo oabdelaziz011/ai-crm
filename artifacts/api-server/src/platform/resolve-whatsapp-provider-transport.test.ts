@@ -47,6 +47,26 @@ describe("resolveWhatsAppProviderTransport — fail closed on Evolution", () => 
     assert.equal(transport.provider, "meta_cloud");
   });
 
+  it("does NOT invent Meta when active provider is none", async () => {
+    let metaCreated = 0;
+    await assert.rejects(
+      () =>
+        resolveWhatsAppProviderTransport(
+          client,
+          COMPANY,
+          baseDeps({
+            getActiveWhatsAppProvider: async () => "none",
+            createMetaTransport: () => {
+              metaCreated += 1;
+              return metaTransport();
+            },
+          }),
+        ),
+      WhatsAppActiveProviderResolutionError,
+    );
+    assert.equal(metaCreated, 0);
+  });
+
   it("returns Evolution when active provider is evolution_api and credentials exist", async () => {
     const transport = await resolveWhatsAppProviderTransport(
       client,

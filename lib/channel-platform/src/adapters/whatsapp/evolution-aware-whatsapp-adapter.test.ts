@@ -120,4 +120,21 @@ describe("EvolutionAwareWhatsAppAdapter — no silent Meta fallback", () => {
     );
     assert.equal(metaCalls.length, 0);
   });
+
+  it("does not fall back to Meta when active provider is none", async () => {
+    const metaCalls: unknown[] = [];
+    const adapter = createEvolutionAwareWhatsAppAdapter({
+      meta: stubMeta(metaCalls) as never,
+      resolveActiveProvider: async () => "none",
+      resolveEvolutionCredentials: async () => null,
+    });
+    await assert.rejects(
+      () =>
+        adapter.sendOutbound(ctx, {
+          payload: { to: "201000000000", type: "text", text: { body: "hi" } },
+        }),
+      /No active WhatsApp provider/i,
+    );
+    assert.equal(metaCalls.length, 0);
+  });
 });

@@ -1,0 +1,72 @@
+{
+  "capturedAt": "2026-12-03T16:30:00.000Z",
+  "environment": "local",
+  "productionTouched": false,
+  "conversationId": "6152aafa-9d70-4602-af26-ad5c5e8cd23f",
+  "companyId": "d0000010-0001-4001-8001-000000000002",
+  "aiEmployee": {
+    "id": "8fc6601c-193d-4a51-92db-8b0cf8485d83",
+    "name": "LOCAL-E2E Sales Web Chat",
+    "model": "gpt-4o-mini",
+    "providerKey": "openai"
+  },
+  "observedTurns": [
+    {
+      "inbound": "Eh elll",
+      "runtimeExecutionId": "6f4b79b7-c677-45a5-9070-a0cbd355c600",
+      "tool": { "tool_key": "search_products", "query": "eh elll", "found": false },
+      "outbound": "ملقتش منتج بالوصف ده. ابعت اسم المنتج أو رمزه.",
+      "token_usage": { "prompt_tokens": 0, "completion_tokens": 0 },
+      "note": "Deterministic tryProductLookup treated latin noise as bare product name"
+    },
+    {
+      "inbound": "مساءً الخير",
+      "runtimeExecutionId": "fc58f9a9-e2e5-4444-8ef1-7accf6247e1e",
+      "tool": { "tool_key": "search_products", "query": "مساءً خير", "found": false },
+      "outbound": "ملقتش منتج بالوصف ده. ابعت اسم المنتج أو رمزه.",
+      "token_usage": { "prompt_tokens": 0, "completion_tokens": 0 },
+      "durationMs": 110,
+      "note": "Tanween on مساءً bypassed looksLikeCasualReply; residual tokens became product query"
+    }
+  ],
+  "rootCauses": [
+    {
+      "id": "RC1_tanween_greeting_bypass",
+      "summary": "looksLikeCasualReply and isGreetingOnlyInboundText required مساء الخير without diacritics; WhatsApp sent مساءً الخير",
+      "files": [
+        "lib/ai-execution-engine/src/runtime/tool-call-loop-service.ts (looksLikeCasualReply)",
+        "lib/channel-platform/src/services/whatsapp-deterministic-welcome.ts (isGreetingOnlyInboundText)"
+      ]
+    },
+    {
+      "id": "RC2_bare_token_product_intent",
+      "summary": "looksLikeClearProductIntent treated any 1-3 non-filler tokens as a product title, including greeting leftovers and latin gibberish",
+      "files": [
+        "lib/ai-execution-engine/src/runtime/tool-call-loop-service.ts (looksLikeClearProductIntent, tryProductLookup, formatProductFacing)"
+      ]
+    },
+    {
+      "id": "RC3_duplicate_pattern_not_same_webhook",
+      "summary": "Two different inbound messages each produced product-not-found; also concurrent Hey+Eh elll caused dual welcome (deterministic + AI). Not Meta redelivery of one wamid.",
+      "files": [
+        "lib/channel-platform/src/pipelines/inbound-message-pipeline.ts (deterministic welcome + AI path)",
+        "lib/channel-platform/src/pipelines/inbound-message-pipeline.ts (shouldSkipDuplicateInbound)"
+      ]
+    }
+  ],
+  "lifecycle": [
+    "WhatsApp webhook inbound",
+    "inbound-message-pipeline",
+    "AI employee 8fc6601c-193d-4a51-92db-8b0cf8485d83",
+    "enterprise-runtime-coordinator stages: conversation→state→intent→prompt→execution",
+    "ToolCallLoopService.tryProductLookup → search_products → formatProductFacing(specific=true)",
+    "outbound dispatcher"
+  ],
+  "fix": {
+    "stripArabicTashkeel": true,
+    "greetingPatternsAllowTrailingAlef": true,
+    "greetingTokensInProductFiller": true,
+    "latinNoiseRequiresShoppingCue": true,
+    "activeProviderUnchanged": true
+  }
+}

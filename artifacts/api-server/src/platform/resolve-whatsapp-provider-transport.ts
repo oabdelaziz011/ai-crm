@@ -78,6 +78,12 @@ export async function resolveWhatsAppProviderTransport(
   const featureEnabled = deps.isEvolutionWhatsAppEnabled();
   const active = await deps.getActiveWhatsAppProvider(client, companyId);
 
+  if (active === "none") {
+    throw new WhatsAppActiveProviderResolutionError(
+      "No active WhatsApp provider is selected for this company. Activate Evolution or Meta before sending. Message was not dispatched.",
+    );
+  }
+
   if (active !== "evolution_api") {
     return createMeta();
   }

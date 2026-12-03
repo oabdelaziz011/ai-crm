@@ -43,7 +43,9 @@ export type ChannelPlatformServicesOptions = {
   whatsAppOutboundDiagnostic?: (detail: Record<string, unknown>) => void;
   whatsAppDirectOutboundBypass?: WhatsAppDirectOutboundBypassOptions;
   /** When set, WhatsApp outbound routes to Evolution API if that provider is active. */
-  resolveWhatsAppActiveProvider?: (companyId: string) => Promise<"meta_cloud" | "evolution_api">;
+  resolveWhatsAppActiveProvider?: (
+    companyId: string,
+  ) => Promise<"meta_cloud" | "evolution_api" | "none">;
   resolveEvolutionWhatsAppCredentials?: (
     companyId: string,
   ) => Promise<EvolutionOutboundCredentials | null>;

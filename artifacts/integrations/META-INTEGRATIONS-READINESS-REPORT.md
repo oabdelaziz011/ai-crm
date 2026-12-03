@@ -1,6 +1,7 @@
 # ValueOR — Meta Integrations Readiness Report
 
 **Branch:** `feat/meta-integrations-readiness`  
+**HEAD:** `b774d2eec8e5d425700381643d0b08b065575b0b`  
 **Report date:** 2026-12-03  
 **Scope:** Local implementation + evidence only. No Production deploy, no Meta Business settings changes, no Production migrations.
 
@@ -11,10 +12,12 @@
 | Area | Status |
 |---|---|
 | WhatsApp Meta approval (live Meta dashboard) | **BLOCKED** |
-| Production Meta App ID discovery | **BLOCKED** (UNKNOWN) |
+| Production / published Meta App ID | **CONFIRMED** `1400885884891475` (owner Published) — **App Mode still UNVERIFIED** |
+| Meta Coexistence DEMO activation (local) | **CODE READY — OWNER ACTION REQUIRED** — see `META-COEXISTENCE-READINESS.md` |
 | Instagram App Review | **NOT SUBMITTED** (package prepared) |
 | Messenger App Review | **NOT SUBMITTED** (package prepared) |
-| Silent Meta fallback when Evolution active | **PASS** (mocked) |
+| Silent Meta fallback when Evolution active | **PASS** (mocked) — shared resolver + WhatsApp routes + login-app queue fallback (C1/H1) |
+| Provider RPC soft-default to Meta | **PASS** (mocked) — throws `WhatsAppActiveProviderResolutionError` |
 | Evolution QR lifecycle (create/QR/refresh; no phone scan) | **PASS** (real Evolution API) |
 | Evolution pairing → Connected | **BLOCKED** (requires physical WhatsApp scan — not claimed) |
 | Provider switching / credential independence | **PASS** (mocked) |
@@ -120,7 +123,12 @@ Automated OAuth tests: **PASS** (mocked) — same evidence file.
 | Disconnect Evolution does not clear Meta credential flag | Mocked | **PASS** | same |
 | `EvolutionWhatsAppActiveProviderError` ≠ rejected (queue retryable) | Mocked | **PASS** | transport tests |
 
-**Code change:** [`resolve-whatsapp-provider-transport.ts`](../api-server/src/platform/resolve-whatsapp-provider-transport.ts) fail-closed; UI banner when Evolution active but unpaired.
+**Code changes (fail-closed):**
+- [`resolve-whatsapp-provider-transport.ts`](../api-server/src/platform/resolve-whatsapp-provider-transport.ts) — Evolution incomplete → typed error, never Meta.
+- [`whatsapp.ts`](../api-server/src/routes/whatsapp.ts) — `resolveWhatsAppTransport` uses shared resolver (C1; no silent Meta).
+- [`evolution-whatsapp-service.ts`](../api-server/src/services/evolution-whatsapp/evolution-whatsapp-service.ts) — RPC failure → `WhatsAppActiveProviderResolutionError` (H1).
+- Login-app [`resolve-company-whatsapp-transport.ts`](../../login-app/src/lib/whatsapp/resolve-company-whatsapp-transport.ts) — queue fallback mirrors fail-closed.
+- UI banner when Evolution active but unpaired (`whatsapp-evolution-panel.tsx`).
 
 ---
 
@@ -170,7 +178,11 @@ Automated OAuth tests: **PASS** (mocked) — same evidence file.
 | Evolution client + inbound parse | Mocked | included in evo regression | `evidence/evolution-webhook-client-regression.txt` |
 | Channel platform | Mocked | **566/566 PASS** | `evidence/channel-platform-regression.txt` |
 | IG/Messenger OAuth + IG health | Mocked | **39/39 PASS** | `evidence/meta-ig-messenger-oauth-regression.txt` |
-| Real Evolution create/QR/refresh/delete | Real | **PASS** | `evidence/evolution-real-qr-lifecycle.json` |
+| Real Evolution create/QR/refresh/delete | Real | **PASS** | `evidence/evolution-real-qr-lifecycle.json` (re-verified 2026-12-02T23:56Z, instance `valueor-meta-audit-5085`) |
+| Plan re-verify: transport fail-closed | Mocked | **10/10 PASS** | `evidence/plan-reverify-api-server.txt` |
+| Plan re-verify: lifecycle + RPC H1 | Mocked | **7/7 PASS** | `evidence/plan-reverify-lifecycle.txt` |
+| Plan re-verify: EvolutionAware adapter | Mocked | **5/5 PASS** | `evidence/plan-reverify-adapter.txt` |
+| Plan re-verify: login-app transport | Mocked | **4/4 PASS** | `evidence/plan-reverify-login-transport.txt` |
 
 ---
 

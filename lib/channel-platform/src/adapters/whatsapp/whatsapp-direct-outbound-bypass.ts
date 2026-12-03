@@ -4,9 +4,18 @@ import { resolveWhatsAppRuntimeConfiguration } from "./whatsapp-canonical-creden
 import type { WhatsAppCredentialsLoader } from "./whatsapp-canonical-credentials.js";
 import type { WhatsAppSendMessagePayload } from "./whatsapp-types.js";
 
+export type WhatsAppDirectOutboundActiveProvider = "meta_cloud" | "evolution_api" | "none";
+
 export type WhatsAppDirectOutboundBypassOptions = {
   enabled: boolean;
   credentialsLoader: WhatsAppCredentialsLoader;
+  /**
+   * Required for any enabled bypass. Direct Meta Graph sends are only allowed when
+   * the company active provider is explicitly `meta_cloud`.
+   */
+  resolveActiveProvider: (
+    companyId: string,
+  ) => Promise<WhatsAppDirectOutboundActiveProvider>;
   onResponse?: (detail: Record<string, unknown>) => void;
 };
 
@@ -53,10 +62,27 @@ export function assertWhatsAppDirectOutboundBypassPayload(
   }
 }
 
+/**
+ * Lifecycle gate: direct Meta Graph bypass must never send when Meta is not active.
+ * Covers `none`, Evolution, and any unexpected provider value.
+ */
+export function assertWhatsAppDirectOutboundBypassActiveProvider(
+  activeProvider: WhatsAppDirectOutboundActiveProvider,
+): void {
+  if (activeProvider !== "meta_cloud") {
+    throw new Error(
+      `WHATSAPP_DIRECT_OUTBOUND_BYPASS refused: active WhatsApp provider is "${activeProvider}", not meta_cloud. Message was not sent via Meta.`,
+    );
+  }
+}
+
 export async function sendWhatsAppDirectOutboundBypass(input: {
   companyId: string;
   companyChannelConfiguration: Record<string, unknown>;
   credentialsLoader: WhatsAppCredentialsLoader;
+  resolveActiveProvider: (
+    companyId: string,
+  ) => Promise<WhatsAppDirectOutboundActiveProvider>;
 }): Promise<Record<string, unknown>> {
   if (!isWhatsAppDirectOutboundBypassAllowed()) {
     throw new Error(
@@ -64,6 +90,9 @@ export async function sendWhatsAppDirectOutboundBypass(input: {
     );
   }
   assertWhatsAppDirectOutboundBypassPayload(WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD);
+
+  const activeProvider = await input.resolveActiveProvider(input.companyId);
+  assertWhatsAppDirectOutboundBypassActiveProvider(activeProvider);
 
   const channelReferences = parseWhatsAppChannelReferences(input.companyChannelConfiguration);
   const runtimeConfig = await resolveWhatsAppRuntimeConfiguration(

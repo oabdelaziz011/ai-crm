@@ -97,6 +97,38 @@ export async function activateEvolutionWhatsApp(
 
 export async function activateMetaWhatsAppProvider(
   companyId: string,
-): Promise<{ activeProvider: ActiveWhatsAppProvider }> {
+): Promise<{ activeProvider: ActiveWhatsAppProvider; messagingAvailable?: boolean }> {
   return evolutionApi("POST", "/whatsapp/evolution/deactivate", { companyId });
+}
+
+export type WhatsAppProviderManagerSnapshot = {
+  companyId: string;
+  activeProvider: ActiveWhatsAppProvider;
+  messagingAvailable: boolean;
+  methods: Array<{
+    method: "evolution_qr" | "meta_cloud_api" | "meta_coexistence";
+    status: string;
+    ready: boolean;
+    phoneNumber: string | null;
+    detail: string | null;
+  }>;
+};
+
+export async function getWhatsAppProviderManagerStatus(
+  companyId: string,
+): Promise<WhatsAppProviderManagerSnapshot> {
+  return evolutionApi(
+    "GET",
+    `/whatsapp/evolution/provider-manager/status?companyId=${encodeURIComponent(companyId)}`,
+  );
+}
+
+export async function activateWhatsAppProviderManager(
+  companyId: string,
+  target: "meta_cloud" | "evolution_api",
+): Promise<WhatsAppProviderManagerSnapshot> {
+  return evolutionApi("POST", "/whatsapp/evolution/provider-manager/activate", {
+    companyId,
+    target,
+  });
 }

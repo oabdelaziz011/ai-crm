@@ -1564,52 +1564,69 @@ export class InboundMessagePipeline {
         this.whatsAppDirectOutboundBypass?.enabled &&
         isWhatsAppDirectOutboundBypassAllowed() &&
         request.channelKey === "whatsapp" &&
-        this.whatsAppDirectOutboundBypass.credentialsLoader
+        this.whatsAppDirectOutboundBypass.credentialsLoader &&
+        this.whatsAppDirectOutboundBypass.resolveActiveProvider
       ) {
-        request.trace?.step("webhook.diag", {
-          stage: "whatsapp.direct_outbound_bypass.start",
-          payload: WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD,
-          note: "Automation/workflow outbound bypassed — sending via WhatsAppApiClient.sendMessage()",
-        });
+        const activeProvider = await this.whatsAppDirectOutboundBypass.resolveActiveProvider(
+          request.companyId,
+        );
+        // Lifecycle gate: never Meta-Graph-bypass when Meta is not the active provider
+        // (covers active_provider = none and Evolution). Fall through to normal inbound.
+        if (activeProvider !== "meta_cloud") {
+          request.trace?.step("webhook.diag", {
+            stage: "whatsapp.direct_outbound_bypass.skipped_not_meta_active",
+            activeProvider,
+            note: "Direct Meta bypass refused — active provider is not meta_cloud; continuing normal inbound",
+          });
+        } else {
+          request.trace?.step("webhook.diag", {
+            stage: "whatsapp.direct_outbound_bypass.start",
+            payload: WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD,
+            activeProvider,
+            note: "Dev-only Meta bypass — sending via WhatsAppApiClient.sendMessage() after active_provider=meta_cloud gate",
+          });
 
-        const graphApiResponseBody = await sendWhatsAppDirectOutboundBypass({
-          companyId: request.companyId,
-          companyChannelConfiguration: companyChannel.configuration,
-          credentialsLoader: this.whatsAppDirectOutboundBypass.credentialsLoader,
-        });
+          const graphApiResponseBody = await sendWhatsAppDirectOutboundBypass({
+            companyId: request.companyId,
+            companyChannelConfiguration: companyChannel.configuration,
+            credentialsLoader: this.whatsAppDirectOutboundBypass.credentialsLoader,
+            resolveActiveProvider: this.whatsAppDirectOutboundBypass.resolveActiveProvider,
+          });
 
-        this.whatsAppDirectOutboundBypass.onResponse?.({
-          graphApiResponseBody,
-          payload: WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD,
-        });
+          this.whatsAppDirectOutboundBypass.onResponse?.({
+            graphApiResponseBody,
+            payload: WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD,
+            activeProvider,
+          });
 
-        request.trace?.step("webhook.diag", {
-          stage: "whatsapp.direct_outbound_bypass.response",
-          graphApiResponseBody,
-        });
+          request.trace?.step("webhook.diag", {
+            stage: "whatsapp.direct_outbound_bypass.response",
+            graphApiResponseBody,
+          });
 
-        await this.inboundRepository.updateEvent({
-          inboundEventId: inboundEvent.id,
-          processingStatus: "processed",
-          conversationId: session.conversation_id,
-          channelSessionId: session.id,
-          incomingMessageId,
-          processedAt: new Date().toISOString(),
-        });
+          await this.inboundRepository.updateEvent({
+            inboundEventId: inboundEvent.id,
+            processingStatus: "processed",
+            conversationId: session.conversation_id,
+            channelSessionId: session.id,
+            incomingMessageId,
+            processedAt: new Date().toISOString(),
+          });
 
-        return {
-          inboundEventId: inboundEvent.id,
-          conversationId: session.conversation_id,
-          channelSessionId: session.id,
-          incomingMessageId: incomingMessageId ?? "",
-          responseContent:
-            WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD.type === "text"
-              ? WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD.text.body
-              : undefined,
-          emailRoutingClassification,
-          emailRoutingDecision,
-          emailRoutingTicket,
-        };
+          return {
+            inboundEventId: inboundEvent.id,
+            conversationId: session.conversation_id,
+            channelSessionId: session.id,
+            incomingMessageId: incomingMessageId ?? "",
+            responseContent:
+              WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD.type === "text"
+                ? WHATSAPP_DIRECT_OUTBOUND_BYPASS_PAYLOAD.text.body
+                : undefined,
+            emailRoutingClassification,
+            emailRoutingDecision,
+            emailRoutingTicket,
+          };
+        }
       }
 
       let runtimeExecutionId: string | undefined;

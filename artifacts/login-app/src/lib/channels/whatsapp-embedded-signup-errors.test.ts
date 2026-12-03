@@ -31,4 +31,16 @@ describe("whatsapp-embedded-signup-errors", () => {
     assert.equal(presentation.titleKey, "failed");
     assert.equal(presentation.fallbackDescription, "opaque upstream");
   });
+
+  it("maps local API rate-limit codes to rateLimited", () => {
+    assert.equal(
+      resolveEmbeddedSignupErrorPresentation({ code: "auth_rate_limit_exceeded" }).descriptionKey,
+      "rateLimited",
+    );
+    assert.equal(
+      resolveEmbeddedSignupErrorPresentation({ code: "provider_rate_limit_exceeded" })
+        .descriptionKey,
+      "rateLimited",
+    );
+  });
 });

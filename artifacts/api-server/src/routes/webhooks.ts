@@ -609,6 +609,69 @@ async function processWhatsAppWebhookPost(
     routingSource: routing.source,
   });
 
+  // Gate Meta inbound on active provider — mirror Evolution's evolution_not_active.
+  // Fail closed when Supabase env is missing (never skip the lifecycle gate).
+  try {
+    const { getActiveWhatsAppProvider } = await import(
+      "../services/evolution-whatsapp/evolution-whatsapp-service.js"
+    );
+    const { evaluateWhatsAppInboundActiveProviderGate } = await import(
+      "../services/whatsapp-provider-manager/whatsapp-inbound-active-provider-gate.js"
+    );
+    const { createClient } = await import("@supabase/supabase-js");
+    const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) {
+      diag("post.early_return", {
+        httpStatus: 503,
+        reason: "whatsapp_active_provider_resolution_failed",
+        companyId: channel.companyId,
+        detail: "supabase_unavailable_for_active_provider_gate",
+      });
+      res.status(503).json({
+        error: "whatsapp_active_provider_resolution_failed",
+        message: "Unable to resolve active WhatsApp provider (Supabase unavailable).",
+      });
+      return;
+    }
+    const providerClient = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const active = await getActiveWhatsAppProvider(providerClient, channel.companyId);
+    const gate = evaluateWhatsAppInboundActiveProviderGate({
+      channel: "meta",
+      activeProvider: active,
+    });
+    if (gate.action === "ignore") {
+      diag("post.early_return", {
+        httpStatus: gate.httpStatus,
+        reason: gate.body.ignored,
+        companyId: channel.companyId,
+        activeProvider: active,
+      });
+      trace.step("webhook.meta_not_active", {
+        companyId: channel.companyId,
+        activeProvider: active,
+      });
+      res.status(gate.httpStatus).json(gate.body);
+      return;
+    }
+  } catch (providerGateError) {
+    diag("post.provider_gate_error", {
+      message:
+        providerGateError instanceof Error ? providerGateError.message : String(providerGateError),
+    });
+    // Fail closed for Meta inbound when provider resolution is broken.
+    res.status(503).json({
+      error: "whatsapp_active_provider_resolution_failed",
+      message:
+        providerGateError instanceof Error
+          ? providerGateError.message
+          : "Unable to resolve active WhatsApp provider",
+    });
+    return;
+  }
+
   const credentialsStartedAt = Date.now();
   const channelCredentials = await credentialsLoader.loadByCompanyId(channel.companyId);
   perf?.mark("Database writes: load WhatsApp credentials", Date.now() - credentialsStartedAt, {
@@ -854,27 +917,6 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    let active: "meta_cloud" | "evolution_api";
-    try {
-      active = await getActiveWhatsAppProvider(client, companyId);
-    } catch (providerResolutionError) {
-      const { WhatsAppActiveProviderResolutionError } = await import(
-        "../services/evolution-whatsapp/evolution-whatsapp-service.js"
-      );
-      if (providerResolutionError instanceof WhatsAppActiveProviderResolutionError) {
-        res.status(503).json({
-          error: providerResolutionError.code,
-          message: providerResolutionError.message,
-        });
-        return;
-      }
-      throw providerResolutionError;
-    }
-    if (active !== "evolution_api") {
-      res.status(202).json({ ok: true, ignored: "evolution_not_active" });
-      return;
-    }
-
     const rawBody = readRawBody(req);
     let payload: Record<string, unknown> = {};
     try {
@@ -888,6 +930,8 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
 
     const settings = await loadEvolutionSettings(client, companyId);
     const connection = isEvolutionConnectionUpdate(payload);
+    // Connection/QR lifecycle updates are allowed even when Evolution is not active
+    // so Connect can complete without auto-activating.
     if (connection.state) {
       const data = payload.data && typeof payload.data === "object" ? (payload.data as Record<string, unknown>) : {};
       const wuid = String(data.wuid ?? data.ownerJid ?? data.owner ?? "").trim();
@@ -919,6 +963,34 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
         }
       }
       res.status(200).json({ ok: true, connectionState: connection.state });
+      return;
+    }
+
+    let active: "meta_cloud" | "evolution_api" | "none";
+    try {
+      active = await getActiveWhatsAppProvider(client, companyId);
+    } catch (providerResolutionError) {
+      const { WhatsAppActiveProviderResolutionError } = await import(
+        "../services/evolution-whatsapp/evolution-whatsapp-service.js"
+      );
+      if (providerResolutionError instanceof WhatsAppActiveProviderResolutionError) {
+        res.status(503).json({
+          error: providerResolutionError.code,
+          message: providerResolutionError.message,
+        });
+        return;
+      }
+      throw providerResolutionError;
+    }
+    const { evaluateWhatsAppInboundActiveProviderGate } = await import(
+      "../services/whatsapp-provider-manager/whatsapp-inbound-active-provider-gate.js"
+    );
+    const evolutionGate = evaluateWhatsAppInboundActiveProviderGate({
+      channel: "evolution",
+      activeProvider: active,
+    });
+    if (evolutionGate.action === "ignore") {
+      res.status(evolutionGate.httpStatus).json(evolutionGate.body);
       return;
     }
 

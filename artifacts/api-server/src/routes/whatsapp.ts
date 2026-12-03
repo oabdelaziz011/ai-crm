@@ -692,6 +692,24 @@ router.post("/whatsapp/disconnect", async (req, res, next) => {
       },
       client,
     );
+    // Clear Meta from the routing selector when it was active — do not leave
+    // outbound resolving to Meta after credentials are wiped.
+    try {
+      const {
+        getActiveWhatsAppProvider,
+        setActiveWhatsAppProvider,
+      } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
+      const active = await getActiveWhatsAppProvider(client, companyId);
+      if (active === "meta_cloud") {
+        await setActiveWhatsAppProvider(client, companyId, "none");
+      }
+    } catch (clearActiveError) {
+      console.warn("[whatsapp.lifecycle.disconnect] clear active_provider failed", {
+        companyId,
+        error:
+          clearActiveError instanceof Error ? clearActiveError.message : String(clearActiveError),
+      });
+    }
     console.info("[whatsapp.lifecycle.disconnect]", {
       companyId: result.companyId ?? companyId,
       phoneNumberId: result.phoneNumberId,

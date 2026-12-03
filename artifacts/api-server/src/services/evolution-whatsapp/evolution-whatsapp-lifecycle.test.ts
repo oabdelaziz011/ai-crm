@@ -17,7 +17,7 @@ import {
 
 type Store = {
   settings: EvolutionWhatsAppSettingsRow | null;
-  activeProvider: "meta_cloud" | "evolution_api";
+  activeProvider: "meta_cloud" | "evolution_api" | "none";
   metaCredentialsIntact: boolean;
   channelId: string;
 };
@@ -167,7 +167,11 @@ function createFakeClient(store: Store): SupabaseClient {
       }
       if (name === "set_company_whatsapp_active_provider") {
         store.activeProvider =
-          args.p_provider === "evolution_api" ? "evolution_api" : "meta_cloud";
+          args.p_provider === "evolution_api"
+            ? "evolution_api"
+            : args.p_provider === "none"
+              ? "none"
+              : "meta_cloud";
         return { data: store.activeProvider, error: null };
       }
       return { data: null, error: { message: `unexpected rpc ${name}` } };
@@ -232,7 +236,9 @@ describe("Evolution WhatsApp QR lifecycle (mocked)", () => {
     assert.equal(result.connectionState, "connecting");
     assert.ok(result.qrcodeBase64);
     assert.notEqual(result.connectionState, "open");
-    assert.equal(result.activeProvider, "evolution_api");
+    // Connect/QR must not auto-activate Evolution.
+    assert.equal(result.activeProvider, "meta_cloud");
+    assert.equal(store.activeProvider, "meta_cloud");
     assert.equal(store.metaCredentialsIntact, true);
   });
 
@@ -295,7 +301,8 @@ describe("Evolution WhatsApp QR lifecycle (mocked)", () => {
     assert.equal(store.settings?.enabled, false);
     assert.equal(store.settings?.instanceName, "evo-company");
     assert.equal(store.metaCredentialsIntact, true);
-    assert.equal(store.activeProvider, "evolution_api");
+    // Disconnecting the active Evolution provider clears the routing selector.
+    assert.equal(store.activeProvider, "none");
   });
 
   it("switching active provider Meta↔Evolution does not clear Evolution instance name", async () => {

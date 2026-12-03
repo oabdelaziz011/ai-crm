@@ -975,15 +975,21 @@ function indexOfFirstSlotPickMessage(userMessages: string[]): number {
   return -1;
 }
 
+/** Strip Arabic tashkeel/tanween so "مساءً الخير" matches greeting gates. */
+function stripArabicTashkeel(value: string): string {
+  return value.replace(/[\u064B-\u065F\u0670]/gu, "");
+}
+
 function looksLikeCasualReply(value: string): boolean {
-  const trimmed = value
+  const trimmed = stripArabicTashkeel(value)
     .trim()
     .replace(/[!.,،?؟…]+$/gu, "")
     .trim();
   if (!trimmed) return false;
   // Greetings / acknowledgements / short compliments — never a catalog or booking turn.
   // "انت ذكي ؟" must not sticky-search the last offered SKU.
-  return /^(?:هاي|هااي|هلا|أهل[اً]|اهلا|مرحبا|مرحبًا|hi|hello|hey|yes|ok|okay|أ?يوه|ايوه|تمام|ماشي|thanks|thank you|شكرا|شكرًا|شكراً|متشكر|تسلم|سلام|السلام عليكم|(?:صباح|مساء)\s*(?:الخير|النور|الفل|الورد)|ازيك|إزيك|ازيّك|إزيّك|عامل(?:ة)?\s+ايه|كيفك|كيف حالك|اخبارك|أخبارك|(?:انت|أنت|انتي|أنتي)?\s*ذكي(?:ة)?|(?:انت|أنت)?\s*(?:جامد|عظيم|تحفة|حلو|شاطر)|برافو|bravo|smart(?:\s+one)?|you(?:'re|\s+are)\s+smart|good\s+job|well\s+done)(?:\s+يا\s+\S+)?$/iu.test(
+  // Diacritics are stripped first so WhatsApp "مساءً الخير" / "صباحًا الخير" stay casual.
+  return /^(?:هاي|هااي|هلا|أهل[اًا]?|اهلا|مرحبا|مرحباً?|hi|hello|hey|yes|ok|okay|أ?يوه|ايوه|تمام|ماشي|thanks|thank you|شكرا|شكراً?|متشكر|تسلم|سلام|السلام عليكم|(?:صباح|مساء)ا?\s*(?:الخير|النور|الفل|الورد)|ازيك|إزيك|عامل(?:ة)?\s+ايه|كيفك|كيف حالك|اخبارك|أخبارك|(?:انت|أنت|انتي|أنتي)?\s*ذكي(?:ة)?|(?:انت|أنت)?\s*(?:جامد|عظيم|تحفة|حلو|شاطر)|برافو|bravo|smart(?:\s+one)?|you(?:'re|\s+are)\s+smart|good\s+job|well\s+done)(?:\s+يا\s+\S+)?$/iu.test(
     trimmed,
   );
 }
@@ -10137,6 +10143,22 @@ const PRODUCT_FILLER = new Set([
   "asked",
   "ask",
   "asking",
+  // Arabic greeting leftovers after diacritic/article strip ("مساءً الخير" → مساء/خير).
+  "مساء",
+  "صباح",
+  "خير",
+  "نور",
+  "فل",
+  "ورد",
+  "السلام",
+  "سلام",
+  "عليكم",
+  "عليك",
+  "ورحمة",
+  "وبركاته",
+  "اهلا",
+  "أهلا",
+  "مرحبا",
   "تساعدني",
   "ساعدني",
   "او",
@@ -10376,7 +10398,11 @@ const PRODUCT_LOOKUP_LIMIT = 5;
 const PRODUCT_DETAIL_BATCH_LIMIT = 5;
 
 function arabicWordKey(word: string): string {
-  return word.toLocaleLowerCase().replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
+  return stripArabicTashkeel(word)
+    .toLocaleLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه");
 }
 
 function looksLikeCompanyPolicyQuestion(value: string): boolean {
@@ -10455,6 +10481,9 @@ function looksLikeClearProductIntent(
   if (tokens.every((token) => PRODUCT_FILLER.has(arabicWordKey(token)))) return false;
   // Pronoun / "who/what are you" shells after filler strip must not open catalog search.
   if (/^(?:انت|أنت|انتي|أنتي|مين|منو|who|what)(?:\s+\S+){0,2}$/iu.test(trimmed)) return false;
+  // Latin chat noise ("eh elll") without a shopping cue must clarify — not search_products.
+  const hasArabic = /[\u0600-\u06FF]/.test(query);
+  if (!hasArabic && !PRODUCT_SHOPPING_CUE.test(trimmed)) return false;
   return true;
 }
 

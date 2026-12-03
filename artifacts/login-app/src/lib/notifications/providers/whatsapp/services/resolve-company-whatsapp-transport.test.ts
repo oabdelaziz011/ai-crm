@@ -104,4 +104,43 @@ describe("resolveCompanyWhatsAppTransport — login-app fail closed", () => {
     );
     assert.equal(metaCreated, 0);
   });
+
+  it("active_provider = none blocks createProvider — no Meta invent / no Evolution", async () => {
+    let metaCreated = 0;
+    let evoCreated = 0;
+    await assert.rejects(
+      () =>
+        resolveCompanyWhatsAppTransport(clientWith("none", null), COMPANY, {
+          env: { EVOLUTION_WHATSAPP_ENABLED: "true", EVOLUTION_API_KEY: "k" } as NodeJS.ProcessEnv,
+          createMetaTransport: () => {
+            metaCreated += 1;
+            return meta();
+          },
+          createEvolutionTransport: () => {
+            evoCreated += 1;
+            return evo();
+          },
+        }),
+      (error: unknown) =>
+        error instanceof CompanyWhatsAppProviderResolutionError &&
+        /No active WhatsApp provider/i.test(error.message),
+    );
+    assert.equal(metaCreated, 0);
+    assert.equal(evoCreated, 0);
+  });
+
+  it("null RPC active provider is treated as none — createProvider fail-closed", async () => {
+    let metaCreated = 0;
+    await assert.rejects(
+      () =>
+        resolveCompanyWhatsAppTransport(clientWith(null, null), COMPANY, {
+          createMetaTransport: () => {
+            metaCreated += 1;
+            return meta();
+          },
+        }),
+      CompanyWhatsAppProviderResolutionError,
+    );
+    assert.equal(metaCreated, 0);
+  });
 });

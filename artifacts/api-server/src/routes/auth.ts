@@ -11,9 +11,13 @@ import {
   GetMeResponse,
 } from "@workspace/api-zod";
 import { authRateLimiter } from "../middleware/rate-limit.js";
+import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 
 const router: IRouter = Router();
 
+// Root-mounted: confine BEFORE the limiter so WhatsApp/Meta/status traffic does not
+// burn the auth budget and return auth_rate_limit_exceeded on unrelated routes.
+router.use(confineToPathPrefixes("/auth"));
 router.use(authRateLimiter);
 
 router.post("/auth/register", async (req, res): Promise<void> => {

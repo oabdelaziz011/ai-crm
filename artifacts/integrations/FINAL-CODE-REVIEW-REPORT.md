@@ -102,6 +102,8 @@ See prior section in commit `39493644` report body (Procedures A–E). Still req
 
 **Code merge readiness:** C1 and H1 are resolved with tests. Branch may proceed to PR/CI when product accepts remaining Medium items and real-device evidence plan.
 
-**Production enablement:** still blocked on Meta owner evidence, App Review, Production App ID, physical QR validation, and Contabo egress gate — independent of this code fix.
+**Production enablement:** still blocked on Meta owner evidence, App Review, App Mode proof, physical Meta Coexistence QR validation, and Contabo egress gate — independent of this code fix.
+
+**Coexistence DEMO activation (2026-12-03):** Local `.env.localstack` prepared for DEMO company only; session smoke PASS (`featureType=whatsapp_business_app_onboarding`, config `1643157670017785`). Verdict remains **CODE READY — OWNER ACTION REQUIRED** — not fully connected. See `META-COEXISTENCE-READINESS.md` / `META-COEXISTENCE-OWNER-ACTIONS.md`. Evolution active provider unchanged.
 
 **Do not merge/deploy from this review alone without normal PR workflow.**

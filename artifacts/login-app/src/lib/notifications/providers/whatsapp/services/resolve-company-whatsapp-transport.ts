@@ -3,7 +3,7 @@ import { MetaWhatsAppTransport } from "@/lib/notifications/providers/whatsapp/ad
 import { EvolutionWhatsAppTransport } from "@/lib/notifications/providers/whatsapp/adapter/evolution-whatsapp-transport";
 import type { WhatsAppTransport } from "@/lib/notifications/providers/whatsapp/types/whatsapp-types";
 
-export type ActiveWhatsAppProvider = "meta_cloud" | "evolution_api";
+export type ActiveWhatsAppProvider = "meta_cloud" | "evolution_api" | "none";
 
 /** Mirrors api-server fail-closed errors — no Meta silent fallback. */
 export class CompanyWhatsAppProviderResolutionError extends Error {
@@ -80,7 +80,18 @@ export async function resolveCompanyWhatsAppTransport(
   }
 
   const active: ActiveWhatsAppProvider =
-    data === "evolution_api" ? "evolution_api" : "meta_cloud";
+    data === "evolution_api"
+      ? "evolution_api"
+      : data === "meta_cloud"
+        ? "meta_cloud"
+        : "none";
+
+  if (active === "none") {
+    throw new CompanyWhatsAppProviderResolutionError(
+      "No active WhatsApp provider is selected for this company. Activate Evolution or Meta before sending. Message was not dispatched.",
+      "WHATSAPP_ACTIVE_PROVIDER_RESOLUTION_FAILED",
+    );
+  }
 
   if (active !== "evolution_api") {
     return createMeta();

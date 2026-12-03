@@ -19,7 +19,7 @@ export type EvolutionOutboundCredentials = {
 
 export type EvolutionAwareWhatsAppAdapterOptions = {
   meta: WhatsAppCloudAdapter;
-  resolveActiveProvider: (companyId: string) => Promise<"meta_cloud" | "evolution_api">;
+  resolveActiveProvider: (companyId: string) => Promise<"meta_cloud" | "evolution_api" | "none">;
   resolveEvolutionCredentials: (companyId: string) => Promise<EvolutionOutboundCredentials | null>;
   fetchFn?: typeof fetch;
 };
@@ -64,6 +64,11 @@ export class EvolutionAwareWhatsAppAdapter implements ChannelAdapterPort {
   ): Promise<ChannelAdapterSendResult> {
     const companyId = ctx.companyChannel.companyId;
     const active = await this.options.resolveActiveProvider(companyId);
+    if (active === "none") {
+      throw new ValidationError(
+        "No active WhatsApp provider is selected for this company. Activate Evolution or Meta before sending. Message was not sent.",
+      );
+    }
     if (active !== "evolution_api") {
       return this.options.meta.sendOutbound(ctx, formattedPayload);
     }

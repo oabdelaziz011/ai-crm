@@ -3,6 +3,7 @@
  * Syncs login-app/.env.local from `.env.localstack` in local mode — never production root `.env`.
  */
 import { writeFileSync, existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { spawn, spawnSync } from "node:child_process";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,10 @@ import { resolveLocalBrowserApiOrigin } from "../../../scripts/lib/local-integra
 const loginAppRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const projectRoot = resolve(loginAppRoot, "../..");
 const envLocalPath = resolve(loginAppRoot, ".env.local");
+const httpOrigin = "http://localhost:5180";
+/** Meta Allowed Domains often store https://localhost/ (no port). Default HTTPS binds :443. */
+const DEFAULT_HTTPS_PORT = 443;
+const FALLBACK_HTTPS_PORT = 5180;
 
 function parseEnvFile(filePath) {
   const env = {};
@@ -34,8 +39,73 @@ function parseEnvFile(filePath) {
   return env;
 }
 
+function envFlagTrue(raw) {
+  const v = String(raw ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes" || v === "on";
+}
+
+function argvFlagValue(flag) {
+  const idx = process.argv.indexOf(flag);
+  if (idx < 0) return null;
+  const next = process.argv[idx + 1];
+  if (!next || next.startsWith("-")) return null;
+  return next;
+}
+
+function buildHttpsOrigin(port) {
+  return port === 443 ? "https://localhost" : `https://localhost:${port}`;
+}
+
+function canBindPort(port) {
+  return new Promise((resolvePromise) => {
+    const server = createServer();
+    server.unref();
+    server.once("error", () => resolvePromise(false));
+    server.listen(port, "127.0.0.1", () => {
+      server.close(() => resolvePromise(true));
+    });
+  });
+}
+
+const wantsHttps =
+  process.argv.includes("--https") ||
+  process.argv.includes("--https-5180") ||
+  envFlagTrue(process.env.LOGIN_APP_DEV_HTTPS) ||
+  envFlagTrue(process.env.VITE_DEV_HTTPS);
+
+const httpsPortFromArgs = process.argv.includes("--https-5180")
+  ? FALLBACK_HTTPS_PORT
+  : Number(argvFlagValue("--port") || process.env.LOGIN_APP_HTTPS_PORT || process.env.VITE_DEV_PORT || DEFAULT_HTTPS_PORT);
+
+const httpsPort = Number.isFinite(httpsPortFromArgs) && httpsPortFromArgs > 0
+  ? httpsPortFromArgs
+  : DEFAULT_HTTPS_PORT;
+const httpsOrigin = buildHttpsOrigin(httpsPort);
+const vitePort = wantsHttps ? httpsPort : Number(process.env.VITE_DEV_PORT || process.env.FRONTEND_PORT || 5180);
+
 const mode = resolveValueorEnv(process.env.VALUEOR_ENV || VALUEOR_ENV_LOCAL);
 process.env.VALUEOR_ENV = mode;
+
+if (wantsHttps) {
+  const ensureCerts = spawnSync(
+    process.execPath,
+    [resolve(loginAppRoot, "scripts/ensure-local-https-certs.mjs")],
+    { cwd: loginAppRoot, encoding: "utf8", stdio: "inherit" },
+  );
+  if (ensureCerts.status !== 0) {
+    process.exit(ensureCerts.status ?? 1);
+  }
+
+  const free = await canBindPort(httpsPort);
+  if (!free) {
+    console.error(
+      `Refusing to start HTTPS login-app: port ${httpsPort} is already in use.`,
+    );
+    console.error("No process was stopped. Free the port or use the 5180 fallback:");
+    console.error("  pnpm --dir artifacts/login-app run dev:https:5180");
+    process.exit(1);
+  }
+}
 
 if (mode === VALUEOR_ENV_LOCAL) {
   const ensure = spawnSync(
@@ -63,10 +133,11 @@ const viteEnv = {
     mode === VALUEOR_ENV_LOCAL
       ? resolveLocalBrowserApiOrigin(source.VITE_API_SERVER_URL)
       : source.VITE_API_SERVER_URL || undefined,
-  VITE_APP_ORIGIN:
-    source.VITE_APP_ORIGIN ||
-    (mode === VALUEOR_ENV_LOCAL ? "http://localhost:5180" : source.FRONTEND_ORIGIN) ||
-    "http://localhost:5180",
+  VITE_APP_ORIGIN: wantsHttps
+    ? httpsOrigin
+    : source.VITE_APP_ORIGIN ||
+      (mode === VALUEOR_ENV_LOCAL ? httpOrigin : source.FRONTEND_ORIGIN) ||
+      httpOrigin,
   // Optional local-only feature flags (never force-enable in production mode).
   ...(source.VITE_VALUEOR_PRODUCT_ALIAS_GENERATION
     ? { VITE_VALUEOR_PRODUCT_ALIAS_GENERATION: source.VITE_VALUEOR_PRODUCT_ALIAS_GENERATION }
@@ -121,13 +192,53 @@ writeFileSync(
   "utf8",
 );
 
-const childEnv = { ...process.env, ...viteEnv, VALUEOR_ENV: mode };
+const childEnv = {
+  ...process.env,
+  ...viteEnv,
+  VALUEOR_ENV: mode,
+  VITE_DEV_PORT: String(vitePort),
+  FRONTEND_PORT: String(vitePort),
+  ...(wantsHttps
+    ? {
+        LOGIN_APP_DEV_HTTPS: "true",
+        VITE_DEV_HTTPS: "true",
+        LOGIN_APP_HTTPS_PORT: String(httpsPort),
+        LOGIN_APP_HTTPS_CERT: resolve(loginAppRoot, "certs/local/localhost.pem"),
+        LOGIN_APP_HTTPS_KEY: resolve(loginAppRoot, "certs/local/localhost-key.pem"),
+      }
+    : {
+        // Keep plain HTTP unless this process explicitly requested HTTPS.
+        LOGIN_APP_DEV_HTTPS: "false",
+        VITE_DEV_HTTPS: "false",
+      }),
+};
 delete childEnv.VITE_SUPABASE_ANON_KEY;
 delete childEnv.SUPABASE_SERVICE_ROLE_KEY;
 delete childEnv.DATABASE_URL;
 delete childEnv.SUPABASE_DB_PASSWORD;
 
-const viteArgs = ["vite", "--config", "vite.config.ts", "--host", "0.0.0.0", "--port", "5180"];
+if (wantsHttps) {
+  console.log("");
+  console.log(`login-app HTTPS enabled → open ${httpsOrigin}`);
+  console.log(
+    httpsPort === 443
+      ? "Origin https://localhost matches Meta Allowed Domains entry https://localhost/"
+      : `HTTPS fallback port ${httpsPort} — Meta Allowed Domains must include ${httpsOrigin}/ exactly if ports are preserved.`,
+  );
+  console.log("HTTP :5180 fallback: pnpm --dir artifacts/login-app run dev");
+  console.log("HTTPS :5180 fallback: pnpm --dir artifacts/login-app run dev:https:5180");
+  console.log("");
+}
+
+const viteArgs = [
+  "vite",
+  "--config",
+  "vite.config.ts",
+  "--host",
+  "0.0.0.0",
+  "--port",
+  String(vitePort),
+];
 const child = spawn("pnpm", ["exec", ...viteArgs], {
   cwd: loginAppRoot,
   env: childEnv,

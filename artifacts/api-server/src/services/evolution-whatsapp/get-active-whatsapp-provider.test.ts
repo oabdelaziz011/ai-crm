@@ -7,7 +7,7 @@ import {
 } from "./evolution-whatsapp-service.js";
 
 describe("getActiveWhatsAppProvider — no Meta soft-default on RPC failure", () => {
-  it("returns meta_cloud when RPC succeeds with non-evolution value", async () => {
+  it("returns meta_cloud when RPC succeeds with meta_cloud", async () => {
     const client = {
       async rpc() {
         return { data: "meta_cloud", error: null };
@@ -23,6 +23,22 @@ describe("getActiveWhatsAppProvider — no Meta soft-default on RPC failure", ()
       },
     } as unknown as SupabaseClient;
     assert.equal(await getActiveWhatsAppProvider(client, "company-a"), "evolution_api");
+  });
+
+  it("returns none when RPC succeeds with none or null (no Meta invent)", async () => {
+    const noneClient = {
+      async rpc() {
+        return { data: "none", error: null };
+      },
+    } as unknown as SupabaseClient;
+    assert.equal(await getActiveWhatsAppProvider(noneClient, "company-a"), "none");
+
+    const nullClient = {
+      async rpc() {
+        return { data: null, error: null };
+      },
+    } as unknown as SupabaseClient;
+    assert.equal(await getActiveWhatsAppProvider(nullClient, "company-a"), "none");
   });
 
   it("throws WhatsAppActiveProviderResolutionError on RPC error — does not return meta_cloud", async () => {

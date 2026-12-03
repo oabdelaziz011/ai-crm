@@ -21,8 +21,8 @@ import {
 
 const router: IRouter = Router();
 
-router.use(providerOpsRateLimiter);
 router.use(confineToPathPrefixes("/meta"));
+router.use(providerOpsRateLimiter);
 router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
 

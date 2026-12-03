@@ -1,0 +1,210 @@
+name: Ops apply website/WA lifecycle migrations
+
+# Applies additive migrations 493 + 494 on Contabo-resolved DATABASE_URL.
+# Never prints connection strings or secrets.
+# Safe order: mode=inspect first, then mode=apply.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type apply-website-wa-lifecycle-migrations
+        required: true
+        type: string
+      mode:
+        description: inspect lists applied versions only; apply runs missing 493–494
+        type: choice
+        options:
+          - inspect
+          - apply
+        default: inspect
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: github.event.inputs.confirm == 'apply-website-wa-lifecycle-migrations'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect or apply migrations 493-494
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "git_sha=${GITHUB_SHA}"
+          echo "mode=${MODE}"
+
+          resolve_database_url() {
+            local candidates=(
+              /opt/valueor/.env
+              /opt/valueor/deploy/vps/production.env
+              /home/github-runner/.valueor-db-url
+              /home/runner/.valueor-db-url
+            )
+            local f
+            for f in "${candidates[@]}"; do
+              if [[ -r "$f" ]]; then
+                echo "env_source=$f" >&2
+                awk -F= '
+                  /^[[:space:]]*#/ {next}
+                  $1=="DATABASE_URL" {
+                    v=substr($0, index($0,"=")+1)
+                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+                    gsub(/^"/, "", v); gsub(/"$/, "", v)
+                    gsub(/^'\''/, "", v); gsub(/'\''$/, "", v)
+                    print v
+                    exit
+                  }' "$f"
+                return 0
+              fi
+            done
+            if command -v systemctl >/dev/null 2>&1; then
+              local pid
+              pid="$(systemctl show -p MainPID --value valueor-api 2>/dev/null || true)"
+              if [[ -n "${pid:-}" && "${pid}" != "0" && -r "/proc/${pid}/environ" ]]; then
+                echo "env_source=proc:${pid}" >&2
+                tr '\0' '\n' <"/proc/${pid}/environ" | awk -F= '
+                  $1=="DATABASE_URL" { print substr($0, index($0,"=")+1); exit }'
+                return 0
+              fi
+            fi
+            return 1
+          }
+
+          DATABASE_URL="$(resolve_database_url || true)"
+          if [[ -z "${DATABASE_URL}" ]]; then
+            echo "trying_sudo_env_resolve=1"
+            if sudo -n true 2>/dev/null; then
+              for f in /opt/valueor/.env /opt/valueor/deploy/vps/production.env; do
+                if sudo -n test -r "$f"; then
+                  echo "env_source=sudo:$f"
+                  DATABASE_URL="$(sudo -n awk -F= '
+                    /^[[:space:]]*#/ {next}
+                    $1=="DATABASE_URL" {
+                      v=substr($0, index($0,"=")+1)
+                      gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+                      gsub(/^"/, "", v); gsub(/"$/, "", v)
+                      gsub(/^'\''/, "", v); gsub(/'\''$/, "", v)
+                      print v
+                      exit
+                    }' "$f")"
+                  [[ -n "$DATABASE_URL" ]] && break
+                fi
+              done
+            else
+              echo "sudo_n_unavailable=1"
+            fi
+          fi
+          if [[ -z "${DATABASE_URL}" ]]; then
+            echo "database_url=missing"
+            exit 4
+          fi
+          echo "database_url=present len=${#DATABASE_URL}"
+          export DATABASE_URL
+
+          python3 - <<'PY'
+          import os, sys, pathlib, json
+          try:
+            import psycopg2
+            import psycopg2.extras
+          except Exception as e:
+            print("psycopg2_import_failed", type(e).__name__, str(e)[:80])
+            sys.exit(5)
+
+          root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+          mig_dir = root / "supabase" / "migrations"
+          versions = [
+            ("493", "493_company_branding_website_video.sql"),
+            ("494", "494_whatsapp_provider_lifecycle.sql"),
+          ]
+          mode = (os.environ.get("MODE") or "inspect").strip().lower()
+
+          conn = psycopg2.connect(os.environ["DATABASE_URL"])
+          conn.autocommit = False
+          cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+
+          cur.execute(
+            """
+            select version
+            from supabase_migrations.schema_migrations
+            where version in %s
+            order by version
+            """,
+            (tuple(v for v, _ in versions),),
+          )
+          applied = {r["version"] for r in cur.fetchall()}
+          cur.execute("select max(version) as max_version from supabase_migrations.schema_migrations")
+          max_v = cur.fetchone()["max_version"]
+          print(json.dumps({
+            "phase": "inventory",
+            "max_version": max_v,
+            "target_versions_applied": sorted(applied),
+            "pending": [v for v, _ in versions if v not in applied],
+          }))
+
+          if mode == "inspect":
+            print(json.dumps({"phase": "inspect_only", "ok": True}))
+            conn.close()
+            sys.exit(0)
+
+          if mode != "apply":
+            print(json.dumps({"error": "unknown_mode", "mode": mode}))
+            conn.close()
+            sys.exit(1)
+
+          results = []
+          for version, filename in versions:
+            path = mig_dir / filename
+            if not path.is_file():
+              print(json.dumps({"version": version, "error": "missing_file", "file": filename}))
+              conn.rollback()
+              conn.close()
+              sys.exit(6)
+            if version in applied:
+              results.append({"version": version, "status": "already_applied"})
+              continue
+            sql = path.read_text(encoding="utf-8")
+            try:
+              cur.execute(sql)
+              cur.execute(
+                "insert into supabase_migrations.schema_migrations (version) values (%s)",
+                (version,),
+              )
+              conn.commit()
+              applied.add(version)
+              results.append({"version": version, "status": "applied"})
+            except Exception as e:
+              conn.rollback()
+              print(json.dumps({
+                "version": version,
+                "status": "failed",
+                "error": type(e).__name__,
+                "detail": str(e)[:300],
+              }))
+              conn.close()
+              sys.exit(7)
+
+          # Lightweight post-checks (read-only)
+          cur.execute(
+            """
+            select
+              to_regclass('public.company_whatsapp_active_provider') as active_provider_table,
+              exists(
+                select 1 from storage.buckets
+                where id = 'company-branding'
+                  and 'video/mp4' = any(allowed_mime_types)
+              ) as branding_allows_mp4
+            """
+          )
+          checks = dict(cur.fetchone())
+          print(json.dumps({"phase": "apply", "results": results, "checks": checks}))
+          print("migrations_apply=ok")
+          conn.close()
+          PY

@@ -4,7 +4,8 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/valueor-supabase/bin/memory-alert.sh
+ExecStart=/usr/local/lib/valueor-selfhost/bin/memory-alert.sh
+
 Nice=10
 
 [Install]

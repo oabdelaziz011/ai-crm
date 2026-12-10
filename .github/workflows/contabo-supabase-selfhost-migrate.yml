@@ -26,8 +26,7 @@ jobs:
       - name: Migrate hosted dump into parallel selfhost
         run: |
           set -euo pipefail
-          chmod +x deploy/vps/supabase-selfhost/*.sh
-          export GITHUB_WORKSPACE
+          # Migrations/scripts must come from root-owned trusted lib, not this checkout.
           if [[ ! -x /usr/local/sbin/valueor-selfhost-bootstrap ]]; then
             echo "bootstrap_wrapper_missing=yes"
             echo "See docs/operations/contabo-selfhost-one-time-root.md"
@@ -37,6 +36,7 @@ jobs:
             echo "selfhost_stack_missing=yes — run install workflow first"
             exit 2
           fi
+          sudo -n /usr/local/sbin/valueor-selfhost-bootstrap self-check
           sudo -n /usr/local/sbin/valueor-selfhost-bootstrap migrate-from-hosted
           sudo -n /usr/local/sbin/valueor-selfhost-bootstrap write-staging-overlay
           sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-nightly-dump

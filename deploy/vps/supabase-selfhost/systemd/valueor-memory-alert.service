@@ -1,0 +1,11 @@
+[Unit]
+Description=ValueOR Contabo memory alert
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/valueor-supabase/bin/memory-alert.sh
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

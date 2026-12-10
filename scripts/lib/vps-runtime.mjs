@@ -23,10 +23,12 @@ export const VPS_FRONTEND_ORIGINS = new Set([
 
 /**
  * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
+ * @param {{ topology?: string }} [options]
  * @returns {string[]}
  */
-export function vpsProcessProblems(env) {
-  const problems = productionRuntimeProblems(env);
+export function vpsProcessProblems(env, options = {}) {
+  const selfhost = String(options.topology || "") === "selfhost-supabase";
+  const problems = productionRuntimeProblems(env, options);
   for (const key of ["VITE_APP_ORIGIN", "FRONTEND_ORIGIN", "VITE_SITE_URL"]) {
     const actual = String(env[key] ?? "").trim().replace(/\/+$/, "");
     if (!VPS_FRONTEND_ORIGINS.has(actual)) {
@@ -40,17 +42,31 @@ export function vpsProcessProblems(env) {
   }
   for (const key of ["SUPABASE_URL", "VITE_SUPABASE_URL"]) {
     const value = String(env[key] ?? "").trim();
+    if (selfhost) {
+      if (value && (!/^https:\/\//i.test(value) || /\.supabase\.co/i.test(value))) {
+        problems.push(`${key} must be the Contabo self-hosted https URL (not *.supabase.co).`);
+      }
+      continue;
+    }
     if (value && !isRecordedProductionSupabaseUrl(value)) {
       problems.push(`${key} must be the recorded hosted Production project.`);
     }
   }
-  if (env.DATABASE_URL?.trim() && (isLocalDatabaseUrl(env.DATABASE_URL) || !isRecordedProductionDatabaseUrl(env.DATABASE_URL))) {
-    problems.push("DATABASE_URL must be the hosted Supabase database.");
+  if (env.DATABASE_URL?.trim()) {
+    if (selfhost) {
+      if (!isLocalDatabaseUrl(env.DATABASE_URL) && !/127\.0\.0\.1|localhost/i.test(String(env.DATABASE_URL))) {
+        problems.push("DATABASE_URL must target loopback self-hosted Postgres for selfhost-supabase.");
+      }
+    } else if (isLocalDatabaseUrl(env.DATABASE_URL) || !isRecordedProductionDatabaseUrl(env.DATABASE_URL)) {
+      problems.push("DATABASE_URL must be the hosted Supabase database.");
+    }
   }
   for (const [key, value] of Object.entries(env)) {
-    if (/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|:54321\b|:54322\b/i.test(String(value ?? ""))) {
-      problems.push(`${key} contains a local address.`);
+    if (!/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|:54321\b|:54322\b/i.test(String(value ?? ""))) {
+      continue;
     }
+    if (selfhost && key === "DATABASE_URL") continue;
+    problems.push(`${key} contains a local address.`);
   }
   return [...new Set(problems)];
 }

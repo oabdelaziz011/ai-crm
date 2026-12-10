@@ -1,0 +1,37 @@
+name: Contabo Supabase selfhost preflight RO
+
+# Read-only capacity gate. Does not install Docker stacks or touch /opt/valueor/.env.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type preflight-selfhost
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    if: github.event.inputs.confirm == 'preflight-selfhost'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Run preflight.sh
+        run: |
+          set -euo pipefail
+          chmod +x deploy/vps/supabase-selfhost/preflight.sh
+          set +e
+          deploy/vps/supabase-selfhost/preflight.sh | tee /tmp/valueor-selfhost-preflight.txt
+          code=$?
+          set -e
+          echo "exit_code=$code"
+          mkdir -p artifacts/integrations/evidence || true
+          # Evidence stays on the runner workspace for the job log; do not commit secrets.
+          exit "$code"

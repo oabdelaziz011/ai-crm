@@ -1,0 +1,41 @@
+name: Contabo Supabase selfhost install
+
+# Parallel install only. Never overwrites Production /opt/valueor/.env.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type install-selfhost-parallel
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    if: github.event.inputs.confirm == 'install-selfhost-parallel'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Preflight then install as root wrappers allow
+        run: |
+          set -euo pipefail
+          chmod +x deploy/vps/supabase-selfhost/*.sh
+          deploy/vps/supabase-selfhost/preflight.sh
+          # Prefer passwordless sudo for the install script path when configured.
+          if sudo -n true 2>/dev/null; then
+            sudo -n env CONFIRM=install-selfhost-parallel \
+              bash "$GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install.sh"
+            sudo -n env CONFIRM=install-memory-alert \
+              bash "$GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install-memory-alert.sh" || true
+          else
+            echo "sudo_passwordless=no — print manual root commands"
+            echo "sudo CONFIRM=install-selfhost-parallel bash $GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install.sh"
+            exit 2
+          fi

@@ -1,0 +1,53 @@
+name: Contabo preserve local worktree RO
+
+# Read-only inventory + optional backup of /opt/valueor local mods. Never resets/discards.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type preserve-local-worktree
+        required: true
+        type: string
+      write_backup:
+        description: If yes, write tar+diff backup under /root or /var/backups (needs bootstrap OR root). Use no for inventory-only.
+        required: true
+        default: "no"
+        type: choice
+        options: ["no", "yes"]
+
+permissions:
+  contents: read
+
+jobs:
+  preserve:
+    if: github.event.inputs.confirm == 'preserve-local-worktree'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 15
+    steps:
+      - name: Inventory /opt/valueor local state (no reset)
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname) utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "=== permissions ==="
+          ls -ld /opt/valueor /opt/valueor/.git || true
+          id
+          echo "=== git identity as valueor ==="
+          if sudo -n -u valueor true 2>/dev/null; then
+            SUDO_V="sudo -n -u valueor"
+          elif [[ -r /opt/valueor/.git/HEAD ]]; then
+            SUDO_V=""
+          else
+            echo "cannot read /opt/valueor as $(whoami)"
+            ls -la /opt/valueor | head
+            exit 2
+          fi
+          $SUDO_V git -C /opt/valueor rev-parse HEAD
+          $SUDO_V git -C /opt/valueor status -sb
+          $SUDO_V git -C /opt/valueor log -1 --oneline
+          echo "=== dirty files ==="
+          $SUDO_V git -C /opt/valueor diff --stat
+          $SUDO_V git -C /opt/valueor diff --name-only
+          echo "=== bootstrap presence ==="
+          ls -ld /usr/local/sbin/valueor-selfhost-bootstrap /usr/local/lib/valueor-selfhost 2>&1 || true
+          sudo -n -l 2>&1 | head -n 40 || true
+          echo "inventory_ok=1"

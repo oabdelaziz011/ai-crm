@@ -26,9 +26,10 @@ jobs:
       - name: Install Docker if missing, then parallel Supabase stack
         run: |
           set -euo pipefail
-          chmod +x deploy/vps/supabase-selfhost/*.sh
-          export GITHUB_WORKSPACE
+          # Tools execute only from root-owned /usr/local/lib/valueor-selfhost via the wrapper.
+          # Do not chmod or exec deploy/vps scripts from this writable checkout as root.
           if [[ -x /usr/local/sbin/valueor-selfhost-bootstrap ]]; then
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap self-check
             sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-docker
             sudo -n /usr/local/sbin/valueor-selfhost-bootstrap preflight
             sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-stack

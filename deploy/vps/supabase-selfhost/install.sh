@@ -6,11 +6,23 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_ROOT="${INSTALL_ROOT:-/opt/valueor-supabase}"
 DOCKER_DIR="${INSTALL_ROOT}/supabase/docker"
-SUPABASE_DOCKER_REF="${SUPABASE_DOCKER_REF:-master}"
+# Pin required: do not default to floating "master" (supply-chain). Set explicitly or use baked pin file.
+SUPABASE_DOCKER_REF="${SUPABASE_DOCKER_REF:-}"
 CONFIRM="${CONFIRM:-}"
 
 if [[ "${CONFIRM}" != "install-selfhost-parallel" ]]; then
   echo "Refusing: set CONFIRM=install-selfhost-parallel"
+  exit 1
+fi
+if [[ -z "${SUPABASE_DOCKER_REF}" && -f "${SCRIPT_DIR}/SUPABASE_DOCKER_REF" ]]; then
+  SUPABASE_DOCKER_REF="$(tr -d '[:space:]' <"${SCRIPT_DIR}/SUPABASE_DOCKER_REF")"
+fi
+if [[ -z "${SUPABASE_DOCKER_REF}" ]]; then
+  echo "refusing: SUPABASE_DOCKER_REF unset (set env or ${SCRIPT_DIR}/SUPABASE_DOCKER_REF)" >&2
+  exit 1
+fi
+if [[ ! "${SUPABASE_DOCKER_REF}" =~ ^[a-fA-F0-9]{40}$ && ! "${SUPABASE_DOCKER_REF}" =~ ^v[0-9] ]]; then
+  echo "refusing: SUPABASE_DOCKER_REF must be a 40-char commit SHA or v-tag, got: ${SUPABASE_DOCKER_REF}" >&2
   exit 1
 fi
 

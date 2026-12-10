@@ -3,6 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TRUSTED_LIB="${VALUEOR_SELFHOST_TRUSTED_LIB:-/usr/local/lib/valueor-selfhost}"
 INSTALL_ROOT="${INSTALL_ROOT:-/opt/valueor-supabase}"
 CONFIRM="${CONFIRM:-}"
 
@@ -15,11 +16,17 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-mkdir -p "${INSTALL_ROOT}/bin" "${INSTALL_ROOT}/backups" "${INSTALL_ROOT}/logs"
-install -m 0755 "${SCRIPT_DIR}/nightly-dump.sh" "${INSTALL_ROOT}/bin/nightly-dump.sh"
+install -d -m 0755 "${TRUSTED_LIB}/bin"
+install -m 0755 "${SCRIPT_DIR}/nightly-dump.sh" "${TRUSTED_LIB}/bin/nightly-dump.sh"
+chown root:root "${TRUSTED_LIB}/bin/nightly-dump.sh"
+
 install -m 0644 "${SCRIPT_DIR}/systemd/valueor-selfhost-nightly-dump.service" /etc/systemd/system/valueor-selfhost-nightly-dump.service
 install -m 0644 "${SCRIPT_DIR}/systemd/valueor-selfhost-nightly-dump.timer" /etc/systemd/system/valueor-selfhost-nightly-dump.timer
+sed -i 's|^ExecStart=.*|ExecStart=/usr/local/lib/valueor-selfhost/bin/nightly-dump.sh|' \
+  /etc/systemd/system/valueor-selfhost-nightly-dump.service
+
+mkdir -p "${INSTALL_ROOT}/backups" "${INSTALL_ROOT}/logs"
 systemctl daemon-reload
 systemctl enable --now valueor-selfhost-nightly-dump.timer
 systemctl status valueor-selfhost-nightly-dump.timer --no-pager || true
-echo "nightly_dump_installed=ok"
+echo "nightly_dump_installed=ok exec=/usr/local/lib/valueor-selfhost/bin/nightly-dump.sh"

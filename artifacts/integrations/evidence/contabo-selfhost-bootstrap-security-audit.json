@@ -1,0 +1,48 @@
+{
+  "auditedAt": "2026-12-10T20:15:00Z",
+  "target": "deploy/vps/supabase-selfhost/valueor-selfhost-bootstrap.sh",
+  "verdictBeforeFix": "CRITICAL_PRIVILEGE_ESCALATION",
+  "verdictAfterFix": "ACCEPTABLE_FOR_NOPASSWD_WITH_TRUSTED_LIB_INSTALL",
+  "findingsBeforeFix": [
+    {
+      "id": "P0-writable-script-exec",
+      "severity": "critical",
+      "summary": "Wrapper resolved tools from /opt/valueor, TOOL_DIR, or GITHUB_WORKSPACE and bash'd them as root — valueor/gha-runner writable → root RCE via NOPASSWD."
+    },
+    {
+      "id": "P0-chmod-untrusted",
+      "severity": "critical",
+      "summary": "Wrapper ran chmod +x on DIR/*.sh before executing, operating on untrusted trees."
+    },
+    {
+      "id": "P1-untrusted-migrations",
+      "severity": "high",
+      "summary": "apply-migrations.sh preferred GITHUB_WORKSPACE|/opt/valueor SQL as root."
+    },
+    {
+      "id": "P1-systemd-exec-under-install-root",
+      "severity": "high",
+      "summary": "memory-alert/nightly-dump ExecStart under /opt/valueor-supabase/bin could become replaceable if that tree loosened."
+    },
+    {
+      "id": "P2-floating-docker-ref",
+      "severity": "medium",
+      "summary": "install.sh defaulted SUPABASE_DOCKER_REF=master (floating remote git + image pulls)."
+    }
+  ],
+  "fixesApplied": [
+    "Wrapper only executes /usr/local/lib/valueor-selfhost with root ownership + no group/world-write checks",
+    "Ignores TOOL_DIR/REPO_ROOT/GITHUB_WORKSPACE; clears LD_PRELOAD-class env",
+    "Action allowlist + rejects extra args",
+    "Migrations only from trusted root-owned migrations/ when root",
+    "systemd ExecStart moved under /usr/local/lib/valueor-selfhost/bin",
+    "SUPABASE_DOCKER_REF pinned to commit SHA file",
+    "Workflows no longer chmod/exec checkout scripts as root"
+  ],
+  "remainingAcceptedRisk": [
+    "install-docker curls Docker apt GPG/packages (intentional)",
+    "install-stack git-clones supabase/supabase @ pinned SHA and docker pulls images (intentional supply chain; pin in SUPABASE_DOCKER_REF)",
+    "Contabo Console must copy tools via git archive from a verified EXPECTED_SHA before enabling NOPASSWD"
+  ],
+  "productionUntouched": true
+}

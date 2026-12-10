@@ -1,33 +1,22 @@
 {
-  "updatedAt": "2026-12-10T20:05:00Z",
-  "phase": "parallel_tooling_complete_waiting_root_bootstrap",
+  "updatedAt": "2026-12-10T20:00:00Z",
+  "phase": "repo_complete_awaiting_contabo_root_bootstrap",
   "productionEnvUntouched": true,
   "mobileUntouched": true,
-  "preflight": {
-    "run": "https://github.com/oabdelaziz011/ai-crm/actions/runs/48632646049",
-    "memTotalMb": 7941,
-    "diskAvailGb": 82,
-    "docker": "missing_at_preflight",
-    "ramGateMb": 7600,
-    "ramPass": true,
-    "diskPass": true
+  "cutoverExecuted": false,
+  "preflightLatest": {
+    "run": "https://github.com/oabdelaziz011/ai-crm/actions/runs/48634375488",
+    "ram": "PASS 7941>=7600",
+    "disk": "PASS 82>=40",
+    "docker": "missing"
   },
-  "installAttempt": {
-    "run": "https://github.com/oabdelaziz011/ai-crm/actions/runs/48633077490",
-    "result": "blocked",
-    "reason": "gha-runner sudo limited to valueor-prod-deploy/rollback; needs /usr/local/sbin/valueor-selfhost-bootstrap once as root"
-  },
-  "ownerActionRequired": {
-    "doc": "docs/operations/contabo-selfhost-one-time-root.md",
-    "summary": "Contabo VNC/console as root: install valueor-selfhost-bootstrap + sudoers, then install-docker/install-stack/enable-nginx/migrate-from-hosted"
-  },
-  "repoDeliverables": {
-    "composeInstall": "deploy/vps/supabase-selfhost/install.sh clones supabase/docker + valueor overlay",
-    "nginx": "nginx-supabase.valueor.org.conf + enable-nginx.sh",
-    "migrate": "migrate-from-hosted.sh + contabo-supabase-selfhost-migrate.yml",
-    "staging": "write-staging-overlay.sh + start-staging-api-selfhost.sh + validate-vps selfhost-supabase",
-    "memoryAlerts": "valueor-memory-alert.timer 80/90% → ALERT_WEBHOOK_URL",
-    "rollbackKit": "capture-rollback-inventory.sh + nightly dump timer + rollback-to-hosted.sh",
-    "cutover": "cutover-switch.sh gated on staging-green.ok; Production not switched"
-  }
+  "mergedPRs": [84, 85, 86, 87, 88],
+  "ownerGate": "docs/operations/contabo-selfhost-one-time-root.md",
+  "afterRootBootstrap": [
+    "workflow: Contabo Supabase selfhost install (confirm=install-selfhost-parallel)",
+    "DNS supabase.valueor.org + Origin cert SAN",
+    "workflow: Contabo Supabase selfhost migrate (confirm=migrate-from-hosted)",
+    "staging verify → mark-staging-green",
+    "workflow cutover only after staging-green.ok (mobile stays hosted)"
+  ]
 }

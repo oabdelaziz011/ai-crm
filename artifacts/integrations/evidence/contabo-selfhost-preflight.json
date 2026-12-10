@@ -1,0 +1,22 @@
+{
+  "capturedAt": "2026-12-10T19:49:33Z",
+  "runUrl": "https://github.com/oabdelaziz011/ai-crm/actions/runs/48632646049",
+  "host": "vmi3762386",
+  "memTotalMb": 7941,
+  "memAvailableMb": 7096,
+  "diskAvailGb": 82,
+  "docker": "missing",
+  "valueorApi": "active",
+  "preflightResult": "FAIL",
+  "blockers": [
+    "docker is not installed",
+    "MemTotal 7941MB was below initial 8192 gate (Contabo 8GB SKU; gate lowered to 7600 for retry)"
+  ],
+  "nextActions": [
+    "Install Docker via CONFIRM=install-docker deploy/vps/supabase-selfhost/install-docker.sh",
+    "Re-run Contabo Supabase selfhost preflight RO",
+    "Then CONFIRM=install-selfhost-parallel install.sh",
+    "Do not cutover Production until staging-green.ok"
+  ],
+  "productionUntouched": true
+}

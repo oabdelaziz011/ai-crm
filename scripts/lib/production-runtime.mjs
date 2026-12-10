@@ -32,9 +32,11 @@ export function isLoopbackUrl(value) {
 
 /**
  * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
+ * @param {{ topology?: string }} [options]
  * @returns {string[]}
  */
-export function productionRuntimeProblems(env) {
+export function productionRuntimeProblems(env, options = {}) {
+  const selfhost = String(options.topology || "") === "selfhost-supabase";
   const problems = [];
   if (env.VALUEOR_ENV !== "production") {
     problems.push("VALUEOR_ENV must be production.");
@@ -55,7 +57,11 @@ export function productionRuntimeProblems(env) {
     problems.push("VITE_API_SERVER_URL must be the supervised production API origin, not loopback.");
   }
   const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL || "";
-  if (!/\.supabase\.co\b/i.test(supabaseUrl)) {
+  if (selfhost) {
+    if (!/^https:\/\//i.test(supabaseUrl) || /\.supabase\.co\b/i.test(supabaseUrl)) {
+      problems.push("SUPABASE_URL must be the Contabo self-hosted https URL (not *.supabase.co).");
+    }
+  } else if (!/\.supabase\.co\b/i.test(supabaseUrl)) {
     problems.push("SUPABASE_URL must be the hosted Production project.");
   }
   if (env.BILLING_LIFECYCLE_WORKER_ENABLED === "true" && env.BILLING_LIFECYCLE_WORKER_CONFIRMED !== "true") {

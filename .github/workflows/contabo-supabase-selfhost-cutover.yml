@@ -1,0 +1,36 @@
+name: Contabo Supabase selfhost cutover web
+
+# Switches Production web/API env to selfhost. Requires staging-green.ok on the host.
+# Mobile stays on hosted Supabase. FE rebake still required via Contabo FE path.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type cutover-selfhost-web
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  cutover:
+    if: github.event.inputs.confirm == 'cutover-selfhost-web'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Cutover with sudo
+        run: |
+          set -euo pipefail
+          chmod +x deploy/vps/supabase-selfhost/*.sh
+          if [[ ! -f /opt/valueor-supabase/inventory/staging-green.ok ]]; then
+            echo "staging-green.ok missing — refusing cutover"
+            exit 2
+          fi
+          sudo -n env CONFIRM=cutover-selfhost-web \
+            bash "$GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/cutover-switch.sh"

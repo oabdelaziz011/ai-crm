@@ -12,14 +12,14 @@ Hosted Supabase Cloud stays the Production source of truth until staging is gree
 
 ## Phase order
 
-1. `preflight.sh` — require ≥8 GB RAM and ≥40 GB free disk + Docker
-2. `CONFIRM=install-selfhost-parallel install.sh`
-3. Enable Nginx site from `nginx-supabase.valueor.org.conf` + DNS `supabase.valueor.org`
-4. `CONFIRM=install-memory-alert install-memory-alert.sh` (+ set `ALERT_WEBHOOK_URL`)
-5. Dump hosted DB → restore into selfhost (`dump-from-hosted.sh` / `restore-to-selfhost.sh`)
-6. Optional: `CONFIRM=apply-migrations-selfhost apply-migrations.sh`
-7. Wire staging overlay (`staging.env.example`) and verify login/storage/realtime
-8. `touch /opt/valueor-supabase/inventory/staging-green.ok`
+1. `preflight.sh` — require ≥8 GB RAM (gate 7600 MiB MemTotal) and ≥40 GB free disk + Docker
+2. One-time root: install `valueor-selfhost-bootstrap` (see `docs/operations/contabo-selfhost-one-time-root.md`)
+3. `valueor-selfhost-bootstrap install-docker` → `install-stack` → `install-memory-alert`
+4. `valueor-selfhost-bootstrap enable-nginx` + Cloudflare DNS `supabase.valueor.org`
+5. `valueor-selfhost-bootstrap migrate-from-hosted` (dump hosted → restore → migrations)
+6. `valueor-selfhost-bootstrap write-staging-overlay` (+ optional `start-staging-api-selfhost.sh` on `:3011`)
+7. `valueor-selfhost-bootstrap install-nightly-dump`
+8. Verify login/storage/realtime → `CONFIRM=staging-green mark-staging-green.sh`
 9. Cutover only: `CONFIRM=cutover-selfhost-web cutover-switch.sh` then FE bake via approved Contabo path
 10. Rollback: `CONFIRM=rollback-to-hosted rollback-to-hosted.sh`
 

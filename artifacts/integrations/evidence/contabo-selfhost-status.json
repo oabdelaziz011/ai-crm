@@ -1,0 +1,33 @@
+{
+  "updatedAt": "2026-12-10T20:05:00Z",
+  "phase": "parallel_tooling_complete_waiting_root_bootstrap",
+  "productionEnvUntouched": true,
+  "mobileUntouched": true,
+  "preflight": {
+    "run": "https://github.com/oabdelaziz011/ai-crm/actions/runs/48632646049",
+    "memTotalMb": 7941,
+    "diskAvailGb": 82,
+    "docker": "missing_at_preflight",
+    "ramGateMb": 7600,
+    "ramPass": true,
+    "diskPass": true
+  },
+  "installAttempt": {
+    "run": "https://github.com/oabdelaziz011/ai-crm/actions/runs/48633077490",
+    "result": "blocked",
+    "reason": "gha-runner sudo limited to valueor-prod-deploy/rollback; needs /usr/local/sbin/valueor-selfhost-bootstrap once as root"
+  },
+  "ownerActionRequired": {
+    "doc": "docs/operations/contabo-selfhost-one-time-root.md",
+    "summary": "Contabo VNC/console as root: install valueor-selfhost-bootstrap + sudoers, then install-docker/install-stack/enable-nginx/migrate-from-hosted"
+  },
+  "repoDeliverables": {
+    "composeInstall": "deploy/vps/supabase-selfhost/install.sh clones supabase/docker + valueor overlay",
+    "nginx": "nginx-supabase.valueor.org.conf + enable-nginx.sh",
+    "migrate": "migrate-from-hosted.sh + contabo-supabase-selfhost-migrate.yml",
+    "staging": "write-staging-overlay.sh + start-staging-api-selfhost.sh + validate-vps selfhost-supabase",
+    "memoryAlerts": "valueor-memory-alert.timer 80/90% → ALERT_WEBHOOK_URL",
+    "rollbackKit": "capture-rollback-inventory.sh + nightly dump timer + rollback-to-hosted.sh",
+    "cutover": "cutover-switch.sh gated on staging-green.ok; Production not switched"
+  }
+}

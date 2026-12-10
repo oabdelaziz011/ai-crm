@@ -17,9 +17,16 @@ Scripts live in [`deploy/vps/supabase-selfhost/`](../../deploy/vps/supabase-self
 
 `valueor-memory-alert.timer` posts to `ALERT_WEBHOOK_URL` at ≥80% (warn) and ≥90% (critical), deduped every 30 minutes per level.
 
+## Migrate + staging (parallel)
+
+1. `valueor-selfhost-bootstrap migrate-from-hosted` — dump hosted Postgres, restore into Contabo Docker Postgres, apply `supabase/migrations/`
+2. `write-staging-overlay` → `/opt/valueor-supabase/staging.env` (`VALUEOR_TOPOLOGY=selfhost-supabase`, API on `:3011`)
+3. `install-nightly-dump` — `valueor-selfhost-nightly-dump.timer` for DR / easy return
+4. GitHub Actions: `Contabo Supabase selfhost migrate` (`confirm=migrate-from-hosted`)
+
 ## Returning to hosted Supabase
 
-1. `CONFIRM=rollback-to-hosted bash /opt/valueor-supabase/bin/rollback-to-hosted.sh` (or from repo path)
+1. `CONFIRM=rollback-to-hosted bash deploy/vps/supabase-selfhost/rollback-to-hosted.sh`
 2. Publish FE baked with hosted `VITE_SUPABASE_*`
 3. Keep Contabo Docker stack stopped or idle; do not delete hosted project
 
@@ -27,4 +34,5 @@ Scripts live in [`deploy/vps/supabase-selfhost/`](../../deploy/vps/supabase-self
 
 - Parallel install never overwrites `/opt/valueor/.env` until `cutover-switch.sh`
 - Cutover requires `inventory/staging-green.ok`
+- Mobile remains on hosted `*.supabase.co` until a dedicated cutover
 - Production deploy path for API/FE remains [`PRODUCTION-DEPLOY.md`](./PRODUCTION-DEPLOY.md)

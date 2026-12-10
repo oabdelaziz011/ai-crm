@@ -38,17 +38,19 @@ sudo valueor-selfhost-bootstrap install-docker
 sudo valueor-selfhost-bootstrap preflight
 sudo valueor-selfhost-bootstrap install-stack
 sudo valueor-selfhost-bootstrap install-memory-alert
+sudo valueor-selfhost-bootstrap enable-nginx
 sudo valueor-selfhost-bootstrap verify
 ```
 
 ## After stack is up
 
-1. Add Cloudflare DNS `supabase.valueor.org` → Contabo origin
-2. Enable Nginx site from `deploy/vps/supabase-selfhost/nginx-supabase.valueor.org.conf`
-3. Set `ALERT_WEBHOOK_URL` in `/opt/valueor-supabase/.env`
-4. Dump hosted DB → restore to selfhost
-5. Staging verify → `CONFIRM=staging-green mark-staging-green.sh`
-6. Cutover only via gated workflow/script (mobile stays on hosted)
+1. Add Cloudflare DNS `supabase.valueor.org` → Contabo origin (Nginx site enabled by `enable-nginx`)
+2. Set `ALERT_WEBHOOK_URL` in `/opt/valueor-supabase/.env`
+3. `sudo valueor-selfhost-bootstrap migrate-from-hosted`
+4. `sudo valueor-selfhost-bootstrap write-staging-overlay`
+5. `sudo valueor-selfhost-bootstrap install-nightly-dump`
+6. Staging verify (`:3011` overlay) → `CONFIRM=staging-green mark-staging-green.sh`
+7. Cutover only via gated workflow/script (mobile stays on hosted)
 
 ## Rollback
 

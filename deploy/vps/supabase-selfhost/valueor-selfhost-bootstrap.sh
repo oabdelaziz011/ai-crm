@@ -40,13 +40,13 @@ fi
 assert_root_owned_not_writable() {
   local path="$1"
   local label="$2"
-  if [[ ! -e "${path}" ]]; then
-    echo "missing ${label}: ${path}" >&2
+  # Check -L before -e so dangling symlinks are rejected explicitly.
+  if [[ -L "${path}" ]]; then
+    echo "refusing: ${label} must not be a symlink (possibly dangling): ${path} -> $(readlink "${path}" 2>/dev/null || true)" >&2
     exit 1
   fi
-  # Reject symlinks for the trust boundary roots (caller may pass realpath'd paths).
-  if [[ -L "${path}" ]]; then
-    echo "refusing: ${label} must not be a symlink: ${path}" >&2
+  if [[ ! -e "${path}" ]]; then
+    echo "missing ${label}: ${path}" >&2
     exit 1
   fi
   local owner mode mode_oct
@@ -64,6 +64,31 @@ assert_root_owned_not_writable() {
   fi
 }
 
+assert_parent_trust_boundary() {
+  local path="$1"
+  local label="$2"
+  if [[ -L "${path}" ]]; then
+    echo "refusing: ${label} must not be a symlink (possibly dangling): ${path}" >&2
+    exit 1
+  fi
+  if [[ ! -d "${path}" ]]; then
+    echo "refusing: ${label} is not a directory: ${path}" >&2
+    exit 1
+  fi
+  local owner mode mode_oct
+  owner="$(stat -c '%U' "${path}")"
+  mode="$(stat -c '%a' "${path}")"
+  if [[ "${owner}" != "root" ]]; then
+    echo "refusing: ${label} owner is ${owner}, want root: ${path}" >&2
+    exit 1
+  fi
+  mode_oct=$((8#${mode}))
+  if (( (mode_oct & 8#022) != 0 )); then
+    echo "refusing: ${label} mode ${mode} is group/world-writable: ${path}" >&2
+    exit 1
+  fi
+}
+
 assert_trusted_lib() {
   assert_root_owned_not_writable "${TRUSTED_LIB}" "trusted lib dir"
   # Directory itself should not be writable by non-root (0755 or tighter).
@@ -71,6 +96,17 @@ assert_trusted_lib() {
   dmode="$(stat -c '%a' "${TRUSTED_LIB}")"
   if [[ "${dmode}" != "755" && "${dmode}" != "750" && "${dmode}" != "700" ]]; then
     echo "refusing: trusted lib mode ${dmode} (want 755/750/700): ${TRUSTED_LIB}" >&2
+    exit 1
+  fi
+  # No symlinks or special files anywhere under the trusted tree.
+  if [[ -n "$(find "${TRUSTED_LIB}" -type l -print -quit)" ]]; then
+    echo "refusing: symlink(s) inside trusted lib:" >&2
+    find "${TRUSTED_LIB}" -type l -print >&2
+    exit 1
+  fi
+  if [[ -n "$(find "${TRUSTED_LIB}" ! -type d ! -type f -print -quit)" ]]; then
+    echo "refusing: unexpected special file(s) inside trusted lib:" >&2
+    find "${TRUSTED_LIB}" ! -type d ! -type f -print >&2
     exit 1
   fi
 }
@@ -136,8 +172,15 @@ case "${ACTION}" in
     run_trusted capture-rollback-inventory.sh
     ;;
   self-check)
+    assert_parent_trust_boundary /usr/local/lib "/usr/local/lib"
+    assert_parent_trust_boundary /usr/local/sbin "/usr/local/sbin"
+    assert_parent_trust_boundary /etc/sudoers.d "/etc/sudoers.d"
     assert_trusted_lib
     assert_root_owned_not_writable "${TRUSTED_WRAPPER}" "installed wrapper"
+    if [[ ! -f "${TRUSTED_WRAPPER}" ]]; then
+      echo "refusing: wrapper is not a regular file: ${TRUSTED_WRAPPER}" >&2
+      exit 1
+    fi
     echo "trusted_lib=${TRUSTED_LIB}"
     echo "wrapper=${TRUSTED_WRAPPER}"
     echo "self_check=ok"

@@ -6,7 +6,8 @@ Requires=docker.service
 [Service]
 Type=oneshot
 Environment=INSTALL_ROOT=/opt/valueor-supabase
-ExecStart=/opt/valueor-supabase/bin/nightly-dump.sh
+ExecStart=/usr/local/lib/valueor-selfhost/bin/nightly-dump.sh
+
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7

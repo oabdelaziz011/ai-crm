@@ -23,19 +23,20 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Preflight then install as root wrappers allow
+      - name: Install Docker if missing, then parallel Supabase stack
         run: |
           set -euo pipefail
           chmod +x deploy/vps/supabase-selfhost/*.sh
-          deploy/vps/supabase-selfhost/preflight.sh
-          # Prefer passwordless sudo for the install script path when configured.
-          if sudo -n true 2>/dev/null; then
-            sudo -n env CONFIRM=install-selfhost-parallel \
-              bash "$GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install.sh"
-            sudo -n env CONFIRM=install-memory-alert \
-              bash "$GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install-memory-alert.sh" || true
-          else
-            echo "sudo_passwordless=no — print manual root commands"
-            echo "sudo CONFIRM=install-selfhost-parallel bash $GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install.sh"
-            exit 2
+          export GITHUB_WORKSPACE
+          if [[ -x /usr/local/sbin/valueor-selfhost-bootstrap ]]; then
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-docker
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap preflight
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-stack
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-memory-alert
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap verify
+            exit 0
           fi
+          echo "bootstrap_wrapper_missing=yes"
+          echo "Install /usr/local/sbin/valueor-selfhost-bootstrap once as root (see docs/operations/contabo-selfhost-one-time-root.md)"
+          sudo -l || true
+          exit 2

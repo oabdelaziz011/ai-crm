@@ -1,0 +1,11 @@
+[Unit]
+Description=Run ValueOR memory alert every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=valueor-memory-alert.service
+
+[Install]
+WantedBy=timers.target

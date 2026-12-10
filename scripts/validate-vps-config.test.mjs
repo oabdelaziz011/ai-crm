@@ -167,4 +167,31 @@ describe("VPS deployment files", () => {
     );
     assert.deepEqual(serverEnvProblems(base, { topology: "nginx-systemd" }), []);
   });
+
+  it("accepts selfhost-supabase topology with https selfhost URL and loopback DATABASE_URL", () => {
+    const env = {
+      VALUEOR_ENV: "production",
+      NODE_ENV: "production",
+      SESSION_SECRET: "a".repeat(32),
+      INTERNAL_API_KEY: "b".repeat(32),
+      SUPABASE_SERVICE_ROLE_KEY: "c".repeat(32),
+      VITE_SUPABASE_PUBLISHABLE_KEY: "d".repeat(32),
+      SUPABASE_URL: "https://supabase.valueor.org",
+      VITE_SUPABASE_URL: "https://supabase.valueor.org",
+      DATABASE_URL: "postgresql://postgres:secret@127.0.0.1:5432/postgres",
+      EMBEDDING_WORKER_ENABLED: "false",
+      VITE_APP_ORIGIN: "https://www.valueor.org",
+      FRONTEND_ORIGIN: "https://www.valueor.org",
+      VITE_SITE_URL: "https://www.valueor.org",
+      VITE_API_SERVER_URL: "https://api.valueor.org",
+      WEBHOOK_BASE_URL: "https://webhook.valueor.org",
+      VITE_WEBHOOK_BASE_URL: "https://webhook.valueor.org",
+      PUBLIC_WEBHOOK_BASE_URL: "https://webhook.valueor.org",
+    };
+    assert.deepEqual(serverEnvProblems(env, { topology: "selfhost-supabase" }), []);
+    assert.match(
+      serverEnvProblems(env, { topology: "nginx-systemd" }).join("\n"),
+      /hosted Production project|hosted project|hosted Supabase/,
+    );
+  });
 });

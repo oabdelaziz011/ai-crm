@@ -14,6 +14,7 @@ import { vpsProcessProblems } from "./lib/vps-runtime.mjs";
 import {
   COMPOSE_TOPOLOGY,
   PRODUCTION_TOPOLOGY,
+  SELFHOST_SUPABASE_TOPOLOGY,
   githubWorkflowProductionEntryProblems,
   productionScriptProblems,
   workflowProductionPathProblems,
@@ -232,29 +233,47 @@ export function caddyUsesLetsEncryptEmail(env) {
  */
 export function serverEnvProblems(env, options = {}) {
   const topology = String(options.topology || COMPOSE_TOPOLOGY);
-  const problems = vpsProcessProblems(env);
+  const selfhost = topology === SELFHOST_SUPABASE_TOPOLOGY;
+  const problems = vpsProcessProblems(env, { topology });
   for (const key of REQUIRED_RUNTIME_SECRETS) {
     if (!String(env[key] ?? "").trim()) problems.push(`${key} must be set on the server.`);
     else if (isDevSecretPlaceholder(env[key])) problems.push(`${key} is a development placeholder.`);
   }
-  if (!String(env.SUPABASE_URL ?? "").includes(".supabase.co")) {
-    problems.push("SUPABASE_URL must be the hosted project.");
-  }
-  if (!String(env.VITE_SUPABASE_URL ?? "").includes(".supabase.co")) {
-    problems.push("VITE_SUPABASE_URL must be the hosted project.");
+  const supabaseUrl = String(env.SUPABASE_URL ?? "");
+  const viteSupabaseUrl = String(env.VITE_SUPABASE_URL ?? "");
+  if (selfhost) {
+    if (!/^https:\/\//i.test(supabaseUrl)) {
+      problems.push("SUPABASE_URL must be https for selfhost-supabase topology.");
+    }
+    if (!/^https:\/\//i.test(viteSupabaseUrl)) {
+      problems.push("VITE_SUPABASE_URL must be https for selfhost-supabase topology.");
+    }
+    if (/\.supabase\.co/i.test(supabaseUrl) || /\.supabase\.co/i.test(viteSupabaseUrl)) {
+      problems.push("selfhost-supabase topology must not point SUPABASE_URL/VITE_SUPABASE_URL at *.supabase.co.");
+    }
+  } else {
+    if (!supabaseUrl.includes(".supabase.co")) {
+      problems.push("SUPABASE_URL must be the hosted project.");
+    }
+    if (!viteSupabaseUrl.includes(".supabase.co")) {
+      problems.push("VITE_SUPABASE_URL must be the hosted project.");
+    }
   }
   if (!String(env.SUPABASE_DB_PASSWORD ?? "").trim() && !String(env.DATABASE_URL ?? "").trim()) {
     problems.push("SUPABASE_DB_PASSWORD or DATABASE_URL must be set on the server.");
   }
   // ALERT_WEBHOOK_URL is optional (structured logs via emitAlert; no webhook sink wired).
   // Contabo production uses Cloudflare Origin Certificates behind Nginx — never require ACME_EMAIL.
-  if (topology !== PRODUCTION_TOPOLOGY) {
+  if (topology !== PRODUCTION_TOPOLOGY && topology !== SELFHOST_SUPABASE_TOPOLOGY) {
     if (caddyUsesLetsEncryptEmail(env) && !String(env.ACME_EMAIL ?? "").includes("@")) {
       problems.push("ACME_EMAIL must be set when CADDYFILE uses Let's Encrypt (default Caddyfile).");
     }
   }
   for (const [key, value] of Object.entries(env)) {
-    if (/localhost|127\.0\.0\.1/i.test(String(value))) problems.push(`${key} contains a loopback address.`);
+    if (!/localhost|127\.0\.0\.1/i.test(String(value))) continue;
+    // Self-hosted Postgres on Contabo is intentionally loopback-only.
+    if (selfhost && key === "DATABASE_URL") continue;
+    problems.push(`${key} contains a loopback address.`);
   }
   return problems;
 }
@@ -274,8 +293,12 @@ if (isMain) {
   const topologyFlag = process.argv.indexOf("--topology");
   const topology =
     topologyFlag === -1 ? COMPOSE_TOPOLOGY : String(process.argv[topologyFlag + 1] || COMPOSE_TOPOLOGY);
-  if (topology !== COMPOSE_TOPOLOGY && topology !== PRODUCTION_TOPOLOGY) {
-    console.error(`Unsupported --topology ${topology}. Use nginx-systemd or compose.`);
+  if (
+    topology !== COMPOSE_TOPOLOGY &&
+    topology !== PRODUCTION_TOPOLOGY &&
+    topology !== SELFHOST_SUPABASE_TOPOLOGY
+  ) {
+    console.error(`Unsupported --topology ${topology}. Use nginx-systemd, compose, or selfhost-supabase.`);
     process.exit(2);
   }
   if (envFlag === -1) {

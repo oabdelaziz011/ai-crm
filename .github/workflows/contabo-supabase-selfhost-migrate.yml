@@ -1,0 +1,43 @@
+name: Contabo Supabase selfhost migrate
+
+# Dump hosted → restore selfhost → apply migrations. Parallel only; no Production env cutover.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type migrate-from-hosted
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: github.event.inputs.confirm == 'migrate-from-hosted'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Migrate hosted dump into parallel selfhost
+        run: |
+          set -euo pipefail
+          chmod +x deploy/vps/supabase-selfhost/*.sh
+          export GITHUB_WORKSPACE
+          if [[ ! -x /usr/local/sbin/valueor-selfhost-bootstrap ]]; then
+            echo "bootstrap_wrapper_missing=yes"
+            echo "See docs/operations/contabo-selfhost-one-time-root.md"
+            exit 2
+          fi
+          if [[ ! -d /opt/valueor-supabase/supabase/docker ]]; then
+            echo "selfhost_stack_missing=yes — run install workflow first"
+            exit 2
+          fi
+          sudo -n /usr/local/sbin/valueor-selfhost-bootstrap migrate-from-hosted
+          sudo -n /usr/local/sbin/valueor-selfhost-bootstrap write-staging-overlay
+          sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-nightly-dump
+          sudo -n /usr/local/sbin/valueor-selfhost-bootstrap verify

@@ -33,6 +33,8 @@ jobs:
             sudo -n /usr/local/sbin/valueor-selfhost-bootstrap preflight
             sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-stack
             sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-memory-alert
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap enable-nginx
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-nightly-dump
             sudo -n /usr/local/sbin/valueor-selfhost-bootstrap verify
             exit 0
           fi

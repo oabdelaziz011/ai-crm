@@ -4,9 +4,18 @@ set -euo pipefail
 
 INSTALL_ROOT="${INSTALL_ROOT:-/opt/valueor-supabase}"
 DOCKER_DIR="${INSTALL_ROOT}/supabase/docker"
-REPO_ROOT="${REPO_ROOT:-/opt/valueor}"
-MIG_DIR="${REPO_ROOT}/supabase/migrations"
 CONFIRM="${CONFIRM:-}"
+
+if [[ -n "${REPO_ROOT:-}" && -d "${REPO_ROOT}/supabase/migrations" ]]; then
+  :
+elif [[ -n "${GITHUB_WORKSPACE:-}" && -d "${GITHUB_WORKSPACE}/supabase/migrations" ]]; then
+  REPO_ROOT="${GITHUB_WORKSPACE}"
+elif [[ -d /opt/valueor/supabase/migrations ]]; then
+  REPO_ROOT="/opt/valueor"
+else
+  REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+fi
+MIG_DIR="${REPO_ROOT}/supabase/migrations"
 
 if [[ "${CONFIRM}" != "apply-migrations-selfhost" ]]; then
   echo "Refusing: set CONFIRM=apply-migrations-selfhost"

@@ -27,17 +27,16 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x deploy/vps/supabase-selfhost/*.sh
-          if ! sudo -n true 2>/dev/null; then
-            echo "sudo_passwordless=no"
-            sudo -l || true
-            exit 2
+          export GITHUB_WORKSPACE
+          if [[ -x /usr/local/sbin/valueor-selfhost-bootstrap ]]; then
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-docker
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap preflight
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-stack
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap install-memory-alert
+            sudo -n /usr/local/sbin/valueor-selfhost-bootstrap verify
+            exit 0
           fi
-          if ! command -v docker >/dev/null 2>&1; then
-            sudo -n env CONFIRM=install-docker \
-              bash "$GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install-docker.sh"
-          fi
-          deploy/vps/supabase-selfhost/preflight.sh
-          sudo -n env CONFIRM=install-selfhost-parallel \
-            bash "$GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install.sh"
-          sudo -n env CONFIRM=install-memory-alert \
-            bash "$GITHUB_WORKSPACE/deploy/vps/supabase-selfhost/install-memory-alert.sh"
+          echo "bootstrap_wrapper_missing=yes"
+          echo "Install /usr/local/sbin/valueor-selfhost-bootstrap once as root (see docs/operations/contabo-selfhost-one-time-root.md)"
+          sudo -l || true
+          exit 2

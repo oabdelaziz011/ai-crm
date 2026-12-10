@@ -31,23 +31,44 @@ jobs:
           echo "=== permissions ==="
           ls -ld /opt/valueor /opt/valueor/.git || true
           id
-          echo "=== git identity as valueor ==="
-          if sudo -n -u valueor true 2>/dev/null; then
-            SUDO_V="sudo -n -u valueor"
-          elif [[ -r /opt/valueor/.git/HEAD ]]; then
-            SUDO_V=""
-          else
-            echo "cannot read /opt/valueor as $(whoami)"
-            ls -la /opt/valueor | head
-            exit 2
-          fi
-          $SUDO_V git -C /opt/valueor rev-parse HEAD
-          $SUDO_V git -C /opt/valueor status -sb
-          $SUDO_V git -C /opt/valueor log -1 --oneline
+          # World-readable repo; avoid dubious-ownership without writing git config.
+          GIT=(git -c safe.directory=/opt/valueor -C /opt/valueor)
+          echo "=== HEAD / status (read-only) ==="
+          "${GIT[@]}" rev-parse HEAD
+          "${GIT[@]}" status -sb
+          "${GIT[@]}" log -1 --oneline
           echo "=== dirty files ==="
-          $SUDO_V git -C /opt/valueor diff --stat
-          $SUDO_V git -C /opt/valueor diff --name-only
+          "${GIT[@]}" diff --stat
+          "${GIT[@]}" diff --name-only
+          mkdir -p "$GITHUB_WORKSPACE/artifacts/integrations/evidence"
+          OUT="$GITHUB_WORKSPACE/artifacts/integrations/evidence/contabo-local-worktree-preserve"
+          mkdir -p "$OUT"
+          {
+            echo "captured_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "head=$("${GIT[@]}" rev-parse HEAD)"
+            echo "status=$("${GIT[@]}" status -sb | tr '\n' ' | ')"
+          } >"$OUT/meta.txt"
+          "${GIT[@]}" diff >"$OUT/local-modifications.patch" || true
+          "${GIT[@]}" diff --stat >"$OUT/local-modifications.stat.txt" || true
+          "${GIT[@]}" diff --name-only >"$OUT/local-modifications.files.txt" || true
+          # Full file copies of dirty paths (preserve content even if patch apply later fails)
+          while IFS= read -r f; do
+            [[ -z "$f" ]] && continue
+            if [[ -f "/opt/valueor/$f" ]]; then
+              mkdir -p "$OUT/files/$(dirname "$f")"
+              cp -a "/opt/valueor/$f" "$OUT/files/$f"
+            fi
+          done <"$OUT/local-modifications.files.txt"
+          sha256sum "$OUT/local-modifications.patch" >"$OUT/local-modifications.patch.sha256" || true
           echo "=== bootstrap presence ==="
           ls -ld /usr/local/sbin/valueor-selfhost-bootstrap /usr/local/lib/valueor-selfhost 2>&1 || true
           sudo -n -l 2>&1 | head -n 40 || true
-          echo "inventory_ok=1"
+          echo "inventory_ok=1 backup_dir=$OUT"
+          ls -la "$OUT" || true
+
+      - name: Upload preserve artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: contabo-local-worktree-preserve
+          path: artifacts/integrations/evidence/contabo-local-worktree-preserve/
+          if-no-files-found: error

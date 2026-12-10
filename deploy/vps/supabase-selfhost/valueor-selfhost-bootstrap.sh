@@ -6,6 +6,10 @@
 #   sudo valueor-selfhost-bootstrap install-docker
 #   sudo valueor-selfhost-bootstrap install-stack
 #   sudo valueor-selfhost-bootstrap install-memory-alert
+#   sudo valueor-selfhost-bootstrap enable-nginx
+#   sudo valueor-selfhost-bootstrap migrate-from-hosted
+#   sudo valueor-selfhost-bootstrap write-staging-overlay
+#   sudo valueor-selfhost-bootstrap install-nightly-dump
 #   sudo valueor-selfhost-bootstrap verify
 set -euo pipefail
 
@@ -52,6 +56,18 @@ case "${ACTION}" in
   install-memory-alert)
     CONFIRM=install-memory-alert bash "${DIR}/install-memory-alert.sh"
     ;;
+  enable-nginx)
+    CONFIRM=enable-supabase-nginx bash "${DIR}/enable-nginx.sh"
+    ;;
+  migrate-from-hosted)
+    CONFIRM=migrate-from-hosted bash "${DIR}/migrate-from-hosted.sh"
+    ;;
+  write-staging-overlay)
+    CONFIRM=write-staging-overlay bash "${DIR}/write-staging-overlay.sh"
+    ;;
+  install-nightly-dump)
+    CONFIRM=install-nightly-dump bash "${DIR}/install-nightly-dump.sh"
+    ;;
   verify)
     bash "${DIR}/verify-selfhost.sh"
     ;;
@@ -59,7 +75,7 @@ case "${ACTION}" in
     bash "${DIR}/capture-rollback-inventory.sh"
     ;;
   *)
-    echo "Usage: $0 {preflight|install-docker|install-stack|install-memory-alert|verify|capture-inventory}"
+    echo "Usage: $0 {preflight|install-docker|install-stack|install-memory-alert|enable-nginx|migrate-from-hosted|write-staging-overlay|install-nightly-dump|verify|capture-inventory}"
     exit 2
     ;;
 esac

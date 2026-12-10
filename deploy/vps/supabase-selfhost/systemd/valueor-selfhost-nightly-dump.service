@@ -1,0 +1,12 @@
+[Unit]
+Description=ValueOR selfhost Postgres nightly dump
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=INSTALL_ROOT=/opt/valueor-supabase
+ExecStart=/opt/valueor-supabase/bin/nightly-dump.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

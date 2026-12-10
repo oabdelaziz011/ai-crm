@@ -3,7 +3,8 @@
 # Exit 0 = pass, 2 = hard fail (RAM/disk), 1 = other error.
 set -euo pipefail
 
-MIN_RAM_MB="${MIN_RAM_MB:-8192}"
+# Contabo "8 GB" SKUs commonly report ~7941 MiB MemTotal (not a full 8192).
+MIN_RAM_MB="${MIN_RAM_MB:-7600}"
 MIN_DISK_GB="${MIN_DISK_GB:-40}"
 INSTALL_ROOT="${INSTALL_ROOT:-/opt/valueor-supabase}"
 

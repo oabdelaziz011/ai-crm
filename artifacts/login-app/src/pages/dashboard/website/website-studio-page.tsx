@@ -204,6 +204,10 @@ export function WebsiteStudioPage() {
       toast({ title: publish ? t("websiteBuilder.published") : t("websiteBuilder.saved") });
     } catch (error) {
       const blockers = error instanceof WebsiteStudioError ? error.blockers : [];
+      // Heal stale drafts that lost portalId after the portal row already existed.
+      if (blockers.includes("slug_taken") || draft.portalId == null) {
+        await queryClient.invalidateQueries({ queryKey: [QUERY_KEY, companyId] });
+      }
       toast({
         title: t("websiteBuilder.saveFailed"),
         description: blockers.length

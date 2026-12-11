@@ -38,7 +38,14 @@ export function WebsiteBuilderPreview({ model, onBook, onReorder, editor, viewpo
           </div>
         </div>
         {model.sections.chat && model.content.chat.anchor !== "flow" ? (
-          <div className={`absolute bottom-4 z-10 flex flex-col gap-2 ${model.content.chat.side === "start" ? "start-4 items-start" : "end-4 items-end"}`}>
+          <div
+            className={`absolute bottom-4 z-10 flex flex-col gap-2 ${model.content.chat.side === "start" ? "start-4 items-start" : "end-4 items-end"}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              editor?.onSelect("chat");
+            }}
+            onMouseEnter={() => editor?.onSelect("chat")}
+          >
             {chatOpen ? (
               <section className="w-[min(100vw-2rem,22rem)] overflow-hidden rounded-3xl border bg-card text-card-foreground shadow-xl">
                 <header className="flex items-center justify-between gap-2 bg-primary px-4 py-3 text-primary-foreground">

@@ -139,21 +139,53 @@ async function conversationPromptReady(client: SupabaseClient, companyId: string
   return (versions.data?.length ?? 0) > 0;
 }
 
+/** True when Postgres unique violation is the site slug, not the one-portal-per-company key. */
+export function isPortalSlugTakenError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (error?.code !== "23505") return false;
+  const message = error.message ?? "";
+  // company_id unique means "portal already exists for this company" — not a slug clash.
+  if (message.includes("customer_portal_settings_company_id_key")) return false;
+  return true;
+}
+
+async function updatePortalById(
+  client: SupabaseClient,
+  companyId: string,
+  portalId: string,
+  plan: WebsiteSavePlan,
+): Promise<string> {
+  const { error } = await client
+    .from("customer_portal_settings")
+    .update({ slug: plan.portal.slug, enabled: plan.portal.enabled })
+    .eq("id", portalId)
+    .eq("company_id", companyId);
+  if (isPortalSlugTakenError(error)) throw new WebsiteStudioError(["slug_taken"]);
+  if (error) throw new Error(error.message);
+  return portalId;
+}
+
 async function ensurePortal(
   client: SupabaseClient,
   companyId: string,
   plan: WebsiteSavePlan,
 ): Promise<string> {
   if (plan.portal.id) {
-    const { error } = await client
-      .from("customer_portal_settings")
-      .update({ slug: plan.portal.slug, enabled: plan.portal.enabled })
-      .eq("id", plan.portal.id)
-      .eq("company_id", companyId);
-    if (error?.code === "23505") throw new WebsiteStudioError(["slug_taken"]);
-    if (error) throw new Error(error.message);
-    return plan.portal.id;
+    return updatePortalById(client, companyId, plan.portal.id, plan);
   }
+
+  // Stale studio drafts can omit portalId even when a portal row already exists
+  // (UNIQUE company_id). Resolve by company before inserting so we never mislabel
+  // that conflict as "company name already used".
+  const existing = await client
+    .from("customer_portal_settings")
+    .select("id")
+    .eq("company_id", companyId)
+    .maybeSingle();
+  if (existing.error) throw new Error(existing.error.message);
+  if (existing.data?.id) {
+    return updatePortalById(client, companyId, existing.data.id as string, plan);
+  }
+
   const { data, error } = await client
     .from("customer_portal_settings")
     .insert({
@@ -164,7 +196,18 @@ async function ensurePortal(
     })
     .select("id")
     .single();
-  if (error?.code === "23505") throw new WebsiteStudioError(["slug_taken"]);
+  if (error?.code === "23505") {
+    if (isPortalSlugTakenError(error)) throw new WebsiteStudioError(["slug_taken"]);
+    const raced = await client
+      .from("customer_portal_settings")
+      .select("id")
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (raced.error) throw new Error(raced.error.message);
+    if (raced.data?.id) {
+      return updatePortalById(client, companyId, raced.data.id as string, plan);
+    }
+  }
   if (error) throw new Error(error.message);
   return data.id as string;
 }
@@ -308,12 +351,41 @@ export async function saveWebsiteStudio(
     content: page.content,
     contact_form: { enabled: page.sections.contact },
   };
-  if (page.id) {
-    const { data, error } = await client.from("web_presence_pages").update(row).eq("id", page.id).eq("company_id", companyId).select("id");
+  let pageId = page.id;
+  if (!pageId) {
+    const existingPage = await client
+      .from("web_presence_pages")
+      .select("id")
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (existingPage.error) throw new Error(existingPage.error.message);
+    pageId = (existingPage.data?.id as string | undefined) ?? null;
+  }
+  if (pageId) {
+    const { data, error } = await client.from("web_presence_pages").update(row).eq("id", pageId).eq("company_id", companyId).select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) throw new Error("The draft was not saved.");
     return;
   }
   const { error } = await client.from("web_presence_pages").insert(row);
+  if (error?.code === "23505" && (error.message ?? "").includes("web_presence_pages_company_id_key")) {
+    const raced = await client
+      .from("web_presence_pages")
+      .select("id")
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (raced.error) throw new Error(raced.error.message);
+    if (raced.data?.id) {
+      const { data, error: updateError } = await client
+        .from("web_presence_pages")
+        .update(row)
+        .eq("id", raced.data.id)
+        .eq("company_id", companyId)
+        .select("id");
+      if (updateError) throw new Error(updateError.message);
+      if (!data?.length) throw new Error("The draft was not saved.");
+      return;
+    }
+  }
   if (error) throw new Error(error.message);
 }

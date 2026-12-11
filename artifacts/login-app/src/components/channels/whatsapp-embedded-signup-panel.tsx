@@ -48,10 +48,23 @@ type SessionInfoPayload = {
   data?: {
     phone_number_id?: string;
     waba_id?: string;
+    /** Embedded Signup v5: replaces singular waba_id. */
+    messaging_account_ids?: string[];
+    is_on_biz_app?: boolean;
+    business_id?: string;
     error_code?: number | string;
     error_message?: string;
   };
 };
+
+function resolveMessagingAccountId(data: SessionInfoPayload): string | undefined {
+  const fromV5 = data.data?.messaging_account_ids?.find(
+    (id) => typeof id === "string" && id.trim().length > 0,
+  );
+  if (fromV5) return fromV5.trim();
+  const legacy = data.waba_id ?? data.data?.waba_id;
+  return typeof legacy === "string" && legacy.trim() ? legacy.trim() : undefined;
+}
 
 function loadFacebookSdk(appId: string, graphVersion: string): Promise<FacebookSdk> {
   if (window.FB) {
@@ -190,12 +203,13 @@ export function WhatsAppEmbeddedSignupPanel({
           return;
         }
         const phoneNumberId = data.phone_number_id ?? data.data?.phone_number_id ?? undefined;
-        const wabaId = data.waba_id ?? data.data?.waba_id ?? undefined;
-        const businessId = data.business_id ?? undefined;
-        if (phoneNumberId || wabaId) {
+        const messagingAccountId = resolveMessagingAccountId(data);
+        const businessId = data.business_id ?? data.data?.business_id ?? undefined;
+        if (phoneNumberId || messagingAccountId) {
           pendingPhoneRef.current = {
             phoneNumberId: phoneNumberId ?? pendingPhoneRef.current.phoneNumberId,
-            businessAccountId: wabaId ?? pendingPhoneRef.current.businessAccountId,
+            businessAccountId:
+              messagingAccountId ?? pendingPhoneRef.current.businessAccountId,
             businessPortfolioId: businessId ?? pendingPhoneRef.current.businessPortfolioId,
           };
         }
@@ -270,14 +284,14 @@ export function WhatsAppEmbeddedSignupPanel({
       sessionRef.current = session;
       const fb = await loadFacebookSdk(session.appId, session.graphApiVersion);
 
-      // Meta Embedded Signup v4: use server-provided launchExtras only.
-      // Products/permissions come from the FLB configuration — do not send sessionInfoVersion.
+      // Meta Embedded Signup v5: use server-provided launchExtras only.
+      // Products/permissions come from the FLB configuration.
+      // Do not send sessionInfoVersion (ignored on v5). Keep extras.version from the server.
       const extras: Record<string, unknown> = {
-        ...(session.launchExtras ?? { setup: {} }),
+        ...(session.launchExtras ?? { setup: {}, version: "v5" }),
       };
-      // Defense in depth: never reintroduce v2/v3 knobs from a stale client.
+      // Defense in depth: never reintroduce deprecated sessionInfoVersion from a stale client.
       delete extras.sessionInfoVersion;
-      delete extras.version;
 
       // Meta FB.login rejects AsyncFunction callbacks — keep this wrapper synchronous.
       const handleLoginResponse = async (response: FacebookLoginAuthResponse) => {

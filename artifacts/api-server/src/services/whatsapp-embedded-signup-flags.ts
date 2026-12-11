@@ -24,8 +24,12 @@ export const WHATSAPP_EMBEDDED_SIGNUP_ALLOWED_COMPANY_IDS_ENV =
 export const WHATSAPP_EMBEDDED_SIGNUP_REVIEWER_DEMO_COMPANY_ID =
   "d0000010-0001-4001-8001-000000000002";
 
-/** Meta Embedded Signup protocol version implemented by ValueOR launch extras. */
-export const WHATSAPP_EMBEDDED_SIGNUP_PROTOCOL_VERSION = "v4" as const;
+/**
+ * Meta Embedded Signup protocol version implemented by ValueOR launch extras.
+ * v5 (2026-10-20): WhatsApp Business app onboarding (Coexistence) is on by default.
+ * See https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5
+ */
+export const WHATSAPP_EMBEDDED_SIGNUP_PROTOCOL_VERSION = "v5" as const;
 
 export const META_EMBEDDED_SIGNUP_CLOUD_API_CONFIG_ID_ENV =
   "META_EMBEDDED_SIGNUP_CLOUD_API_CONFIG_ID";
@@ -132,8 +136,10 @@ export type MetaEmbeddedSignupEnvConfig = {
 export function readMetaEmbeddedSignupEnvConfig(): MetaEmbeddedSignupEnvConfig | null {
   const appId = String(process.env.META_EMBEDDED_SIGNUP_APP_ID ?? "").trim();
   const appSecret = String(process.env.META_EMBEDDED_SIGNUP_APP_SECRET ?? "").trim();
+  // Default tracks the app's upgraded Graph API version in Meta Advanced settings (v26.0).
+  // Override with META_EMBEDDED_SIGNUP_GRAPH_VERSION when needed.
   const graphApiVersion =
-    String(process.env.META_EMBEDDED_SIGNUP_GRAPH_VERSION ?? "").trim() || "v21.0";
+    String(process.env.META_EMBEDDED_SIGNUP_GRAPH_VERSION ?? "").trim() || "v26.0";
 
   // Refuse Instagram Login App ID — FB JS SDK / facebook.com returns PLATFORM__INVALID_APP_ID.
   if (!appId || !appSecret || !isMetaNumericAppId(appId) || isInstagramLoginOnlyAppId(appId)) {
@@ -161,31 +167,52 @@ export function readMetaEmbeddedSignupConfigIdForMode(
 
 export type WhatsAppEmbeddedSignupLaunchExtras = {
   setup: Record<string, never>;
+  /** Required for Embedded Signup v5+. */
+  version: typeof WHATSAPP_EMBEDDED_SIGNUP_PROTOCOL_VERSION;
+  /**
+   * v4 opt-in for Coexistence. Not used on v5 (Coexistence is default).
+   * Kept optional only for typed compatibility with older session payloads.
+   */
   featureType?: "whatsapp_business_app_onboarding";
+  /**
+   * v5 opt-out list. Cloud API–only path must disable WhatsApp Business app onboarding.
+   */
+  features?: Array<{ name: "whatsapp_business_app_onboarding"; enabled: false }>;
 };
 
 /**
- * Build FB.login extras for Meta Embedded Signup v4.
+ * Build FB.login extras for Meta Embedded Signup v5.
  *
- * v4: products/permissions come from the Facebook Login for Business configuration.
- * Do NOT send sessionInfoVersion, version, or legacy feature overrides.
- * Coexistence still requires featureType=whatsapp_business_app_onboarding when that path is enabled.
+ * - Products/permissions still come from the Facebook Login for Business configuration.
+ * - Do NOT send sessionInfoVersion (ignored on v5; session info is always version 5).
+ * - Coexistence (WhatsApp Business app onboarding) is ON BY DEFAULT on v5.
+ * - Cloud API–only path must opt out via features[].enabled=false.
+ *
+ * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5
  */
-export function buildWhatsAppEmbeddedSignupV4LaunchExtras(input: {
+export function buildWhatsAppEmbeddedSignupLaunchExtras(input: {
   onboardingMode: WhatsAppEmbeddedSignupOnboardingMode;
-  featureType: "whatsapp_business_app_onboarding" | null;
+  /** Ignored on v5; retained so callers can keep passing coexistence intent. */
+  featureType?: "whatsapp_business_app_onboarding" | null;
 }): WhatsAppEmbeddedSignupLaunchExtras {
   const extras: WhatsAppEmbeddedSignupLaunchExtras = {
     setup: {},
+    version: WHATSAPP_EMBEDDED_SIGNUP_PROTOCOL_VERSION,
   };
-  if (
-    input.onboardingMode === "coexistence" &&
-    input.featureType === "whatsapp_business_app_onboarding"
-  ) {
-    extras.featureType = "whatsapp_business_app_onboarding";
+  if (input.onboardingMode === "cloud_api_new") {
+    extras.features = [
+      {
+        name: "whatsapp_business_app_onboarding",
+        enabled: false,
+      },
+    ];
   }
   return extras;
 }
+
+/** @deprecated Use {@link buildWhatsAppEmbeddedSignupLaunchExtras}. */
+export const buildWhatsAppEmbeddedSignupV4LaunchExtras =
+  buildWhatsAppEmbeddedSignupLaunchExtras;
 
 /**
  * Resolve the 6-digit Cloud API registration PIN when register-phone is enabled.

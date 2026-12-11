@@ -52,12 +52,14 @@ export type WhatsAppEmbeddedSignupSessionResponse = {
   coexistenceEnabled: boolean;
   featureType: "whatsapp_business_app_onboarding" | null;
   onboardingMode: WhatsAppEmbeddedSignupOnboardingMode;
-  /** Meta Embedded Signup protocol — v4. */
-  embeddedSignupVersion: "v4";
+  /** Meta Embedded Signup protocol — v5 (Coexistence on by default). */
+  embeddedSignupVersion: "v5";
   /** Exact FB.login extras from the server (no client-side v2/v3 knobs). */
   launchExtras: {
     setup: Record<string, never>;
+    version: "v5";
     featureType?: "whatsapp_business_app_onboarding";
+    features?: Array<{ name: "whatsapp_business_app_onboarding"; enabled: false }>;
   };
 };
 

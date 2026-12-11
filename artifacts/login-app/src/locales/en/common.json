@@ -1272,7 +1272,7 @@
           "replaceConfirm": "This company already has WhatsApp credentials. Replace them with the Meta Embedded Signup result?",
           "connectionTestPending": "Credentials saved. Graph phone probe did not succeed yet — run Connection test below.",
           "optionATitle": "Connect existing WhatsApp Business",
-          "optionADescription": "Keep using the WhatsApp Business App. Meta's Coexistence Embedded Signup may show an official QR for the business owner to scan.",
+          "optionADescription": "Keep using the WhatsApp Business App. Meta's Coexistence Embedded Signup connects an existing Business App number (official Meta verification — not WhatsApp Web).",
           "optionAPoint1": "Uses Meta's official Coexistence flow only (no WhatsApp Web QR).",
           "optionAPoint2": "Requires consent for supported history and message event sharing.",
           "optionAPoint3": "Not every historical chat, group, or media type may synchronize.",

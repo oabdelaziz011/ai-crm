@@ -211,14 +211,18 @@ describe("whatsapp-embedded-signup-flags", () => {
     assert.equal(readMetaEmbeddedSignupConfigIdForMode("coexistence"), "coex-only");
   });
 
-  it("builds v4 launch extras without sessionInfoVersion or version", () => {
+  it("builds v5 launch extras with coexistence default and cloud opt-out", () => {
     const cloud = buildWhatsAppEmbeddedSignupV4LaunchExtras({
       onboardingMode: "cloud_api_new",
       featureType: null,
     });
-    assert.deepEqual(cloud, { setup: {} });
+    assert.deepEqual(cloud, {
+      setup: {},
+      version: "v5",
+      features: [{ name: "whatsapp_business_app_onboarding", enabled: false }],
+    });
     assert.equal("sessionInfoVersion" in cloud, false);
-    assert.equal("version" in cloud, false);
+    assert.equal("featureType" in cloud, false);
 
     const coex = buildWhatsAppEmbeddedSignupV4LaunchExtras({
       onboardingMode: "coexistence",
@@ -226,9 +230,11 @@ describe("whatsapp-embedded-signup-flags", () => {
     });
     assert.deepEqual(coex, {
       setup: {},
-      featureType: "whatsapp_business_app_onboarding",
+      version: "v5",
     });
     assert.equal("sessionInfoVersion" in coex, false);
+    assert.equal("featureType" in coex, false);
+    assert.equal("features" in coex, false);
   });
 });
 
@@ -493,7 +499,7 @@ describe("whatsapp-embedded-signup service", () => {
     assert.equal(upsertPayloads[0]?.p_app_secret, "secret-xyz");
   });
 
-  it("creates cloud_api_new v4 session with launchExtras and without coexistence featureType", async () => {
+  it("creates cloud_api_new v5 session with coexistence opt-out in launchExtras", async () => {
     snapshotEnv();
     process.env.WHATSAPP_EMBEDDED_SIGNUP_ENABLED = "true";
     setMetaConfig();
@@ -508,7 +514,11 @@ describe("whatsapp-embedded-signup service", () => {
     assert.equal(session.featureType, null);
     assert.equal(session.configId, "cloud-config-111");
     assert.equal(session.embeddedSignupVersion, WHATSAPP_EMBEDDED_SIGNUP_PROTOCOL_VERSION);
-    assert.deepEqual(session.launchExtras, { setup: {} });
+    assert.deepEqual(session.launchExtras, {
+      setup: {},
+      version: "v5",
+      features: [{ name: "whatsapp_business_app_onboarding", enabled: false }],
+    });
     assert.equal("sessionInfoVersion" in session.launchExtras, false);
   });
 
@@ -556,7 +566,7 @@ describe("whatsapp-embedded-signup service", () => {
     );
   });
 
-  it("creates coexistence session with Meta featureType when explicitly enabled", async () => {
+  it("creates coexistence session with v5 launch extras when explicitly enabled", async () => {
     snapshotEnv();
     process.env.WHATSAPP_EMBEDDED_SIGNUP_ENABLED = "true";
     process.env.WHATSAPP_COEXISTENCE_ENABLED = "true";
@@ -571,9 +581,11 @@ describe("whatsapp-embedded-signup service", () => {
     assert.equal(session.onboardingMode, "coexistence");
     assert.equal(session.featureType, "whatsapp_business_app_onboarding");
     assert.equal(session.configId, "coex-config-222");
+    assert.equal(session.embeddedSignupVersion, "v5");
+    // v5: Coexistence on by default — no featureType / no opt-out features array.
     assert.deepEqual(session.launchExtras, {
       setup: {},
-      featureType: "whatsapp_business_app_onboarding",
+      version: "v5",
     });
   });
 

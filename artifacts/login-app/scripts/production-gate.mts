@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertCiProductionGateSupabaseTarget } from "./production-gate-supabase-target.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const loginAppRoot = resolve(__dirname, "..");
@@ -95,6 +96,18 @@ console.log("\nVaultOS Production Release Gate — Sprint 7.5.0 Go-Live Readines
 console.log(
   "Pipeline: typecheck → platform tests → browser build → workflow builder → billing/runtime probes → Sprint 7 enterprise → blocker summary\n",
 );
+
+try {
+  const target = assertCiProductionGateSupabaseTarget(process.env);
+  if (!target.skipped) {
+    console.log(`CI Supabase target OK (${target.host}) — disposable local only.\n`);
+  }
+} catch (error) {
+  const detail = error instanceof Error ? error.message : String(error);
+  console.error(`\n✗ GATE STEP FAILED: CI Supabase target guard`);
+  console.error(`  reason: ${detail}\n`);
+  process.exit(1);
+}
 
 runCommand("0. Root typecheck", "pnpm", ["typecheck"], projectRoot);
 

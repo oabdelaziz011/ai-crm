@@ -9,10 +9,14 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(process.argv[2] ?? "artifacts/login-app/dist/public");
-const required = ["https://api.valueor.org", "https://webhook.valueor.org"];
-/** Bake-time flag literals expected from vps-deploy.yml frontend build env. */
+const required = [
+  "https://api.valueor.org",
+  "https://webhook.valueor.org",
+  "https://supabase.valueor.org",
+];
+/** Bake-time flag literals — Contabo Production keeps Embedded Signup UI OFF until Meta E2E. */
 const requiredFlagLiterals = [
-  'VITE_WHATSAPP_EMBEDDED_SIGNUP_ENABLED:"true"',
+  'VITE_WHATSAPP_EMBEDDED_SIGNUP_ENABLED:"false"',
   'VITE_WHATSAPP_COEXISTENCE_ENABLED:"false"',
   'VITE_META_MESSENGER_OAUTH_ENABLED:"true"',
   'VITE_META_PAGES_OAUTH_ENABLED:"false"',
@@ -24,6 +28,7 @@ const forbidden = [
   "http://127.0.0.1:3011",
   ".fly.dev",
   "trycloudflare.com",
+  ".supabase.co",
 ];
 
 if (!existsSync(root)) {

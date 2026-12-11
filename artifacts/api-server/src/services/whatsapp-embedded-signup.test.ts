@@ -697,6 +697,53 @@ describe("whatsapp-embedded-signup service", () => {
         err instanceof WhatsAppEmbeddedSignupError && err.code === "ES_STATE_MODE_MISMATCH",
     );
   });
+
+  it("maps invalid/expired authorization code exchange failures to ES_CODE_EXCHANGE_FAILED", async () => {
+    snapshotEnv();
+    process.env.WHATSAPP_EMBEDDED_SIGNUP_ENABLED = "true";
+    setMetaConfig();
+
+    const state = signTestState();
+    const client = emptySettingsClient();
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("oauth/access_token")) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message: "Invalid verification code format.",
+              type: "OAuthException",
+              code: 100,
+            },
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    await assert.rejects(
+      () =>
+        completeWhatsAppEmbeddedSignup(
+          {
+            companyId: TEST_COMPANY_ID,
+            userId: "user-1",
+            code: "expired-or-invalid-code",
+            state,
+            phoneNumberId: "1214681355059951",
+            businessAccountId: "1584022663181525",
+          },
+          { client: client as never, stateSecret: "state-secret", fetchImpl },
+        ),
+      (err: unknown) =>
+        err instanceof WhatsAppEmbeddedSignupError &&
+        err.code === "ES_CODE_EXCHANGE_FAILED" &&
+        /authorization code exchange failed/i.test(err.message),
+    );
+  });
 });
 
 describe("whatsapp-embedded-signup regression contracts", () => {

@@ -43,10 +43,19 @@ function parseEnv(filePath) {
 function writeReleaseEnv() {
   const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const rootEnv = parseEnv(path.resolve(mobileRoot, "../../.env"));
+  // Prefer process.env (EAS Secrets / CI) over local .env so clean cloud builds work
+  // without an injected checkout .env file. Local .env remains a fallback for laptop builds.
   // Prefer explicit Expo bake vars when present so Contabo can be selected without
   // deleting hosted VITE_SUPABASE_* (rollback) values from root .env.
-  const supabaseUrl = rootEnv.EXPO_PUBLIC_SUPABASE_URL || rootEnv.VITE_SUPABASE_URL;
+  const supabaseUrl =
+    process.env.EXPO_PUBLIC_SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    rootEnv.EXPO_PUBLIC_SUPABASE_URL ||
+    rootEnv.VITE_SUPABASE_URL;
   const publishableKey =
+    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
     rootEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     rootEnv.VITE_SUPABASE_PUBLISHABLE_KEY ||
     rootEnv.SUPABASE_PUBLISHABLE_KEY;

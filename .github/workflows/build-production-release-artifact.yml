@@ -73,10 +73,11 @@ jobs:
           VITE_SITE_URL: https://www.valueor.org
           VITE_API_SERVER_URL: https://api.valueor.org
           VITE_WEBHOOK_BASE_URL: https://webhook.valueor.org
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          # Contabo self-host only — never bake hosted *.supabase.co.
+          VITE_SUPABASE_URL: https://supabase.valueor.org
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          # Exact Contabo bake-time gates from vps-deploy.yml (not frontend-production-artifact).
-          VITE_WHATSAPP_EMBEDDED_SIGNUP_ENABLED: "true"
+          # ES UI OFF until authorized Meta E2E (matches live Contabo selfhost-esoff).
+          VITE_WHATSAPP_EMBEDDED_SIGNUP_ENABLED: "false"
           VITE_WHATSAPP_COEXISTENCE_ENABLED: "false"
           VITE_META_MESSENGER_OAUTH_ENABLED: "true"
           VITE_META_INSTAGRAM_LOGIN_ENABLED: "true"

@@ -5,6 +5,8 @@ import {
   assertProductionEnvironmentSafety,
   assertStagingEnvironmentSafety,
   isRecordedProductionSupabaseUrl,
+  isSelfhostSupabaseTopology,
+  isSelfhostSupabaseUrl,
   recordedProductionSupabaseOrigin,
   resolveValueorEnv,
 } from "./env-mode.mjs";
@@ -74,6 +76,63 @@ describe("environment isolation", () => {
       /not the recorded Production project/,
     );
     assert.doesNotThrow(() => assertProductionEnvironmentSafety({ VALUEOR_ENV: "local", SUPABASE_URL: "http://127.0.0.1:54321" }));
+  });
+
+  it("accepts Contabo selfhost-supabase production topology and rejects hosted cloud for it", () => {
+    assert.equal(isSelfhostSupabaseTopology({ VALUEOR_TOPOLOGY: "selfhost-supabase" }), true);
+    assert.equal(isSelfhostSupabaseUrl("https://supabase.valueor.org"), true);
+    assert.equal(isSelfhostSupabaseUrl("http://127.0.0.1:8000"), true);
+    assert.equal(isSelfhostSupabaseUrl(recordedProductionSupabaseOrigin()), false);
+    assert.doesNotThrow(() =>
+      assertProductionEnvironmentSafety({
+        VALUEOR_ENV: "production",
+        VALUEOR_TOPOLOGY: "selfhost-supabase",
+        SUPABASE_URL: "https://supabase.valueor.org",
+        DATABASE_URL: "postgresql://postgres:secret@127.0.0.1:5432/postgres",
+      }),
+    );
+    assert.throws(
+      () =>
+        assertProductionEnvironmentSafety({
+          VALUEOR_ENV: "production",
+          VALUEOR_TOPOLOGY: "selfhost-supabase",
+          SUPABASE_URL: recordedProductionSupabaseOrigin(),
+          DATABASE_URL: "postgresql://postgres:secret@127.0.0.1:5432/postgres",
+        }),
+      /SELFHOST SAFETY CHECK FAILED|hosted Supabase Cloud|requires https:\/\/supabase\.valueor\.org/,
+    );
+    assert.throws(
+      () =>
+        assertProductionEnvironmentSafety({
+          VALUEOR_ENV: "production",
+          VALUEOR_TOPOLOGY: "selfhost-supabase",
+          SUPABASE_URL: "https://supabase.valueor.org",
+          DATABASE_URL: "postgresql://postgres.example:secret@aws-0-eu-north-1.pooler.supabase.com:5432/postgres",
+        }),
+      /loopback Postgres/,
+    );
+  });
+
+  it("accepts Contabo selfhost-supabase staging overlay endpoints", () => {
+    assert.doesNotThrow(() =>
+      assertStagingEnvironmentSafety({
+        ...stagingBase,
+        VALUEOR_TOPOLOGY: "selfhost-supabase",
+        SUPABASE_URL: "http://127.0.0.1:8000",
+        DATABASE_URL: "postgresql://postgres:secret@127.0.0.1:5432/postgres",
+        VITE_API_SERVER_URL: "http://127.0.0.1:3011",
+      }),
+    );
+    assert.throws(
+      () =>
+        assertStagingEnvironmentSafety({
+          ...stagingBase,
+          VALUEOR_TOPOLOGY: "selfhost-supabase",
+          SUPABASE_URL: recordedProductionSupabaseOrigin(),
+          DATABASE_URL: "postgresql://postgres:secret@127.0.0.1:5432/postgres",
+        }),
+      /hosted Supabase Cloud|selfhost-supabase requires/,
+    );
   });
 
   it("rejects local Meta OAuth tooling aimed at Production", () => {

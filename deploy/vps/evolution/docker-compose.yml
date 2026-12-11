@@ -37,8 +37,9 @@ services:
       CACHE_REDIS_ENABLED: "false"
       LOG_LEVEL: ${EVOLUTION_LOG_LEVEL:-ERROR,WARN,INFO}
       DEL_INSTANCE: "false"
-      WEBHOOK_GLOBAL_ENABLED: "true"
-      WEBHOOK_GLOBAL_URL: ${EVOLUTION_WEBHOOK_TARGET_URL:?set EVOLUTION_WEBHOOK_TARGET_URL}
+      # ValueOR creates a tenant-scoped webhook for each instance. A global
+      # webhook cannot carry companyId and would duplicate per-instance events.
+      WEBHOOK_GLOBAL_ENABLED: "false"
       WEBHOOK_GLOBAL_WEBHOOK_BY_EVENTS: "false"
       WEBHOOK_EVENTS_MESSAGES_UPSERT: "true"
       WEBHOOK_EVENTS_MESSAGES_UPDATE: "true"

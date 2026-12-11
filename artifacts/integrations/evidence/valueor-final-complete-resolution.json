@@ -1,62 +1,67 @@
 {
-  "generated_at_utc": "2026-12-11T21:35:00Z",
+  "generated_at_utc": "2026-12-11T21:45:00Z",
   "production": {
     "api_release": "7925fbbc7ae065ed",
     "frontend_release": "7925fbbc7ae065ed-selfhost-esoff",
-    "api_health_post_495": "PASS",
     "migration_ledger": 495,
     "evolution_enabled": false,
-    "embedded_signup_ui_bake": false,
-    "redeployed_web": false,
-    "git_main": "3996c3ec67d7cc29d25b083b9f18d12a10ffee66"
+    "embedded_signup_ui": false,
+    "redeployed": false
   },
-  "ci": {
-    "pr_103": "MERGED",
-    "pr_104": "MERGED",
-    "production_gate_run": "48773928252",
-    "frontend_artifact_run": "48773928273",
-    "status": "PASS"
-  },
-  "migration_495": {
-    "sha256": "59920FBE3E5FD6B9411BF7D03EF2139F823CBA83B60161F2FCABBCF9C258F054",
-    "operation": "option_a_ledger_only",
-    "executed": true,
-    "executed_at_utc": "2026-12-11T21:32:25Z",
-    "role": "supabase_admin",
-    "grant_sql_rerun": false,
-    "pre_ledger": 494,
-    "post_ledger": 495,
-    "grants_post": {"anon": true, "authenticated": true, "service_role": true, "postgres": true},
-    "pre_dump": {
-      "path": "/opt/valueor-supabase/backups/selfhost-pre-495-ledger-20261211T213133Z.dump",
-      "size_bytes": 26323585,
-      "sha256": "259b88cc6b8eba19d29385bb02d391a78fd2d76098e40ac1df53a64394511062",
-      "pg_restore_list_lines": 6300
+  "git_main": "6ba4e27c7ebc7b2c683e9e2bbe17c2d9cd4b3b40",
+  "workstreams": {
+    "migration_495": {
+      "implemented": true,
+      "tested": true,
+      "e2e_verified": "n/a",
+      "deployed": "ledger_only",
+      "enabled_for_production": "n/a",
+      "status": "DONE_DO_NOT_MODIFY"
     },
-    "post_dump": {
-      "path": "/opt/valueor-supabase/backups/selfhost-post-495-ledger-20261211T213237Z.dump",
-      "size_bytes": 26323592,
-      "sha256": "5b3030dd49716b1f435e8da3cd4712ef24eeb7ecc7f6182721356abc119eafca"
+    "ci": {
+      "implemented": true,
+      "tested": true,
+      "status": "DONE_DO_NOT_REBUILD"
     },
-    "server_evidence": "/opt/valueor-supabase/inventory/mig495-option-a-finish-20261211T213225Z.txt",
-    "status": "SUCCESS"
+    "embedded_signup": {
+      "implemented": true,
+      "tested": "45/45 PASS",
+      "e2e_verified": false,
+      "deployed": "api_yes_ui_bake_false",
+      "enabled_for_production": false,
+      "blocked_by": ["interactive_meta", "coexistence_config_id_missing", "test_phone"],
+      "approval_required_to_enable_ui": true,
+      "checklist": "artifacts/integrations/evidence/meta-embedded-signup-e2e-checklist.md"
+    },
+    "evolution": {
+      "implemented": true,
+      "tested": "27/27 PASS",
+      "e2e_verified": false,
+      "deployed": false,
+      "enabled_for_production": false,
+      "blocked_by": ["EVOLUTION_API_KEY", "EVOLUTION_POSTGRES_PASSWORD", "EVOLUTION_WEBHOOK_SECRET", "qr_test_phone"],
+      "approval_required_to_enable": true,
+      "checklist": "artifacts/integrations/evidence/evolution-install-secrets-and-e2e-checklist.md"
+    },
+    "mobile": {
+      "implemented": true,
+      "tested": "config 6/6 + release-env 3/3 PASS",
+      "e2e_verified": false,
+      "ios_build": "BLOCKED",
+      "android_build": "BLOCKED",
+      "eas_whoami": "not_logged_in",
+      "store_submission": false,
+      "blocked_by": ["eas_login"],
+      "command": "cd artifacts/mobile-app && npx eas-cli@latest login",
+      "checklist": "artifacts/integrations/evidence/mobile-eas-preview-readiness.md"
+    }
   },
-  "post_smoke": {
-    "api_health": "PASS",
-    "auth_login": "PASS",
-    "user_context": "PASS",
-    "sales_orders_rls": "PASS",
-    "es_unauth": "PASS",
-    "stash_preserved": true
+  "regression": {
+    "file": "artifacts/integrations/evidence/closure-regression-matrix.json",
+    "api_auth_sales_crm_storage_ledger495": "PASS",
+    "meta_send_receive": "NOT_TESTED",
+    "es_meta_e2e": "BLOCKED",
+    "evolution_e2e": "BLOCKED"
   },
-  "embedded_signup": {"meta_e2e": "BLOCKED", "ui": "OFF"},
-  "evolution": {"enabled": false, "installed": false, "package": "deploy/vps/evolution"},
-  "mobile": {"eas": "not_logged_in", "ios": "BLOCKED", "android": "BLOCKED", "unit_tests_prior": "40/40"},
-  "awaiting_approval": [
-    "enable_embedded_signup_ui_after_meta_e2e",
-    "enable_evolution_after_install_e2e",
-    "eas_builds_after_login",
-    "mobile_store_submission"
-  ],
   "production_data_and_sales_preserved": true
 }

@@ -20,10 +20,18 @@ if [ -z "${EVOLUTION_POSTGRES_PASSWORD:-}" ] || [ "${EVOLUTION_POSTGRES_PASSWORD
   echo "EVOLUTION_POSTGRES_PASSWORD must be set." >&2
   exit 1
 fi
+if [ "${EVOLUTION_WHATSAPP_ENABLED:-false}" != "false" ]; then
+  echo "Refusing install: EVOLUTION_WHATSAPP_ENABLED must remain false until E2E passes." >&2
+  exit 1
+fi
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  echo "Docker with the Compose plugin is required." >&2
+  exit 1
+fi
 
 echo "Pulling images..."
 docker compose pull
 echo "Starting Evolution (loopback :8089 only)..."
-docker compose up -d
+docker compose up -d --wait --wait-timeout 120
 echo "ValueOR EVOLUTION_WHATSAPP_ENABLED remains unchanged (keep false until E2E)."
 ./healthcheck.sh

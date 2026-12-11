@@ -1,0 +1,114 @@
+{
+  "results": [
+    {
+      "name": "api_health",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "frontend",
+      "status": "PASS",
+      "detail": "http=200 build=True"
+    },
+    {
+      "name": "fe_selfhost",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "fe_no_hosted",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "fe_es_off",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "anon_key",
+      "status": "PASS",
+      "detail": "extracted_from_fe"
+    },
+    {
+      "name": "auth_login",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "user_context",
+      "status": "PASS",
+      "detail": "http=200 company=True"
+    },
+    {
+      "name": "sales_orders_rls",
+      "status": "PASS",
+      "detail": "http=200 bytes=116"
+    },
+    {
+      "name": "leads_rls",
+      "status": "PASS",
+      "detail": "http=200 retested select=id,created_at"
+    },
+    {
+      "name": "conversations_rls",
+      "status": "PASS",
+      "detail": "http=206 bytes=483"
+    },
+    {
+      "name": "company_channels_rls",
+      "status": "PASS",
+      "detail": "http=200 bytes=657"
+    },
+    {
+      "name": "ai_employees_rls",
+      "status": "PASS",
+      "detail": "http=200 bytes=142"
+    },
+    {
+      "name": "sales_api_unauth",
+      "status": "PASS",
+      "detail": "http=401"
+    },
+    {
+      "name": "wa_settings_unauth",
+      "status": "PASS",
+      "detail": "http=401"
+    },
+    {
+      "name": "es_session_unauth",
+      "status": "PASS",
+      "detail": "http=401"
+    },
+    {
+      "name": "storage_buckets",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "realtime",
+      "status": "NOT_TESTED",
+      "detail": "no websocket client in this smoke"
+    },
+    {
+      "name": "kanban_ui",
+      "status": "NOT_TESTED",
+      "detail": "browser UI"
+    },
+    {
+      "name": "meta_wa_send_receive",
+      "status": "NOT_TESTED",
+      "detail": "no live phone send"
+    },
+    {
+      "name": "es_meta_e2e",
+      "status": "BLOCKED",
+      "detail": "needs Meta interactive credentials"
+    },
+    {
+      "name": "evolution_e2e",
+      "status": "BLOCKED",
+      "detail": "disabled + no container"
+    }
+  ]
+}

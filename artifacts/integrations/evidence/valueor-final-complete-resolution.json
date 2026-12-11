@@ -1,0 +1,122 @@
+{
+  "generated_at_utc": "2026-12-11T04:30:00Z",
+  "production": {
+    "api_release": "7925fbbc7ae065ed",
+    "api_path": "/opt/valueor-releases/7925fbbc7ae065ed",
+    "frontend_release": "7925fbbc7ae065ed-selfhost-esoff",
+    "frontend_build_meta": "7925fbbc7ae065ed5670cc98e5a086704f2446e5",
+    "topology": "selfhost-supabase",
+    "api_health": "PASS",
+    "migration_ledger": 494,
+    "evolution_enabled": false,
+    "embedded_signup_server": true,
+    "embedded_signup_ui_bake": false,
+    "redeployed_this_pass": false
+  },
+  "migration_495": {
+    "file": "supabase/migrations/495_restore_internal_schema_usage_grants.sql",
+    "sha256": "59920fbe3e5fd6b9411bf7d03ef2139f823cba83b60161f2fcabbcf9c258f054",
+    "live_usage_grants": {
+      "anon": true,
+      "authenticated": true,
+      "service_role": true,
+      "postgres": true
+    },
+    "ledger_has_495": false,
+    "executed_this_pass": false,
+    "recommendation": "ledger_only_after_fresh_backup",
+    "approval_doc": "artifacts/integrations/evidence/migration-495-ledger-reconciliation-approval.md",
+    "status": "AWAITING_APPROVAL"
+  },
+  "ci": {
+    "root_cause": "production-gate billing/runtime probes used hosted *.supabase.co secrets → 402 exceed_egress_quota",
+    "fix": "start local disposable Supabase before gate; refuse hosted/prod URLs in CI; Contabo bake URL hardcoded",
+    "pr": "https://github.com/oabdelaziz011/ai-crm/pull/103",
+    "commit": "f8fb8217",
+    "local_unit_tests": { "production_gate_supabase_target": "3/3 PASS" },
+    "github_actions_run": "48712978905",
+    "github_actions_status_at_report": "PENDING"
+  },
+  "embedded_signup": {
+    "implementation": "merged_pr_96",
+    "unit_tests": "extended_with_ES_CODE_EXCHANGE_FAILED",
+    "meta_e2e": "BLOCKED_missing_meta_credentials",
+    "ui_activation": "AWAITING_APPROVAL_keep_false"
+  },
+  "evolution": {
+    "code": "merged_pr_98_on_api",
+    "infra_package": "deploy/vps/evolution",
+    "container_on_contabo": false,
+    "e2e": "NOT_RUN",
+    "enablement": "DISABLED_AWAITING_APPROVAL"
+  },
+  "mobile": {
+    "code": "merged_pr_99",
+    "ios_eas_build": "BLOCKED_eas_not_logged_in",
+    "android_eas_build": "BLOCKED_eas_not_logged_in",
+    "prepare_env_process_env_fix": true,
+    "store_submission": "NOT_DONE",
+    "integration_tests_live": "NOT_RUN"
+  },
+  "sales": {
+    "lineage_prs": [68, 78, 80, 81],
+    "preserved_on_production_api": true,
+    "stash": {
+      "name": "ai-sales-local-wip-before-sales-polish-merge",
+      "ref": "stash@{0}",
+      "applied": false,
+      "dropped": false,
+      "stat": "+1928/-102 across 38 files"
+    },
+    "auth_context_rpc": "PASS",
+    "kanban_ui": "NOT_TESTED"
+  },
+  "web_regression": {
+    "api_health": "PASS",
+    "frontend": "PASS",
+    "login_auth": "PASS",
+    "user_context": "PASS",
+    "company_switching": "NOT_TESTED",
+    "tenant_isolation": "NOT_TESTED",
+    "crm_leads": "NOT_TESTED",
+    "conversations": "NOT_TESTED",
+    "sales_orders": "PARTIAL",
+    "sales_settings_kanban": "NOT_TESTED",
+    "meta_whatsapp": "PARTIAL",
+    "embedded_signup_ui": "PASS_OFF",
+    "evolution": "PASS_DISABLED",
+    "ai_employees": "NOT_TESTED",
+    "bookings": "NOT_TESTED",
+    "billing": "NOT_TESTED",
+    "website_studio": "PARTIAL",
+    "storage": "PARTIAL",
+    "signed_urls": "NOT_TESTED",
+    "realtime": "NOT_TESTED"
+  },
+  "commits_and_prs": {
+    "production_main": "7925fbbc",
+    "merged_range": [94, 95, 96, 97, 98, 99, 100, 101, 102],
+    "opened_this_pass": [103]
+  },
+  "deployments_completed_this_pass": [],
+  "awaiting_approval": [
+    "migration_495_ledger_only",
+    "merge_pr_103_after_ci_green",
+    "enable_embedded_signup_ui_after_meta_e2e",
+    "install_and_enable_evolution_after_e2e",
+    "eas_builds_after_login_and_budget",
+    "mobile_store_submission"
+  ],
+  "blockers": [
+    "github_actions_production_gate_pending_on_pr_103",
+    "meta_e2e_credentials",
+    "evolution_secrets_and_install",
+    "eas_authentication_and_signing"
+  ],
+  "backups": {
+    "release": "/var/lib/valueor/release-backups/20261211T040826Z-rollout-7925fbbc7ae065ed",
+    "db_dump": "/opt/valueor-supabase/backups/selfhost-20261211T013101Z.dump",
+    "inventory": "/opt/valueor-supabase/inventory/rollout-20261211T040826Z"
+  },
+  "production_data_and_sales_preserved": true
+}

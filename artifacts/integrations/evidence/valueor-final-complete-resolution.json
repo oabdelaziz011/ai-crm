@@ -45,14 +45,14 @@
     },
     "mobile": {
       "implemented": true,
-      "tested": "config 6/6 + release-env 3/3 PASS",
+      "tested": "40/40 unit + 3/3 release-env PASS",
       "e2e_verified": false,
       "ios_build": "BLOCKED",
       "android_build": "BLOCKED",
-      "eas_whoami": "not_logged_in",
+      "eas_whoami": "eas_cli_not_installed",
       "store_submission": false,
-      "blocked_by": ["eas_login"],
-      "command": "cd artifacts/mobile-app && npx eas-cli@latest login",
+      "blocked_by": ["eas_cli_install", "eas_login"],
+      "command": "npm install --global eas-cli && eas login",
       "checklist": "artifacts/integrations/evidence/mobile-eas-preview-readiness.md"
     }
   },

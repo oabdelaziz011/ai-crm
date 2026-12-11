@@ -1,8 +1,9 @@
 # Migration 495 — Ledger reconciliation (APPROVAL REQUIRED)
 
 **Status:** Prepared — **not executed**  
-**Verified (UTC):** 2026-12-11T04:20:00Z via Contabo RO SSH  
-**DB ledger live:** `494` (no `495` row)  
+**Verified (UTC):** 2026-12-11T12:05:00Z via Contabo RO SSH (re-verified)  
+**DB ledger live:** `494` (`has_495=0`)  
+**Ledger table shape:** `version text PK`, optional `name`/`statements` (recent 492–494 rows store **version only**)  
 **Production data impact if Option A:** metadata only (migration history row)
 
 ## File + checksum
@@ -61,6 +62,7 @@ SELECT
   has_schema_privilege('postgres', 'internal', 'USAGE') AS postgres_usage;
 -- Expect all true. Abort if any false.
 
+-- Contabo ledger rows 492–494 are version-only (name/statements null).
 INSERT INTO supabase_migrations.schema_migrations (version)
 VALUES ('495');
 
@@ -68,7 +70,7 @@ SELECT version FROM supabase_migrations.schema_migrations ORDER BY version DESC 
 COMMIT;
 ```
 
-If the live table also stores `name`/`statements`/`checksum` columns, use the project migrator’s bookkeeping path instead of raw INSERT — inspect `\d supabase_migrations.schema_migrations` first and adapt.
+Do **not** invent `name`/`statements` unless aligning with a migrator that requires them; matching the existing Contabo pattern (version-only) avoids framework mismatch.
 
 ## Option B — idempotent migrator run
 

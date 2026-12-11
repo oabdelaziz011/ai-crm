@@ -1,61 +1,60 @@
 {
-  "generated_at_utc": "2026-12-11T11:15:00Z",
+  "generated_at_utc": "2026-12-11T12:10:00Z",
   "production": {
     "api_release": "7925fbbc7ae065ed",
     "frontend_release": "7925fbbc7ae065ed-selfhost-esoff",
     "frontend_build_meta": "7925fbbc7ae065ed5670cc98e5a086704f2446e5",
-    "git_main": "d6a62464",
-    "contabo_matches_main": false,
-    "note": "Contabo web intentionally left on 7925fbbc; main advanced via #103 merge",
     "api_health": "PASS",
+    "topology": "selfhost-supabase",
     "migration_ledger": 494,
     "evolution_enabled": false,
     "embedded_signup_server": true,
     "embedded_signup_ui_bake": false,
-    "redeployed_this_pass": false
+    "redeployed_this_pass": false,
+    "git_main": "3996c3ec67d7cc29d25b083b9f18d12a10ffee66",
+    "contabo_matches_main": false
   },
   "ci": {
     "underlying_fix_redone": false,
     "pr_103": {
-      "url": "https://github.com/oabdelaziz011/ai-crm/pull/103",
       "state": "MERGED",
       "merge_commit": "d6a62464187aed76b2536022b369bfd080dfa318",
-      "production_gate_on_pr": "PASS",
-      "runs": ["48712978905", "48713553674", "48713873589"]
-    },
-    "main_after_merge": {
-      "production_gate": "PASS",
-      "production_gate_run": "48769913199",
-      "frontend_production_artifact": "FAIL",
-      "frontend_artifact_run": "48769913078",
-      "frontend_artifact_root_cause": "verify forbade any .supabase.co substring; rollback host strings remain in bundle"
+      "merged_at": "2026-12-11T11:06:15Z"
     },
     "pr_104": {
-      "url": "https://github.com/oabdelaziz011/ai-crm/pull/104",
-      "purpose": "FE bundle verify hotfix",
-      "status_at_report": "OPEN_CI_PENDING"
+      "state": "MERGED",
+      "merge_commit": "3996c3ec67d7cc29d25b083b9f18d12a10ffee66",
+      "merged_at": "2026-12-11T11:31:49Z"
+    },
+    "main_after_104": {
+      "production_gate": "PASS",
+      "production_gate_run": "48773928252",
+      "frontend_production_artifact": "PASS",
+      "frontend_artifact_run": "48773928273",
+      "local_supabase": "PASS",
+      "channel_e2e": "PASS",
+      "whatsapp_e2e": "PASS"
     }
   },
   "migration_495": {
     "sha256": "59920FBE3E5FD6B9411BF7D03EF2139F823CBA83B60161F2FCABBCF9C258F054",
     "live_usage_all_true": true,
     "ledger_has_495": false,
+    "ledger_row_shape": "version_only_matches_492_494",
     "executed_this_pass": false,
-    "recommendation": "ledger_only_after_fresh_backup",
-    "status": "AWAITING_APPROVAL"
+    "recommendation": "ledger_only_insert_version_495_after_fresh_dump",
+    "approval_doc": "artifacts/integrations/evidence/migration-495-ledger-reconciliation-approval.md",
+    "status": "AWAITING_APPROVAL",
+    "reverified_at_utc": "2026-12-11T12:05:00Z"
   },
   "embedded_signup": {
-    "meta_env": {
-      "app_id": "set",
-      "app_secret": "set",
-      "state_secret": "set",
-      "cloud_api_config_id": "set",
-      "coexistence_config_id": "missing"
-    },
     "meta_e2e": "BLOCKED_interactive_required",
-    "ui_activation": "AWAITING_APPROVAL_keep_false"
+    "coexistence_config_id": "missing",
+    "ui_activation": "AWAITING_APPROVAL_keep_false",
+    "unit_tests": "PASS"
   },
   "evolution": {
+    "unit_tests": "27/27 PASS",
     "package": "deploy/vps/evolution",
     "container": false,
     "e2e": "NOT_RUN",
@@ -77,26 +76,46 @@
     "leads_rls": "PASS",
     "kanban_ui": "NOT_TESTED"
   },
-  "web_regression_file": "artifacts/integrations/evidence/web-sales-regression-matrix.json",
+  "web_regression": {
+    "api_health": "PASS",
+    "frontend": "PASS",
+    "auth": "PASS",
+    "user_context": "PASS",
+    "crm_rls": "PASS",
+    "storage": "PASS",
+    "meta_send_receive": "NOT_TESTED",
+    "es_meta_e2e": "BLOCKED",
+    "evolution": "BLOCKED",
+    "realtime_ws": "NOT_TESTED",
+    "kanban_ui": "NOT_TESTED"
+  },
   "security": {
     "internal_usage_grants": "PASS",
     "unauth_gates": "PASS",
-    "no_permission_weakening": true
+    "evolution_public_port": "none"
   },
   "monitoring": {
-    "api_health": "PASS",
-    "supabase_containers_healthy": true,
+    "api_health": "live",
+    "db_dumps_present": true,
     "paid_services_added": false
   },
-  "deployments_this_pass": ["merged_pr_103_to_main"],
+  "deployments_completed": ["merge_pr_103", "merge_pr_104"],
   "awaiting_approval": [
     "migration_495_ledger_only",
-    "merge_pr_104",
-    "enable_es_ui_after_meta_e2e",
-    "evolution_install_and_enable",
-    "eas_builds",
-    "store_submission",
+    "enable_embedded_signup_ui_after_meta_e2e",
+    "install_and_enable_evolution_after_e2e",
+    "eas_builds_after_login",
+    "mobile_store_submission",
     "optional_contabo_redeploy_of_main"
   ],
+  "blockers": [
+    "meta_interactive_e2e",
+    "evolution_install_secrets_qr",
+    "eas_authentication"
+  ],
+  "backups": {
+    "db_dump": "/opt/valueor-supabase/backups/selfhost-20261211T013101Z.dump",
+    "release": "/var/lib/valueor/release-backups/20261211T040826Z-rollout-7925fbbc7ae065ed"
+  },
   "production_data_and_sales_preserved": true
 }

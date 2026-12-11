@@ -85,9 +85,10 @@ Pending/docs vs code: latest #103 commits after the fix commit were evidence doc
 | Item | Result |
 |------|--------|
 | Code | PR #99 on main; EAS env prep uses `process.env` (#103) |
-| Unit tests | See mobile agent evidence |
-| EAS whoami | Not logged in |
-| iOS / Android builds | **BLOCKED** — EAS auth/credentials/budget |
+| Unit tests | **40/40 PASS** |
+| Release-public-env | **3/3 PASS**; `supabase.valueor.org` accepted as production-public |
+| EAS whoami | **Not logged in** |
+| iOS / Android builds | **BLOCKED** — EAS auth before credential/budget checks |
 | Store submit | **Not done** |
 
 ---

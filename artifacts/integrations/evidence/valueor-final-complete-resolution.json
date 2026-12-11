@@ -62,6 +62,9 @@
     "enablement": "DISABLED"
   },
   "mobile": {
+    "unit_tests": "40/40 PASS",
+    "release_public_env_tests": "3/3 PASS",
+    "supabase_valueor_org_accepted": true,
     "eas_whoami": "not_logged_in",
     "ios_build": "BLOCKED",
     "android_build": "BLOCKED",

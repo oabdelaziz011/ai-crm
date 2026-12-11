@@ -23,10 +23,13 @@ import {
   SMS_WEBHOOK_LIMIT,
   WEBHOOK_JSON_LIMIT,
 } from "./http/body-limits.js";
+import { createRequire } from "node:module";
 import { createApiSessionMiddleware } from "./session/create-api-session.js";
+import { createSessionQueryClient } from "./session/create-session-client.js";
 import { PostgresSessionStore } from "./session/postgres-session-store.js";
 
 const env = loadPlatformEnv();
+const requireFromApp = createRequire(import.meta.url);
 
 const app: Express = express();
 
@@ -88,9 +91,25 @@ app.use(PUBLIC_COMPANY_BRANDING_ROUTE_PREFIX, publicCompanyBrandingRouter);
 
 applySharedBodyParsers(app);
 
-const sessionStore =
+const sessionClient =
   env.nodeEnv === "production"
-    ? new PostgresSessionStore(pool, {
+    ? createSessionQueryClient({
+        sharedPool: pool,
+        // Only invoked when SESSION_DATABASE_URL differs from DATABASE_URL.
+        createPool: (connectionString) => {
+          const pg = requireFromApp("pg") as typeof import("pg");
+          return new pg.Pool({
+            connectionString,
+            max: 2,
+            idleTimeoutMillis: 10_000,
+            connectionTimeoutMillis: 5_000,
+          });
+        },
+      })
+    : null;
+const sessionStore =
+  env.nodeEnv === "production" && sessionClient
+    ? new PostgresSessionStore(sessionClient.client, {
         onError: (error, meta) => {
           if (meta?.kind === "pooler_enoidentifier") {
             // Non-blocking Contabo pooler tenant noise; login/session paths remain healthy.

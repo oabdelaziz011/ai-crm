@@ -25,8 +25,10 @@ export function isSessionPrunePoolerCompatibilityError(error: unknown): boolean 
   const text = errorText(error).toUpperCase();
   return (
     text.includes("ENOIDENTIFIER") ||
+    text.includes("NO TENANT IDENTIFIER") ||
+    text.includes("SNI_HOSTNAME") ||
     text.includes("TENANT OR USER NOT FOUND") ||
-    /\bXX000\b/.test(text) && text.includes("IDENTIFIER")
+    (/\bXX000\b/.test(text) && text.includes("IDENTIFIER"))
   );
 }
 

@@ -1,11 +1,12 @@
 {
-  "generated_at_utc": "2026-12-11T04:30:00Z",
+  "generated_at_utc": "2026-12-11T11:15:00Z",
   "production": {
     "api_release": "7925fbbc7ae065ed",
-    "api_path": "/opt/valueor-releases/7925fbbc7ae065ed",
     "frontend_release": "7925fbbc7ae065ed-selfhost-esoff",
     "frontend_build_meta": "7925fbbc7ae065ed5670cc98e5a086704f2446e5",
-    "topology": "selfhost-supabase",
+    "git_main": "d6a62464",
+    "contabo_matches_main": false,
+    "note": "Contabo web intentionally left on 7925fbbc; main advanced via #103 merge",
     "api_health": "PASS",
     "migration_ledger": 494,
     "evolution_enabled": false,
@@ -13,111 +14,89 @@
     "embedded_signup_ui_bake": false,
     "redeployed_this_pass": false
   },
-  "migration_495": {
-    "file": "supabase/migrations/495_restore_internal_schema_usage_grants.sql",
-    "sha256": "59920fbe3e5fd6b9411bf7d03ef2139f823cba83b60161f2fcabbcf9c258f054",
-    "live_usage_grants": {
-      "anon": true,
-      "authenticated": true,
-      "service_role": true,
-      "postgres": true
+  "ci": {
+    "underlying_fix_redone": false,
+    "pr_103": {
+      "url": "https://github.com/oabdelaziz011/ai-crm/pull/103",
+      "state": "MERGED",
+      "merge_commit": "d6a62464187aed76b2536022b369bfd080dfa318",
+      "production_gate_on_pr": "PASS",
+      "runs": ["48712978905", "48713553674", "48713873589"]
     },
+    "main_after_merge": {
+      "production_gate": "PASS",
+      "production_gate_run": "48769913199",
+      "frontend_production_artifact": "FAIL",
+      "frontend_artifact_run": "48769913078",
+      "frontend_artifact_root_cause": "verify forbade any .supabase.co substring; rollback host strings remain in bundle"
+    },
+    "pr_104": {
+      "url": "https://github.com/oabdelaziz011/ai-crm/pull/104",
+      "purpose": "FE bundle verify hotfix",
+      "status_at_report": "OPEN_CI_PENDING"
+    }
+  },
+  "migration_495": {
+    "sha256": "59920FBE3E5FD6B9411BF7D03EF2139F823CBA83B60161F2FCABBCF9C258F054",
+    "live_usage_all_true": true,
     "ledger_has_495": false,
     "executed_this_pass": false,
     "recommendation": "ledger_only_after_fresh_backup",
-    "approval_doc": "artifacts/integrations/evidence/migration-495-ledger-reconciliation-approval.md",
     "status": "AWAITING_APPROVAL"
   },
-  "ci": {
-    "root_cause": "production-gate billing/runtime probes used hosted *.supabase.co secrets → 402 exceed_egress_quota",
-    "fix": "start local disposable Supabase before gate; refuse hosted/prod URLs in CI; Contabo bake URL hardcoded",
-    "pr": "https://github.com/oabdelaziz011/ai-crm/pull/103",
-    "commit": "f8fb8217",
-    "local_unit_tests": { "production_gate_supabase_target": "3/3 PASS" },
-    "github_actions_run": "48712978905",
-    "github_actions_status_at_report": "PASS",
-    "github_actions_followup_run": "48713553674"
-  },
   "embedded_signup": {
-    "implementation": "merged_pr_96",
-    "unit_tests": "extended_with_ES_CODE_EXCHANGE_FAILED",
-    "meta_e2e": "BLOCKED_missing_meta_credentials",
+    "meta_env": {
+      "app_id": "set",
+      "app_secret": "set",
+      "state_secret": "set",
+      "cloud_api_config_id": "set",
+      "coexistence_config_id": "missing"
+    },
+    "meta_e2e": "BLOCKED_interactive_required",
     "ui_activation": "AWAITING_APPROVAL_keep_false"
   },
   "evolution": {
-    "code": "merged_pr_98_on_api",
-    "infra_package": "deploy/vps/evolution",
-    "container_on_contabo": false,
+    "package": "deploy/vps/evolution",
+    "container": false,
     "e2e": "NOT_RUN",
-    "enablement": "DISABLED_AWAITING_APPROVAL"
+    "enablement": "DISABLED"
   },
   "mobile": {
-    "code": "merged_pr_99",
-    "ios_eas_build": "BLOCKED_eas_not_logged_in",
-    "android_eas_build": "BLOCKED_eas_not_logged_in",
-    "prepare_env_process_env_fix": true,
-    "store_submission": "NOT_DONE",
-    "integration_tests_live": "NOT_RUN"
+    "unit_tests": "40/40 PASS",
+    "release_public_env_tests": "3/3 PASS",
+    "supabase_valueor_org_accepted": true,
+    "eas_whoami": "not_logged_in",
+    "ios_build": "BLOCKED",
+    "android_build": "BLOCKED",
+    "store_submission": "NOT_DONE"
   },
   "sales": {
-    "lineage_prs": [68, 78, 80, 81],
-    "preserved_on_production_api": true,
-    "stash": {
-      "name": "ai-sales-local-wip-before-sales-polish-merge",
-      "ref": "stash@{0}",
-      "applied": false,
-      "dropped": false,
-      "stat": "+1928/-102 across 38 files"
-    },
-    "auth_context_rpc": "PASS",
+    "stash_preserved": true,
+    "stash_name": "ai-sales-local-wip-before-sales-polish-merge",
+    "sales_orders_rls": "PASS",
+    "leads_rls": "PASS",
     "kanban_ui": "NOT_TESTED"
   },
-  "web_regression": {
+  "web_regression_file": "artifacts/integrations/evidence/web-sales-regression-matrix.json",
+  "security": {
+    "internal_usage_grants": "PASS",
+    "unauth_gates": "PASS",
+    "no_permission_weakening": true
+  },
+  "monitoring": {
     "api_health": "PASS",
-    "frontend": "PASS",
-    "login_auth": "PASS",
-    "user_context": "PASS",
-    "company_switching": "NOT_TESTED",
-    "tenant_isolation": "NOT_TESTED",
-    "crm_leads": "NOT_TESTED",
-    "conversations": "NOT_TESTED",
-    "sales_orders": "PARTIAL",
-    "sales_settings_kanban": "NOT_TESTED",
-    "meta_whatsapp": "PARTIAL",
-    "embedded_signup_ui": "PASS_OFF",
-    "evolution": "PASS_DISABLED",
-    "ai_employees": "NOT_TESTED",
-    "bookings": "NOT_TESTED",
-    "billing": "NOT_TESTED",
-    "website_studio": "PARTIAL",
-    "storage": "PARTIAL",
-    "signed_urls": "NOT_TESTED",
-    "realtime": "NOT_TESTED"
+    "supabase_containers_healthy": true,
+    "paid_services_added": false
   },
-  "commits_and_prs": {
-    "production_main": "7925fbbc",
-    "merged_range": [94, 95, 96, 97, 98, 99, 100, 101, 102],
-    "opened_this_pass": [103]
-  },
-  "deployments_completed_this_pass": [],
+  "deployments_this_pass": ["merged_pr_103_to_main"],
   "awaiting_approval": [
     "migration_495_ledger_only",
-    "merge_pr_103_after_ci_green",
-    "enable_embedded_signup_ui_after_meta_e2e",
-    "install_and_enable_evolution_after_e2e",
-    "eas_builds_after_login_and_budget",
-    "mobile_store_submission"
+    "merge_pr_104",
+    "enable_es_ui_after_meta_e2e",
+    "evolution_install_and_enable",
+    "eas_builds",
+    "store_submission",
+    "optional_contabo_redeploy_of_main"
   ],
-  "blockers": [
-    "merge_pr_103_to_main",
-    "meta_e2e_credentials",
-    "evolution_secrets_and_install",
-    "eas_authentication_and_signing"
-  ],
-  "backups": {
-    "release": "/var/lib/valueor/release-backups/20261211T040826Z-rollout-7925fbbc7ae065ed",
-    "db_dump": "/opt/valueor-supabase/backups/selfhost-20261211T013101Z.dump",
-    "inventory": "/opt/valueor-supabase/inventory/rollout-20261211T040826Z"
-  },
   "production_data_and_sales_preserved": true
 }

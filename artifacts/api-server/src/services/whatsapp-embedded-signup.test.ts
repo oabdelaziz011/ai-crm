@@ -739,9 +739,13 @@ describe("whatsapp-embedded-signup service", () => {
           { client: client as never, stateSecret: "state-secret", fetchImpl },
         ),
       (err: unknown) =>
+        // Graph OAuth failures are remapped to ES_CODE_EXCHANGE_FAILED; the user-facing
+        // message keeps Meta's numeric detail (e.g. "Meta error 100: Invalid verification code format.").
         err instanceof WhatsAppEmbeddedSignupError &&
         err.code === "ES_CODE_EXCHANGE_FAILED" &&
-        /authorization code exchange failed/i.test(err.message),
+        (/Meta error 100/i.test(err.message) ||
+          /Invalid verification code/i.test(err.message) ||
+          /authorization code exchange failed/i.test(err.message)),
     );
   });
 });

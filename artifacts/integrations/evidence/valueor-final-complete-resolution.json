@@ -1,121 +1,62 @@
 {
-  "generated_at_utc": "2026-12-11T12:10:00Z",
+  "generated_at_utc": "2026-12-11T21:35:00Z",
   "production": {
     "api_release": "7925fbbc7ae065ed",
     "frontend_release": "7925fbbc7ae065ed-selfhost-esoff",
-    "frontend_build_meta": "7925fbbc7ae065ed5670cc98e5a086704f2446e5",
-    "api_health": "PASS",
-    "topology": "selfhost-supabase",
-    "migration_ledger": 494,
+    "api_health_post_495": "PASS",
+    "migration_ledger": 495,
     "evolution_enabled": false,
-    "embedded_signup_server": true,
     "embedded_signup_ui_bake": false,
-    "redeployed_this_pass": false,
-    "git_main": "3996c3ec67d7cc29d25b083b9f18d12a10ffee66",
-    "contabo_matches_main": false
+    "redeployed_web": false,
+    "git_main": "3996c3ec67d7cc29d25b083b9f18d12a10ffee66"
   },
   "ci": {
-    "underlying_fix_redone": false,
-    "pr_103": {
-      "state": "MERGED",
-      "merge_commit": "d6a62464187aed76b2536022b369bfd080dfa318",
-      "merged_at": "2026-12-11T11:06:15Z"
-    },
-    "pr_104": {
-      "state": "MERGED",
-      "merge_commit": "3996c3ec67d7cc29d25b083b9f18d12a10ffee66",
-      "merged_at": "2026-12-11T11:31:49Z"
-    },
-    "main_after_104": {
-      "production_gate": "PASS",
-      "production_gate_run": "48773928252",
-      "frontend_production_artifact": "PASS",
-      "frontend_artifact_run": "48773928273",
-      "local_supabase": "PASS",
-      "channel_e2e": "PASS",
-      "whatsapp_e2e": "PASS"
-    }
+    "pr_103": "MERGED",
+    "pr_104": "MERGED",
+    "production_gate_run": "48773928252",
+    "frontend_artifact_run": "48773928273",
+    "status": "PASS"
   },
   "migration_495": {
     "sha256": "59920FBE3E5FD6B9411BF7D03EF2139F823CBA83B60161F2FCABBCF9C258F054",
-    "live_usage_all_true": true,
-    "ledger_has_495": false,
-    "ledger_row_shape": "version_only_matches_492_494",
-    "executed_this_pass": false,
-    "recommendation": "ledger_only_insert_version_495_after_fresh_dump",
-    "approval_doc": "artifacts/integrations/evidence/migration-495-ledger-reconciliation-approval.md",
-    "status": "AWAITING_APPROVAL",
-    "reverified_at_utc": "2026-12-11T12:05:00Z"
+    "operation": "option_a_ledger_only",
+    "executed": true,
+    "executed_at_utc": "2026-12-11T21:32:25Z",
+    "role": "supabase_admin",
+    "grant_sql_rerun": false,
+    "pre_ledger": 494,
+    "post_ledger": 495,
+    "grants_post": {"anon": true, "authenticated": true, "service_role": true, "postgres": true},
+    "pre_dump": {
+      "path": "/opt/valueor-supabase/backups/selfhost-pre-495-ledger-20261211T213133Z.dump",
+      "size_bytes": 26323585,
+      "sha256": "259b88cc6b8eba19d29385bb02d391a78fd2d76098e40ac1df53a64394511062",
+      "pg_restore_list_lines": 6300
+    },
+    "post_dump": {
+      "path": "/opt/valueor-supabase/backups/selfhost-post-495-ledger-20261211T213237Z.dump",
+      "size_bytes": 26323592,
+      "sha256": "5b3030dd49716b1f435e8da3cd4712ef24eeb7ecc7f6182721356abc119eafca"
+    },
+    "server_evidence": "/opt/valueor-supabase/inventory/mig495-option-a-finish-20261211T213225Z.txt",
+    "status": "SUCCESS"
   },
-  "embedded_signup": {
-    "meta_e2e": "BLOCKED_interactive_required",
-    "coexistence_config_id": "missing",
-    "ui_activation": "AWAITING_APPROVAL_keep_false",
-    "unit_tests": "PASS"
-  },
-  "evolution": {
-    "unit_tests": "27/27 PASS",
-    "package": "deploy/vps/evolution",
-    "container": false,
-    "e2e": "NOT_RUN",
-    "enablement": "DISABLED"
-  },
-  "mobile": {
-    "unit_tests": "40/40 PASS",
-    "release_public_env_tests": "3/3 PASS",
-    "supabase_valueor_org_accepted": true,
-    "eas_whoami": "not_logged_in",
-    "ios_build": "BLOCKED",
-    "android_build": "BLOCKED",
-    "store_submission": "NOT_DONE"
-  },
-  "sales": {
-    "stash_preserved": true,
-    "stash_name": "ai-sales-local-wip-before-sales-polish-merge",
-    "sales_orders_rls": "PASS",
-    "leads_rls": "PASS",
-    "kanban_ui": "NOT_TESTED"
-  },
-  "web_regression": {
+  "post_smoke": {
     "api_health": "PASS",
-    "frontend": "PASS",
-    "auth": "PASS",
+    "auth_login": "PASS",
     "user_context": "PASS",
-    "crm_rls": "PASS",
-    "storage": "PASS",
-    "meta_send_receive": "NOT_TESTED",
-    "es_meta_e2e": "BLOCKED",
-    "evolution": "BLOCKED",
-    "realtime_ws": "NOT_TESTED",
-    "kanban_ui": "NOT_TESTED"
+    "sales_orders_rls": "PASS",
+    "es_unauth": "PASS",
+    "stash_preserved": true
   },
-  "security": {
-    "internal_usage_grants": "PASS",
-    "unauth_gates": "PASS",
-    "evolution_public_port": "none"
-  },
-  "monitoring": {
-    "api_health": "live",
-    "db_dumps_present": true,
-    "paid_services_added": false
-  },
-  "deployments_completed": ["merge_pr_103", "merge_pr_104"],
+  "embedded_signup": {"meta_e2e": "BLOCKED", "ui": "OFF"},
+  "evolution": {"enabled": false, "installed": false, "package": "deploy/vps/evolution"},
+  "mobile": {"eas": "not_logged_in", "ios": "BLOCKED", "android": "BLOCKED", "unit_tests_prior": "40/40"},
   "awaiting_approval": [
-    "migration_495_ledger_only",
     "enable_embedded_signup_ui_after_meta_e2e",
-    "install_and_enable_evolution_after_e2e",
+    "enable_evolution_after_install_e2e",
     "eas_builds_after_login",
-    "mobile_store_submission",
-    "optional_contabo_redeploy_of_main"
+    "mobile_store_submission"
   ],
-  "blockers": [
-    "meta_interactive_e2e",
-    "evolution_install_secrets_qr",
-    "eas_authentication"
-  ],
-  "backups": {
-    "db_dump": "/opt/valueor-supabase/backups/selfhost-20261211T013101Z.dump",
-    "release": "/var/lib/valueor/release-backups/20261211T040826Z-rollout-7925fbbc7ae065ed"
-  },
   "production_data_and_sales_preserved": true
 }

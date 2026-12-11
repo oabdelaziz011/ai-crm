@@ -1,8 +1,8 @@
-# Migration 495 — Ledger reconciliation (APPROVAL REQUIRED)
+﻿# Migration 495 — Ledger reconciliation (APPROVAL REQUIRED)
 
-**Status:** Prepared — **not executed**  
+**Status:** EXECUTED — Option A SUCCESS (2026-12-11T21:32:25Z)  
 **Verified (UTC):** 2026-12-11T12:05:00Z via Contabo RO SSH (re-verified)  
-**DB ledger live:** `494` (`has_495=0`)  
+**DB ledger live:** `495` (`has_495=1`) — post Option A  
 **Ledger table shape:** `version text PK`, optional `name`/`statements` (recent 492–494 rows store **version only**)  
 **Production data impact if Option A:** metadata only (migration history row)
 
@@ -91,3 +91,4 @@ Reply with one of:
 3. `DO NOT CHANGE ledger`
 
 No Production DB write will be performed without that approval.
+

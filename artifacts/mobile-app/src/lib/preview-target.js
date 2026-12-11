@@ -25,7 +25,14 @@ function isLoopbackHost(url) {
   return host == null || host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1";
 }
 
-const PRODUCTION_PUBLIC_HOSTS = new Set(["api.valueor.org", "app.valueor.org", "webhook.valueor.org"]);
+const PRODUCTION_PUBLIC_HOSTS = new Set([
+  "api.valueor.org",
+  "app.valueor.org",
+  "webhook.valueor.org",
+  // Contabo self-hosted Supabase (production cutover target). Hosted *.supabase.co
+  // remains valid when passed via recordedProductionHost until mobile cutover completes.
+  "supabase.valueor.org",
+]);
 
 function isPrivateLanHost(host) {
   if (/^192\.168\.\d+\.\d+$/.test(host)) return true;

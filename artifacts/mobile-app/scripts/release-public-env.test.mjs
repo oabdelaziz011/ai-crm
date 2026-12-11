@@ -40,4 +40,19 @@ describe("release public config", () => {
     assert.equal(missing.ok, false);
     if (!missing.ok) assert.equal(missing.code, "missing_config");
   });
+
+  it("accepts Contabo self-host Supabase without removing the hosted recorded host", () => {
+    const selected = selectReleasePublicConfig({
+      supabaseUrl: "https://supabase.valueor.org/",
+      publishableKey: "sb_publishable_contabo_example",
+      recordedProductionHost: "lfbtnskmvibikalsxwsm.supabase.co",
+    });
+    assert.equal(selected.ok, true);
+    if (selected.ok) {
+      assert.equal(selected.env.EXPO_PUBLIC_API_URL, "https://api.valueor.org");
+      assert.equal(selected.env.EXPO_PUBLIC_SUPABASE_URL, "https://supabase.valueor.org");
+      assert.equal(selected.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, "sb_publishable_contabo_example");
+    }
+  });
 });
+

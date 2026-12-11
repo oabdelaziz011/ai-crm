@@ -1,117 +1,97 @@
 # ValueOR — Final Complete Resolution (External Integration Closure)
 
-**Generated (UTC):** 2026-12-11T21:45:00Z  
-**Git main tip (fetched):** `6ba4e27c`  
-**Contabo web:** still `7925fbbc` / `selfhost-esoff` (**not redeployed**)  
-**Migration ledger:** **495** (Option A already done — not modified this pass)
+**Generated (UTC):** 2026-12-11T23:30:00Z  
+**PR #106 head:** `d3dcc7f2`+ (this evidence commit)  
+**Contabo web:** still `7925fbbc` / ES UI bake **false** (**not redeployed**)  
+**Migration ledger:** **495** (unchanged)
 
 ---
 
 ## Workstream status matrix
 
-| Workstream | Implemented | Tested | E2E verified | Deployed | Enabled for Production | Blocked / approval |
-|------------|-------------|--------|--------------|----------|------------------------|--------------------|
-| Migration 495 Option A | Yes (prior) | Yes | N/A | Ledger only | N/A | Done |
-| CI local Supabase (#103/#104) | Yes | Yes | Gate+E2Es PASS | On `main` | N/A | Done |
-| Meta Embedded Signup | Yes (PR #96) | **76/76** ES unit (52 API + 24 login) | **No** | Code on Contabo API; FE bake **false** | **No** | Meta interactive + coexistence config; then bake approval |
-| Evolution WhatsApp | Yes (PR #98 + package) | **27/27** unit | **No** | Package only | **No** | Secrets + QR E2E; then enable approval |
-| Mobile selfhost | Yes (PR #99) | **40/40** + **3/3** PASS; EAS preview builds **FINISHED** | Android APK + iOS sim artifacts | Preview only (not store) | **No** store | Device iOS IPA needs Apple login; store approval separate |
+| Workstream | Implemented | Automated tests | Real E2E | Deployed / running | Prod enabled | Blocker |
+|------------|-------------|-----------------|----------|--------------------|--------------|---------|
+| Migration 495 | Yes | Yes | N/A | Ledger only | N/A | Done |
+| CI #103/#104/#105 | Yes | Gate PASS | N/A | On `main` | N/A | Done |
+| Meta Embedded Signup | Yes (PR #96) | **67 ES unit PASS** (45 API + 22 login this pass; prior 76/76 suite family) | **No** | API flags ready; FE bake **false** | **No** | Interactive Meta + phone; coexistence config id missing |
+| Evolution WhatsApp | Yes (PR #98) | **27/27 PASS** | **No** | **Containers healthy** on Contabo loopback | **No** (`false`) | QR test phone + enable approval |
+| Mobile Android preview | Yes | 40/40 | APK artifact | EAS FINISHED | N/A (preview) | — |
+| Mobile iOS simulator | Yes | 40/40 | Simulator artifact | EAS FINISHED | N/A (preview) | — |
+| Mobile iOS device IPA | Config ready | — | **No** | — | N/A | Interactive Apple Developer login |
 | Contabo web release | — | Health PASS | — | `7925fbbc` | Live | No unnecessary redeploy |
 
 ---
 
-## 1) Production (re-verified)
+## 1) Production regression (non-destructive)
+
+See `closure-regression-matrix.json`.
 
 | Check | Result |
 |-------|--------|
-| API health | **PASS** 200 |
-| FE build meta | `7925fbbc…` |
-| FE ES bake | **false** |
-| Ledger | **495** (`has_495=1`) |
-| Evolution container | none |
-| ES server flag | `true`; coexistence `false`; coexistence config id **missing** |
+| `GET /api/health` | **PASS** 200 |
+| FE build `7925fbbc` + selfhost bake | **PASS** |
+| FE ES bake off | **PASS** |
+| Auth login + `load_user_auth_context` | **PASS** |
+| Sales / leads / conversations / AI / channels | **PASS** |
+| Wrong-company sales empty | **PASS** |
+| Storage buckets | **PASS** |
+| Migration 495 | **PASS** (ledger untouched) |
+| Meta send/receive live | **NOT_TESTED** |
+| ES interactive E2E | **BLOCKED** |
+| Evolution QR E2E | **BLOCKED** (infra up, flag false) |
+| Realtime WS | **NOT_TESTED** |
 
 ---
 
-## 2) Meta Embedded Signup
+## 2) Evolution
 
 | Field | Value |
 |-------|-------|
-| Implemented | PR #96 on Contabo API |
-| Automated tests | **76/76 PASS** (52 API + 24 login-app) |
-| E2E verified | **BLOCKED** |
-| Deployed UI | **No** (bake false) |
-| Enabled for Production users | **No** |
+| Image | `evoapicloud/evolution-api:v2.2.3` |
+| Containers | **healthy** (api + postgres) |
+| Bind | `127.0.0.1:8089` only |
+| Loopback health | **200** |
+| API flag | **`EVOLUTION_WHATSAPP_ENABLED=false`** |
+| API base URL | `http://evolution.valueor.internal:8089` |
+| Secrets | Generated on-host; present; not printed |
+| QR / inbound / outbound | **Not verified** |
+| Checklist | `evolution-install-secrets-and-e2e-checklist.md` |
+
+---
+
+## 3) Meta Embedded Signup
+
+| Field | Value |
+|-------|-------|
+| Server flag | `WHATSAPP_EMBEDDED_SIGNUP_ENABLED=true` |
+| FE bake | **false** |
+| Coexistence config id | **missing** |
+| Automated | API 45 + login 22 PASS this pass |
+| Interactive E2E | **BLOCKED** |
 | Checklist | `meta-embedded-signup-e2e-checklist.md` |
-| Bake prep (not deployed) | `embedded-signup-production-bake-prep.md` |
-
-**Missing external:** Meta test business/phone, FLB validation, `META_EMBEDDED_SIGNUP_COEXISTENCE_CONFIG_ID` (for coexistence path), human interactive signup.
-
----
-
-## 3) Evolution
-
-| Field | Value |
-|-------|-------|
-| Implemented | PR #98 + `deploy/vps/evolution/` (hardening this pass) |
-| Automated tests | **27/27 PASS** |
-| E2E verified | **BLOCKED** |
-| Deployed on Contabo | **No** |
-| Enabled | **No** |
-| Secrets/E2E checklist | `evolution-install-secrets-and-e2e-checklist.md` |
-
-**Missing external:** `EVOLUTION_API_KEY`, `EVOLUTION_POSTGRES_PASSWORD`, `EVOLUTION_WEBHOOK_SECRET`, QR test phone; then install + E2E + approval to enable.
 
 ---
 
 ## 4) Mobile
 
-| Field | Value |
-|-------|-------|
-| Implemented | PR #99; env prep uses `process.env` |
-| Tests | **40/40** unit + **3/3** release-env PASS |
-| `supabase.valueor.org` | Accepted |
-| EAS CLI | **Installed** `eas-cli/28.3.0` |
-| EAS whoami | **omar_abdelaziz** |
-| Preview env | Contabo `api` + `supabase.valueor.org` + publishable key on EAS |
-| Android preview | **FINISHED** `57ec4fa9-…` APK |
-| iOS preview | **FINISHED** `5c2cfde9-…` **simulator** `.tar.gz` |
-| Store submit | **Not done / not authorized** |
-| Readiness doc | `mobile-eas-preview-readiness.md` |
+| Build | ID | Status | Artifact |
+|-------|-----|--------|----------|
+| Android preview APK | `57ec4fa9-0ad9-4fb6-9fae-18dc7be1004c` | **FINISHED** | https://expo.dev/artifacts/eas/lasAoX_C_dd3SDuL96c46pzD9eC2ALSC7Vl1ssKdhbk.apk |
+| iOS simulator | `5c2cfde9-fcb8-4caa-9d03-93362a86521b` | **FINISHED** | https://expo.dev/artifacts/eas/7fTJpbC29pg9HVNesyZFqIa6fWG7CNvuwMyw-Q5eyIU.tar.gz |
+| iOS device IPA | — | **BLOCKED** | Needs `eas credentials:configure-build -p ios -e preview` + Apple login |
 
-**Remaining (device IPA only):** interactive Apple Developer login via `eas credentials:configure-build -p ios -e preview`.
+Preview env: Contabo `api` + `supabase.valueor.org` + publishable key on EAS. Store submit: **not performed**.
 
 ---
 
-## 5) Final Production regression (this pass)
+## 5) External actions requiring Omar
 
-See `closure-regression-matrix.json`.
-
-| Area | Result |
-|------|--------|
-| API / FE / selfhost / ES off | **PASS** |
-| Auth / user context | **PASS** |
-| Sales / leads / conversations / AI employees / channels RLS | **PASS** |
-| Wrong-company sales filter | **PASS** (empty) |
-| Storage buckets | **PASS** |
-| Migration ledger 495 | **PASS** |
-| Meta send/receive | **NOT TESTED** |
-| ES Meta E2E | **BLOCKED** |
-| Evolution E2E | **BLOCKED** |
-| Realtime WS | **NOT TESTED** |
+1. **Apple Developer login** (interactive) → device iOS IPA  
+2. **Meta interactive Embedded Signup** with test Business/phone (+ optional coexistence config id)  
+3. **Authorized WhatsApp test phone** + approval to enable Evolution flag for pilot QR E2E  
 
 ---
 
-## 6) Commits / PRs
+## 6) Preservation
 
-| Ref | Notes |
-|-----|-------|
-| Contabo live | `7925fbbc` |
-| `main` | includes #103, #104, #105 |
-| This closure docs | evidence checklists + Evolution package hardening (pending PR) |
-
----
-
-## 7) Preservation
-
-No Contabo redeploy. Migration 495 **not** modified. GRANT SQL **not** re-run. Stash preserved. Sales RLS smoke PASS. Meta provider unaffected (Evolution not installed).
+No Contabo FE redeploy. Migration 495 untouched. Evolution **disabled** for tenants. ES UI **off**. No store submit. Git force-push not used.

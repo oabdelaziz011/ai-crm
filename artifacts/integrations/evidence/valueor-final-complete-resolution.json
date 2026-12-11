@@ -1,55 +1,37 @@
 {
-  "generated_at_utc": "2026-12-11T21:45:00Z",
-  "production": {
-    "api_release": "7925fbbc7ae065ed",
-    "frontend_release": "7925fbbc7ae065ed-selfhost-esoff",
-    "migration_ledger": 495,
-    "evolution_enabled": false,
-    "embedded_signup_ui": false,
-    "redeployed": false
-  },
-  "git_main": "6ba4e27c7ebc7b2c683e9e2bbe17c2d9cd4b3b40",
+  "generated_utc": "2026-12-11T23:30:00Z",
+  "pr": 106,
+  "contabo_web_release": "7925fbbc",
+  "migration_ledger": 495,
   "workstreams": {
-    "migration_495": {
-      "implemented": true,
-      "tested": true,
-      "e2e_verified": "n/a",
-      "deployed": "ledger_only",
-      "enabled_for_production": "n/a",
-      "status": "DONE_DO_NOT_MODIFY"
-    },
-    "ci": {
-      "implemented": true,
-      "tested": true,
-      "status": "DONE_DO_NOT_REBUILD"
-    },
-    "embedded_signup": {
-      "implemented": true,
-      "tested": "76/76 PASS (52 API + 24 login-app)",
-      "e2e_verified": false,
-      "deployed": "api_yes_ui_bake_false",
-      "enabled_for_production": false,
-      "blocked_by": ["interactive_meta", "coexistence_config_id_missing", "test_phone"],
-      "approval_required_to_enable_ui": true,
-      "checklist": "artifacts/integrations/evidence/meta-embedded-signup-e2e-checklist.md"
-    },
     "evolution": {
       "implemented": true,
-      "tested": "27/27 PASS",
-      "e2e_verified": false,
-      "deployed": false,
-      "enabled_for_production": false,
-      "blocked_by": ["EVOLUTION_API_KEY", "EVOLUTION_POSTGRES_PASSWORD", "EVOLUTION_WEBHOOK_SECRET", "qr_test_phone"],
-      "approval_required_to_enable": true,
+      "tested": "27/27 unit PASS",
+      "containers_running": true,
+      "image": "evoapicloud/evolution-api:v2.2.3",
+      "bind": "127.0.0.1:8089",
+      "loopback_health": 200,
+      "api_flag_enabled": false,
+      "api_base_url": "http://evolution.valueor.internal:8089",
+      "qr_e2e": false,
+      "inbound_outbound_e2e": false,
+      "production_enabled": false,
+      "blocked_by": ["authorized_test_whatsapp_phone", "approval_to_set_EVOLUTION_WHATSAPP_ENABLED_true_for_pilot"],
       "checklist": "artifacts/integrations/evidence/evolution-install-secrets-and-e2e-checklist.md"
     },
-    "mobile": {
+    "meta_embedded_signup": {
       "implemented": true,
-      "tested": "40/40 unit + 3/3 release-env PASS",
-      "e2e_verified": false,
-      "eas_cli_installed": "28.3.0",
-      "node": "v26.13.1",
-      "npm": "11.20.0",
+      "tested": "45 API + 22 login-app ES unit PASS this pass",
+      "server_flag": true,
+      "fe_bake": false,
+      "coexistence_config_id": "missing",
+      "interactive_e2e": false,
+      "production_ui_enabled": false,
+      "blocked_by": ["meta_test_business_phone", "FLB_interactive_operator", "META_EMBEDDED_SIGNUP_COEXISTENCE_CONFIG_ID_if_coexistence"],
+      "checklist": "artifacts/integrations/evidence/meta-embedded-signup-e2e-checklist.md"
+    },
+    "mobile": {
+      "tested": "40/40 unit PASS",
       "eas_whoami": "omar_abdelaziz",
       "preview_env": {
         "EXPO_PUBLIC_API_URL": "https://api.valueor.org",
@@ -59,21 +41,20 @@
       "android_build": {
         "id": "57ec4fa9-0ad9-4fb6-9fae-18dc7be1004c",
         "status": "FINISHED",
-        "profile": "preview",
         "artifact": "https://expo.dev/artifacts/eas/lasAoX_C_dd3SDuL96c46pzD9eC2ALSC7Vl1ssKdhbk.apk"
       },
-      "ios_build": {
+      "ios_simulator_build": {
         "id": "5c2cfde9-fcb8-4caa-9d03-93362a86521b",
         "status": "FINISHED",
-        "profile": "preview",
         "simulator": true,
         "artifact": "https://expo.dev/artifacts/eas/7fTJpbC29pg9HVNesyZFqIa6fWG7CNvuwMyw-Q5eyIU.tar.gz"
       },
-      "store_submission": false,
-      "blocked_by": ["ios_device_ipa_requires_apple_developer_login"],
-      "command": "eas credentials:configure-build -p ios -e preview",
-      "builds_started": true,
-      "checklist": "artifacts/integrations/evidence/mobile-eas-preview-readiness.md"
+      "ios_device_ipa": {
+        "status": "BLOCKED",
+        "blocked_by": "interactive_apple_developer_login",
+        "command": "eas credentials:configure-build -p ios -e preview"
+      },
+      "store_submission": false
     }
   },
   "regression": {
@@ -81,7 +62,7 @@
     "api_auth_sales_crm_storage_ledger495": "PASS",
     "meta_send_receive": "NOT_TESTED",
     "es_meta_e2e": "BLOCKED",
-    "evolution_e2e": "BLOCKED"
+    "evolution_e2e": "BLOCKED_infra_up_flag_false"
   },
   "production_data_and_sales_preserved": true
 }

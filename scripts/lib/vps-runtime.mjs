@@ -66,6 +66,9 @@ export function vpsProcessProblems(env, options = {}) {
       continue;
     }
     if (selfhost && key === "DATABASE_URL") continue;
+    // Contabo Evolution stack is intentionally loopback-bound; allow the API
+    // base URL on selfhost so the host process can reach 127.0.0.1:8089.
+    if (selfhost && key === "EVOLUTION_API_BASE_URL") continue;
     problems.push(`${key} contains a local address.`);
   }
   return [...new Set(problems)];

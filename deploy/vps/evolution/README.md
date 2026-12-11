@@ -43,7 +43,7 @@ Minimum suggested headroom: **2 GB free RAM**, **10 GB free disk** for Evolution
 
 | File | Purpose |
 |------|---------|
-| `docker-compose.yml` | Evolution + dedicated Postgres |
+| `docker-compose.yml` | Evolution (`evoapicloud/evolution-api:v2.2.3`) + dedicated Postgres |
 | `env.example` | Required secrets template |
 | `install.sh` | Copy env, pull images, start stack (does **not** enable ValueOR flag) |
 | `healthcheck.sh` | Local health probe |

@@ -68,8 +68,8 @@ Only after interactive E2E PASS:
 
 ## Automated test evidence (closure)
 
-- API-server ES: **52/52 PASS**
-- Login-app ES: **24/24 PASS**
-- Total: **76/76 PASS**
-- Interactive Meta E2E: still **BLOCKED**
+- API-server ES (this pass focused): **45/45 PASS**
+- Login-app ES (this pass focused): **22/22 PASS**
+- Prior full family: **76/76 PASS**
+- Interactive Meta E2E: still **BLOCKED** (no simulated success)
 

@@ -83,7 +83,7 @@
     {
       "name": "evolution_e2e",
       "status": "BLOCKED",
-      "detail": "disabled + no container"
+      "detail": "containers healthy; EVOLUTION_WHATSAPP_ENABLED=false; QR/phone E2E pending"
     },
     {
       "name": "realtime_ws",

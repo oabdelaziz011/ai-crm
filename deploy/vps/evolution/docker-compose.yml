@@ -22,7 +22,8 @@ services:
 
   evolution-api:
     # Pin intentionally — bump only after changelog review.
-    image: atendai/evolution-api:v2.2.3
+    # Registry moved from atendai/* to evoapicloud/* (Docker Hub).
+    image: evoapicloud/evolution-api:v2.2.3
     restart: unless-stopped
     depends_on:
       evolution-postgres:

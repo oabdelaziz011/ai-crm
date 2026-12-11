@@ -25,7 +25,7 @@
     },
     "embedded_signup": {
       "implemented": true,
-      "tested": "45/45 PASS",
+      "tested": "76/76 PASS (52 API + 24 login-app)",
       "e2e_verified": false,
       "deployed": "api_yes_ui_bake_false",
       "enabled_for_production": false,

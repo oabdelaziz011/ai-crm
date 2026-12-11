@@ -64,3 +64,12 @@ Only after interactive E2E PASS:
 5. Rollback: rebake `false` (`selfhost-esoff` pattern)
 
 **Do not enable Production UI in this workstream without that approval.**
+
+
+## Automated test evidence (closure)
+
+- API-server ES: **52/52 PASS**
+- Login-app ES: **24/24 PASS**
+- Total: **76/76 PASS**
+- Interactive Meta E2E: still **BLOCKED**
+

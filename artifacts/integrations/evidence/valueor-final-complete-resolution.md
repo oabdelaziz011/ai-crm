@@ -13,7 +13,7 @@
 |------------|-------------|--------|--------------|----------|------------------------|--------------------|
 | Migration 495 Option A | Yes (prior) | Yes | N/A | Ledger only | N/A | Done |
 | CI local Supabase (#103/#104) | Yes | Yes | Gate+E2Es PASS | On `main` | N/A | Done |
-| Meta Embedded Signup | Yes (PR #96) | **45/45** ES unit (this pass) | **No** | Code on Contabo API; FE bake **false** | **No** | Meta interactive + coexistence config; then bake approval |
+| Meta Embedded Signup | Yes (PR #96) | **76/76** ES unit (52 API + 24 login) | **No** | Code on Contabo API; FE bake **false** | **No** | Meta interactive + coexistence config; then bake approval |
 | Evolution WhatsApp | Yes (PR #98 + package) | **27/27** unit | **No** | Package only | **No** | Secrets + QR E2E; then enable approval |
 | Mobile selfhost | Yes (PR #99) | **6** config + **3** release-env PASS | **No** builds | Not built | **No** | `eas login` → preview builds; store approval separate |
 | Contabo web release | — | Health PASS | — | `7925fbbc` | Live | No unnecessary redeploy |
@@ -38,7 +38,7 @@
 | Field | Value |
 |-------|-------|
 | Implemented | PR #96 on Contabo API |
-| Automated tests | **45/45 PASS** (`whatsapp-embedded-signup*` suite this pass) |
+| Automated tests | **76/76 PASS** (52 API + 24 login-app) |
 | E2E verified | **BLOCKED** |
 | Deployed UI | **No** (bake false) |
 | Enabled for Production users | **No** |

@@ -45,11 +45,14 @@ describe("WhatsApp Embedded Signup UI contracts", () => {
     assert.match(panel, /whatsapp-onboarding-cloud-api/);
     assert.match(panel, /onConnect\("coexistence"\)/);
     assert.match(panel, /onConnect\("cloud_api_new"\)/);
-    // Meta Embedded Signup v4: FB.login extras come from the server session only.
+    // Meta Embedded Signup v5: FB.login extras come from the server session only.
     assert.match(panel, /session\.launchExtras/);
-    // Must not set v2/v3 sessionInfoVersion; deleting a stale key for defense-in-depth is OK.
+    // Must not set deprecated sessionInfoVersion; deleting a stale key for defense-in-depth is OK.
+    // Must keep server-provided extras.version ("v5") — do not strip it client-side.
     assert.doesNotMatch(panel, /sessionInfoVersion\s*:\s*["']/);
     assert.match(panel, /delete extras\.sessionInfoVersion/);
+    assert.doesNotMatch(panel, /delete extras\.version/);
+    assert.match(panel, /messaging_account_ids/);
   });
 
   it("passes onboardingMode to the session API", () => {
@@ -156,8 +159,8 @@ describe("Facebook login callback wrapper (FB.login AsyncFunction guard)", () =>
       config_id: "cloud-config",
       response_type: "code",
       override_default_response_type: true,
-      // Meta Embedded Signup v4: empty extras.setup only — no sessionInfoVersion.
-      extras: { setup: {} },
+      // Meta Embedded Signup v5: version required; no sessionInfoVersion.
+      extras: { setup: {}, version: "v5" },
     });
 
     await new Promise((resolve) => setTimeout(resolve, 0));

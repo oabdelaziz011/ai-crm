@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  buildWhatsAppEmbeddedSignupV4LaunchExtras,
+  buildWhatsAppEmbeddedSignupLaunchExtras,
   isWhatsAppCoexistenceEnabled,
   isWhatsAppEmbeddedSignupCompanyAllowed,
   isWhatsAppEmbeddedSignupEnabled,
@@ -312,7 +312,7 @@ export async function createWhatsAppEmbeddedSignupSession(
 
   const featureType: "whatsapp_business_app_onboarding" | null =
     mode === "coexistence" ? "whatsapp_business_app_onboarding" : null;
-  const launchExtras = buildWhatsAppEmbeddedSignupV4LaunchExtras({
+  const launchExtras = buildWhatsAppEmbeddedSignupLaunchExtras({
     onboardingMode: mode,
     featureType,
   });

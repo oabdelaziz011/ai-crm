@@ -76,5 +76,30 @@ describe("parseEvolutionInboundMessages", () => {
     );
     assert.equal(out.length, 0);
   });
+
+  it("ignores SEND_MESSAGE events entirely", () => {
+    const out = parseEvolutionInboundMessages({
+      event: "send.message",
+      data: {
+        key: { remoteJid: "201000000001@s.whatsapp.net", fromMe: false, id: "SEND" },
+        message: { conversation: "should not ingest" },
+        messageTimestamp: 1700000000,
+      },
+    });
+    assert.equal(out.length, 0);
+  });
+
+  it("ignores group JIDs", () => {
+    const out = parseEvolutionInboundMessages({
+      event: "messages.upsert",
+      data: {
+        key: { remoteJid: "120363@g.us", fromMe: false, id: "G1" },
+        message: { conversation: "group" },
+        messageTimestamp: 1700000000,
+      },
+    });
+    assert.equal(out.length, 0);
+  });
 });
+
 

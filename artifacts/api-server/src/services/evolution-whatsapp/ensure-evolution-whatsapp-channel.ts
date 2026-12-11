@@ -5,9 +5,48 @@ export type EnsureEvolutionWhatsAppChannelResult = {
   created: boolean;
 };
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function whatsappCatalogKey(row: unknown): string {
+  const embedded = (row as { communication_channel?: { key?: string } | { key?: string }[] })
+    .communication_channel;
+  const key = Array.isArray(embedded) ? embedded[0]?.key : embedded?.key;
+  return String(key ?? "").toLowerCase();
+}
+
+/** True when the row is Meta Cloud (or another non-Evolution) WhatsApp channel. */
+export function isMetaOwnedWhatsAppChannelRow(row: {
+  provider?: unknown;
+  configuration?: unknown;
+}): boolean {
+  const provider = String(row.provider ?? "").trim().toLowerCase();
+  if (provider === "evolution_api") return false;
+  if (
+    provider === "meta_cloud" ||
+    provider === "meta" ||
+    provider === "cloud_api" ||
+    provider === "facebook"
+  ) {
+    return true;
+  }
+
+  const config = asRecord(row.configuration);
+  const source = String(config.credentialsSource ?? "").toLowerCase();
+  if (source.includes("evolution")) return false;
+  if (source.includes("meta") || source === "company_whatsapp_settings") return true;
+
+  // Any non-empty foreign provider must not be rewritten to Evolution.
+  if (provider && provider !== "evolution_api") return true;
+  return false;
+}
+
 /**
  * Ensure the company has an enabled WhatsApp company_channels row for Evolution.
- * Meta sync requires company_whatsapp_settings; Evolution-only tenants need this path.
+ * Never rewrites Meta-owned WhatsApp channel rows — creates a dedicated Evolution row instead.
  */
 export async function ensureEvolutionWhatsAppChannel(
   client: SupabaseClient,
@@ -40,17 +79,21 @@ export async function ensureEvolutionWhatsAppChannel(
 
   if (existingError) throw new Error(existingError.message);
 
-  const existing = (existingRows ?? []).find((row) => {
-    const embedded = (row as { communication_channel?: { key?: string } | { key?: string }[] })
-      .communication_channel;
-    const key = Array.isArray(embedded) ? embedded[0]?.key : embedded?.key;
-    return String(key ?? "").toLowerCase() === "whatsapp";
-  });
+  const whatsappRows = (existingRows ?? []).filter(
+    (row) => whatsappCatalogKey(row) === "whatsapp",
+  );
 
-  if (existing?.id) {
+  const evolutionExisting = whatsappRows.find(
+    (row) => String((row as { provider?: unknown }).provider ?? "").toLowerCase() === "evolution_api",
+  );
+  const reusableExisting =
+    evolutionExisting ??
+    whatsappRows.find((row) => !isMetaOwnedWhatsAppChannelRow(row as { provider?: unknown; configuration?: unknown }));
+
+  if (reusableExisting?.id) {
     const prevConfig =
-      existing.configuration && typeof existing.configuration === "object"
-        ? (existing.configuration as Record<string, unknown>)
+      reusableExisting.configuration && typeof reusableExisting.configuration === "object"
+        ? (reusableExisting.configuration as Record<string, unknown>)
         : {};
     const nextConfiguration = {
       ...prevConfig,
@@ -66,9 +109,9 @@ export async function ensureEvolutionWhatsAppChannel(
         configuration: nextConfiguration,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", existing.id);
+      .eq("id", reusableExisting.id);
     if (updateError) throw new Error(updateError.message);
-    return { companyChannelId: existing.id as string, created: false };
+    return { companyChannelId: reusableExisting.id as string, created: false };
   }
 
   const { data: catalog, error: catalogError } = await client
@@ -96,7 +139,7 @@ export async function ensureEvolutionWhatsAppChannel(
     .insert({
       company_id: companyId,
       channel_id: catalog.id,
-      display_name: "WhatsApp",
+      display_name: "WhatsApp (Evolution)",
       status: "active",
       provider: "evolution_api",
       configuration: {
@@ -121,18 +164,18 @@ export async function findEnabledWhatsAppCompanyChannelId(
 ): Promise<string | null> {
   const { data, error } = await client
     .from("company_channels")
-    .select("id, communication_channel:communication_channels(key)")
+    .select("id, provider, configuration, communication_channel:communication_channels(key)")
     .eq("company_id", companyId)
     .eq("is_enabled", true)
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
     .limit(20);
   if (error) throw new Error(error.message);
-  const row = (data ?? []).find((entry) => {
-    const embedded = (entry as { communication_channel?: { key?: string } | { key?: string }[] })
-      .communication_channel;
-    const key = Array.isArray(embedded) ? embedded[0]?.key : embedded?.key;
-    return String(key ?? "").toLowerCase() === "whatsapp";
+  const evolution = (data ?? []).find((entry) => {
+    if (whatsappCatalogKey(entry) !== "whatsapp") return false;
+    return String((entry as { provider?: unknown }).provider ?? "").toLowerCase() === "evolution_api";
   });
+  if (evolution?.id) return String(evolution.id);
+  const row = (data ?? []).find((entry) => whatsappCatalogKey(entry) === "whatsapp");
   return row?.id ? String(row.id) : null;
 }

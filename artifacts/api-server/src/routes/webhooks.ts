@@ -929,6 +929,22 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
     }
 
     const settings = await loadEvolutionSettings(client, companyId);
+    const {
+      assertEvolutionWebhookSecret,
+      readEvolutionWebhookPresentedSecret,
+    } = await import("../services/evolution-whatsapp/evolution-webhook-auth.js");
+    const webhookAuth = assertEvolutionWebhookSecret({
+      presentedSecret: readEvolutionWebhookPresentedSecret(
+        req.headers as Record<string, unknown>,
+      ),
+      instanceToken: settings.instanceToken,
+      envSecret: process.env.EVOLUTION_WEBHOOK_SECRET,
+    });
+    if (!webhookAuth.ok) {
+      res.status(401).json({ error: "evolution_webhook_unauthorized", code: webhookAuth.code });
+      return;
+    }
+
     const connection = isEvolutionConnectionUpdate(payload);
     // Connection/QR lifecycle updates are allowed even when Evolution is not active
     // so Connect can complete without auto-activating.

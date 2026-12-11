@@ -96,6 +96,16 @@ describe("mobile build target", () => {
       recordedProductionHost: "production.supabase.co",
     });
     assert.equal(production.ok, true);
+    const selfhostProduction = assessMobileBuildTarget({
+      profile: "production",
+      apiUrl: "https://api.valueor.org",
+      supabaseUrl: "https://supabase.valueor.org",
+      supabasePublishableKey: "publishable-key",
+      recordedProductionHost: "production.supabase.co",
+    });
+    assert.equal(selfhostProduction.ok, true);
+    assert.equal(classifyMobileAddress("https://supabase.valueor.org"), "production-public");
+    assert.equal(endpointEnvironment("https://supabase.valueor.org", "production.supabase.co"), "production");
     const previewOnProduction = assessMobileBuildTarget({
       profile: "preview",
       apiUrl: "https://api.valueor.org",

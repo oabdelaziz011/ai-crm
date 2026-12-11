@@ -127,7 +127,7 @@ export function WebsiteVisualStudio({
   onBook: (serviceId: string) => void;
 }) {
   const { t, i18n } = useTranslation("common");
-  const [tab, setTab] = useState<"elements" | "templates" | "selected">("elements");
+  const [tab, setTab] = useState<"elements" | "templates" | "selected">(selection ? "selected" : "elements");
   const content = draft.content;
 
   const patchContent = (partial: Partial<WebsiteContent>) => {
@@ -170,7 +170,7 @@ export function WebsiteVisualStudio({
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_360px]" dir="ltr">
       <div className="flex min-h-0 flex-col overflow-hidden bg-muted/30" dir={i18n.dir()} onClick={() => { onSelect(null); setTab("elements"); }}>
-        <div className="min-h-0 flex-1 overflow-hidden p-3">
+        <div className="min-h-0 flex-1 overflow-hidden p-3" onClick={(event) => event.stopPropagation()}>
         <WebsiteBuilderPreview
           model={preview}
           framed={false}

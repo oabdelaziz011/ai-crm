@@ -286,11 +286,20 @@ export function WebsiteVisitorBody({
       {editor.renderToolbar(id)}
     </div>
   ) : null;
+  const activate = (id: string) => {
+    if (!editor) return;
+    editor.onSelect(id);
+  };
   const select = (id: string) => (event: { stopPropagation: () => void }) => {
     if (!editor) return;
     event.stopPropagation();
-    editor.onSelect(id);
+    activate(id);
   };
+  /** Click + hover both open the matching side-menu inspector. */
+  const pick = (id: string) => ({
+    onClick: select(id),
+    onMouseEnter: editor ? () => activate(id) : undefined,
+  });
   const nudge = (kind: "hero" | "feature" | "service" | "slide" | "channel", token: string, direction: -1 | 1) => {
     if (kind === "hero") {
       const stack = heroStack;
@@ -362,7 +371,7 @@ export function WebsiteVisitorBody({
           <h1
             className={`${variant === "overlay" ? "max-w-3xl" : centered ? "mx-auto" : "max-w-xl"} ${variant === "overlay" && !headingColor ? "text-white" : ""} font-semibold tracking-tight ${titleClass} ${emphasis} ${chosen("hero-title")}`}
             style={headingColor ? { color: headingColor } : undefined}
-            onClick={select("hero-title")}
+            {...pick("hero-title")}
           >{title}</h1>
         </MoveSlot>
       );
@@ -374,7 +383,7 @@ export function WebsiteVisitorBody({
           <p
             className={`mt-4 leading-7 ${variant === "overlay" ? "max-w-xl" : centered ? "mx-auto max-w-lg" : "max-w-lg"} ${variant === "overlay" && !textColor ? "text-white/85" : "text-muted-foreground"} ${chosen("hero-text")}`}
             style={textColor ? { color: textColor } : undefined}
-            onClick={select("hero-text")}
+            {...pick("hero-text")}
           >{model.description.trim() || (mode === "preview" ? t("websiteBuilder.builder.emptyAbout") : "")}</p>
         </MoveSlot>
       );
@@ -382,7 +391,7 @@ export function WebsiteVisitorBody({
     return (
       <MoveSlot key={slot} tag="div" {...moveProps("hero", "application/x-website-hero", slot, t("websiteBuilder.builder.visual.slot.buttons"))}>
         {float("hero-buttons")}
-        <div onClick={select("hero-buttons")} className={chosen("hero-buttons")}>
+        <div {...pick("hero-buttons")} className={chosen("hero-buttons")}>
           <HeroCtas model={model} accent={accent} secondary={secondary} radius={radius} centered={centered && variant === "plain"} bookingOn={bookingOn} onBook={onBook} />
         </div>
       </MoveSlot>
@@ -397,7 +406,7 @@ export function WebsiteVisitorBody({
       <header
         className={`${overlayHero || headerStyle === "transparent" || headerStyle === "overlay" ? "absolute inset-x-0 top-0 z-20" : headerStyle === "classic" ? "sticky top-0 z-20 bg-primary text-white" : headerStyle === "minimal" || headerStyle === "modern" || headerStyle === "pill" ? "sticky top-0 z-20" : "sticky top-0 z-20 border-b border-border/70 bg-background/95 backdrop-blur"} ${chosen("header")}`}
         style={headerStyle === "classic" && accent ? { background: accent } : undefined}
-        onClick={select("header")}
+        {...pick("header")}
       >
         <div className={headerStyle === "pill" ? "mx-auto mt-3 mb-1 flex min-h-12 max-w-3xl flex-wrap items-center gap-2 rounded-full border bg-background/95 px-3 text-foreground shadow-lg backdrop-blur" : headerStyle === "modern" ? "mx-auto mt-3 mb-1 flex min-h-14 max-w-6xl flex-wrap items-center gap-3 rounded-2xl border bg-background/95 px-4 text-foreground shadow-md backdrop-blur" : headerStyle === "center" ? "mx-auto flex max-w-6xl flex-col items-center gap-2 px-4 py-3" : headerStyle === "overlay" ? "mx-auto mt-3 flex min-h-14 max-w-6xl flex-wrap items-center gap-3 rounded-2xl bg-slate-950/55 px-4 py-2 text-white shadow-lg backdrop-blur" : headerStyle === "transparent" ? "mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-3 px-4 py-2 text-white @md:px-6" : headerStyle === "minimal" ? "mx-auto flex min-h-12 max-w-6xl flex-wrap items-center gap-4 px-4 py-2 @md:px-6" : "mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-3 px-4 py-2 @md:px-6"}>
           <div className="flex min-w-0 items-center gap-2" data-fixed={editor ? "true" : undefined} title={editor ? t("websiteBuilder.builder.visual.fixed") : undefined}>
@@ -435,7 +444,7 @@ export function WebsiteVisitorBody({
       </header>
 
       {overlayHero ? (
-        <section className="relative min-h-[32rem] overflow-hidden border-b border-border/60">
+        <section className={`relative min-h-[32rem] overflow-hidden border-b border-border/60 ${chosen("hero")}`} {...pick("hero")}>
           {heroPicture && !heroHidden.has("image") ? (
             <img src={heroPicture} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: heroImagePosition }} />
           ) : (
@@ -454,7 +463,7 @@ export function WebsiteVisitorBody({
           ) : (
             <div className="h-80 w-full bg-primary @md:h-[28rem]" style={accent ? { background: accent } : undefined} />
           )}
-          <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-12 text-center @md:px-6" onClick={select("hero")}>
+          <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-12 text-center @md:px-6" {...pick("hero")}>
             {heroPieces("plain")}
           </div>
         </section>
@@ -464,7 +473,7 @@ export function WebsiteVisitorBody({
             {stackedHero && !heroHidden.has("image") ? (
               <HeroStill cover={cover} logoUrl={model.logoUrl} initial={initial} accent={accent} rounded chosen={chosen("hero-image")} editor={Boolean(editor)} fixedLabel={t("websiteBuilder.builder.visual.fixedImage")} onSelect={select("hero-image")} />
             ) : null}
-            <div className={`flex flex-col gap-4 ${stackedHero || heroHidden.has("image") ? "" : textOrder} ${flushHero ? "justify-center px-6 py-12 @md:px-10" : ""}`} onClick={select("hero")}>
+            <div className={`flex flex-col gap-4 ${stackedHero || heroHidden.has("image") ? "" : textOrder} ${flushHero ? "justify-center px-6 py-12 @md:px-10" : ""}`} {...pick("hero")}>
               {heroPieces("plain")}
             </div>
             {!stackedHero && !heroHidden.has("image") ? (
@@ -474,8 +483,9 @@ export function WebsiteVisitorBody({
         </section>
       )}
       {show("features") && model.content.features.items.length > 0 ? (
-        <div className="mx-auto max-w-6xl px-4 py-8 @md:px-6">
+        <div className={`mx-auto max-w-6xl px-4 py-8 @md:px-6 ${chosen("section:features")}`} {...pick("section:features")}>
           {editor ? <FixedChip label={t("websiteBuilder.builder.visual.fixedStrip")} /> : null}
+          {float("section:features")}
           <ul className="grid gap-4 @md:grid-cols-3">
             {model.content.features.items.map((item, index) => {
               const Icon = [Shield, Users, Sparkles][index % 3]!;
@@ -506,7 +516,7 @@ export function WebsiteVisitorBody({
             className={`${sectionFrame(model.content.layout.sizes[key], Boolean(headingColor))} ${chosen(`section:${key}`)} ${dropHint === `section:${key}` ? "rounded-xl outline outline-2 outline-primary" : ""}`}
             style={headingColor ? ({ "--website-heading": headingColor } as CSSProperties) : undefined}
             draggable={Boolean(onReorder) && !editor}
-            onClick={select(`section:${key}`)}
+            {...pick(`section:${key}`)}
             onDragStart={(event) => event.dataTransfer.setData("text/plain", key)}
             onDragOver={(event) => {
               if ([...event.dataTransfer.types].some((type) => INNER_DRAG.has(type))) return;
@@ -579,7 +589,7 @@ export function WebsiteVisitorBody({
               </div>
             ) : null}
             {key === "products" ? (
-              <div onClick={select("section:products")}>
+              <div {...pick("section:products")}>
                 <WebsiteProductShowcase
                   products={products}
                   frame={model.content.frames?.products ?? "shelf"}
@@ -596,7 +606,7 @@ export function WebsiteVisitorBody({
             {key === "services" ? (
               <div className="text-center">
                 <h2 className="text-2xl font-semibold">{t("websiteBuilder.section.services")}</h2>
-                {showSocial("services") ? <div className="mt-4 flex justify-center"><SocialRow links={socialLinks} shape={model.content.appearance.iconShape} fill={model.content.appearance.iconFill} reorder={channelReorder} /></div> : null}
+                {showSocial("services") ? <div className="mt-4 flex justify-center"><SocialRow links={socialLinks} shape={model.content.appearance.iconShape} fill={model.content.appearance.iconFill} reorder={channelReorder} onSelect={editor ? () => editor.onSelect("social") : undefined} /></div> : null}
                 {services.length === 0 ? (
                   <p className="mt-3 text-sm text-muted-foreground">{t("websiteBuilder.visitor.noServices")}</p>
                 ) : (
@@ -606,7 +616,7 @@ export function WebsiteVisitorBody({
                       const price = service.priceCents > 0 ? `${(service.priceCents / 100).toFixed(0)} ${service.currency}` : null;
                       return (
                         <MoveSlot key={service.id} tag="li" className={`overflow-hidden rounded-2xl border border-border bg-card text-center ${chosen(`service:${service.id}`)}`} {...moveProps("service", "application/x-website-service", service.id, t("websiteBuilder.builder.dragSection"))}>
-                          <div style={{ borderRadius: radius }} onClick={select(`service:${service.id}`)}>
+                          <div style={{ borderRadius: radius }} {...pick(`service:${service.id}`)}>
                             {frames.services !== "minimal" && image ? (
                               <img src={image} alt="" className="aspect-[4/3] w-full object-cover" />
                             ) : frames.services === "minimal" ? null : (
@@ -748,7 +758,7 @@ export function WebsiteVisitorBody({
         </div>
       ) : null}
       {mode === "preview" && model.sections.chat && model.content.chat.anchor === "flow" ? (
-        <div className="mx-auto max-w-6xl px-4 pb-8">
+        <div className="mx-auto max-w-6xl px-4 pb-8" {...pick("chat")}>
           <PreviewChatCard greeting={model.greeting} side={model.content.chat.side} />
         </div>
       ) : null}
@@ -1007,7 +1017,11 @@ function SocialRow({
 }) {
   const radius = shape === "square" ? 8 : 14;
   return (
-    <div className={stacked ? "flex flex-col gap-2" : "flex flex-wrap items-center gap-2"} onClick={(event) => { event.stopPropagation(); onSelect?.(); }}>
+    <div
+      className={stacked ? "flex flex-col gap-2" : "flex flex-wrap items-center gap-2"}
+      onClick={(event) => { event.stopPropagation(); onSelect?.(); }}
+      onMouseEnter={() => onSelect?.()}
+    >
       {links.map((link) => {
         const mark = <BrandIcon name={link.id} radius={fill === "outline" ? 14 : radius} className={`size-11 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${fill === "outline" ? "opacity-90" : ""}`} />;
         const icon = link.href ? (
@@ -1057,7 +1071,13 @@ function HeroStill({
 }) {
   const frame = bleed ? "h-full min-h-80 w-full object-cover" : `aspect-[5/4] w-full object-cover ${rounded ? "rounded-3xl" : ""}`;
   return (
-    <div className={className} data-fixed={editor ? "true" : undefined} title={editor ? fixedLabel : undefined} onClick={onSelect}>
+    <div
+      className={className}
+      data-fixed={editor ? "true" : undefined}
+      title={editor ? fixedLabel : undefined}
+      onClick={onSelect}
+      onMouseEnter={editor ? () => onSelect({ stopPropagation() {} }) : undefined}
+    >
       {editor ? <FixedChip label={fixedLabel} /> : null}
       {cover ? (
         <img src={cover} alt="" className={`${frame} ${chosen}`} />

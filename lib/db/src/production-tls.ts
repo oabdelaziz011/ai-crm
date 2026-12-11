@@ -69,6 +69,14 @@ export function productionDatabaseSsl(
   const compat = (params.get("uselibpqcompat") ?? "").toLowerCase() === "true";
   const sslFlag = (params.get("ssl") ?? "").toLowerCase();
 
+  // Contabo parallel selfhost staging talks to loopback Postgres/pooler over the host network.
+  if (String(process.env.VALUEOR_TOPOLOGY ?? "").trim() === "selfhost-supabase") {
+    const host = url.hostname.toLowerCase();
+    if (host === "127.0.0.1" || host === "localhost" || host === "::1") {
+      return undefined;
+    }
+  }
+
   if (sslFlag === "0" || sslFlag === "false" || sslFlag === "disable" || sslFlag === "no-verify") {
     throw new Error(
       "Production DATABASE_URL must set sslmode=verify-full. Unverified and plaintext modes are refused.",

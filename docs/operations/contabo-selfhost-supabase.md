@@ -2,7 +2,9 @@
 
 ## Goal
 
-Run ValueOR web/API against a Contabo-local Supabase stack while keeping hosted Supabase available for easy return. Mobile remains on hosted Supabase until a later cutover.
+Run ValueOR web/API against a Contabo-local Supabase stack. Production cutover to Contabo completed `2026-12-11` (`inventory/cutover.ok`). Mobile remains on hosted Supabase until a dedicated cutover.
+
+**Rollback note:** Hosted Auth/Storage currently return HTTP 402 (Fair Use / spend). Switching Production back to Hosted is **not** a verified recovery path. Recover from verified Contabo dumps + preserved `/opt/valueor/.env` backups instead.
 
 ## Architecture
 

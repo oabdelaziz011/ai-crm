@@ -10,7 +10,9 @@ import { fileURLToPath } from "node:url";
 import { vpsProcessProblems } from "../../scripts/lib/vps-runtime.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const problems = vpsProcessProblems(process.env);
+const problems = vpsProcessProblems(process.env, {
+  topology: process.env.VALUEOR_TOPOLOGY,
+});
 if (problems.length) {
   console.error(["VPS API configuration is not ready.", ...problems.map((problem) => `  - ${problem}`)].join("\n"));
   process.exit(1);

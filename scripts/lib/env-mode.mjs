@@ -214,8 +214,30 @@ export function isProductionPublicHost(url) {
   }
 }
 
+/** Contabo parallel self-hosted Supabase verification topology (not mobile staging). */
+export function isSelfhostSupabaseTopology(env) {
+  return String(env?.VALUEOR_TOPOLOGY ?? "").trim() === "selfhost-supabase";
+}
+
+/** Loopback gateway or dedicated supabase.valueor.org origin (parallel stack). */
+export function isSelfhostSupabaseUrl(url) {
+  if (!url?.trim()) return false;
+  try {
+    const parsed = new URL(url.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (host === "127.0.0.1" || host === "localhost") {
+      return !parsed.port || parsed.port === "8000";
+    }
+    return host === "supabase.valueor.org";
+  } catch {
+    return /^(https?:\/\/)?(127\.0\.0\.1|localhost):8000\b/i.test(url) ||
+      /supabase\.valueor\.org/i.test(url);
+  }
+}
+
 /**
- * Staging must be its own hosted project. It must not reuse Production or a loopback database.
+ * Staging must be its own hosted project OR Contabo selfhost-supabase topology.
+ * It must not reuse the recorded Production project / Production public hosts.
  * Error text names the failing key and does not print secret values.
  */
 export function assertStagingEnvironmentSafety(env) {
@@ -226,13 +248,27 @@ export function assertStagingEnvironmentSafety(env) {
   const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
   const listenUrl = env.VITE_API_SERVER_URL || env.API_URL;
   const deviceUrl = env.EXPO_PUBLIC_API_URL;
+  const selfhost = isSelfhostSupabaseTopology(env);
 
-  if (!supabaseUrl?.trim() || isLocalSupabaseUrl(supabaseUrl) || !isProductionSupabaseUrl(supabaseUrl)) {
+  if (selfhost) {
+    if (!supabaseUrl?.trim() || !isSelfhostSupabaseUrl(supabaseUrl)) {
+      offenders.push("SUPABASE_URL (selfhost-supabase requires 127.0.0.1:8000 or https://supabase.valueor.org)");
+    }
+    if (isRecordedProductionSupabaseUrl(supabaseUrl) || isProductionSupabaseUrl(supabaseUrl)) {
+      offenders.push("SUPABASE_URL (hosted Supabase Cloud not allowed for selfhost-supabase topology)");
+    }
+    if (env.DATABASE_URL && isRecordedProductionDatabaseUrl(env.DATABASE_URL)) {
+      offenders.push("DATABASE_URL (recorded Production database)");
+    }
+    if (env.DATABASE_URL && isProductionDatabaseUrl(env.DATABASE_URL)) {
+      offenders.push("DATABASE_URL (hosted pooler not allowed for selfhost-supabase topology)");
+    }
+  } else if (!supabaseUrl?.trim() || isLocalSupabaseUrl(supabaseUrl) || !isProductionSupabaseUrl(supabaseUrl)) {
     offenders.push("SUPABASE_URL (staging requires its own hosted Supabase project)");
   } else if (isRecordedProductionSupabaseUrl(supabaseUrl)) {
     offenders.push("SUPABASE_URL (recorded Production project)");
   }
-  if (env.DATABASE_URL && (isLocalDatabaseUrl(env.DATABASE_URL) || isRecordedProductionDatabaseUrl(env.DATABASE_URL))) {
+  if (!selfhost && env.DATABASE_URL && (isLocalDatabaseUrl(env.DATABASE_URL) || isRecordedProductionDatabaseUrl(env.DATABASE_URL))) {
     offenders.push("DATABASE_URL (local or recorded Production database)");
   }
   if (listenUrl?.trim() && !isLocalListenerUrl(listenUrl) && !isSafeStagingDeviceUrl(listenUrl)) {
@@ -260,11 +296,15 @@ export function assertStagingEnvironmentSafety(env) {
     throw new Error(
       [
         "STAGING ENVIRONMENT SAFETY CHECK FAILED",
-        "VALUEOR_ENV=staging cannot use the Production project, the Production API, or the local database.",
+        selfhost
+          ? "VALUEOR_TOPOLOGY=selfhost-supabase staging cannot use Production Supabase Cloud or Production public hosts."
+          : "VALUEOR_ENV=staging cannot use the Production project, the Production API, or the local database.",
         "Offending configuration:",
         ...offenders.map((item) => `  - ${item}`),
         "",
-        "Create .env.staging from .env.staging.example after the staging project exists.",
+        selfhost
+          ? "Write Contabo staging overlay via deploy/vps/supabase-selfhost/write-staging-overlay.sh."
+          : "Create .env.staging from .env.staging.example after the staging project exists.",
       ].join("\n"),
     );
   }
@@ -277,6 +317,42 @@ export function assertStagingEnvironmentSafety(env) {
 export function assertProductionEnvironmentSafety(env) {
   const mode = resolveValueorEnv(env.VALUEOR_ENV);
   if (mode !== VALUEOR_ENV_PRODUCTION) return;
+
+  // Authorized Contabo cutover: production may use self-hosted Supabase when explicitly flagged.
+  if (isSelfhostSupabaseTopology(env)) {
+    const offenders = [];
+    const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL || "";
+    let okGateway = false;
+    try {
+      const parsed = new URL(supabaseUrl);
+      const host = parsed.hostname.toLowerCase();
+      okGateway =
+        host === "supabase.valueor.org" ||
+        ((host === "127.0.0.1" || host === "localhost") && (parsed.port === "8000" || parsed.port === ""));
+    } catch {
+      okGateway = false;
+    }
+    if (!okGateway) {
+      offenders.push("SUPABASE_URL (selfhost-supabase requires https://supabase.valueor.org or 127.0.0.1:8000)");
+    }
+    if (/\.supabase\.co\b/i.test(supabaseUrl)) {
+      offenders.push("SUPABASE_URL (hosted Supabase Cloud not allowed for selfhost-supabase topology)");
+    }
+    if (!isLocalDatabaseUrl(env.DATABASE_URL) && !/127\.0\.0\.1|localhost/i.test(String(env.DATABASE_URL ?? ""))) {
+      offenders.push("DATABASE_URL (selfhost-supabase requires loopback Postgres)");
+    }
+    if (offenders.length > 0) {
+      throw new Error(
+        [
+          "PRODUCTION SELFHOST SAFETY CHECK FAILED",
+          "VALUEOR_TOPOLOGY=selfhost-supabase production cutover has invalid Contabo endpoints.",
+          "Offending configuration:",
+          ...offenders.map((item) => `  - ${item}`),
+        ].join("\n"),
+      );
+    }
+    return;
+  }
 
   const offenders = [];
   const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
@@ -313,6 +389,8 @@ export function assertTwoEnvironmentPolicy(env = process.env) {
   const mode = resolveValueorEnv(env.VALUEOR_ENV ?? env);
   if (mode !== VALUEOR_ENV_STAGING) return;
   if (String(env.VALUEOR_ALLOW_STAGING_LEGACY ?? "").trim() === "1") return;
+  // Contabo parallel selfhost verification is an explicit ops topology, not mobile staging.
+  if (isSelfhostSupabaseTopology(env)) return;
   throw new Error(
     [
       "ENVIRONMENT POLICY FAILED",

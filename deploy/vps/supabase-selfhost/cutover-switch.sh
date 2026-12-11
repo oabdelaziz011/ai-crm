@@ -44,8 +44,10 @@ repl = {
   "SUPABASE_URL": os.environ["SUPABASE_PUBLIC_URL"],
   "VITE_SUPABASE_URL": os.environ["SUPABASE_PUBLIC_URL"],
   "VITE_SUPABASE_PUBLISHABLE_KEY": os.environ["ANON_KEY"],
+  "SUPABASE_ANON_KEY": os.environ["ANON_KEY"],
   "SUPABASE_SERVICE_ROLE_KEY": os.environ["SERVICE_ROLE_KEY"],
   "DATABASE_URL": f"postgresql://postgres:{os.environ['POSTGRES_PASSWORD']}@127.0.0.1:5432/postgres",
+  "VALUEOR_TOPOLOGY": "selfhost-supabase",
 }
 for key, val in repl.items():
   pattern = re.compile(rf"^{re.escape(key)}=.*$", re.M)

@@ -91,7 +91,17 @@ applySharedBodyParsers(app);
 const sessionStore =
   env.nodeEnv === "production"
     ? new PostgresSessionStore(pool, {
-        onError: (error) => logger.warn({ err: error }, "Session store prune failed"),
+        onError: (error, meta) => {
+          if (meta?.kind === "pooler_enoidentifier") {
+            // Non-blocking Contabo pooler tenant noise; login/session paths remain healthy.
+            logger.info(
+              { err: error, code: "session_prune_pooler_enoidentifier" },
+              "Session store prune skipped (pooler identifier). Set SESSION_DATABASE_URL to a direct loopback Postgres port when available.",
+            );
+            return;
+          }
+          logger.warn({ err: error }, "Session store prune failed");
+        },
       })
     : undefined;
 if (sessionStore) app.set("sessionStore", sessionStore);

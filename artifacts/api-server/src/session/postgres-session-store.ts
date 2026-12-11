@@ -1,4 +1,5 @@
 import session from "express-session";
+import { classifySessionPruneError } from "./session-prune-errors.js";
 
 const DEFAULT_TABLE = "api_runtime.express_sessions";
 const TABLE_NAME = /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/;
@@ -14,7 +15,7 @@ export type SessionQueryClient = {
 type StoreOptions = {
   table?: string;
   pruneIntervalMs?: number;
-  onError?: (error: unknown) => void;
+  onError?: (error: unknown, meta?: { kind: "pooler_enoidentifier" | "other" }) => void;
 };
 
 function assertTableName(table: string): string {
@@ -118,7 +119,7 @@ export class PostgresSessionStore extends session.Store {
     try {
       await this.client.query(`delete from ${this.table} where expire <= now()`);
     } catch (error) {
-      this.onError(error);
+      this.onError(error, { kind: classifySessionPruneError(error) });
     }
   }
 }

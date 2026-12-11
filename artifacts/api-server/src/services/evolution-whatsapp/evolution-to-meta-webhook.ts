@@ -68,6 +68,11 @@ export function parseEvolutionInboundMessages(
   const data = asRecord(payload.data ?? payload);
   const ownerPhone = String(options.ownerPhoneDigits ?? "").replace(/\D/g, "");
 
+  // Outbound send echoes must never enter the inbound pipeline (loop protection).
+  if (event.includes("send_message") || event.includes("send.message")) {
+    return [];
+  }
+
   // CONNECTION_UPDATE and similar — no inbound message.
   if (event.includes("connection") && !event.includes("message")) {
     return [];

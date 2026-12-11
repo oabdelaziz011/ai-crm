@@ -35,7 +35,8 @@
     "commit": "f8fb8217",
     "local_unit_tests": { "production_gate_supabase_target": "3/3 PASS" },
     "github_actions_run": "48712978905",
-    "github_actions_status_at_report": "PENDING"
+    "github_actions_status_at_report": "PASS",
+    "github_actions_followup_run": "48713553674"
   },
   "embedded_signup": {
     "implementation": "merged_pr_96",
@@ -108,7 +109,7 @@
     "mobile_store_submission"
   ],
   "blockers": [
-    "github_actions_production_gate_pending_on_pr_103",
+    "merge_pr_103_to_main",
     "meta_e2e_credentials",
     "evolution_secrets_and_install",
     "eas_authentication_and_signing"

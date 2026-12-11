@@ -59,7 +59,7 @@ Exact SQL + backup steps: `artifacts/integrations/evidence/migration-495-ledger-
 
 **Unit tests run locally:** `production-gate-supabase-target` **3/3 PASS**.
 
-**Full GitHub Actions execution:** in progress / see §4.
+**Full GitHub Actions execution:** **PASS** — see §4.
 
 ---
 
@@ -68,10 +68,11 @@ Exact SQL + backup steps: `artifacts/integrations/evidence/migration-495-ledger-
 | Check | Status |
 |-------|--------|
 | PR #103 | Open — https://github.com/oabdelaziz011/ai-crm/pull/103 |
-| `production-gate` workflow | **PENDING / running** at report time (run `48712978905`) |
-| Prior main gate failures | Hosted egress — expected until #103 merges |
+| `production-gate` (commit `f8fb8217`) | **PASS** run `48712978905` (6m40s) — local Supabase start → gate billing/runtime → channel E2E → WhatsApp E2E |
+| Follow-up docs commit gate | Re-run triggered (`48713553674`) |
+| Prior main gate failures | Hosted egress — resolved by #103 approach |
 
-Update after green: merge #103; do not treat Vercel preview deploys as Contabo Production.
+Merge #103 when ready; do not treat Vercel preview deploys as Contabo Production.
 
 ---
 

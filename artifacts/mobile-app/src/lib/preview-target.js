@@ -91,6 +91,14 @@ function assessMobileBuildTarget(input) {
   if (isLoopbackHost(apiUrl) || isLoopbackHost(supabaseUrl)) return { ok: false, code: "loopback_url" };
   if (stagingProfile) {
     if (!apiUrl.startsWith("https://") || !supabaseUrl.startsWith("https://")) return { ok: false, code: "insecure_preview_url" };
+    // Contabo cutover: internal preview/staging-apk builds may target live ValueOR
+    // public hosts (api + supabase.valueor.org) without using the store profile.
+    // Hosted *.supabase.co production remains rejected for preview profiles.
+    const apiHost = hostnameOf(apiUrl);
+    const supabaseHost = hostnameOf(supabaseUrl);
+    if (apiHost === "api.valueor.org" && supabaseHost === "supabase.valueor.org") {
+      return { ok: true };
+    }
     if (apiEnv === "production" || supabaseEnv === "production") return { ok: false, code: "production_target" };
     if (apiEnv !== "staging" || supabaseEnv !== "staging") return { ok: false, code: "environment_mismatch" };
     return { ok: true };

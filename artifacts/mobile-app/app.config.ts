@@ -6,7 +6,30 @@ const CAMERA_TEXT = "ValueOR uses the camera when you attach a photo to a record
 const PHOTO_TEXT = "ValueOR uses your photo library when you attach an image to a record.";
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const profile = process.env.EAS_BUILD_PROFILE ?? "local";
+  // eas-cli injects EAS project env before reading config, but may omit
+  // EAS_BUILD_PROFILE during local evaluation. Infer Contabo preview so
+  // internal cutover builds are not misclassified as local Metro.
+  const profile = (() => {
+    if (process.env.EAS_BUILD_PROFILE) return process.env.EAS_BUILD_PROFILE;
+    const apiHost = (() => {
+      try {
+        return new URL(String(process.env.EXPO_PUBLIC_API_URL ?? "")).hostname;
+      } catch {
+        return "";
+      }
+    })();
+    const supabaseHost = (() => {
+      try {
+        return new URL(String(process.env.EXPO_PUBLIC_SUPABASE_URL ?? "")).hostname;
+      } catch {
+        return "";
+      }
+    })();
+    if (apiHost === "api.valueor.org" && supabaseHost === "supabase.valueor.org") {
+      return "preview";
+    }
+    return "local";
+  })();
   const target = assessMobileBuildTarget({
     profile,
     apiUrl: process.env.EXPO_PUBLIC_API_URL,

@@ -1,97 +1,99 @@
 # Mobile EAS Preview Readiness
 
-**Updated (UTC):** 2026-12-11T22:22:00Z  
+**Updated (UTC):** 2026-12-11T23:10:00Z  
 **PR:** #106 (`chore/external-integration-closure`)  
 **Target Supabase:** `https://supabase.valueor.org`  
-**Store submit:** **NOT authorized**
+**Store submit:** **NOT authorized / not performed**
 
 ---
 
-## Environment readiness (this pass)
+## Authentication
 
 | Check | Result |
 |-------|--------|
-| Node.js | **v26.13.1** |
-| npm | **11.20.0** |
-| Project-local `eas-cli` dependency | **Absent** (not in `artifacts/mobile-app/package.json`) |
-| Global `eas` before install | **Missing** |
-| Global install | **Done:** `npm install --global eas-cli@latest` |
-| Installed CLI | **eas-cli/28.3.0** (win32-x64, node-v26.13.1) |
-| `eas.json` CLI requirement | `>= 16.17.0` → **satisfied** |
-| `eas whoami` | **Not logged in** (CLI available; auth still required) |
-| Unit / release-env tests | Prior evidence **40/40** + **3/3** (not re-run; no mobile code change) |
-| iOS/Android preview builds | **Not started** |
-| Evolution | **Unchanged / disabled** |
+| EAS CLI | **eas-cli/28.3.0** |
+| Node / npm | **v26.13.1** / **11.20.0** |
+| `eas whoami` | **omar_abdelaziz** (owner of `omarabdelazizs-team`) |
+| Login method | Device OAuth (Google) + match confirmation |
 
 ---
 
-## Configuration audit (no secrets printed)
+## Preview environment (EAS `preview`)
 
-| Item | Value |
-|------|-------|
-| Expo slug | `valueor` |
-| Expo owner | `omarabdelazizs-team` |
-| EAS projectId | `1f249759-6e18-499f-a046-e652a8524cfd` |
-| App version | `0.1.0` |
-| iOS bundle ID | `org.valueor.mobile` |
-| Android package | `org.valueor.mobile` |
-| Android versionCode | `1` |
-| Scheme | `valueor` |
-| Runtime version | `appVersion` policy |
+| Variable | Value (non-secret) |
+|----------|--------------------|
+| `EXPO_PUBLIC_API_URL` | `https://api.valueor.org` |
+| `EXPO_PUBLIC_SUPABASE_URL` | `https://supabase.valueor.org` |
+| `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Contabo anon/publishable (sensitive; set on EAS; not printed) |
 
-### Build profiles (`eas.json`)
+No hosted `*.supabase.co` endpoint is configured for preview.
 
-| Profile | Distribution | Android | iOS | EAS env name |
-|---------|--------------|---------|-----|--------------|
-| `development` | internal | APK + dev client | simulator | `development` |
-| `preview` | internal | APK | device | `preview` |
-| `staging-apk` | internal | APK | — | `preview` |
-| `production` | **store** | AAB | device | `production` |
-
-Do **not** use `production` profile without store approval.
-
-### Required public env (EAS project environments / secrets)
-
-Must be set in EAS for the chosen profile (values not printed here):
-
-- `EXPO_PUBLIC_API_URL` → `https://api.valueor.org`
-- `EXPO_PUBLIC_SUPABASE_URL` → `https://supabase.valueor.org`
-- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` → Contabo publishable/anon key
-
-`app.config.ts` refuses non-production-ready targets. `prepare-mobile-release-env.mjs` prefers `process.env` (EAS) over checkout `.env`.
-
-### Signing
-
-- iOS: Apple distribution credentials managed by EAS (unverified until login)  
-- Android: Play/upload keystore via EAS credentials (unverified until login)  
-- No signing material inspected or printed  
+`preview-target.js` now allows Contabo (`api.valueor.org` + `supabase.valueor.org`) for `preview` / `staging-apk` while still rejecting hosted production Supabase for those profiles.
 
 ---
 
-## Exact next command (manual)
+## Signing / credentials
 
-CLI is installed. Authenticate as the Expo account that owns `omarabdelazizs-team` / project `1f249759-…`:
+| Platform | Status |
+|----------|--------|
+| Android | EAS remote keystore **created/reused** (`Build Credentials jbArZYSouz`) — no rotation of unrelated creds |
+| iOS device IPA (Ad Hoc / internal) | **Blocked** without interactive Apple Developer login |
+| iOS simulator build | **No Apple distribution credentials required** — used for preview profile |
 
-```bash
-eas login
-eas whoami
-```
+---
 
-Then (only after login + env secrets confirmed; still no store submit):
+## Build results (verified)
+
+### Android preview APK — SUCCESS
+
+| Field | Value |
+|-------|-------|
+| Build ID | `57ec4fa9-0ad9-4fb6-9fae-18dc7be1004c` |
+| Status | **FINISHED** |
+| Profile | `preview` |
+| Distribution | internal |
+| Package | `org.valueor.mobile` |
+| Version / code | `0.1.0` / `1` |
+| SDK | 58.0.0 |
+| Artifact | https://expo.dev/artifacts/eas/lasAoX_C_dd3SDuL96c46pzD9eC2ALSC7Vl1ssKdhbk.apk |
+| Page | https://expo.dev/accounts/omarabdelazizs-team/projects/valueor/builds/57ec4fa9-0ad9-4fb6-9fae-18dc7be1004c |
+
+First Android attempt `22499250-dc0a-4dd9-be18-fd8cb700ca62` **ERRORED** (`CXX1300` CMake 3.31.6 missing on EAS Linux). Fixed by removing the project-pinned CMake 3.31.6 (Windows-only pin moved to user `~/.gradle/gradle.properties`). Retry succeeded.
+
+### iOS preview (simulator) — SUCCESS
+
+| Field | Value |
+|-------|-------|
+| Build ID | `5c2cfde9-fcb8-4caa-9d03-93362a86521b` |
+| Status | **FINISHED** |
+| Profile | `preview` |
+| Simulator | **true** (device IPA not produced) |
+| Bundle ID | `org.valueor.mobile` |
+| Version | `0.1.0` |
+| Artifact | https://expo.dev/artifacts/eas/7fTJpbC29pg9HVNesyZFqIa6fWG7CNvuwMyw-Q5eyIU.tar.gz |
+| Page | https://expo.dev/accounts/omarabdelazizs-team/projects/valueor/builds/5c2cfde9-fcb8-4caa-9d03-93362a86521b |
+
+---
+
+## Remaining external action (device IPA only)
+
+To produce an **iOS device** internal IPA (not simulator):
 
 ```bash
 cd artifacts/mobile-app
-eas build --platform android --profile preview
+# set eas.json preview.ios.simulator back to false if desired
+eas credentials:configure-build -p ios -e preview
+# complete interactive Apple Developer login when prompted
 eas build --platform ios --profile preview
 ```
 
+Do **not** run store submit.
+
 ---
 
-## What still blocks preview builds
+## Safety
 
-1. **EAS authentication** (`eas login`) — now the primary blocker  
-2. Confirm EAS `preview` environment has Contabo `EXPO_PUBLIC_*` values  
-3. Confirm Apple/Android credentials on the Expo account  
-4. Build quota / budget approval if applicable  
-
-**Builds are not ready or completed** until artifacts exist and are verified.
+- Evolution: **unchanged / disabled**
+- Meta Embedded Signup: **not enabled**
+- Store submission: **not performed**
+- Production web/DB: **untouched**

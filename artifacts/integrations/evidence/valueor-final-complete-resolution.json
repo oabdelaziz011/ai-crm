@@ -47,16 +47,32 @@
       "implemented": true,
       "tested": "40/40 unit + 3/3 release-env PASS",
       "e2e_verified": false,
-      "ios_build": "BLOCKED",
-      "android_build": "BLOCKED",
       "eas_cli_installed": "28.3.0",
       "node": "v26.13.1",
       "npm": "11.20.0",
-      "eas_whoami": "not_logged_in",
+      "eas_whoami": "omar_abdelaziz",
+      "preview_env": {
+        "EXPO_PUBLIC_API_URL": "https://api.valueor.org",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://supabase.valueor.org",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "set_sensitive_on_eas"
+      },
+      "android_build": {
+        "id": "57ec4fa9-0ad9-4fb6-9fae-18dc7be1004c",
+        "status": "FINISHED",
+        "profile": "preview",
+        "artifact": "https://expo.dev/artifacts/eas/lasAoX_C_dd3SDuL96c46pzD9eC2ALSC7Vl1ssKdhbk.apk"
+      },
+      "ios_build": {
+        "id": "5c2cfde9-fcb8-4caa-9d03-93362a86521b",
+        "status": "FINISHED",
+        "profile": "preview",
+        "simulator": true,
+        "artifact": "https://expo.dev/artifacts/eas/7fTJpbC29pg9HVNesyZFqIa6fWG7CNvuwMyw-Q5eyIU.tar.gz"
+      },
       "store_submission": false,
-      "blocked_by": ["eas_login", "eas_preview_env_secrets", "signing_credentials_unverified"],
-      "command": "eas login",
-      "builds_started": false,
+      "blocked_by": ["ios_device_ipa_requires_apple_developer_login"],
+      "command": "eas credentials:configure-build -p ios -e preview",
+      "builds_started": true,
       "checklist": "artifacts/integrations/evidence/mobile-eas-preview-readiness.md"
     }
   },

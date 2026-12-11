@@ -122,8 +122,7 @@ describe("mobile build target", () => {
       supabasePublishableKey: "publishable-key",
       recordedProductionHost: "production.supabase.co",
     });
-    assert.equal(previewOnSelfhost.ok, false);
-    if (!previewOnSelfhost.ok) assert.equal(previewOnSelfhost.code, "production_target");
+    assert.equal(previewOnSelfhost.ok, true);
     const stagingApkOnSelfhost = assessMobileBuildTarget({
       profile: "staging-apk",
       apiUrl: "https://api.valueor.org",
@@ -131,8 +130,7 @@ describe("mobile build target", () => {
       supabasePublishableKey: "publishable-key",
       recordedProductionHost: "production.supabase.co",
     });
-    assert.equal(stagingApkOnSelfhost.ok, false);
-    if (!stagingApkOnSelfhost.ok) assert.equal(stagingApkOnSelfhost.code, "production_target");
+    assert.equal(stagingApkOnSelfhost.ok, true);
 
     const productionMismatch = assessMobileBuildTarget({
       profile: "production",

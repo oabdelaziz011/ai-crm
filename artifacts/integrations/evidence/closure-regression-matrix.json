@@ -1,0 +1,99 @@
+{
+  "results": [
+    {
+      "name": "api_health",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "frontend_build",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "fe_selfhost",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "fe_es_off",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "auth_login",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "user_context",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "sales_orders",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "leads",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "conversations",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "ai_employees",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "company_channels",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "sales_anon_no_user",
+      "status": "PASS",
+      "detail": "http=200 body_len=2"
+    },
+    {
+      "name": "sales_wrong_company",
+      "status": "PASS",
+      "detail": "http=200 body=[]"
+    },
+    {
+      "name": "storage_buckets",
+      "status": "PASS",
+      "detail": "http=200"
+    },
+    {
+      "name": "meta_wa_send_receive",
+      "status": "NOT_TESTED",
+      "detail": "no live phone"
+    },
+    {
+      "name": "es_meta_e2e",
+      "status": "BLOCKED",
+      "detail": "interactive Meta + coexistence config"
+    },
+    {
+      "name": "evolution_e2e",
+      "status": "BLOCKED",
+      "detail": "containers healthy; EVOLUTION_WHATSAPP_ENABLED=false; QR/phone E2E pending"
+    },
+    {
+      "name": "realtime_ws",
+      "status": "NOT_TESTED",
+      "detail": "no websocket client"
+    },
+    {
+      "name": "migration_ledger_495",
+      "status": "PASS",
+      "detail": "verified separately via Contabo RO"
+    }
+  ]
+}

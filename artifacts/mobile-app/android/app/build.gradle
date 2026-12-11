@@ -88,12 +88,9 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace 'org.valueor.mobile'
-    externalNativeBuild {
-        cmake {
-            // Ninja bundled with CMake 3.22.1 cannot use paths longer than 260 characters.
-            version "3.31.6"
-        }
-    }
+    // Do not pin CMake 3.31.6 here: EAS Linux images lack that package (CXX1300).
+    // Windows long-path builds should set android.cmakeVersion=3.31.6 in
+    // %USERPROFILE%\.gradle\gradle.properties instead (Expo SDK 58 guidance).
     defaultConfig {
         applicationId 'org.valueor.mobile'
         minSdkVersion rootProject.ext.minSdkVersion

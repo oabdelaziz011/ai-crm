@@ -10,6 +10,7 @@ It must **not** be enabled for tenants until infrastructure + Meta-independent E
 - Do **not** reuse Meta WhatsApp credentials as Evolution credentials.
 - Require `EVOLUTION_WEBHOOK_SECRET` (or per-instance token) before exposing the webhook path.
 - Meta `company_channels` rows must never be overwritten (enforced in API PR #98).
+- Keep Evolution's global webhook disabled. ValueOR provisions a tenant-scoped webhook for each instance.
 
 ## Architecture (recommended)
 
@@ -42,7 +43,7 @@ Minimum suggested headroom: **2 GB free RAM**, **10 GB free disk** for Evolution
 
 | File | Purpose |
 |------|---------|
-| `docker-compose.yml` | Evolution + dedicated Postgres |
+| `docker-compose.yml` | Evolution (`evoapicloud/evolution-api:v2.2.3`) + dedicated Postgres |
 | `env.example` | Required secrets template |
 | `install.sh` | Copy env, pull images, start stack (does **not** enable ValueOR flag) |
 | `healthcheck.sh` | Local health probe |
@@ -53,22 +54,47 @@ Minimum suggested headroom: **2 GB free RAM**, **10 GB free disk** for Evolution
 ```bash
 cd /opt/valueor-evolution   # or copy this folder there
 cp env.example .env
-# edit .env — generate strong EVOLUTION_API_KEY + EVOLUTION_WEBHOOK_SECRET
+# edit .env — generate unique EVOLUTION_API_KEY and EVOLUTION_POSTGRES_PASSWORD
+chmod 600 .env
 ./install.sh
 ./healthcheck.sh
 ```
 
-Then, **only after approval**, set on ValueOR API `.env`:
+The install starts only the loopback-bound containers. It refuses to run unless
+`EVOLUTION_WHATSAPP_ENABLED=false` and does not change the ValueOR API.
+
+## Configuration names
+
+Evolution stack `.env`:
+
+- Secret: `EVOLUTION_API_KEY`
+- Secret: `EVOLUTION_POSTGRES_PASSWORD`
+- Non-secret: `EVOLUTION_POSTGRES_DB`, `EVOLUTION_POSTGRES_USER`,
+  `EVOLUTION_SERVER_URL`, `EVOLUTION_LOG_LEVEL`, `EVOLUTION_WHATSAPP_ENABLED`
+
+ValueOR API `.env`:
+
+- Secret: `EVOLUTION_API_KEY`
+- Secret: `EVOLUTION_WEBHOOK_SECRET`
+- Non-secret: `EVOLUTION_WHATSAPP_ENABLED`, `EVOLUTION_API_BASE_URL`,
+  `EVOLUTION_WEBHOOK_BASE_URL`
+
+Do not print, commit, or copy secret values into evidence files. The per-instance
+token returned by Evolution is stored in `company_evolution_whatsapp_settings.instance_token`;
+it is not a shared environment variable.
+
+Then, **only for an approved pilot after infrastructure checks**, set on ValueOR API `.env`:
 
 ```
-EVOLUTION_WHATSAPP_ENABLED=true
+EVOLUTION_WHATSAPP_ENABLED=false
 EVOLUTION_API_BASE_URL=http://127.0.0.1:8089
 EVOLUTION_API_KEY=<same as Evolution>
 EVOLUTION_WEBHOOK_BASE_URL=https://api.valueor.org
 EVOLUTION_WEBHOOK_SECRET=<shared secret>
 ```
 
-Restart API and run tenant-scoped E2E before any global enable.
+Restart the API with the flag still false. Flip it only in the separately
+approved pilot step, then run tenant-scoped E2E before broader enablement.
 
 ## Backup / recovery
 

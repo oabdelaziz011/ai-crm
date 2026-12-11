@@ -43,9 +43,18 @@ function parseEnv(filePath) {
 function writeReleaseEnv() {
   const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const rootEnv = parseEnv(path.resolve(mobileRoot, "../../.env"));
+  // Prefer explicit Expo bake vars when present so Contabo can be selected without
+  // deleting hosted VITE_SUPABASE_* (rollback) values from root .env.
+  const supabaseUrl = rootEnv.EXPO_PUBLIC_SUPABASE_URL || rootEnv.VITE_SUPABASE_URL;
+  const publishableKey =
+    rootEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    rootEnv.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    rootEnv.SUPABASE_PUBLISHABLE_KEY;
   const selected = selectReleasePublicConfig({
-    supabaseUrl: rootEnv.VITE_SUPABASE_URL,
-    publishableKey: rootEnv.VITE_SUPABASE_PUBLISHABLE_KEY || rootEnv.SUPABASE_PUBLISHABLE_KEY,
+    supabaseUrl,
+    publishableKey,
+    // Hosted recorded host remains valid; supabase.valueor.org is also production
+    // via PRODUCTION_PUBLIC_HOSTS in preview-target.js.
     recordedProductionHost: new URL(recordedProductionSupabaseOrigin()).hostname,
   });
   if (!selected.ok) {

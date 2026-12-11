@@ -115,6 +115,25 @@ describe("mobile build target", () => {
     });
     assert.equal(previewOnProduction.ok, false);
     if (!previewOnProduction.ok) assert.equal(previewOnProduction.code, "production_target");
+    const previewOnSelfhost = assessMobileBuildTarget({
+      profile: "preview",
+      apiUrl: "https://api.valueor.org",
+      supabaseUrl: "https://supabase.valueor.org",
+      supabasePublishableKey: "publishable-key",
+      recordedProductionHost: "production.supabase.co",
+    });
+    assert.equal(previewOnSelfhost.ok, false);
+    if (!previewOnSelfhost.ok) assert.equal(previewOnSelfhost.code, "production_target");
+    const stagingApkOnSelfhost = assessMobileBuildTarget({
+      profile: "staging-apk",
+      apiUrl: "https://api.valueor.org",
+      supabaseUrl: "https://supabase.valueor.org",
+      supabasePublishableKey: "publishable-key",
+      recordedProductionHost: "production.supabase.co",
+    });
+    assert.equal(stagingApkOnSelfhost.ok, false);
+    if (!stagingApkOnSelfhost.ok) assert.equal(stagingApkOnSelfhost.code, "production_target");
+
     const productionMismatch = assessMobileBuildTarget({
       profile: "production",
       ...publicConfig,

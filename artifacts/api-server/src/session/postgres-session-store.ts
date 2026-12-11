@@ -1,4 +1,5 @@
 import session from "express-session";
+import { classifySessionPruneError } from "./session-prune-errors.js";
 
 const DEFAULT_TABLE = "api_runtime.express_sessions";
 const TABLE_NAME = /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/;
@@ -14,7 +15,9 @@ export type SessionQueryClient = {
 type StoreOptions = {
   table?: string;
   pruneIntervalMs?: number;
-  onError?: (error: unknown) => void;
+  /** Skip prune queries for this long after a pooler-tenant failure (default 1h). */
+  poolerErrorCooldownMs?: number;
+  onError?: (error: unknown, meta?: { kind: "pooler_enoidentifier" | "other" }) => void;
 };
 
 function assertTableName(table: string): string {
@@ -43,8 +46,10 @@ function expiryFromSession(sess: session.SessionData): Date {
  */
 export class PostgresSessionStore extends session.Store {
   private readonly table: string;
-  private readonly onError: (error: unknown) => void;
+  private readonly onError: NonNullable<StoreOptions["onError"]>;
+  private readonly poolerErrorCooldownMs: number;
   private timer: ReturnType<typeof setInterval> | null;
+  private poolerCooldownUntilMs = 0;
 
   constructor(
     private readonly client: SessionQueryClient,
@@ -53,6 +58,7 @@ export class PostgresSessionStore extends session.Store {
     super();
     this.table = assertTableName(options.table ?? DEFAULT_TABLE);
     this.onError = options.onError ?? (() => undefined);
+    this.poolerErrorCooldownMs = options.poolerErrorCooldownMs ?? 60 * 60 * 1000;
     const interval = options.pruneIntervalMs ?? 15 * 60 * 1000;
     this.timer = setInterval(() => {
       void this.prune();
@@ -115,10 +121,17 @@ export class PostgresSessionStore extends session.Store {
   }
 
   async pruneExpired(): Promise<void> {
+    if (Date.now() < this.poolerCooldownUntilMs) {
+      return;
+    }
     try {
       await this.client.query(`delete from ${this.table} where expire <= now()`);
     } catch (error) {
-      this.onError(error);
+      const kind = classifySessionPruneError(error);
+      if (kind === "pooler_enoidentifier" && this.poolerErrorCooldownMs > 0) {
+        this.poolerCooldownUntilMs = Date.now() + this.poolerErrorCooldownMs;
+      }
+      this.onError(error, { kind });
     }
   }
 }

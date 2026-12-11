@@ -1,58 +1,97 @@
 # Mobile EAS Preview Readiness
 
-**Status:** Local tests green; EAS builds **BLOCKED** on authentication  
+**Updated (UTC):** 2026-12-11T22:22:00Z  
+**PR:** #106 (`chore/external-integration-closure`)  
 **Target Supabase:** `https://supabase.valueor.org`  
-**Store submit:** **NOT authorized** in this workstream  
+**Store submit:** **NOT authorized**
 
 ---
 
-## Verified locally
+## Environment readiness (this pass)
 
 | Check | Result |
 |-------|--------|
-| Unit tests | **40/40 PASS** (re-run this campaign / prior verified) |
-| Release-public-env | **3/3 PASS**; Contabo host accepted as production-public |
-| `eas whoami` | **Blocked:** `eas` executable not installed (single attempt; no retry) |
-| `prepare-mobile-release-env.mjs` | Prefers `process.env` / EAS env over checkout `.env` |
+| Node.js | **v26.13.1** |
+| npm | **11.20.0** |
+| Project-local `eas-cli` dependency | **Absent** (not in `artifacts/mobile-app/package.json`) |
+| Global `eas` before install | **Missing** |
+| Global install | **Done:** `npm install --global eas-cli@latest` |
+| Installed CLI | **eas-cli/28.3.0** (win32-x64, node-v26.13.1) |
+| `eas.json` CLI requirement | `>= 16.17.0` → **satisfied** |
+| `eas whoami` | **Not logged in** (CLI available; auth still required) |
+| Unit / release-env tests | Prior evidence **40/40** + **3/3** (not re-run; no mobile code change) |
+| iOS/Android preview builds | **Not started** |
+| Evolution | **Unchanged / disabled** |
 
 ---
 
-## Exact user commands
+## Configuration audit (no secrets printed)
+
+| Item | Value |
+|------|-------|
+| Expo slug | `valueor` |
+| Expo owner | `omarabdelazizs-team` |
+| EAS projectId | `1f249759-6e18-499f-a046-e652a8524cfd` |
+| App version | `0.1.0` |
+| iOS bundle ID | `org.valueor.mobile` |
+| Android package | `org.valueor.mobile` |
+| Android versionCode | `1` |
+| Scheme | `valueor` |
+| Runtime version | `appVersion` policy |
+
+### Build profiles (`eas.json`)
+
+| Profile | Distribution | Android | iOS | EAS env name |
+|---------|--------------|---------|-----|--------------|
+| `development` | internal | APK + dev client | simulator | `development` |
+| `preview` | internal | APK | device | `preview` |
+| `staging-apk` | internal | APK | — | `preview` |
+| `production` | **store** | AAB | device | `production` |
+
+Do **not** use `production` profile without store approval.
+
+### Required public env (EAS project environments / secrets)
+
+Must be set in EAS for the chosen profile (values not printed here):
+
+- `EXPO_PUBLIC_API_URL` → `https://api.valueor.org`
+- `EXPO_PUBLIC_SUPABASE_URL` → `https://supabase.valueor.org`
+- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` → Contabo publishable/anon key
+
+`app.config.ts` refuses non-production-ready targets. `prepare-mobile-release-env.mjs` prefers `process.env` (EAS) over checkout `.env`.
+
+### Signing
+
+- iOS: Apple distribution credentials managed by EAS (unverified until login)  
+- Android: Play/upload keystore via EAS credentials (unverified until login)  
+- No signing material inspected or printed  
+
+---
+
+## Exact next command (manual)
+
+CLI is installed. Authenticate as the Expo account that owns `omarabdelazizs-team` / project `1f249759-…`:
+
+```bash
+eas login
+eas whoami
+```
+
+Then (only after login + env secrets confirmed; still no store submit):
 
 ```bash
 cd artifacts/mobile-app
-npm install --global eas-cli
-eas login
-eas whoami
-
-# Ensure EAS project env for preview/production includes:
-# EXPO_PUBLIC_API_URL=https://api.valueor.org
-# EXPO_PUBLIC_SUPABASE_URL=https://supabase.valueor.org
-# EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<Contabo anon / publishable key>
-
 eas build --platform android --profile preview
 eas build --platform ios --profile preview
 ```
 
-Profiles (`eas.json`):
-- `preview` — internal distribution; Android APK; physical iOS  
-- `staging-apk` — Android APK only  
-- `production` — store (do **not** run without store approval)
-
 ---
 
-## After builds complete
+## What still blocks preview builds
 
-1. Record build IDs from EAS dashboard/CLI  
-2. Install preview artifacts on devices  
-3. Smoke: login, refresh, conversation list, attachment upload against `supabase.valueor.org`  
-4. Document defects  
-5. **Do not** `eas submit` without explicit approval  
+1. **EAS authentication** (`eas login`) — now the primary blocker  
+2. Confirm EAS `preview` environment has Contabo `EXPO_PUBLIC_*` values  
+3. Confirm Apple/Android credentials on the Expo account  
+4. Build quota / budget approval if applicable  
 
----
-
-## Blocker
-
-**External:** Operator must install EAS CLI, run `eas login` with access to the
-ValueOR Expo project, confirm signing credentials/quota, and explicitly
-authorize each preview build. No build was started.
+**Builds are not ready or completed** until artifacts exist and are verified.

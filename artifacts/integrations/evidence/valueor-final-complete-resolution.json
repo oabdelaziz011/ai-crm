@@ -49,10 +49,14 @@
       "e2e_verified": false,
       "ios_build": "BLOCKED",
       "android_build": "BLOCKED",
-      "eas_whoami": "eas_cli_not_installed",
+      "eas_cli_installed": "28.3.0",
+      "node": "v26.13.1",
+      "npm": "11.20.0",
+      "eas_whoami": "not_logged_in",
       "store_submission": false,
-      "blocked_by": ["eas_cli_install", "eas_login"],
-      "command": "npm install --global eas-cli && eas login",
+      "blocked_by": ["eas_login", "eas_preview_env_secrets", "signing_credentials_unverified"],
+      "command": "eas login",
+      "builds_started": false,
       "checklist": "artifacts/integrations/evidence/mobile-eas-preview-readiness.md"
     }
   },

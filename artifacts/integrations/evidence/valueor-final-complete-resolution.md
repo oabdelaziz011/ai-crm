@@ -15,7 +15,7 @@
 | CI local Supabase (#103/#104) | Yes | Yes | Gate+E2Es PASS | On `main` | N/A | Done |
 | Meta Embedded Signup | Yes (PR #96) | **76/76** ES unit (52 API + 24 login) | **No** | Code on Contabo API; FE bake **false** | **No** | Meta interactive + coexistence config; then bake approval |
 | Evolution WhatsApp | Yes (PR #98 + package) | **27/27** unit | **No** | Package only | **No** | Secrets + QR E2E; then enable approval |
-| Mobile selfhost | Yes (PR #99) | **40/40** unit + **3/3** release-env PASS | **No** builds | Not built | **No** | Install `eas-cli` + `eas login` → preview builds; store approval separate |
+| Mobile selfhost | Yes (PR #99) | **40/40** + **3/3** PASS; **eas-cli 28.3.0 installed** | **No** builds | Not built | **No** | **`eas login`** → preview builds; store approval separate |
 | Contabo web release | — | Health PASS | — | `7925fbbc` | Live | No unnecessary redeploy |
 
 ---
@@ -71,13 +71,14 @@
 | Implemented | PR #99; env prep uses `process.env` |
 | Tests | **40/40** unit + **3/3** release-env PASS |
 | `supabase.valueor.org` | Accepted |
-| EAS whoami | **Blocked** — `eas` CLI not installed (single attempt) |
-| iOS preview build | **BLOCKED** |
-| Android preview build | **BLOCKED** |
+| EAS CLI | **Installed** `eas-cli/28.3.0` (Node 26.13.1 / npm 11.20.0) |
+| EAS whoami | **Not logged in** |
+| iOS preview build | **BLOCKED** (auth) |
+| Android preview build | **BLOCKED** (auth) |
 | Store submit | **Not done / not authorized** |
 | Readiness doc | `mobile-eas-preview-readiness.md` |
 
-**User commands:** `npm install --global eas-cli` → `eas login` → `eas build --platform android|ios --profile preview` (from `artifacts/mobile-app`)
+**Next command for you:** `eas login` then `eas whoami` (from any shell with npm global bin on PATH).
 
 ---
 

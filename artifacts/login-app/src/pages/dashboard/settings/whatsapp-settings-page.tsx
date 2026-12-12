@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { DashboardCard } from "@/components/dashboard/ui";
 import { useAuth } from "@/context/auth-context";
+import { usePermissions } from "@/hooks/use-rbac";
 import { useToast } from "@/hooks/use-toast";
 import {
   useProcessWhatsAppQueue,
@@ -118,12 +119,16 @@ export function SettingsWhatsAppPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { profile, company } = useAuth();
+  const { hasPermission } = usePermissions();
+  const canManageEvolution = hasPermission("evolution.manage");
   const companyId = profile?.company_id ?? null;
   const search = useSearch();
-  const activeTab = resolveWhatsAppSettingsTab({
+  const requestedTab = resolveWhatsAppSettingsTab({
     search,
     hash: typeof window !== "undefined" ? window.location.hash : "",
   });
+  const activeTab =
+    requestedTab === "evolution" && !canManageEvolution ? "meta" : requestedTab;
   const [activeProvider, setActiveProvider] = useState<ActiveWhatsAppProvider>("none");
 
   useEffect(() => {
@@ -389,7 +394,11 @@ export function SettingsWhatsAppPage() {
 
   return (
     <div className="space-y-6">
-      <WhatsAppSettingsTabsHub activeTab={activeTab} activeProvider={activeProvider} />
+      <WhatsAppSettingsTabsHub
+        activeTab={activeTab}
+        activeProvider={activeProvider}
+        showEvolutionTab={canManageEvolution}
+      />
 
       {activeTab === "evolution" ? (
         <WhatsAppEvolutionPanel companyId={companyId} onActiveProviderChange={setActiveProvider} />
@@ -410,7 +419,7 @@ export function SettingsWhatsAppPage() {
       {activeProvider === "evolution_api" ? (
         <p className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
           {t("notifications.whatsapp.settings.evolution.activeOnMetaTabBanner")}{" "}
-          {isWhatsAppEvolutionApiConfigured() ? (
+          {canManageEvolution && isWhatsAppEvolutionApiConfigured() ? (
             <button
               type="button"
               className="underline font-medium"

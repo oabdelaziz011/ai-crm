@@ -1607,6 +1607,11 @@
       "description": "Allows viewing WhatsApp automation settings.",
       "group": "whatsapp"
     },
+    "evolution.manage": {
+      "name": "Manage WhatsApp Evolution",
+      "description": "Connect, activate, and disconnect WhatsApp Evolution QR linking.",
+      "group": "whatsapp"
+    },
     "workflow.execute": {
       "name": "Execute Workflow",
       "description": "Start and manage workflows.",

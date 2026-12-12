@@ -30,9 +30,14 @@ const TABS: {
 type Props = {
   activeTab?: WhatsAppSettingsTabId;
   activeProvider?: ActiveWhatsAppProvider | null;
+  showEvolutionTab?: boolean;
 };
 
-export function WhatsAppSettingsTabsHub({ activeTab, activeProvider }: Props) {
+export function WhatsAppSettingsTabsHub({
+  activeTab,
+  activeProvider,
+  showEvolutionTab = true,
+}: Props) {
   const { t } = useTranslation("common");
   const search = useSearch();
   const resolvedTab =
@@ -51,7 +56,7 @@ export function WhatsAppSettingsTabsHub({ activeTab, activeProvider }: Props) {
         aria-label={t("notifications.whatsapp.settings.tabsNav")}
         data-testid="whatsapp-settings-tabs"
       >
-        {TABS.map((tab) => {
+        {TABS.filter((tab) => tab.id !== "evolution" || showEvolutionTab).map((tab) => {
           const Icon = tab.icon;
           const href = whatsappSettingsTabHref(tab.id);
           const active = resolvedTab === tab.id;

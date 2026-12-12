@@ -101,6 +101,7 @@ export const DEFAULT_RBAC_PERMISSIONS: PermissionRecord[] = [
   { id: "ai_chat.use", code: "ai_chat.use", category: "AI Chat", module: "AI Chat", action: "Use", description: "Use AI chat" },
   { id: "whatsapp.view", code: "whatsapp.view", category: "WhatsApp Automation", module: "WhatsApp Automation", action: "View", description: "View WhatsApp automation" },
   { id: "whatsapp.run", code: "whatsapp.run", category: "WhatsApp Automation", module: "WhatsApp Automation", action: "Run", description: "Run WhatsApp automation" },
+  { id: "evolution.manage", code: "evolution.manage", category: "WhatsApp Automation", module: "WhatsApp Automation", action: "Manage", description: "Connect, activate, and disconnect WhatsApp Evolution QR linking" },
   { id: "users.view", code: "users.view", category: "Administration", module: "Users", action: "View", description: "View users" },
   { id: "users.edit", code: "users.edit", category: "Administration", module: "Users", action: "Edit", description: "Edit users" },
   { id: "roles.view", code: "roles.view", category: "Administration", module: "Roles", action: "View", description: "View roles" },

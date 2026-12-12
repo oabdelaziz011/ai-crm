@@ -5,6 +5,7 @@ import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { HttpError } from "../middleware/error-handler.js";
 import { assertRouteCommercialFeature } from "../lib/route-commercial-auth.js";
+import { requireRequestCompanyPermission } from "../lib/request-company-permission.js";
 import { isEvolutionWhatsAppEnabled } from "../services/evolution-whatsapp/evolution-whatsapp-flags.js";
 import {
   connectEvolutionWhatsApp,
@@ -18,10 +19,16 @@ import {
 
 const router: IRouter = Router();
 
+export const EVOLUTION_MANAGE_PERMISSION = "evolution.manage";
+
 router.use(confineToPathPrefixes("/whatsapp/evolution"));
 router.use(providerOpsRateLimiter);
 router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
+
+async function requireEvolutionManage(req: Parameters<typeof requireRequestCompanyPermission>[0], companyId: string) {
+  await requireRequestCompanyPermission(req, companyId, EVOLUTION_MANAGE_PERMISSION);
+}
 
 function getServiceClient() {
   const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
@@ -56,6 +63,7 @@ router.post("/whatsapp/evolution/connect", async (req, res, next) => {
       throw new HttpError(400, "companyId required", "bad_request");
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    await requireEvolutionManage(req, companyId);
     if (!isEvolutionWhatsAppEnabled()) {
       throw new HttpError(403, "Evolution WhatsApp is disabled.", "EVOLUTION_DISABLED");
     }
@@ -74,6 +82,7 @@ router.post("/whatsapp/evolution/disconnect", async (req, res, next) => {
       throw new HttpError(400, "companyId required", "bad_request");
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    await requireEvolutionManage(req, companyId);
     const client = getServiceClient();
     await disconnectEvolutionWhatsApp({ client, companyId });
     res.json({ ok: true });
@@ -89,6 +98,7 @@ router.post("/whatsapp/evolution/activate", async (req, res, next) => {
       throw new HttpError(400, "companyId required", "bad_request");
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    await requireEvolutionManage(req, companyId);
     if (!isEvolutionWhatsAppEnabled()) {
       throw new HttpError(403, "Evolution WhatsApp is disabled.", "EVOLUTION_DISABLED");
     }
@@ -118,6 +128,7 @@ router.post("/whatsapp/evolution/deactivate", async (req, res, next) => {
       throw new HttpError(400, "companyId required", "bad_request");
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    await requireEvolutionManage(req, companyId);
     const client = getServiceClient();
     // Activate Meta only when Meta is ready — otherwise leave Evolution or set none via explicit disconnect.
     const snapshot = await activateWhatsAppProvider({
@@ -161,6 +172,7 @@ router.post("/whatsapp/evolution/provider-manager/activate", async (req, res, ne
       throw new HttpError(400, "target must be meta_cloud or evolution_api", "bad_request");
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    await requireEvolutionManage(req, companyId);
     const client = getServiceClient();
     const snapshot = await activateWhatsAppProvider({
       client,

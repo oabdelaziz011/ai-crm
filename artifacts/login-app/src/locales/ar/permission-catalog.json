@@ -1602,6 +1602,11 @@
       "description": "يسمح بعرض إعدادات أتمتة واتساب.",
       "group": "whatsapp"
     },
+    "evolution.manage": {
+      "name": "إدارة واتساب Evolution",
+      "description": "ربط وتفعيل وقطع ربط واتساب Evolution عبر رمز QR.",
+      "group": "whatsapp"
+    },
     "workflow.execute": {
       "name": "بدء وإدارة سير العمل",
       "description": "بدء وإدارة سير العمل.",

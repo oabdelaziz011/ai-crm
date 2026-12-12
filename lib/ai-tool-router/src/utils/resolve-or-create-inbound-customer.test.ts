@@ -2,11 +2,23 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildInboundCustomerCreateDraft,
+  isMetaChannelPlaceholderCustomerName,
   resolveOrCreateCustomerFromInbound,
 } from "./resolve-or-create-inbound-customer.js";
 import type { TrustedChannelCustomerMatch } from "./resolve-trusted-channel-customer.js";
 
 describe("buildInboundCustomerCreateDraft", () => {
+  it("does not persist a diagnostic WhatsApp display name as the customer name", () => {
+    const draft = buildInboundCustomerCreateDraft({
+      channelKey: "whatsapp",
+      senderExternalId: "201011404109",
+      senderDisplayName: "Instagram diag.sender.1",
+    });
+    assert.ok(draft);
+    assert.equal(draft!.name, "WhatsApp +201011404109");
+    assert.equal(draft!.phoneIdentity?.phone_e164, "+201011404109");
+  });
+
   it("builds WhatsApp draft with channel phone identity and source", () => {
     const draft = buildInboundCustomerCreateDraft({
       channelKey: "whatsapp",
@@ -57,6 +69,19 @@ describe("buildInboundCustomerCreateDraft", () => {
       channelKey: "messenger",
       externalId: "1234567890123456",
     });
+  });
+
+  it("treats diagnostic Instagram names as placeholders and does not store them as real names", () => {
+    assert.equal(isMetaChannelPlaceholderCustomerName("Instagram diag.sender.1795733216223"), true);
+    assert.equal(isMetaChannelPlaceholderCustomerName("Instagram 1099795657585556"), true);
+    assert.equal(isMetaChannelPlaceholderCustomerName("Omar Abd El-Aziz Mokhtar"), false);
+    const draft = buildInboundCustomerCreateDraft({
+      channelKey: "instagram",
+      senderExternalId: "9876543210987654",
+      senderDisplayName: "Instagram diag.sender.1795733216223",
+    });
+    assert.ok(draft);
+    assert.equal(draft!.name, "Instagram 9876543210987654");
   });
 
   it("builds Instagram draft with IGSID channel identity and source", () => {

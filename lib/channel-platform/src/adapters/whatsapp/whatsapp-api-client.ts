@@ -324,13 +324,17 @@ export function parseWhatsAppWebhookEvents(rawPayload: Record<string, unknown>):
       const phoneNumberId = value.metadata?.phone_number_id;
 
       for (const message of value.messages ?? []) {
+        const messageId = typeof message.id === "string" ? message.id.trim() : "";
+        const sender = typeof message.from === "string" ? message.from.trim() : "";
+        // Missing ids must not become random idempotency keys on webhook retry.
+        if (!messageId || !sender) continue;
         events.push({
           kind: "message",
-          idempotencyKey: message.id,
-          externalThreadId: message.from,
-          externalMessageId: message.id,
-          senderExternalId: message.from,
-          senderName: value.contacts?.find((contact) => contact.wa_id === message.from)?.profile?.name,
+          idempotencyKey: messageId,
+          externalThreadId: sender,
+          externalMessageId: messageId,
+          senderExternalId: sender,
+          senderName: value.contacts?.find((contact) => contact.wa_id === sender)?.profile?.name,
           phoneNumberId,
           message,
           raw: rawPayload,
@@ -338,10 +342,12 @@ export function parseWhatsAppWebhookEvents(rawPayload: Record<string, unknown>):
       }
 
       for (const status of value.statuses ?? []) {
+        const statusId = typeof status.id === "string" ? status.id.trim() : "";
+        if (!statusId) continue;
         events.push({
           kind: "status",
-          idempotencyKey: `${status.id}:${status.status}:${status.timestamp}`,
-          externalMessageId: status.id,
+          idempotencyKey: `${statusId}:${status.status}:${status.timestamp}`,
+          externalMessageId: statusId,
           externalThreadId: status.recipient_id,
           status: status.status,
           providerResponse: { status },

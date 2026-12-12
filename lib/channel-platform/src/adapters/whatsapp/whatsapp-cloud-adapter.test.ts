@@ -86,6 +86,39 @@ describe("WhatsApp webhook utilities", () => {
     }
   });
 
+  it("drops inbound messages that are missing an id or sender", () => {
+    const payload = {
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                metadata: { phone_number_id: "123" },
+                messages: [
+                  { from: "15551234567", type: "text", text: { body: "no id" } },
+                  { id: "wamid.missing-from", type: "text", text: { body: "no from" } },
+                  {
+                    id: "wamid.ok",
+                    from: "15551234567",
+                    type: "text",
+                    text: { body: "hello" },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const events = parseWhatsAppWebhookEvents(payload);
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.kind, "message");
+    if (events[0]?.kind === "message") {
+      assert.equal(events[0].externalMessageId, "wamid.ok");
+    }
+  });
+
   it("parses delivery status events", () => {
     const events = parseWhatsAppWebhookEvents(sampleStatusPayload);
     assert.equal(events.length, 1);

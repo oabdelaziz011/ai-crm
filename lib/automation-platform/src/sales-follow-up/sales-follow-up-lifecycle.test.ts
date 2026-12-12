@@ -87,8 +87,8 @@ function mockClient(options: {
 }
 
 describe("handleSalesFollowUpLeadLifecycleEvent", () => {
-  it("cancels on convert, disqualify, and reassign when policy allows", async () => {
-    for (const type of ["lead_converted", "lead_disqualified", "lead_reassigned"] as const) {
+  it("cancels on convert, disqualify, archive, and reassign when policy allows", async () => {
+    for (const type of ["lead_converted", "lead_disqualified", "lead_archived", "lead_reassigned"] as const) {
       const { client, cancelledReasons } = mockClient({ cancelCount: 2 });
       const result = await handleSalesFollowUpLeadLifecycleEvent(client as never, {
         type,
@@ -112,6 +112,17 @@ describe("handleSalesFollowUpLeadLifecycleEvent", () => {
     });
     assert.equal(result.action, "skipped");
     assert.equal(cancelledReasons.length, 0);
+  });
+
+  it("does not schedule when the qualified lead has no conversation", async () => {
+    const { client } = mockClient({});
+    const result = await handleSalesFollowUpLeadLifecycleEvent(client as never, {
+      type: "lead_qualified",
+      companyId: "c1",
+      leadId: "lead-1",
+    });
+    assert.equal(result.action, "schedule");
+    assert.equal(result.detail, "no_conversation");
   });
 
   it("skips schedule when automation disabled on qualify", async () => {

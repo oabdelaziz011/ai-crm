@@ -119,6 +119,88 @@ export function computeSalesFollowUpDueAt(
   return new Date(anchor.getTime() + Math.max(15, totalMinutes) * 60_000);
 }
 
+type ZonedParts = {
+  year: number;
+  month: number;
+  day: number;
+  weekday: number;
+  hour: number;
+  minute: number;
+};
+
+const WEEKDAY_MAP: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+function getZonedParts(date: Date, timeZone: string): ZonedParts {
+  try {
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    const parts = Object.fromEntries(
+      fmt.formatToParts(date).map((part) => [part.type, part.value]),
+    ) as Record<string, string>;
+    return {
+      year: Number(parts.year) || date.getUTCFullYear(),
+      month: Number(parts.month) || date.getUTCMonth() + 1,
+      day: Number(parts.day) || date.getUTCDate(),
+      weekday: WEEKDAY_MAP[parts.weekday ?? "Mon"] ?? 1,
+      hour: Number(parts.hour === "24" ? "0" : parts.hour) || 0,
+      minute: Number(parts.minute) || 0,
+    };
+  } catch {
+    return {
+      year: date.getUTCFullYear(),
+      month: date.getUTCMonth() + 1,
+      day: date.getUTCDate(),
+      weekday: date.getUTCDay(),
+      hour: date.getUTCHours(),
+      minute: date.getUTCMinutes(),
+    };
+  }
+}
+
+/** Convert a wall-clock time in `timeZone` to the matching UTC instant. */
+function zonedLocalToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone: string,
+): Date {
+  const utcGuess = Date.UTC(year, month - 1, day, hour, minute, 0);
+  const offsetAt = (instant: Date) => {
+    const parts = getZonedParts(instant, timeZone);
+    const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, 0);
+    return asUtc - instant.getTime();
+  };
+  const first = new Date(utcGuess - offsetAt(new Date(utcGuess)));
+  return new Date(utcGuess - offsetAt(first));
+}
+
+function addZonedCalendarDays(parts: ZonedParts, days: number): { year: number; month: number; day: number } {
+  const shifted = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days));
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+  };
+}
+
 /** Apply company business hours: if outside window, push to next open start. */
 export function alignDueAtToBusinessHours(dueAt: Date, settings: SalesFollowUpSettings): Date {
   const normalized = normalizeSalesFollowUpSettings(settings);
@@ -128,65 +210,25 @@ export function alignDueAtToBusinessHours(dueAt: Date, settings: SalesFollowUpSe
   const [startHour, startMinute] = normalized.businessHours.start.split(":").map(Number);
   const [endHour, endMinute] = normalized.businessHours.end.split(":").map(Number);
   const tz = normalized.timezone || "UTC";
+  const startH = Number.isFinite(startHour) ? startHour : 9;
+  const startM = Number.isFinite(startMinute) ? startMinute : 0;
+  const endH = Number.isFinite(endHour) ? endHour : 17;
+  const endM = Number.isFinite(endMinute) ? endMinute : 0;
 
   let cursor = new Date(dueAt.getTime());
   for (let i = 0; i < 14; i += 1) {
     const parts = getZonedParts(cursor, tz);
     const minutesOfDay = parts.hour * 60 + parts.minute;
-    const start = (startHour || 0) * 60 + (startMinute || 0);
-    const end = (endHour || 17) * 60 + (endMinute || 0);
+    const start = startH * 60 + startM;
+    const end = endH * 60 + endM;
     const dayOk = days.includes(parts.weekday);
     if (dayOk && minutesOfDay >= start && minutesOfDay < end) {
       return cursor;
     }
-    // Jump to next day's start (approx via UTC offset compensation).
-    const next = new Date(cursor.getTime());
-    if (!dayOk || minutesOfDay >= end) {
-      next.setUTCDate(next.getUTCDate() + 1);
-    }
-    next.setUTCHours(startHour || 9, startMinute || 0, 0, 0);
-    cursor = next;
+    const target = !dayOk || minutesOfDay >= end ? addZonedCalendarDays(parts, 1) : parts;
+    cursor = zonedLocalToUtc(target.year, target.month, target.day, startH, startM, tz);
   }
   return dueAt;
-}
-
-function getZonedParts(date: Date, timeZone: string): {
-  weekday: number;
-  hour: number;
-  minute: number;
-} {
-  try {
-    const fmt = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
-    const parts = Object.fromEntries(
-      fmt.formatToParts(date).map((part) => [part.type, part.value]),
-    ) as Record<string, string>;
-    const weekdayMap: Record<string, number> = {
-      Sun: 0,
-      Mon: 1,
-      Tue: 2,
-      Wed: 3,
-      Thu: 4,
-      Fri: 5,
-      Sat: 6,
-    };
-    return {
-      weekday: weekdayMap[parts.weekday ?? "Mon"] ?? 1,
-      hour: Number(parts.hour === "24" ? "0" : parts.hour) || 0,
-      minute: Number(parts.minute) || 0,
-    };
-  } catch {
-    return {
-      weekday: date.getUTCDay(),
-      hour: date.getUTCHours(),
-      minute: date.getUTCMinutes(),
-    };
-  }
 }
 
 export function isWithinSalesFollowUpBusinessHours(now: Date, settings: SalesFollowUpSettings): boolean {

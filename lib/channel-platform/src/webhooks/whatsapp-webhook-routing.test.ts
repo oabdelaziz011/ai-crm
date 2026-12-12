@@ -87,6 +87,15 @@ describe("resolveWhatsAppWebhookCompanyChannelId", () => {
     }
   });
 
+  it("does not route an unmapped phone onto another company when the phone id is shared", async () => {
+    const result = await resolveWhatsAppWebhookCompanyChannelId({
+      phoneNumberId: "unmapped-phone",
+      lookupByPhoneNumberId: async () => [],
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.code, "no_channel");
+  });
+
   it("returns no_channel when phone is unknown and no URL fallback exists", async () => {
     const result = await resolveWhatsAppWebhookCompanyChannelId({
       phoneNumberId: "1168042419733416",

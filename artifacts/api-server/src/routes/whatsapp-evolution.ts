@@ -48,8 +48,33 @@ router.get("/whatsapp/evolution/status", async (req, res, next) => {
       throw new HttpError(400, "companyId required", "bad_request");
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    let canManageEvolution = true;
+    try {
+      await requireEvolutionManage(req, companyId);
+    } catch (error) {
+      if (error instanceof HttpError && error.statusCode === 403) {
+        canManageEvolution = false;
+      } else {
+        throw error;
+      }
+    }
     const client = getServiceClient();
     const status = await getEvolutionWhatsAppStatus({ client, companyId });
+    if (!canManageEvolution) {
+      res.json({
+        enabled: status.activeProvider === "evolution_api",
+        featureEnabled: status.featureEnabled,
+        baseUrl: null,
+        instanceName: null,
+        connectionState: "close",
+        phoneNumber: null,
+        lastError: null,
+        activeProvider: status.activeProvider,
+        qrcodeBase64: null,
+        companyChannelId: null,
+      });
+      return;
+    }
     res.json(status);
   } catch (error) {
     next(error);
@@ -153,6 +178,7 @@ router.get("/whatsapp/evolution/provider-manager/status", async (req, res, next)
       throw new HttpError(400, "companyId required", "bad_request");
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    await requireEvolutionManage(req, companyId);
     const client = getServiceClient();
     const snapshot = await getCompanyWhatsAppProviderSnapshot(client, companyId);
     res.json(snapshot);

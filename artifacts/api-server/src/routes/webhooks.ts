@@ -570,6 +570,27 @@ async function processWhatsAppWebhookPost(
 
   const channel = await platform.ports.registry.getCompanyChannel(companyChannelId);
 
+  const configuredPhoneNumberId =
+    typeof channel?.configuration.phoneNumberId === "string"
+      ? channel.configuration.phoneNumberId.trim()
+      : "";
+  if (
+    channel &&
+    routing.source === "url_fallback" &&
+    phoneNumberId &&
+    configuredPhoneNumberId &&
+    configuredPhoneNumberId !== phoneNumberId
+  ) {
+    diag("post.early_return", {
+      httpStatus: 409,
+      reason: "phone_number_mismatch",
+      companyChannelId,
+      phoneNumberId,
+    });
+    res.status(409).json({ error: "phone_number_mismatch" });
+    return;
+  }
+
   if (!channel) {
     diag("post.early_return", {
       httpStatus: 404,
@@ -941,6 +962,10 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
       envSecret: process.env.EVOLUTION_WEBHOOK_SECRET,
     });
     if (!webhookAuth.ok) {
+      logger.warn(
+        { companyId, code: webhookAuth.code },
+        "Evolution webhook unauthorized",
+      );
       res.status(401).json({ error: "evolution_webhook_unauthorized", code: webhookAuth.code });
       return;
     }

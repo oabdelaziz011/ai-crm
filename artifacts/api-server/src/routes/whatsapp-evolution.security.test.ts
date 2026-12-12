@@ -31,13 +31,14 @@ describe("whatsapp-evolution route security contract", () => {
     }
   });
 
-  it("keeps status reads gated by auth and commercial entitlement only", () => {
+  it("redacts Evolution connection details unless the caller has evolution.manage", () => {
     const statusStart = routeSrc.indexOf('"/whatsapp/evolution/status"');
     const providerStart = routeSrc.indexOf('"/whatsapp/evolution/provider-manager/status"');
     assert.ok(statusStart >= 0);
     assert.ok(providerStart >= 0);
-    assert.doesNotMatch(routeSrc.slice(statusStart, statusStart + 450), /requireEvolutionManage/);
-    assert.doesNotMatch(routeSrc.slice(providerStart, providerStart + 450), /requireEvolutionManage/);
+    assert.match(routeSrc.slice(statusStart, statusStart + 900), /requireEvolutionManage/);
+    assert.match(routeSrc.slice(statusStart, statusStart + 1400), /qrcodeBase64: null/);
+    assert.match(routeSrc.slice(providerStart, providerStart + 500), /requireEvolutionManage/);
     assert.match(routeSrc, /requireSupabaseAuth/);
     assert.match(routeSrc, /requireCompanyScope/);
     assert.match(routeSrc, /assertRouteCommercialFeature/);

@@ -127,6 +127,10 @@ export class ChannelRouter {
     }
 
     if (envelopes.length === 0) {
+      // Malformed WhatsApp events are acknowledged so Meta does not retry them forever.
+      if (request.channelKey === "whatsapp") {
+        return { kind: "ignored", reason: "no_routable_events" };
+      }
       throw new ValidationError(`${request.channelKey} webhook payload did not contain routable events.`);
     }
 

@@ -54,9 +54,15 @@ import {
   type StageAuditSource,
 } from "../validators/stage-transition-validator.js";
 import {
+  extractCommercialIntentEvidence,
   extractSalesEvidenceFromConversation,
   salesEvidenceAuditSnapshot,
 } from "../policies/conversation-sales-evidence.js";
+import {
+  conversationContactIsVerified,
+  resolveConversationContact,
+  type ConversationContactIdentity,
+} from "../policies/conversation-contact-identity.js";
 import {
   AssignmentGovernanceError,
   type AssignmentGovernancePort,
@@ -129,6 +135,13 @@ export type QualifyLeadInput = {
   messageId?: string;
   auditSource?: StageAuditSource;
   auditReason?: string;
+  qualificationAudit?: {
+    productName?: string | null;
+    intentKind?: string | null;
+    intentEvidence?: string | null;
+    contactSource?: string | null;
+    conversationId?: string | null;
+  };
 };
 
 export type ConversationQualificationInput = {
@@ -136,6 +149,8 @@ export type ConversationQualificationInput = {
   leadId: string;
   messageId: string;
   texts: readonly string[];
+  conversationId?: string;
+  contactIdentity?: ConversationContactIdentity | null;
 };
 
 export type ConversationQualificationResult = {
@@ -640,7 +655,29 @@ export class LeadCommandService {
       };
     }
 
-    const evidence = extractSalesEvidenceFromConversation(input.texts);
+    const extracted = extractSalesEvidenceFromConversation(input.texts);
+    const conversationContact = extracted.contactAvailable === true
+      && conversationContactIsVerified(input.contactIdentity, input.texts);
+    const contact = resolveConversationContact(existing, input.contactIdentity, conversationContact, input.texts);
+    if (contact.backfillPhone || contact.backfillEmail) {
+      await this.deps.leads.updateLead({
+        companyId: input.companyId,
+        leadId: input.leadId,
+        updatedBy: ctx.userId,
+        ...(contact.backfillPhone ? { phone: contact.backfillPhone } : {}),
+        ...(contact.backfillEmail ? { email: contact.backfillEmail } : {}),
+      });
+    }
+    const evidence = { ...extracted, contactAvailable: contact.available };
+    const intent = extractCommercialIntentEvidence(input.texts);
+    const productInterest =
+      existing.metadata && typeof existing.metadata.productInterest === "object" && existing.metadata.productInterest
+        ? (existing.metadata.productInterest as { productName?: unknown })
+        : null;
+    const productName =
+      typeof productInterest?.productName === "string" && productInterest.productName.trim()
+        ? productInterest.productName.trim().slice(0, 120)
+        : null;
     try {
       const result = await this.qualifyLead(ctx, {
         companyId: input.companyId,
@@ -650,6 +687,13 @@ export class LeadCommandService {
         messageId: input.messageId,
         auditSource: "ai",
         auditReason: "conversation_evidence",
+        qualificationAudit: {
+          productName,
+          intentKind: intent?.kind ?? null,
+          intentEvidence: intent?.phrase ?? null,
+          contactSource: contact.source,
+          conversationId: input.conversationId ?? existing.conversationId,
+        },
       });
       return {
         duplicate: result.policy.outcome === "already_qualified",
@@ -768,17 +812,37 @@ export class LeadCommandService {
       }
       stage = requested;
     }
+    const pipeline = await this.deps.leads.getPipeline(input.companyId, existing.pipelineId);
+    const auditSource = input.auditSource ?? "human";
+    // Human Kanban may reverse one step into qualified when the pipeline allows it.
+    // AI and system qualification stay forward-only.
     assertStageTransition(existing.lifecycleStatus, "qualified", {
-      source: input.auditSource ?? "human",
+      source: auditSource,
+      allowBackward: auditSource === "human" && (pipeline?.allowBackwardStageMovement ?? true),
     });
 
-    const metadata = input.messageId
-      ? {
-          ...existing.metadata,
-          salesQualificationMessageId: input.messageId,
-          salesQualificationOutcome: "qualified",
-        }
-      : undefined;
+    const qualifiedAt = new Date().toISOString();
+    const metadata = {
+      ...existing.metadata,
+      ...(input.messageId
+        ? {
+            salesQualificationMessageId: input.messageId,
+            salesQualificationOutcome: "qualified",
+          }
+        : {}),
+      salesQualificationAudit: {
+        reason: input.auditReason ?? policyResult.reason,
+        productName: input.qualificationAudit?.productName ?? null,
+        intentKind: input.qualificationAudit?.intentKind ?? null,
+        intentEvidence: input.qualificationAudit?.intentEvidence ?? null,
+        contactSource: input.qualificationAudit?.contactSource ?? null,
+        conversationId: input.qualificationAudit?.conversationId ?? existing.conversationId,
+        messageId: input.messageId ?? null,
+        qualifiedAt,
+        source: input.auditSource ?? "human",
+        actorUserId,
+      },
+    };
 
     const record = await this.deps.leads.updateLead({
       companyId: input.companyId,
@@ -788,8 +852,8 @@ export class LeadCommandService {
       lifecycleStatus: "qualified",
       stageId: stage?.id ?? existing.stageId,
       score: input.score ?? existing.score,
-      qualifiedAt: new Date().toISOString(),
-      ...(metadata ? { metadata } : {}),
+      qualifiedAt,
+      metadata,
     });
 
     await this.recordHistory(
@@ -822,6 +886,14 @@ export class LeadCommandService {
         reason: input.auditReason ?? policyResult.reason,
         source: input.auditSource ?? "human",
         evidence: salesEvidenceAuditSnapshot(evidence),
+        productName: input.qualificationAudit?.productName ?? null,
+        intentKind: input.qualificationAudit?.intentKind ?? null,
+        intentEvidence: input.qualificationAudit?.intentEvidence ?? null,
+        contactSource: input.qualificationAudit?.contactSource ?? null,
+        conversationId: input.qualificationAudit?.conversationId ?? existing.conversationId,
+        messageId: input.messageId ?? null,
+        qualifiedAt,
+        actorUserId,
         opportunitySync,
       },
     });

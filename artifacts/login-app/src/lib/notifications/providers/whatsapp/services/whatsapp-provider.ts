@@ -87,6 +87,23 @@ export class WhatsAppProvider {
     return this.transport.provider === "evolution_api";
   }
 
+  /**
+   * Delivery-log persistence must not turn an accepted provider send into a
+   * failed API response. A client retry after that false failure would send again.
+   */
+  private async appendDeliveryLog(result: WhatsAppDeliveryResult): Promise<void> {
+    try {
+      await this.deliveryLogRepository.append(result);
+    } catch (error) {
+      console.error("[whatsapp.delivery-log] persistence failed after provider outcome", {
+        companyId: result.companyId,
+        status: result.status,
+        messageIdPresent: Boolean(result.messageId),
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   async healthCheck(
     companyId: string,
   ): Promise<WhatsAppTransportHealthResult & { enabled: boolean }> {
@@ -369,7 +386,7 @@ export class WhatsAppProvider {
           templateKey: null,
           timestamp: new Date().toISOString(),
         };
-        await this.deliveryLogRepository.append(result);
+        await this.appendDeliveryLog(result);
         return result;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -387,7 +404,7 @@ export class WhatsAppProvider {
           templateKey: null,
           timestamp: new Date().toISOString(),
         };
-        await this.deliveryLogRepository.append(result);
+        await this.appendDeliveryLog(result);
         throw error;
       }
     }
@@ -439,7 +456,7 @@ export class WhatsAppProvider {
         templateKey: plan.templateKey,
         timestamp: new Date().toISOString(),
       };
-      await this.deliveryLogRepository.append(result);
+      await this.appendDeliveryLog(result);
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -466,7 +483,7 @@ export class WhatsAppProvider {
         templateKey: plan.templateKey,
         timestamp: new Date().toISOString(),
       };
-      await this.deliveryLogRepository.append(result);
+      await this.appendDeliveryLog(result);
       throw mapped ?? error;
     }
   }
@@ -648,7 +665,7 @@ export class WhatsAppProvider {
         templateKey: rendered.templateKey,
         timestamp: new Date().toISOString(),
       };
-      await this.deliveryLogRepository.append(result);
+      await this.appendDeliveryLog(result);
       // Campaign WhatsApp: link Meta wamid onto marketing_campaign_recipients
       // via company_id + notification_queue_id (no phone matching).
       await reconcileCampaignRecipientSendSuccess(this.client, {

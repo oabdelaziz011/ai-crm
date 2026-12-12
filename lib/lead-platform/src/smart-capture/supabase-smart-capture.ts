@@ -8,6 +8,7 @@ import {
   isOpenLeadLifecycle,
   isPlaceholderContactName,
 } from "./capture-identity.js";
+import { findLeadSourceForChannel } from "../sources/default-lead-sources.js";
 import {
   AI_AUDIT_DECISIONS,
   AI_CAPTURE_ACTIVITY_TYPES,
@@ -93,14 +94,7 @@ async function resolveSourceIdForChannel(
   channel: string,
 ): Promise<string | null> {
   const { sources } = await leads.queries.listSources(ctx, { companyId });
-  const key = channel.trim().toLowerCase();
-  const byChannel = sources.find(
-    (s) => s.isActive && s.channelType?.trim().toLowerCase() === key,
-  );
-  if (byChannel) return byChannel.id;
-  const bySlug = sources.find((s) => s.isActive && s.slug?.trim().toLowerCase() === key);
-  if (bySlug) return bySlug.id;
-  return null;
+  return findLeadSourceForChannel(sources, channel)?.id ?? null;
 }
 
 function normalizeChannelKey(channelType: string): string {
@@ -565,10 +559,13 @@ export function createSupabaseLeadSmartCapture(
             ? await loadCustomerDisplayName(client, companyId, customerId, conversationId)
             : null;
 
+        const sourceId = lead.sourceId ? null : await resolveSourceIdForChannel(leads, ctx, companyId, channel);
+
         await leads.commands.updateLead(ctx, {
           companyId,
           leadId: existingLeadId,
           ...(customerId && !lead.customerId ? { customerId } : {}),
+          ...(sourceId ? { sourceId } : {}),
           ...(customerName
             ? {
                 title: isPlaceholderContactName(lead.title) ? customerName : undefined,
@@ -637,10 +634,14 @@ export function createSupabaseLeadSmartCapture(
               email: input.email,
             },
           });
+          const racedSourceId = racedLead.sourceId
+            ? null
+            : await resolveSourceIdForChannel(leads, ctx, companyId, channel);
           await leads.commands.updateLead(ctx, {
             companyId,
             leadId: racedLeadId,
             ...(customerId && !racedLead.customerId ? { customerId } : {}),
+            ...(racedSourceId ? { sourceId: racedSourceId } : {}),
             metadata: { ...racedLead.metadata, aiCapture: nextRaced },
           });
           return toIntelligenceResult({
@@ -736,10 +737,14 @@ export function createSupabaseLeadSmartCapture(
             email: input.email,
           },
         });
+        const winnerSourceId = winner.sourceId
+          ? null
+          : await resolveSourceIdForChannel(leads, ctx, companyId, channel);
         await leads.commands.updateLead(ctx, {
           companyId,
           leadId: winnerLeadId,
           ...(customerId && !winner.customerId ? { customerId } : {}),
+          ...(winnerSourceId ? { sourceId: winnerSourceId } : {}),
           metadata: { ...winner.metadata, aiCapture: nextWinner },
         });
         return toIntelligenceResult({

@@ -38,6 +38,7 @@ import { isLeadReadyForQuote } from "@/components/leads/crm/leads-crm-row-action
 import { translateLeadPipelineLabel } from "@/components/leads/kanban/lead-pipeline-label";
 import { compareLeadKanbanStages } from "@/components/leads/kanban/lead-kanban-stage-order";
 import { translateLeadStageLabel } from "@/components/leads/kanban/lead-stage-label";
+import { translateLeadSourceLabel } from "@/components/leads/workspace/lead-source-label";
 import { useAuth } from "@/context/auth-context";
 import { useCompanyLocaleContext } from "@/context/company-locale-context";
 import { useAssignableEmployees } from "@/hooks/assignment-governance/use-assignable-employees";
@@ -221,14 +222,12 @@ export function LeadsKanbanPage() {
 
   const sourceOptions = useMemo(
     () =>
-      (sources ?? []).map((source) => {
-        const key = `leads.sources.${(source.slug || source.name).toLowerCase().replace(/[\s-]+/g, "_")}`;
-        const translated = t(key);
-        return {
-          id: source.id,
-          label: translated !== key ? translated : source.name,
-        };
-      }),
+      (sources ?? []).map((source) => ({
+        id: source.id,
+        label: translateLeadSourceLabel(t, source),
+        slug: source.slug,
+        channelType: source.channelType,
+      })),
     [sources, t],
   );
 
@@ -237,6 +236,8 @@ export function LeadsKanbanPage() {
       [...(stages ?? [])].sort(compareLeadKanbanStages).map((stage) => ({
         id: stage.id,
         label: translateLeadStageLabel(t, stage),
+        slug: stage.slug,
+        lifecycleStatus: stage.lifecycleStatus,
       })),
     [stages, t],
   );

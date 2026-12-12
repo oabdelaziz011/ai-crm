@@ -215,22 +215,27 @@ export class EvolutionApiClient {
   async setWebhook(input: {
     instanceName: string;
     webhookUrl: string;
+    headers?: Record<string, string>;
   }): Promise<void> {
+    const webhook: Record<string, unknown> = {
+      enabled: true,
+      url: input.webhookUrl,
+      byEvents: false,
+      base64: true,
+      events: [
+        "CONNECTION_UPDATE",
+        "MESSAGES_UPSERT",
+        "MESSAGES_UPDATE",
+        "SEND_MESSAGE",
+      ],
+    };
+    if (input.headers && Object.keys(input.headers).length > 0) {
+      webhook.headers = input.headers;
+    }
     const { status, data } = await this.request<Record<string, unknown>>(
       "POST",
       `/webhook/set/${encodeURIComponent(input.instanceName)}`,
-      {
-        enabled: true,
-        url: input.webhookUrl,
-        byEvents: false,
-        base64: true,
-        events: [
-          "CONNECTION_UPDATE",
-          "MESSAGES_UPSERT",
-          "MESSAGES_UPDATE",
-          "SEND_MESSAGE",
-        ],
-      },
+      { webhook },
     );
     if (status >= 400) {
       throw new Error(

@@ -191,6 +191,30 @@ function Lead360OverviewGrid({
           <OverviewField label={t("leads.columns.mobile")} value={lead.phone} />
           <OverviewField label={t("leads.columns.owner")} value={lead.owner} />
           <OverviewField label={t("leads.columns.stage")} value={stageLabel} />
+          {lead.qualificationAudit?.reason ? (
+            <OverviewField
+              label={t("leads360.qualification.reason", { defaultValue: "Qualification reason" })}
+              value={lead.qualificationAudit.reason}
+            />
+          ) : null}
+          {lead.qualificationAudit?.productName ? (
+            <OverviewField
+              label={t("leads360.qualification.product", { defaultValue: "Qualified product" })}
+              value={lead.qualificationAudit.productName}
+            />
+          ) : null}
+          {lead.qualificationAudit?.intentEvidence ? (
+            <OverviewField
+              label={t("leads360.qualification.intent", { defaultValue: "Commercial intent" })}
+              value={lead.qualificationAudit.intentEvidence}
+            />
+          ) : null}
+          {lead.qualificationAudit?.contactSource ? (
+            <OverviewField
+              label={t("leads360.qualification.contact", { defaultValue: "Contact source" })}
+              value={lead.qualificationAudit.contactSource}
+            />
+          ) : null}
           <OverviewField label={t("leads.columns.source")} value={lead.source} />
           <OverviewField
             label={t("leads.columns.priority")}

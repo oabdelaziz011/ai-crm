@@ -372,7 +372,20 @@ export class InboundMessagePipeline {
 
     const companyChannel = await this.resolveCompanyChannel(request.companyChannelId, request.companyId);
     const adapter = this.adapterRegistry.require(request.channelKey);
-    const idempotencyKey = request.idempotencyKey ?? randomUUID();
+    const payloadMessage =
+      request.payload?.message && typeof request.payload.message === "object"
+        ? (request.payload.message as { id?: unknown })
+        : null;
+    const payloadMessageId = typeof payloadMessage?.id === "string" ? payloadMessage.id.trim() : "";
+    const providedIdempotencyKey =
+      request.idempotencyKey?.trim() ||
+      (request.channelKey === "whatsapp"
+        ? request.externalMessageId?.trim() || payloadMessageId
+        : "");
+    if (request.channelKey === "whatsapp" && !providedIdempotencyKey) {
+      throw new ValidationError("WhatsApp inbound event is missing a message id.");
+    }
+    const idempotencyKey = providedIdempotencyKey || randomUUID();
     const interactiveReplyId = extractInteractiveReplyIdFromPayload(request.payload);
     const interactiveReplyContextId = extractInteractiveReplyContextIdFromPayload(request.payload);
 

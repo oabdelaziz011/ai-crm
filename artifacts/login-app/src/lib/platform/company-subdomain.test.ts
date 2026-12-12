@@ -15,6 +15,7 @@ describe("company subdomain", () => {
     assert.equal(normalizeCompanySubdomain("  Acme Clinic  "), "acme-clinic");
     assert.equal(normalizeCompanySubdomain("app"), null);
     assert.equal(normalizeCompanySubdomain("api"), null);
+    assert.equal(normalizeCompanySubdomain("supabase"), null);
     assert.equal(normalizeCompanySubdomain("www"), null);
     assert.equal(normalizeCompanySubdomain("a"), null);
     assert.equal(normalizeCompanySubdomain("bad label!"), "bad-label");

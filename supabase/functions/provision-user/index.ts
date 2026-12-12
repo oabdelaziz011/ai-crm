@@ -11,6 +11,22 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+function isTrustedInviteRedirect(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    if (url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    if (host === "valueor.org" || host === "www.valueor.org" || host === "app.valueor.org") return true;
+    if (host === "localhost" || host.endsWith(".localhost")) return true;
+    if (!host.endsWith(".valueor.org")) return false;
+    const label = host.slice(0, -".valueor.org".length);
+    return /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(label) && !label.includes(".");
+  } catch {
+    return false;
+  }
+}
+
 type ProvisionUserPayload = {
   email?: string;
   fullName?: string;
@@ -199,6 +215,10 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Missing required fields." }, 400);
     }
 
+    if (!isTrustedInviteRedirect(redirectTo)) {
+      return jsonResponse({ error: "Invite redirect is not a trusted company URL." }, 400);
+    }
+
     const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: authHeader } },
     });
@@ -252,6 +272,19 @@ Deno.serve(async (req) => {
     }
 
     const effectiveCompanyId = validation.effectiveCompanyId;
+    const { data: companyHost } = await supabaseAdmin
+      .from("companies")
+      .select("subdomain")
+      .eq("id", effectiveCompanyId)
+      .maybeSingle();
+    const expectedHost = companyHost?.subdomain
+      ? `${String(companyHost.subdomain).trim().toLowerCase()}.valueor.org`
+      : null;
+    const redirectHost = new URL(redirectTo).hostname.toLowerCase();
+    const platformRedirect = ["valueor.org", "www.valueor.org", "app.valueor.org", "localhost"].includes(redirectHost) || redirectHost.endsWith(".localhost");
+    if (expectedHost && redirectHost !== expectedHost && !platformRedirect) {
+      return jsonResponse({ error: "Invite redirect does not match the company login host." }, 400);
+    }
 
     if (existingTargetProfile) {
       return jsonResponse({ error: "User already exists", code: "email_exists" }, 409);

@@ -21,6 +21,7 @@ import {
   companyLoginOrigin,
   navigateToCompanyWorkspace,
 } from "@/lib/platform/platform-admin-context";
+import { CompanyWorkspaceReady } from "@/components/companies/company-workspace-ready";
 import { fetchAssignableRolesForCompany } from "@/lib/users/fetch-assignable-roles";
 import { PROFILE_TIMEZONE_OPTIONS } from "@/lib/profile-timezones";
 import { cn } from "@/lib/utils";
@@ -118,6 +119,8 @@ export function CompanyOnboardingWizard({
   const [values, setValues] = useState<CompanyOnboardingValues>(() => emptyCompanyOnboardingValues());
   const [fieldErrors, setFieldErrors] = useState<CompanyOnboardingFieldErrors>({});
   const [rootError, setRootError] = useState<string | null>(null);
+  const [readyUrl, setReadyUrl] = useState("");
+  const [readySubdomain, setReadySubdomain] = useState("");
   const submittingRef = useRef(false);
 
   const step = COMPANY_ONBOARDING_STEPS[stepIndex] ?? "company";
@@ -276,18 +279,21 @@ export function CompanyOnboardingWizard({
         const result = await onboardOwn.mutateAsync(payload);
         await refreshAuthContext();
         await onCompleted?.(result.company);
-        onOpenChange(false);
         const subdomain = result.company?.subdomain?.trim() ?? "";
         if (subdomain) {
+          const loginUrl = companyLoginOrigin(subdomain);
           toast({
             title: t("auth.register.successTitle"),
             description: t("auth.register.successOnboardingWithHost", {
-              host: companyLoginOrigin(subdomain),
+              host: loginUrl,
               defaultValue: "Your company workspace is ready: {{host}}",
             }),
           });
-          await navigateToCompanyWorkspace(subdomain);
+          setReadySubdomain(subdomain);
+          setReadyUrl(loginUrl);
+          return;
         }
+        onOpenChange(false);
         return;
       }
 
@@ -348,6 +354,18 @@ export function CompanyOnboardingWizard({
           mode === "first_time" && "[&>button]:hidden",
         )}
       >
+        {readyUrl ? (
+          <div className="p-6">
+            <DialogTitle className="sr-only">{t("auth.register.successTitle")}</DialogTitle>
+            <CompanyWorkspaceReady
+              loginUrl={readyUrl}
+              onContinue={() => {
+                void navigateToCompanyWorkspace(readySubdomain);
+              }}
+            />
+          </div>
+        ) : (
+        <>
         <div className="border-b border-border/60 px-5 py-4 sm:px-7">
           <DialogTitle className="text-lg font-semibold tracking-tight">
             {t("companyOnboarding.title")}
@@ -973,6 +991,8 @@ export function CompanyOnboardingWizard({
             </Button>
           )}
         </div>
+        </>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -70,6 +70,24 @@ export function mapLeadRecordToReadModel(
     phone: "phone" in full ? (full.phone ?? null) : null,
     companyName: "companyName" in full ? (full.companyName ?? null) : null,
     productInterestName,
+    qualificationAudit: (() => {
+      const raw = metadata?.salesQualificationAudit;
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        const audit = raw as Record<string, unknown>;
+        const text = (key: string) =>
+          typeof audit[key] === "string" && String(audit[key]).trim() ? String(audit[key]).trim() : null;
+        return {
+          reason: text("reason"),
+          productName: text("productName"),
+          intentKind: text("intentKind"),
+          intentEvidence: text("intentEvidence"),
+          contactSource: text("contactSource"),
+          qualifiedAt: text("qualifiedAt"),
+          source: text("source"),
+        };
+      }
+      return "qualificationAudit" in record && record.qualificationAudit ? record.qualificationAudit : null;
+    })(),
     ownerId,
     owner: ownerId ? labels.owner : null,
     stageId: record.stageId,

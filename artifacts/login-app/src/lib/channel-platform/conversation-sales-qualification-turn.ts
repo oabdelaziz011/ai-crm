@@ -9,6 +9,7 @@ import { createSupabaseInboundAiGatePort } from "@workspace/human-handoff-platfo
 import {
   conversationIsPublicWebWidget,
   LEAD_PERMISSIONS,
+  loadConversationContactIdentity,
   preserveTrustedConversationCustomer,
   qualifyOpenLeadFromCustomerTurn,
   type LeadServiceContext,
@@ -129,11 +130,18 @@ export function createConversationSalesQualificationTurn(client: SupabaseClient)
           } catch {
             // Linking an existing customer must not skip qualification.
           }
+          const contactIdentity = await loadConversationContactIdentity(
+            client,
+            input.companyId,
+            input.conversationId,
+          );
           await platform.commands.applyConversationQualification(ctx, {
             companyId: input.companyId,
             leadId,
             messageId,
             texts,
+            conversationId: input.conversationId,
+            contactIdentity,
           });
         },
       });

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   WhatsAppDeliveryLogRepository,
   mapWhatsAppDeliveryLogRowsToSummary,
+  nullableUuid,
   resolveWhatsAppSettingsAuthError,
 } from "./whatsapp-delivery-log-repository.ts";
 import type { WhatsAppDeliveryResult } from "../types/whatsapp-types.ts";
@@ -116,6 +117,40 @@ describe("WhatsAppDeliveryLogRepository", () => {
     assert.equal(inserted?.last_error, "Authentication Error");
     assert.equal(inserted?.company_id, result.companyId);
     assert.equal(inserted?.queue_id, result.queueId);
+  });
+
+  it("stores null when queue or notification ids are not UUIDs", async () => {
+    let inserted: Record<string, unknown> | null = null;
+    const client = {
+      from() {
+        return {
+          insert(row: Record<string, unknown>) {
+            inserted = row;
+            return { error: null };
+          },
+        };
+      },
+    };
+    const repo = new WhatsAppDeliveryLogRepository(client as never);
+    await repo.append({
+      queueId: "test",
+      notificationId: "purpose-dispatch",
+      companyId: "2d27f7fb-c15e-4d60-84e9-1793f36f2172",
+      provider: "meta_cloud",
+      status: "completed",
+      durationMs: 10,
+      attempts: 1,
+      lastError: null,
+      recipientPhone: null,
+      messageId: "wamid.test",
+      templateKey: null,
+      timestamp: "2026-12-12T14:01:20.000Z",
+    });
+    assert.equal(inserted?.queue_id, null);
+    assert.equal(inserted?.notification_id, null);
+    assert.equal(nullableUuid("test"), null);
+    assert.equal(nullableUuid(""), null);
+    assert.equal(nullableUuid("d6089e0b-bf03-47b1-9a16-aef4a8405c7f"), "d6089e0b-bf03-47b1-9a16-aef4a8405c7f");
   });
 
   it("C: latestDeliverySummary remains queryable and preserves historical failure rows", async () => {

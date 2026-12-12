@@ -14,6 +14,7 @@ import {
   companyLoginOrigin,
   navigateToCompanyWorkspace,
 } from "@/lib/platform/platform-admin-context";
+import { CompanyWorkspaceReady } from "@/components/companies/company-workspace-ready";
 import { usePlans } from "@/hooks/use-plans";
 import { useToast } from "@/hooks/use-toast";
 import { AUTH_CONTROL_CLASS } from "@/lib/auth/auth-field-styles";
@@ -284,6 +285,8 @@ export default function Register() {
   const [fieldErrors, setFieldErrors] = useState<CompanyOnboardingFieldErrors>({});
   const [rootError, setRootError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [workspaceReadyUrl, setWorkspaceReadyUrl] = useState("");
+  const [workspaceSubdomain, setWorkspaceSubdomain] = useState("");
   const [branchDrafts, setBranchDrafts] = useState<BranchDraft[]>(
     () => loadPendingOnboardingBranches() ?? [],
   );
@@ -304,10 +307,10 @@ export default function Register() {
     // Only leave register once the user already has a company — never interrupt
     // an in-progress signup/onboard attempt just because a session appeared.
     if (!user || isSubmitting) return;
-    if (profile?.company_id) {
+    if (profile?.company_id && !workspaceReadyUrl) {
       setLocation("/dashboard");
     }
-  }, [user, isSubmitting, profile?.company_id, setLocation]);
+  }, [user, isSubmitting, profile?.company_id, setLocation, workspaceReadyUrl]);
 
   const patchAccount = (partial: Partial<AccountDraft>) => {
     setAccount((prev) => {
@@ -554,11 +557,13 @@ export default function Register() {
                 defaultValue: "Your account and company are ready.",
               }),
         });
-        void refreshAuthContext();
-        if (subdomain) {
-          await navigateToCompanyWorkspace(subdomain);
+        if (subdomain && loginOrigin) {
+          setWorkspaceSubdomain(subdomain);
+          setWorkspaceReadyUrl(loginOrigin);
+          void refreshAuthContext();
           return;
         }
+        void refreshAuthContext();
         setLocation("/dashboard");
       } catch (onboardError) {
         const message =
@@ -617,6 +622,19 @@ export default function Register() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
+    );
+  }
+
+  if (workspaceReadyUrl) {
+    return (
+      <AuthLayout wide title={t("auth.register.successTitle")} subtitle={workspaceReadyUrl}>
+        <CompanyWorkspaceReady
+          loginUrl={workspaceReadyUrl}
+          onContinue={() => {
+            void navigateToCompanyWorkspace(workspaceSubdomain);
+          }}
+        />
+      </AuthLayout>
     );
   }
 

@@ -124,6 +124,30 @@ describe("Supabase lead qualification settings store (P1d)", () => {
     assert.ok(calls[0]?.eq.includes("company_id=company-a"));
   });
 
+  it("treats a missing qualification settings table as defaults", async () => {
+    const client = {
+      from() {
+        return {
+          select() {
+            return this;
+          },
+          eq() {
+            return this;
+          },
+          maybeSingle: async () => ({
+            data: null,
+            error: {
+              code: "PGRST205",
+              message: "Could not find the table 'public.lead_qualification_settings' in the schema cache",
+            },
+          }),
+        };
+      },
+    };
+    const store = createSupabaseCompanyLeadQualificationSettingsStore(client as never);
+    assert.equal(await store.get("company-a"), null);
+  });
+
   it("upsert payload uses onConflict company_id", async () => {
     let upsertArgs: { onConflict?: string } | null = null;
     const client = {

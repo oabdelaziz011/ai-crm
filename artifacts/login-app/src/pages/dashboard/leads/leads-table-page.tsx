@@ -21,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { completeSalesDemoRequest } from "@/lib/leads/complete-demo-api";
 import { compareLeadKanbanStages } from "@/components/leads/kanban/lead-kanban-stage-order";
 import { translateLeadStageLabel } from "@/components/leads/kanban/lead-stage-label";
+import { translateLeadSourceLabel } from "@/components/leads/workspace/lead-source-label";
 import { ListPagination } from "@/components/ui/list-pagination";
 import { Lead360Workspace } from "@/components/leads/lead360/lead360-workspace";
 import { Input } from "@/components/ui/input";
@@ -310,10 +311,15 @@ export function LeadsTablePage() {
 
   const stageOptions = useMemo((): LeadsCreateOption[] => {
     if (orderedStages.length) {
-      return orderedStages.map((stage) => ({ id: stage.id, label: stage.name }));
+      return orderedStages.map((stage) => ({
+        id: stage.id,
+        label: translateLeadStageLabel(t, stage),
+        slug: stage.slug,
+        lifecycleStatus: stage.lifecycleStatus,
+      }));
     }
     return [];
-  }, [orderedStages]);
+  }, [orderedStages, t]);
 
   const ownerOptions = useMemo((): LeadsCreateOption[] => {
     return (assignableOwnersQuery.data ?? []).map((owner) => ({
@@ -324,10 +330,15 @@ export function LeadsTablePage() {
 
   const sourceOptions = useMemo((): LeadsCreateOption[] => {
     if (sources?.length) {
-      return sources.map((source) => ({ id: source.id, label: source.name }));
+      return sources.map((source) => ({
+        id: source.id,
+        label: translateLeadSourceLabel(t, source),
+        slug: source.slug,
+        channelType: source.channelType,
+      }));
     }
     return [];
-  }, [sources]);
+  }, [sources, t]);
 
   const ownersByUserId = useMemo(() => {
     const map = new Map<string, EmployeeIdentity>();

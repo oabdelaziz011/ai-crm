@@ -278,9 +278,25 @@ export async function connectEvolutionWhatsApp(input: {
     qrcodeBase64 = connected.qrcodeBase64;
     connectionState = connected.state === "open" ? "open" : "connecting";
     try {
-      await evo.setWebhook({ instanceName, webhookUrl });
+      await evo.setWebhook({
+        instanceName,
+        webhookUrl,
+        headers: instanceToken ? { apikey: instanceToken } : undefined,
+      });
     } catch {
       // Webhook set is best-effort on reconnect.
+    }
+  }
+
+  if (instanceToken) {
+    try {
+      await evo.setWebhook({
+        instanceName,
+        webhookUrl,
+        headers: { apikey: instanceToken },
+      });
+    } catch {
+      // Create already stored a nested webhook. Header refresh is best-effort.
     }
   }
 

@@ -94,6 +94,8 @@ export function isMetaChannelPlaceholderCustomerName(value: string | null | unde
   const trimmed = typeof value === "string" ? value.trim() : "";
   if (!trimmed) return true;
   if (/^(messenger|instagram|facebook)\s+\d{8,}$/i.test(trimmed)) return true;
+  // Diagnostic Graph probes stored the sender token as the display name.
+  if (/^(messenger|instagram|facebook)\s+diag\.sender\.\S+$/i.test(trimmed)) return true;
   if (/^\d{10,20}$/.test(trimmed)) return true;
   return false;
 }
@@ -130,13 +132,15 @@ export function buildInboundCustomerCreateDraft(input: {
   }
 
   const displayName = trimDisplayName(input.senderDisplayName);
+  const usableDisplayName =
+    displayName && !isMetaChannelPlaceholderCustomerName(displayName) ? displayName : null;
 
   if (channelKey === "messenger" || channelKey === "instagram") {
     const externalId = normalizeMetaChannelExternalId(sender);
     if (!externalId) return null;
     const label = channelKey === "messenger" ? "Messenger" : "Instagram";
     return {
-      name: displayName ?? `${label} ${externalId}`,
+      name: usableDisplayName ?? `${label} ${externalId}`,
       email: null,
       phone: null,
       source,
@@ -202,7 +206,7 @@ export function buildInboundCustomerCreateDraft(input: {
   });
   if (!identity.phone_e164) return null;
   return {
-    name: displayName ?? `WhatsApp ${phoneE164}`,
+    name: usableDisplayName ?? `WhatsApp ${phoneE164}`,
     email: null,
     phone: phoneE164,
     source: "whatsapp",

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { parseCompanyHost } from "@login-app/lib/platform/company-subdomain";
 import { PUBLIC_WEB_CHAT_ROUTE_PREFIX } from "../services/public-web-chat/public-web-chat-config.js";
 
 /** Browser origins always permitted to call authenticated /api/* with credentials. */
@@ -52,7 +53,16 @@ export function isAllowedCorsOrigin(
   allowed: readonly string[] = resolveApiCorsAllowedOrigins(),
 ): origin is string {
   if (!origin?.trim()) return false;
-  return allowed.includes(normalizeCorsOrigin(origin));
+  const normalized = normalizeCorsOrigin(origin);
+  if (allowed.includes(normalized)) return true;
+  try {
+    const url = new URL(normalized);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    if (url.username || url.password || url.pathname !== "/" && url.pathname !== "") return false;
+    return parseCompanyHost(url.hostname).kind === "tenant";
+  } catch {
+    return false;
+  }
 }
 
 function requestPath(req: Request): string {

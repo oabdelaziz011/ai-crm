@@ -62,14 +62,24 @@ export function resolveWhatsAppSettingsAuthError(input: {
   return fromSettings || null;
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** `whatsapp_delivery_logs.queue_id` / `notification_id` are UUID columns. */
+export function nullableUuid(value: string | null | undefined): string | null {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) return null;
+  return UUID_RE.test(trimmed) ? trimmed : null;
+}
+
 export class WhatsAppDeliveryLogRepository {
   constructor(private readonly client: SupabaseClient) {}
 
   async append(result: WhatsAppDeliveryResult): Promise<void> {
     const { error } = await this.client.from("whatsapp_delivery_logs").insert({
       company_id: result.companyId,
-      queue_id: result.queueId,
-      notification_id: result.notificationId,
+      queue_id: nullableUuid(result.queueId),
+      notification_id: nullableUuid(result.notificationId),
       provider: result.provider,
       status: result.status,
       duration_ms: result.durationMs,

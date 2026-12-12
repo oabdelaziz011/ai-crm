@@ -91,7 +91,7 @@ export function createWebhookChannelCustomerIdentityPort(
       status: "found",
       customer: {
         id: row.id,
-        name: row.name?.trim() || row.id,
+        name: row.name?.trim() || "",
         phone: row.phone,
         phoneE164: row.phoneE164,
         email: row.email,

@@ -457,6 +457,26 @@ describe("LeadCommandService", () => {
     );
   });
 
+  it("lets a human move a contacted lead back to qualified when backward movement is allowed", async () => {
+    const { service, repo } = buildService();
+    await service.createLead(ctx, { companyId: "company-1", title: "ReturnQualified" });
+    await service.changeLeadStage(ctx, {
+      companyId: "company-1",
+      leadId: "lead-1",
+      stageId: "stage-contacted",
+    });
+    const moved = await service.changeLeadStage(ctx, {
+      companyId: "company-1",
+      leadId: "lead-1",
+      stageId: "stage-qualified",
+    });
+    assert.equal(moved.lead.lifecycleStatus, "qualified");
+    assert.equal(moved.lead.isQualified, true);
+    const persisted = await repo.getLead("company-1", "lead-1");
+    assert.equal(persisted?.stageId, "stage-qualified");
+    assert.equal(persisted?.lifecycleStatus, "qualified");
+  });
+
   it("allows backward stage movement when pipeline allows it", async () => {
     const { service, repo } = buildService();
     await service.createLead(ctx, { companyId: "company-1", title: "Backward" });

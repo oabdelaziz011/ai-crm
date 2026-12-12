@@ -24,6 +24,16 @@ type SettingsRow = {
   require_human_review_on_conflict: boolean | null;
 };
 
+function isMissingQualificationSettingsRelation(error: { code?: string; message?: string }): boolean {
+  const code = error.code ?? "";
+  const message = error.message ?? "";
+  return (
+    code === "PGRST205" ||
+    code === "42P01" ||
+    /lead_qualification_settings/i.test(message) && /does not exist|could not find|schema cache/i.test(message)
+  );
+}
+
 function rowToPatch(row: SettingsRow): CompanyLeadQualificationSettingsPatch {
   return {
     schemaVersion: row.schema_version ?? undefined,
@@ -82,7 +92,12 @@ export function createSupabaseCompanyLeadQualificationSettingsStore(
         )
         .eq("company_id", key)
         .maybeSingle();
-      if (error) throw new Error(error.message);
+      if (error) {
+        // A missing settings table must not block Kanban qualification.
+        // Absent storage means the company still uses application defaults.
+        if (isMissingQualificationSettingsRelation(error)) return null;
+        throw new Error(error.message);
+      }
       return mapLeadQualificationSettingsRow(key, (data as SettingsRow | null) ?? null);
     },
 

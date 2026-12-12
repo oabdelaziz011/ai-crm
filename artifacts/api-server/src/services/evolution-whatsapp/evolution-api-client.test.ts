@@ -38,6 +38,30 @@ describe("EvolutionApiClient", () => {
     assert.equal((calls[0]!.init?.headers as Record<string, string>).apikey, "test-key");
   });
 
+  it("setWebhook posts the nested Evolution 2.2 webhook object and auth header", async () => {
+    let body: Record<string, unknown> | null = null;
+    const fetchFn: typeof fetch = async (_input, init) => {
+      body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+    const client = new EvolutionApiClient({
+      baseUrl: "http://127.0.0.1:8080",
+      apiKey: "k",
+      fetchFn,
+    });
+    await client.setWebhook({
+      instanceName: "demo",
+      webhookUrl: "https://api.example.test/api/webhooks/evolution-whatsapp/co",
+      headers: { apikey: "instance-token" },
+    });
+    const sent = body as Record<string, unknown> | null;
+    assert.ok(sent);
+    assert.equal(sent.enabled, undefined);
+    const webhook = sent.webhook as Record<string, unknown>;
+    assert.equal(webhook.url, "https://api.example.test/api/webhooks/evolution-whatsapp/co");
+    assert.deepEqual(webhook.headers, { apikey: "instance-token" });
+  });
+
   it("sendText posts digits-only number", async () => {
     let body: Record<string, unknown> | null = null;
     const fetchFn: typeof fetch = async (_input, init) => {

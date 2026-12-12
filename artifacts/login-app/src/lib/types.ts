@@ -227,6 +227,8 @@ export type Company = {
   logo_url: string | null;
   /** Public hostname label. Stable company id does not change when this changes. */
   subdomain?: string | null;
+  /** assigned after the hostname label is stored. DNS and TLS are verified outside this record. */
+  subdomain_status?: string | null;
   company_type?: string | null;
   /** Business type (clinic, retail, …). Distinct from company_type tenant class. */
   business_type?: string | null;

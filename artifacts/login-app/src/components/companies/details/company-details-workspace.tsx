@@ -22,6 +22,13 @@ import {
 import { companyPackageDisplaySource } from "@/lib/companies/company-table-query";
 import { resolveGeoDisplayLabel } from "@/lib/companies/geo";
 import type { Company } from "@/lib/types";
+import { companyHostname } from "@/lib/platform/company-subdomain";
+import {
+  openPlatformCompanyContext,
+  prepareAdminHostHandoff,
+  tenantWorkspaceUrl,
+} from "@/lib/platform/platform-admin-context";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 type CompanyDetailsWorkspaceProps = {
@@ -78,6 +85,14 @@ export function CompanyDetailsWorkspace({
   onAction,
 }: CompanyDetailsWorkspaceProps) {
   const { t, i18n } = useTranslation("common");
+  const { toast } = useToast();
+  const subdomain = company.subdomain?.trim() ?? "";
+  const loginUrl = subdomain ? `https://${companyHostname(subdomain)}` : "";
+  const domainStatus = !subdomain || company.subdomain_status === "unprovisioned"
+    ? t("platformAdmin.domainUnprovisioned", { defaultValue: "Domain not provisioned" })
+    : t("platformAdmin.domainAssigned", {
+        defaultValue: "Assigned. DNS and TLS are verified separately before this URL is treated as live.",
+      });
   const occupancyQuery = useCompanyResourceOccupancy(company.id, true);
   const entitlementsQuery = useCompanyEntitlements(company.id, true);
   const users = occupancyDisplayRow(occupancyQuery.data?.users);
@@ -162,6 +177,69 @@ export function CompanyDetailsWorkspace({
       </header>
 
       <div className="min-h-0 flex-1 space-y-8 overflow-y-auto px-6 py-5">
+        <section className="space-y-3 rounded-xl border border-border/70 p-4">
+          <h3 className="text-start text-sm font-semibold">
+            {t("platformAdmin.loginUrl", { defaultValue: "Company login URL" })}
+          </h3>
+          <p className="text-sm text-muted-foreground">{domainStatus}</p>
+          {loginUrl ? (
+            <>
+              <p className="break-all text-sm font-medium" dir="ltr">{loginUrl}</p>
+              <p className="text-xs text-muted-foreground" dir="ltr">{subdomain}.valueor.org</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(loginUrl).then(
+                      () => toast({ title: t("platformAdmin.loginUrlCopied", { defaultValue: "Login URL copied" }), description: loginUrl }),
+                      () => toast({ title: t("platformAdmin.loginUrlCopyFailed", { defaultValue: "Could not copy login URL" }), variant: "destructive" }),
+                    );
+                  }}
+                >
+                  {t("platformAdmin.copyLoginUrl", { defaultValue: "Copy login URL" })}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => window.open(loginUrl, "_blank", "noopener,noreferrer")}
+                >
+                  {t("platformAdmin.openCompanyUrl", { defaultValue: "Open company" })}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    void openPlatformCompanyContext({
+                      companyId: company.id,
+                      companyName: company.name,
+                      subdomain,
+                    })
+                      .then(async (stored) => {
+                        await prepareAdminHostHandoff(stored);
+                        window.location.assign(tenantWorkspaceUrl(subdomain));
+                      })
+                      .catch(() => {
+                        toast({
+                          title: t("platformAdmin.deniedTitle"),
+                          description: t("platformAdmin.forbidden"),
+                          variant: "destructive",
+                        });
+                      });
+                  }}
+                >
+                  {t("platformAdmin.openCompany", { defaultValue: "Open company workspace" })}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("platformAdmin.domainUnprovisioned", { defaultValue: "Domain not provisioned" })}
+            </p>
+          )}
+        </section>
         <section className="space-y-3">
           <h3 className="text-start text-sm font-semibold">{t("companies.details.overview")}</h3>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

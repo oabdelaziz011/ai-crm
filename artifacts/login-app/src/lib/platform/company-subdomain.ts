@@ -42,6 +42,7 @@ export const RESERVED_COMPANY_SUBDOMAINS = [
   "staging",
   "test",
   "dev",
+  "supabase",
 ] as const;
 
 const RESERVED = new Set<string>(RESERVED_COMPANY_SUBDOMAINS);

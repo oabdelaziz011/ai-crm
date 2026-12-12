@@ -137,9 +137,15 @@ export {
   type StageTransitionOptions,
 } from "./validators/stage-transition-validator.js";
 export {
+  extractCommercialIntentEvidence,
   extractSalesEvidenceFromConversation,
   salesEvidenceAuditSnapshot,
 } from "./policies/conversation-sales-evidence.js";
+export {
+  loadConversationContactIdentity,
+  resolveConversationContact,
+  type ConversationContactIdentity,
+} from "./policies/conversation-contact-identity.js";
 export {
   conversationIsPublicWebWidget,
   PUBLIC_WEB_WIDGET_PROVIDER,

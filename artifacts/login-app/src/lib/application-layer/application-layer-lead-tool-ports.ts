@@ -154,6 +154,8 @@ export function createApplicationLayerLeadToolPorts(
         score: input.score,
         evidence: texts.length > 0 ? extractSalesEvidenceFromConversation(texts) : {},
         qualificationPolicyMode: input.qualificationPolicyMode === "human_override" ? "human_override" : "enforce",
+        auditSource: "ai",
+        auditReason: "conversation_evidence",
       });
       return {
         lead: result.lead,

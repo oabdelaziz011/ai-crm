@@ -21,6 +21,8 @@ import {
   RESET_PASSWORD_PATH,
 } from "@/lib/auth-redirect";
 import { resolveWebsiteSlugFromHostname } from "@/lib/website/website-model";
+import { TenantPublicHostGate } from "@/components/platform/tenant-public-host-gate";
+import { parseCompanyHost } from "@/lib/platform/company-subdomain";
 import { usePermissions } from "@/hooks/use-rbac";
 import { Loader2 } from "lucide-react";
 import { DocumentTitleManager } from "@/components/document-title-manager";
@@ -173,11 +175,20 @@ function Router() {
       <ReservedWebsiteHostRedirect />
       <Switch>
         <Route path="/" component={() => <Redirect to="/login" />} />
-        <Route path="/login" component={Login} />
-        <Route path="/register" component={Register} />
-        <Route path="/forgot-password" component={ForgotPassword} />
-        <Route path="/auth/callback" component={AuthCallback} />
-        <Route path="/reset-password" component={ResetPassword} />
+        <Route path="/login" component={() => <TenantPublicHostGate><Login /></TenantPublicHostGate>} />
+        <Route
+          path="/register"
+          component={() => {
+            if (typeof window !== "undefined" && parseCompanyHost(window.location.hostname).kind === "tenant") {
+              window.location.replace("https://valueor.org/register");
+              return null;
+            }
+            return <Register />;
+          }}
+        />
+        <Route path="/forgot-password" component={() => <TenantPublicHostGate><ForgotPassword /></TenantPublicHostGate>} />
+        <Route path="/auth/callback" component={() => <TenantPublicHostGate><AuthCallback /></TenantPublicHostGate>} />
+        <Route path="/reset-password" component={() => <TenantPublicHostGate><ResetPassword /></TenantPublicHostGate>} />
         {PUBLIC_LEGAL_ROUTES.map(({ path, Page }) => (
           <Route key={path} path={path} component={Page} />
         ))}

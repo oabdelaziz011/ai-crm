@@ -31,6 +31,7 @@ import {
   companyLoginOrigin,
   navigateToCompanyWorkspace,
 } from "@/lib/platform/platform-admin-context";
+import { CompanyWorkspaceReady } from "@/components/companies/company-workspace-ready";
 
 /**
  * Only for users who signed up but never got a company (e.g. email-confirm path).
@@ -58,6 +59,8 @@ export function FirstTimeCompanyOnboardingGate({
   const onboardRef = useRef(onboard);
   onboardRef.current = onboard;
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [readyUrl, setReadyUrl] = useState("");
+  const [readySubdomain, setReadySubdomain] = useState("");
   const [pendingBusy, setPendingBusy] = useState(false);
   const [wizardPrefill, setWizardPrefill] = useState<Partial<CompanyOnboardingValues> | null>(
     null,
@@ -170,8 +173,9 @@ export function FirstTimeCompanyOnboardingGate({
                   defaultValue: "Your account and company are ready.",
                 }),
           });
-          if (subdomain) {
-            await navigateToCompanyWorkspace(subdomain);
+          if (subdomain && loginOrigin) {
+            setReadySubdomain(subdomain);
+            setReadyUrl(loginOrigin);
             return;
           }
         } catch (error) {
@@ -256,6 +260,19 @@ export function FirstTimeCompanyOnboardingGate({
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-6 text-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (readyUrl) {
+    return (
+      <div className="mx-auto flex min-h-screen max-w-lg items-center px-6">
+        <CompanyWorkspaceReady
+          loginUrl={readyUrl}
+          onContinue={() => {
+            void navigateToCompanyWorkspace(readySubdomain);
+          }}
+        />
       </div>
     );
   }

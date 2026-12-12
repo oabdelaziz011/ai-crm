@@ -176,6 +176,15 @@ export type LeadReadModel = Readonly<{
   companyName: string | null;
   /** From leads.metadata.productInterest.productName when present. */
   productInterestName: string | null;
+  qualificationAudit?: {
+    reason: string | null;
+    productName: string | null;
+    intentKind: string | null;
+    intentEvidence: string | null;
+    contactSource: string | null;
+    qualifiedAt: string | null;
+    source: string | null;
+  } | null;
   ownerId: string | null;
   owner: string | null;
   stageId: string;

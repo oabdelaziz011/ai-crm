@@ -9,6 +9,11 @@ import {
   recordOutbound400FromHttpError,
 } from "../debug/omni-outbound-dispatch-audit.js";
 import { parseCompanyHost } from "@login-app/lib/platform/company-subdomain";
+import {
+  evaluateTenantHostAccess,
+  requestedCompanyMatchesTenant,
+  resolveTenantHostHint,
+} from "./tenant-host-access.js";
 
 declare global {
   namespace Express {
@@ -35,6 +40,25 @@ function getAuthClient() {
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+function requestHostHeader(req: Request): string {
+  // Nginx forwards the original Host. Do not use req.hostname: trust proxy can
+  // replace it with a client-supplied forwarded host header.
+  const host = String(req.headers.host ?? "")
+    .split(",")[0]
+    ?.trim()
+    .toLowerCase() ?? "";
+  if (host.startsWith("[")) {
+    const end = host.indexOf("]");
+    return end >= 0 ? host.slice(1, end) : host;
+  }
+  return host.replace(/:\d+$/, "");
+}
+
+function resolveRequestTenantHost(req: Request): ReturnType<typeof resolveTenantHostHint> {
+  // Origin is a host hint only. The bearer session and profile membership remain authoritative.
+  return resolveTenantHostHint(requestHostHeader(req), req.header("origin"), parseCompanyHost);
 }
 
 function readBearerToken(req: Request): string | null {
@@ -102,21 +126,18 @@ export async function requireSupabaseAuth(
     req.supabaseIsSuperAdmin = Boolean(profile?.is_super_admin);
     req.supabaseAuthToken = token;
 
-    const host = parseCompanyHost(req.hostname);
+    const host = resolveRequestTenantHost(req);
+    if (host.kind === "conflict") {
+      throw new HttpError(403, "Company host does not match this request.", "tenant_host_mismatch");
+    }
     if (host.kind === "tenant") {
       const { data: company } = await client
         .from("companies")
-        .select("id, status, approval_status")
+        .select("id, status, approval_status, subdomain_status")
         .eq("subdomain", host.subdomain)
         .maybeSingle();
-      const inactive =
-        !company ||
-        company.status === "Suspended" ||
-        company.approval_status === "rejected";
-      if (inactive || !company) {
-        throw new HttpError(403, "Company host is not available.", "tenant_host_unavailable");
-      }
-      if (req.supabaseIsSuperAdmin) {
+      let hasAdminContext = false;
+      if (req.supabaseIsSuperAdmin && company?.id) {
         const { data: adminContext } = await client
           .from("platform_admin_contexts")
           .select("id")
@@ -125,14 +146,26 @@ export async function requireSupabaseAuth(
           .is("revoked_at", null)
           .gt("expires_at", new Date().toISOString())
           .maybeSingle();
-        if (!adminContext) {
-          throw new HttpError(
-            403,
-            "Platform administration context is required for this company.",
-            "admin_context_required",
-          );
-        }
-      } else if (profile?.company_id !== company.id) {
+        hasAdminContext = Boolean(adminContext);
+      }
+      const decision = evaluateTenantHostAccess({
+        hostKind: "tenant",
+        company: company ?? null,
+        userCompanyId: profile?.company_id ?? null,
+        isSuperAdmin: Boolean(req.supabaseIsSuperAdmin),
+        hasAdminContext,
+      });
+      if (decision === "unavailable") {
+        throw new HttpError(403, "Company host is not available.", "tenant_host_unavailable");
+      }
+      if (decision === "admin_context_required") {
+        throw new HttpError(
+          403,
+          "Platform administration context is required for this company.",
+          "admin_context_required",
+        );
+      }
+      if (decision !== "ok" || !company) {
         throw new HttpError(403, "Access denied for this company.", "forbidden");
       }
       req.supabaseTenantCompanyId = company.id;
@@ -202,7 +235,7 @@ export function requireCompanyScope(field = "companyId") {
         passOutboundValidation("middleware.requireCompanyScope", { requestedCompanyId });
       }
 
-      if (req.supabaseTenantCompanyId && req.supabaseTenantCompanyId !== requestedCompanyId) {
+      if (!requestedCompanyMatchesTenant(req.supabaseTenantCompanyId, requestedCompanyId)) {
         throw new HttpError(403, "Access denied for this company.", "forbidden");
       }
 

@@ -168,6 +168,15 @@ export type LeadSummary = Pick<
   captureChannel?: string | null;
   /** Catalog product name from metadata.productInterest (kept after metadata is stripped). */
   productInterestName?: string | null;
+  qualificationAudit?: {
+    reason: string | null;
+    productName: string | null;
+    intentKind: string | null;
+    intentEvidence: string | null;
+    contactSource: string | null;
+    qualifiedAt: string | null;
+    source: string | null;
+  } | null;
 };
 
 export type LeadPipelineRecord = {
@@ -308,6 +317,25 @@ function readCaptureChannelFromMetadata(metadata: Record<string, unknown> | null
   return null;
 }
 
+function readQualificationAuditFromMetadata(
+  metadata: Record<string, unknown> | null | undefined,
+): LeadSummary["qualificationAudit"] {
+  if (!metadata || typeof metadata !== "object") return null;
+  const raw = metadata.salesQualificationAudit;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const audit = raw as Record<string, unknown>;
+  const text = (key: string) => (typeof audit[key] === "string" && String(audit[key]).trim() ? String(audit[key]).trim() : null);
+  return {
+    reason: text("reason"),
+    productName: text("productName"),
+    intentKind: text("intentKind"),
+    intentEvidence: text("intentEvidence"),
+    contactSource: text("contactSource"),
+    qualifiedAt: text("qualifiedAt"),
+    source: text("source"),
+  };
+}
+
 function readProductInterestNameFromMetadata(
   metadata: Record<string, unknown> | null | undefined,
 ): string | null {
@@ -348,5 +376,6 @@ export function toLeadSummary(record: LeadRecord): LeadSummary {
     updatedAt: record.updatedAt,
     captureChannel: readCaptureChannelFromMetadata(record.metadata),
     productInterestName: readProductInterestNameFromMetadata(record.metadata),
+    qualificationAudit: readQualificationAuditFromMetadata(record.metadata),
   };
 }

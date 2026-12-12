@@ -768,8 +768,13 @@ export class LeadCommandService {
       }
       stage = requested;
     }
+    const pipeline = await this.deps.leads.getPipeline(input.companyId, existing.pipelineId);
+    const auditSource = input.auditSource ?? "human";
+    // Human Kanban may reverse one step into qualified when the pipeline allows it.
+    // AI and system qualification stay forward-only.
     assertStageTransition(existing.lifecycleStatus, "qualified", {
-      source: input.auditSource ?? "human",
+      source: auditSource,
+      allowBackward: auditSource === "human" && (pipeline?.allowBackwardStageMovement ?? true),
     });
 
     const metadata = input.messageId

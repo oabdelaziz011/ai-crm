@@ -25,6 +25,8 @@ import {
   EMPTY_LEADS_FORM_DRAFT,
   type LeadsFormDraft,
 } from "@/components/leads/workspace/leads-form-draft";
+import { translateLeadStageLabel } from "@/components/leads/kanban/lead-stage-label";
+import { translateLeadSourceLabel } from "@/components/leads/workspace/lead-source-label";
 
 /** @deprecated Prefer LeadsFormDraft — alias kept for existing imports. */
 export type LeadsCreateDraft = LeadsFormDraft;
@@ -32,6 +34,9 @@ export type LeadsCreateDraft = LeadsFormDraft;
 export type LeadsCreateOption = {
   id: string;
   label: string;
+  slug?: string | null;
+  lifecycleStatus?: string | null;
+  channelType?: string | null;
 };
 
 const EMPTY: LeadsCreateDraft = EMPTY_LEADS_FORM_DRAFT;
@@ -322,7 +327,11 @@ export function LeadsCreateDialog({
                   <SelectContent>
                     {stageOptions.map((option) => (
                       <SelectItem key={option.id} value={option.id}>
-                        {option.label}
+                        {translateLeadStageLabel(t, {
+                          name: option.label,
+                          slug: option.slug,
+                          lifecycleStatus: option.lifecycleStatus,
+                        })}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -372,7 +381,11 @@ export function LeadsCreateDialog({
                   <SelectContent>
                     {sourceOptions.map((option) => (
                       <SelectItem key={option.id} value={option.id}>
-                        {option.label}
+                        {translateLeadSourceLabel(t, {
+                          name: option.label,
+                          slug: option.slug,
+                          channelType: option.channelType,
+                        })}
                       </SelectItem>
                     ))}
                   </SelectContent>

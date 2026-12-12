@@ -17,6 +17,7 @@ import type {
   PipelineMetricsSnapshot,
 } from "../types/lead-types.js";
 import { toLeadSummary } from "../types/lead-types.js";
+import { missingDefaultLeadSources } from "../sources/default-lead-sources.js";
 
 function mapLead(row: Record<string, unknown>): LeadRecord {
   const temperatureRaw = row.temperature != null ? String(row.temperature) : null;
@@ -359,21 +360,15 @@ export function createSupabaseLeadRepository(client: SupabaseClient): LeadReposi
 
     async ensureDefaultSources(companyId) {
       const existing = await this.listSources(companyId);
-      if (existing.length > 0) return existing;
+      const missing = missingDefaultLeadSources(existing);
+      if (missing.length === 0) return existing;
 
-      const defaults = [
-        { name: "Website", slug: "website", channel_type: "web" },
-        { name: "Referral", slug: "referral", channel_type: "referral" },
-        { name: "Email", slug: "email", channel_type: "email" },
-        { name: "Phone", slug: "phone", channel_type: "phone" },
-        { name: "WhatsApp", slug: "whatsapp", channel_type: "whatsapp" },
-      ];
       const { error } = await client.from("lead_sources").insert(
-        defaults.map((source) => ({
+        missing.map((source) => ({
           company_id: companyId,
           name: source.name,
           slug: source.slug,
-          channel_type: source.channel_type,
+          channel_type: source.channelType,
           is_active: true,
         })),
       );

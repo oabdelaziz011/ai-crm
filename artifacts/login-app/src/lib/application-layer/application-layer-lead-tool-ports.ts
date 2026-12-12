@@ -2,7 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LeadAgentToolPorts } from "@workspace/ai-tool-router";
 import { nextActionForStatus } from "@workspace/ai-tool-router";
 import type { LeadReadModel } from "@workspace/application-layer";
-import { extractSalesEvidenceFromConversation, type LeadPlatformServices } from "@workspace/lead-platform";
+import {
+  extractSalesEvidenceFromConversation,
+  findLeadSourceForChannel,
+  type LeadPlatformServices,
+} from "@workspace/lead-platform";
 import type { LoginAppPortContext } from "./adapters/customer-read-port-adapter.js";
 import {
   buildToolApplicationContext,
@@ -59,6 +63,26 @@ export function createApplicationLayerLeadToolPorts(
   return {
     async createLead(input) {
       const ctx = buildToolApplicationContext(portContext, input.userId);
+      let sourceId: string | undefined;
+      if (input.conversationId) {
+        const { data } = await client
+          .from("conversations")
+          .select("channel_type")
+          .eq("id", input.conversationId)
+          .eq("company_id", portContext.companyId)
+          .maybeSingle();
+        const channel = typeof data?.channel_type === "string" ? data.channel_type : null;
+        if (channel) {
+          try {
+            const { sources } = await platform.queries.listSources(leadCtx(input.userId), {
+              companyId: portContext.companyId,
+            });
+            sourceId = findLeadSourceForChannel(sources, channel)?.id;
+          } catch {
+            sourceId = undefined;
+          }
+        }
+      }
       const result = await services.lead.createLead(
         {
           name: input.title,
@@ -66,6 +90,7 @@ export function createApplicationLayerLeadToolPorts(
           email: input.email,
           phone: input.phone,
           companyName: input.companyName,
+          ...(sourceId ? { sourceId } : {}),
         },
         ctx,
       );

@@ -177,6 +177,7 @@ export {
   createNoopLeadNotificationPort,
   createSupabaseLeadAuditPort,
 } from "./ports/noop-ports.js";
+export * from "./sources/default-lead-sources.js";
 export * from "./smart-capture/capture-types.js";
 export * from "./smart-capture/capture-identity.js";
 export {

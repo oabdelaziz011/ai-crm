@@ -22,7 +22,7 @@
         "buildType": "apk"
       },
       "ios": {
-        "simulator": false
+        "simulator": true
       }
     },
     "staging-apk": {

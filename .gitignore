@@ -115,3 +115,7 @@ artifacts/.local-dev-clone/
 
 
 scripts/ops/_tmp-IG-APP-SECRET.local
+
+# Local EAS/Contabo secrets — never commit
+artifacts/integrations/evidence/_local_secrets/
+

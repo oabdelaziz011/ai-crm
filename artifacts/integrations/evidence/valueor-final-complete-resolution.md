@@ -1,178 +1,97 @@
-# ValueOR — Final Complete Resolution & Production Readiness
+# ValueOR — Final Complete Resolution (External Integration Closure)
 
-**Generated (UTC):** 2026-12-11T21:35:00Z  
-**Independent execution:** Contabo SSH + public HTTPS  
-
----
-
-## Executive status
-
-| Track | Status |
-|-------|--------|
-| Contabo web Production | **Stable** — API/FE still `7925fbbc` / `selfhost-esoff` (not redeployed) |
-| Git `main` | `3996c3ec` (#103+#104) |
-| CI on `main` | Production Gate **PASS** `48773928252`; FE artifact **PASS** `48773928273` |
-| **Migration 495 Option A** | **EXECUTED SUCCESS** — ledger now **495** |
-| Embedded Signup UI | **OFF** — Meta interactive E2E still blocked |
-| Evolution | **Disabled** — package ready, not installed |
-| Mobile EAS | **BLOCKED** — not logged in |
-| Sales / Prod data | **Preserved** |
+**Generated (UTC):** 2026-12-11T23:30:00Z  
+**PR #106 head:** `d3dcc7f2`+ (this evidence commit)  
+**Contabo web:** still `7925fbbc` / ES UI bake **false** (**not redeployed**)  
+**Migration ledger:** **495** (unchanged)
 
 ---
 
-## 1) Verified Production state
+## Workstream status matrix
 
-| Component | Value | Result |
-|-----------|-------|--------|
-| API release | `7925fbbc7ae065ed` | **PASS** |
-| FE release | `…-selfhost-esoff` | **PASS** |
-| FE meta | `7925fbbc7ae065ed5670cc98e5a086704f2446e5` | **PASS** |
-| API health (public + local :3001) | 200 | **PASS** (post-495) |
-| Topology | `selfhost-supabase` | **PASS** |
-| ES server / UI | `true` / bake `false` | **PASS** |
-| Evolution | unset / no container | **PASS (disabled)** |
-
----
-
-## 2) CI (#103 / #104) — not redesigned
-
-| Item | Result |
-|------|--------|
-| PR #103 | MERGED `d6a62464` |
-| PR #104 | MERGED `3996c3ec` |
-| Production Gate | **PASS** `48773928252` |
-| Frontend artifact | **PASS** `48773928273` |
-| Local Supabase → gate → both E2Es | **PASS** |
+| Workstream | Implemented | Automated tests | Real E2E | Deployed / running | Prod enabled | Blocker |
+|------------|-------------|-----------------|----------|--------------------|--------------|---------|
+| Migration 495 | Yes | Yes | N/A | Ledger only | N/A | Done |
+| CI #103/#104/#105 | Yes | Gate PASS | N/A | On `main` | N/A | Done |
+| Meta Embedded Signup | Yes (PR #96) | **67 ES unit PASS** (45 API + 22 login this pass; prior 76/76 suite family) | **No** | API flags ready; FE bake **false** | **No** | Interactive Meta + phone; coexistence config id missing |
+| Evolution WhatsApp | Yes (PR #98) | **27/27 PASS** | **No** | **Containers healthy** on Contabo loopback | **No** (`false`) | QR test phone + enable approval |
+| Mobile Android preview | Yes | 40/40 | APK artifact | EAS FINISHED | N/A (preview) | — |
+| Mobile iOS simulator | Yes | 40/40 | Simulator artifact | EAS FINISHED | N/A (preview) | — |
+| Mobile iOS device IPA | Config ready | — | **No** | — | N/A | Interactive Apple Developer login |
+| Contabo web release | — | Health PASS | — | `7925fbbc` | Live | No unnecessary redeploy |
 
 ---
 
-## 3) Migration 495 — Option A executed
+## 1) Production regression (non-destructive)
 
-| Item | Value |
-|------|-------|
-| File SHA256 | `59920FBE3E5FD6B9411BF7D03EF2139F823CBA83B60161F2FCABBCF9C258F054` |
-| Approved op | Ledger-only `INSERT INTO supabase_migrations.schema_migrations (version) VALUES ('495')` |
-| Role used | **`supabase_admin`** (table owner; `postgres` INSERT denied) |
-| GRANT SQL re-run | **No** |
-| Pre ledger | 494; `has_495=0`; grants all true |
-| Post ledger | **495**; `has_495=1`; grants all true |
-
-### Fresh pre-change dump
-
-| Field | Value |
-|-------|-------|
-| Path | `/opt/valueor-supabase/backups/selfhost-pre-495-ledger-20261211T213133Z.dump` |
-| Size | 26323585 bytes (~25.1 MiB) |
-| SHA256 | `259b88cc6b8eba19d29385bb02d391a78fd2d76098e40ac1df53a64394511062` |
-| Validation | `pg_restore --list` → 6300 TOC lines (**PASS**, no restore) |
-
-### Post-reconciliation dump
-
-| Field | Value |
-|-------|-------|
-| Path | `/opt/valueor-supabase/backups/selfhost-post-495-ledger-20261211T213237Z.dump` |
-| Size | 26323592 bytes |
-| SHA256 | `5b3030dd49716b1f435e8da3cd4712ef24eeb7ecc7f6182721356abc119eafca` |
-
-### Server evidence
-
-`/opt/valueor-supabase/inventory/mig495-option-a-finish-20261211T213225Z.txt`
-
-### Rollback
-
-```sql
--- as supabase_admin, only if needed:
-DELETE FROM supabase_migrations.schema_migrations WHERE version = '495';
-```
-Or restore the pre dump. USAGE grants are unchanged either way.
-
----
-
-## 4) Post-495 application smoke
+See `closure-regression-matrix.json`.
 
 | Check | Result |
 |-------|--------|
-| API `/api/health` | **PASS** 200 |
-| FE selfhost + ES off | **PASS** |
-| Auth login demo-platform | **PASS** 200 |
-| `load_user_auth_context` | **PASS** 200 |
-| `sales_orders` RLS | **PASS** 200 |
-| ES session unauth | **PASS** 401 |
-| Stash preserved | **PASS** |
+| `GET /api/health` | **PASS** 200 |
+| FE build `7925fbbc` + selfhost bake | **PASS** |
+| FE ES bake off | **PASS** |
+| Auth login + `load_user_auth_context` | **PASS** |
+| Sales / leads / conversations / AI / channels | **PASS** |
+| Wrong-company sales empty | **PASS** |
+| Storage buckets | **PASS** |
+| Migration 495 | **PASS** (ledger untouched) |
+| Meta send/receive live | **NOT_TESTED** |
+| ES interactive E2E | **BLOCKED** |
+| Evolution QR E2E | **BLOCKED** (infra up, flag false) |
+| Realtime WS | **NOT_TESTED** |
 
 ---
 
-## 5) Embedded Signup
+## 2) Evolution
 
-| Item | Result |
-|------|--------|
-| Unit tests | PASS (prior campaign) |
-| Meta interactive E2E | **BLOCKED** — needs Meta test phone + coexistence config |
-| UI enable | **AWAITING APPROVAL** after real Meta E2E |
-
-Checklist remaining: Meta Business login → FLB config → QR/phone → code exchange → WABA subscribe → inbound/outbound → cancel paths.
-
----
-
-## 6) Evolution
-
-| Item | Result |
-|------|--------|
-| Unit tests | 27/27 PASS (prior) |
-| Package | `deploy/vps/evolution/` |
-| Install | **Not done** — needs API key, DB password, webhook secret, QR test phone |
-| Enable | **Disabled** |
-
-Install commands (when secrets ready): copy package → fill `.env` from `env.example` → `./install.sh` → `./healthcheck.sh` → keep `EVOLUTION_WHATSAPP_ENABLED=false` until E2E.
+| Field | Value |
+|-------|-------|
+| Image | `evoapicloud/evolution-api:v2.2.3` |
+| Containers | **healthy** (api + postgres) |
+| Bind | `127.0.0.1:8089` only |
+| Loopback health | **200** |
+| API flag | **`EVOLUTION_WHATSAPP_ENABLED=false`** |
+| API base URL | `http://evolution.valueor.internal:8089` |
+| Secrets | Generated on-host; present; not printed |
+| QR / inbound / outbound | **Not verified** |
+| Checklist | `evolution-install-secrets-and-e2e-checklist.md` |
 
 ---
 
-## 7) Mobile
+## 3) Meta Embedded Signup
 
-| Item | Result |
-|------|--------|
-| Unit / release-env | 40/40 + 3/3 PASS (prior); `supabase.valueor.org` accepted |
-| `eas whoami` | **Not logged in** |
-| iOS / Android builds | **BLOCKED** |
-| User action | `eas login` then preview builds |
-
----
-
-## 8) Sales / web / security
-
-| Area | Result |
-|------|--------|
-| Sales RLS post-495 | **PASS** |
-| Stash | Not applied |
-| Kanban UI | **NOT TESTED** |
-| Meta send/receive | **NOT TESTED** |
-| Tenant multi-company script | **NOT TESTED** |
-| Internal USAGE | **PASS** (unchanged) |
-| Unauth ES gate | **PASS** |
+| Field | Value |
+|-------|-------|
+| Server flag | `WHATSAPP_EMBEDDED_SIGNUP_ENABLED=true` |
+| FE bake | **false** |
+| Coexistence config id | **missing** |
+| Automated | API 45 + login 22 PASS this pass |
+| Interactive E2E | **BLOCKED** |
+| Checklist | `meta-embedded-signup-e2e-checklist.md` |
 
 ---
 
-## 9) Deployments this pass
+## 4) Mobile
 
-| Change | Done? |
-|--------|-------|
-| DB ledger 495 insert | **Yes** |
-| Contabo API/FE redeploy | **No** |
-| Evolution install | **No** |
-| ES UI bake | **No** |
-| Mobile store | **No** |
+| Build | ID | Status | Artifact |
+|-------|-----|--------|----------|
+| Android preview APK | `57ec4fa9-0ad9-4fb6-9fae-18dc7be1004c` | **FINISHED** | https://expo.dev/artifacts/eas/lasAoX_C_dd3SDuL96c46pzD9eC2ALSC7Vl1ssKdhbk.apk |
+| iOS simulator | `5c2cfde9-fcb8-4caa-9d03-93362a86521b` | **FINISHED** | https://expo.dev/artifacts/eas/7fTJpbC29pg9HVNesyZFqIa6fWG7CNvuwMyw-Q5eyIU.tar.gz |
+| iOS device IPA | — | **BLOCKED** | Needs `eas credentials:configure-build -p ios -e preview` + Apple login |
 
----
-
-## 10) Remaining external actions
-
-1. `eas login` → iOS/Android preview builds  
-2. Meta interactive ES E2E + coexistence config → approve UI bake `true`  
-3. Evolution secrets + QR E2E → approve enable flag  
-4. Optional Contabo redeploy of `main` (CI/docs only today)  
+Preview env: Contabo `api` + `supabase.valueor.org` + publishable key on EAS. Store submit: **not performed**.
 
 ---
 
-## 11) Preservation confirmation
+## 5) External actions requiring Omar
 
-Production customer data, Sales journey, Meta WhatsApp path, selfhost topology, and stash `ai-sales-local-wip-before-sales-polish-merge` were **preserved**. Only the migration **ledger metadata** row `495` was added.
+1. **Apple Developer login** (interactive) → device iOS IPA  
+2. **Meta interactive Embedded Signup** with test Business/phone (+ optional coexistence config id)  
+3. **Authorized WhatsApp test phone** + approval to enable Evolution flag for pilot QR E2E  
+
+---
+
+## 6) Preservation
+
+No Contabo FE redeploy. Migration 495 untouched. Evolution **disabled** for tenants. ES UI **off**. No store submit. Git force-push not used.

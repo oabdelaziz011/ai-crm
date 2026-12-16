@@ -12,7 +12,7 @@ import { CompanyChannelNotFoundError } from "../errors.js";
 
 const TABLE = "company_channels";
 const SELECT_WITH_CHANNEL =
-  "*, communication_channel:communication_channels(id, key, display_name, description, icon, supports_media, supports_templates, supports_reactions, supports_typing, supports_read_receipts, supports_delivery_receipts, is_active, created_at, updated_at)";
+  "*, communication_channel:communication_channels!channel_id(id, key, display_name, description, icon, supports_media, supports_templates, supports_reactions, supports_typing, supports_read_receipts, supports_delivery_receipts, is_active, created_at, updated_at)";
 
 function mapCommunicationChannel(
   row: Record<string, unknown> | null | undefined,
@@ -461,6 +461,7 @@ export function createSupabaseCompanyChannelRepository(client: SupabaseClient): 
           return (channelRows ?? [])
             .map((row) => mapRow(row as Record<string, unknown>))
             .filter((row) => row.communication_channel?.key === "whatsapp")
+            .filter((row) => row.provider !== "evolution_api")
             .filter((row) => row.id !== excludeCompanyChannelId);
         }
       }
@@ -476,6 +477,7 @@ export function createSupabaseCompanyChannelRepository(client: SupabaseClient): 
       return (data ?? [])
         .map((row) => mapRow(row as Record<string, unknown>))
         .filter((row) => row.communication_channel?.key === "whatsapp")
+        .filter((row) => row.provider !== "evolution_api")
         .filter((row) => row.id !== excludeCompanyChannelId);
     },
 
@@ -490,7 +492,8 @@ export function createSupabaseCompanyChannelRepository(client: SupabaseClient): 
 
       return (data ?? [])
         .map((row) => mapRow(row as Record<string, unknown>))
-        .filter((row) => row.communication_channel?.key === "whatsapp");
+        .filter((row) => row.communication_channel?.key === "whatsapp")
+        .filter((row) => row.provider !== "evolution_api");
     },
 
     async findDefault(companyId: string): Promise<CompanyChannelRecord | null> {

@@ -62,6 +62,9 @@ importers:
       '@workspace/channel-registry':
         specifier: workspace:*
         version: link:../../lib/channel-registry
+      '@workspace/contabo-runtime':
+        specifier: workspace:*
+        version: link:../../lib/contabo-runtime
       '@workspace/customer-360':
         specifier: workspace:*
         version: link:../../lib/customer-360
@@ -836,6 +839,12 @@ importers:
       '@supabase/supabase-js':
         specifier: ^2.110.2
         version: 2.110.2
+      '@workspace/contabo-runtime':
+        specifier: workspace:*
+        version: link:../../lib/contabo-runtime
+      '@workspace/db':
+        specifier: workspace:*
+        version: link:../../lib/db
       '@workspace/embedding-platform':
         specifier: workspace:*
         version: link:../../lib/embedding-platform
@@ -1212,6 +1221,22 @@ importers:
 
   lib/configuration-platform:
     devDependencies:
+      '@types/node':
+        specifier: ^25.3.3
+        version: 25.9.4
+      tsx:
+        specifier: ^4.21.0
+        version: 4.23.0
+
+  lib/contabo-runtime:
+    dependencies:
+      bcryptjs:
+        specifier: ^3.0.3
+        version: 3.0.3
+    devDependencies:
+      '@types/bcryptjs':
+        specifier: ^3.0.0
+        version: 3.0.0
       '@types/node':
         specifier: ^25.3.3
         version: 25.9.4

@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.2",
+    "@workspace/contabo-runtime": "workspace:*",
+    "@workspace/db": "workspace:*",
     "@workspace/embedding-platform": "workspace:*",
     "@workspace/platform-observability": "workspace:*",
     "@workspace/vector-store": "workspace:*"

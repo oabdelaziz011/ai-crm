@@ -1,0 +1,401 @@
+import { createEmailToken, createRefreshToken, hashOpaqueToken, issueAccessToken, verifyAccessToken } from "./tokens.js";
+import { hashPassword, verifyPassword } from "./password.js";
+import { sendTransactionalEmail, type MailerConfig, type MailSendResult } from "./resend-mailer.js";
+import { renderAuthEmail } from "./auth-email-templates.js";
+import {
+  evaluateEmailVerificationAccess,
+  type EmailVerificationAccess,
+  type EmailVerificationPolicy,
+} from "./email-verification-policy.js";
+
+export type AuthUserRecord = {
+  id: string;
+  email: string;
+  passwordHash: string | null;
+  emailConfirmedAt: string | null;
+  bannedUntil: string | null;
+  deletedAt: string | null;
+  companyId: string | null;
+  isSuperAdmin: boolean;
+  createdAt?: string | null;
+  preferredLanguage?: string | null;
+  fullName?: string | null;
+  companyName?: string | null;
+  verificationExempt?: boolean;
+};
+
+export type AuthSessionRecord = {
+  id: string;
+  userId: string;
+  refreshTokenHash: string;
+  companyId: string | null;
+  expiresAt: string;
+  revokedAt: string | null;
+};
+
+export type AuthEmailTokenRecord = {
+  purpose: "verification" | "password_reset" | "invitation";
+  tokenHash: string;
+  userId: string;
+  email: string;
+  expiresAt: string;
+  consumedAt: string | null;
+  companyId?: string | null;
+};
+
+export interface FirstPartyAuthStore {
+  findUserByEmail(email: string): Promise<AuthUserRecord | null>;
+  findUserById(userId: string): Promise<AuthUserRecord | null>;
+  createUser(input: { email: string; passwordHash: string }): Promise<AuthUserRecord>;
+  updatePassword(userId: string, passwordHash: string): Promise<void>;
+  markEmailConfirmed(userId: string): Promise<void>;
+  insertSession(session: AuthSessionRecord): Promise<void>;
+  findSessionById(sessionId: string): Promise<AuthSessionRecord | null>;
+  findSessionByRefreshHash(hash: string): Promise<AuthSessionRecord | null>;
+  revokeSession(sessionId: string): Promise<void>;
+  revokeUserSessions(userId: string): Promise<void>;
+  insertEmailToken(token: AuthEmailTokenRecord): Promise<void>;
+  invalidateOutstandingEmailTokens(userId: string, purpose: AuthEmailTokenRecord["purpose"]): Promise<void>;
+  consumeEmailToken(purpose: AuthEmailTokenRecord["purpose"], tokenHash: string): Promise<AuthEmailTokenRecord | null>;
+  findOutstandingEmailToken?(purpose: AuthEmailTokenRecord["purpose"], tokenHash: string): Promise<AuthEmailTokenRecord | null>;
+  getEmailVerificationPolicy?(): Promise<EmailVerificationPolicy | null>;
+  findCompanyName?(companyId: string): Promise<string | null>;
+}
+
+export type InvitationProfileContext = {
+  fullName?: string | null;
+  preferredLanguage?: string | null;
+};
+
+export type AuthTokens = {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  user: { id: string; email: string; companyId: string | null; isSuperAdmin: boolean };
+  verificationRequired: boolean;
+  graceEndsAt: string | null;
+};
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function accountUsable(user: AuthUserRecord | null, now = Date.now()): user is AuthUserRecord {
+  if (!user || user.deletedAt) return false;
+  if (user.bannedUntil && Date.parse(user.bannedUntil) > now) return false;
+  return true;
+}
+
+export class FirstPartyAuthService {
+  constructor(
+    private readonly store: FirstPartyAuthStore,
+    private readonly secret: string,
+    private readonly mailer: MailerConfig,
+    private readonly appOrigin: string,
+    private readonly captureEmailToken?: (purpose: AuthEmailTokenRecord["purpose"], token: string, email: string) => void,
+    private readonly policy: EmailVerificationPolicy = {
+      enabled: false,
+      activatedAt: null,
+      graceDays: 30,
+      enforcementState: "inactive",
+    },
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  async login(email: string, password: string): Promise<AuthTokens> {
+    const user = await this.store.findUserByEmail(normalizeEmail(email));
+    if (!accountUsable(user, this.now()) || !(await verifyPassword(password, user.passwordHash))) {
+      throw new Error("invalid_credentials");
+    }
+    const access = await this.evaluateAccess(user);
+    if (!access.allowed) throw new Error("email_not_confirmed");
+    return this.issueSession(user, access);
+  }
+
+  async register(email: string, password: string): Promise<{ accepted: true; verification: MailSendResult | { status: "accepted" } }> {
+    const normalized = normalizeEmail(email);
+    if (password.length < 8) throw new Error("password_too_short");
+    if (!normalized.includes("@")) throw new Error("invalid_email");
+    if (await this.store.findUserByEmail(normalized)) {
+      return { accepted: true, verification: { status: "accepted" } };
+    }
+    const user = await this.store.createUser({ email: normalized, passwordHash: await hashPassword(password) });
+    const verification = await this.issueEmailToken(user, "verification");
+    return { accepted: true, verification };
+  }
+
+  async resendVerification(email: string): Promise<MailSendResult | { status: "accepted" }> {
+    const user = await this.store.findUserByEmail(normalizeEmail(email));
+    if (!accountUsable(user, this.now()) || user.emailConfirmedAt) {
+      return { status: "accepted" };
+    }
+    return this.issueEmailToken(user, "verification");
+  }
+
+  async refresh(refreshToken: string): Promise<AuthTokens> {
+    const session = await this.store.findSessionByRefreshHash(hashOpaqueToken(refreshToken));
+    if (!session || session.revokedAt || Date.parse(session.expiresAt) <= this.now()) {
+      throw new Error("invalid_refresh_token");
+    }
+    const user = await this.store.findUserById(session.userId);
+    if (!accountUsable(user, this.now())) throw new Error("invalid_refresh_token");
+    const access = await this.evaluateAccess(user);
+    if (!access.allowed) {
+      await this.store.revokeSession(session.id);
+      throw new Error("email_not_confirmed");
+    }
+    await this.store.revokeSession(session.id);
+    return this.issueSession(user, access);
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    const session = await this.store.findSessionByRefreshHash(hashOpaqueToken(refreshToken));
+    if (session) await this.store.revokeSession(session.id);
+  }
+
+  async requestPasswordReset(email: string): Promise<MailSendResult> {
+    const user = await this.store.findUserByEmail(normalizeEmail(email));
+    if (!accountUsable(user, this.now())) {
+      return { status: "dry_run", sender: "auth@mail.valueor.org", to: normalizeEmail(email), kind: "password_reset" };
+    }
+    return this.issueEmailToken(user, "password_reset");
+  }
+
+  async confirmPasswordReset(token: string, password: string): Promise<void> {
+    if (password.length < 8) throw new Error("password_too_short");
+    const record = await this.store.consumeEmailToken("password_reset", hashOpaqueToken(token));
+    if (!record) throw new Error("invalid_reset_token");
+    await this.store.updatePassword(record.userId, await hashPassword(password));
+    await this.store.revokeUserSessions(record.userId);
+    const user = await this.store.findUserById(record.userId);
+    if (user) await this.sendAccountNotice(user, "password_changed");
+  }
+
+  async confirmInvitation(token: string, password: string): Promise<AuthTokens> {
+    if (password.length < 8) throw new Error("password_too_short");
+    const tokenHash = hashOpaqueToken(token);
+    const pending = this.store.findOutstandingEmailToken
+      ? await this.store.findOutstandingEmailToken("invitation", tokenHash)
+      : null;
+    if (this.store.findOutstandingEmailToken && !pending) throw new Error("invalid_invitation_token");
+    if (pending) {
+      const invitedPending = await this.store.findUserById(pending.userId);
+      if (!accountUsable(invitedPending, this.now()) || invitedPending.email !== normalizeEmail(pending.email)) {
+        throw new Error("invalid_invitation_token");
+      }
+      if (pending.companyId && invitedPending.companyId !== pending.companyId) {
+        throw new Error("invalid_invitation_token");
+      }
+    }
+    const record = await this.store.consumeEmailToken("invitation", tokenHash);
+    if (!record) throw new Error("invalid_invitation_token");
+    const invited = await this.store.findUserById(record.userId);
+    if (!accountUsable(invited, this.now()) || invited.email !== normalizeEmail(record.email)) {
+      throw new Error("invalid_invitation_token");
+    }
+    if (record.companyId && invited.companyId !== record.companyId) {
+      throw new Error("invalid_invitation_token");
+    }
+    await this.store.updatePassword(record.userId, await hashPassword(password));
+    await this.store.markEmailConfirmed(record.userId);
+    await this.store.revokeUserSessions(record.userId);
+    const user = await this.store.findUserById(record.userId);
+    if (!accountUsable(user, this.now())) throw new Error("invalid_invitation_token");
+    await this.sendAccountNotice(user, "invitation_accepted");
+    return this.issueSession(user, await this.evaluateAccess(user));
+  }
+
+  async changePassword(userId: string, password: string): Promise<void> {
+    if (password.length < 8) throw new Error("password_too_short");
+    await this.store.updatePassword(userId, await hashPassword(password));
+    await this.store.revokeUserSessions(userId);
+    const user = await this.store.findUserById(userId);
+    if (user) await this.sendAccountNotice(user, "password_changed");
+  }
+
+  async confirmEmail(token: string): Promise<void> {
+    const record = await this.store.consumeEmailToken("verification", hashOpaqueToken(token));
+    if (!record) throw new Error("invalid_verification_token");
+    await this.store.markEmailConfirmed(record.userId);
+    const user = await this.store.findUserById(record.userId);
+    if (user) await this.sendAccountNotice(user, "welcome");
+  }
+
+  async invite(
+    email: string,
+    companyId?: string | null,
+    profile?: InvitationProfileContext,
+  ): Promise<MailSendResult> {
+    const normalized = normalizeEmail(email);
+    let user = await this.store.findUserByEmail(normalized);
+    if (!user) {
+      user = await this.store.createUser({
+        email: normalized,
+        passwordHash: await hashPassword(createRefreshToken().token),
+      });
+    }
+    if (companyId && user.companyId && user.companyId !== companyId) {
+      throw new Error("invitation_company_mismatch");
+    }
+    const companyName =
+      user.companyName ||
+      (companyId && this.store.findCompanyName ? await this.store.findCompanyName(companyId) : null);
+    return this.issueEmailToken(
+      {
+        ...user,
+        fullName: profile?.fullName?.trim() || user.fullName,
+        preferredLanguage: profile?.preferredLanguage?.trim() || user.preferredLanguage,
+        companyName,
+      },
+      "invitation",
+      companyId ?? user.companyId,
+    );
+  }
+
+  async resendInvitation(email: string, companyId: string): Promise<MailSendResult> {
+    const user = await this.store.findUserByEmail(normalizeEmail(email));
+    if (!accountUsable(user, this.now()) || user.emailConfirmedAt) throw new Error("invitation_unavailable");
+    if (user.companyId && user.companyId !== companyId) throw new Error("invitation_company_mismatch");
+    return this.issueEmailToken(user, "invitation", companyId);
+  }
+
+  verifyAccessToken(token: string) {
+    return verifyAccessToken(this.secret, token);
+  }
+
+  async resolveActiveAccessToken(token: string) {
+    const claims = verifyAccessToken(this.secret, token);
+    if (!claims) return null;
+    const session = await this.store.findSessionById(claims.sessionId);
+    if (!session || session.userId !== claims.sub || session.revokedAt) return null;
+    if (Date.parse(session.expiresAt) <= this.now()) return null;
+    const user = await this.store.findUserById(claims.sub);
+    if (!accountUsable(user, this.now())) return null;
+    const access = await this.evaluateAccess(user);
+    if (!access.allowed) return null;
+    return claims;
+  }
+
+  async sessionAccess(userId: string): Promise<EmailVerificationAccess | null> {
+    const user = await this.store.findUserById(userId);
+    if (!accountUsable(user, this.now())) return null;
+    return this.evaluateAccess(user);
+  }
+
+  private async currentPolicy(): Promise<EmailVerificationPolicy> {
+    const stored = await this.store.getEmailVerificationPolicy?.();
+    if (stored?.activatedAt) {
+      return {
+        ...stored,
+        enabled: this.policy.enabled,
+        graceDays: this.policy.graceDays || stored.graceDays,
+      };
+    }
+    return this.policy;
+  }
+
+  private async evaluateAccess(user: AuthUserRecord): Promise<EmailVerificationAccess> {
+    return evaluateEmailVerificationAccess({
+      policy: await this.currentPolicy(),
+      emailConfirmedAt: user.emailConfirmedAt,
+      createdAt: user.createdAt ?? null,
+      verificationExempt: user.verificationExempt === true,
+      now: this.now(),
+    });
+  }
+
+  private async issueSession(user: AuthUserRecord, access?: EmailVerificationAccess): Promise<AuthTokens> {
+    const evaluated = access ?? await this.evaluateAccess(user);
+    const refresh = createRefreshToken();
+    const sessionId = createRefreshToken().token;
+    const expiresIn = 900;
+    await this.store.insertSession({
+      id: sessionId,
+      userId: user.id,
+      refreshTokenHash: refresh.hash,
+      companyId: user.companyId,
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      revokedAt: null,
+    });
+    return {
+      accessToken: issueAccessToken(this.secret, {
+        sub: user.id,
+        email: user.email,
+        companyId: user.companyId,
+        sessionId,
+      }, expiresIn),
+      refreshToken: refresh.token,
+      expiresIn,
+      user: {
+        id: user.id,
+        email: user.email,
+        companyId: user.companyId,
+        isSuperAdmin: user.isSuperAdmin,
+      },
+      verificationRequired: evaluated.verificationRequired,
+      graceEndsAt: evaluated.graceEndsAt,
+    };
+  }
+
+  private loginUrl(): string {
+    return `${this.appOrigin.replace(/\/$/, "")}/login`;
+  }
+
+  private async sendAccountNotice(user: AuthUserRecord, kind: "welcome" | "password_changed" | "invitation_accepted"): Promise<void> {
+    const rendered = renderAuthEmail({
+      kind,
+      language: user.preferredLanguage,
+      recipientName: user.fullName,
+      companyName: user.companyName,
+      actionUrl: this.loginUrl(),
+    });
+    await sendTransactionalEmail(
+      {
+        kind: "auth_notification",
+        to: user.email,
+        subject: rendered.subject,
+        text: rendered.text,
+        html: rendered.html,
+      },
+      this.mailer,
+    );
+  }
+
+  private async issueEmailToken(
+    user: AuthUserRecord,
+    purpose: AuthEmailTokenRecord["purpose"],
+    companyId?: string | null,
+  ): Promise<MailSendResult> {
+    const token = createEmailToken();
+    this.captureEmailToken?.(purpose, token.token, user.email);
+    await this.store.invalidateOutstandingEmailTokens(user.id, purpose);
+    await this.store.insertEmailToken({
+      purpose,
+      tokenHash: token.hash,
+      userId: user.id,
+      email: user.email,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      consumedAt: null,
+      companyId: companyId ?? user.companyId ?? null,
+    });
+    const link = `${this.appOrigin.replace(/\/$/, "")}/auth/callback?type=${purpose}&token=${encodeURIComponent(token.token)}`;
+    const rendered = renderAuthEmail({
+      kind: purpose,
+      language: user.preferredLanguage,
+      recipientName: user.fullName,
+      companyName: user.companyName,
+      actionUrl: link,
+      expiresInHours: 1,
+    });
+    return sendTransactionalEmail(
+      {
+        kind: purpose === "invitation" ? "invitation" : purpose,
+        to: user.email,
+        subject: rendered.subject,
+        text: rendered.text,
+        html: rendered.html,
+      },
+      this.mailer,
+    );
+  }
+}

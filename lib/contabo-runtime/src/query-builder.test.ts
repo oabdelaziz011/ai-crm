@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { compileDataQuery, compileRpc, parseSelect } from "./query-builder.js";
+import { resolveEmbedForeignKey } from "./data-executor.js";
+import { assertStorageAccess } from "./storage-access.js";
+import { parseRealtimePayload } from "./realtime-listen.js";
+
+describe("contabo query compiler", () => {
+  it("compiles nested selects, json filters, counts, and parameterized or clauses", () => {
+    const parsed = parseSelect("id, branches(id, name), companies!inner(id)");
+    assert.equal(parsed.embeds.length, 2);
+    const aliased = parseSelect(
+      "*, communication_channel:communication_channels!channel_id(id, key)",
+    );
+    assert.equal(aliased.embeds[0]?.relation, "communication_channels");
+    assert.equal(aliased.embeds[0]?.alias, "communication_channel");
+    assert.equal(aliased.embeds[0]?.foreignKey, "channel_id");
+    assert.equal(
+      resolveEmbedForeignKey({ channel_id: "ch-1" }, { relation: "communication_channels", foreignKey: null }),
+      "channel_id",
+    );
+    const compiled = compileDataQuery({
+      table: "profiles",
+      action: "select",
+      columns: "id, company_id",
+      filters: [
+        { op: "eq", column: "company_id", value: "company-1" },
+        { op: "not_is", column: "metadata->emailRoutingClassification", value: null },
+      ],
+      or: "id.eq.user-1,user_id.eq.user-1",
+      count: "exact",
+      head: true,
+    });
+    assert.match(compiled.sql, /count\(\*\)/);
+    const countedRows = compileDataQuery({
+      table: "notifications",
+      action: "select",
+      columns: "id, title",
+      filters: [{ op: "eq", column: "company_id", value: "company-1" }],
+      count: "exact",
+      limit: 12,
+    });
+    assert.match(countedRows.sql, /select "id", "title"/);
+    assert.equal(countedRows.sql.includes("count(*)"), false);
+    assert.match(compiled.sql, /"metadata"->'emailRoutingClassification' is not null/);
+    assert.equal(compiled.values.includes("company-1"), true);
+    assert.equal(compiled.sql.includes("company-1"), false);
+    const inbox = compileDataQuery({
+      table: "conversations",
+      action: "select",
+      columns: "*",
+      or: "channel_type.in.(whatsapp,sms),and(channel_type.eq.web_chat,metadata->>publicWebChat.eq.true,metadata->>channelProvider.eq.valueor.web_widget)",
+    });
+    assert.match(inbox.sql, /"channel_type" in \(\$1, \$2\)/);
+    assert.match(inbox.sql, /"metadata"->>'publicWebChat' = \$4/);
+    assert.deepEqual(inbox.values, ["whatsapp", "sms", "web_chat", "true", "valueor.web_widget"]);
+    const visibility = compileDataQuery({
+      table: "conversations",
+      action: "select",
+      or: "assigned_user_id.eq.user-1,and(assigned_user_id.is.null,department_id.eq.dept-1),department_id.in.(dept-2,dept-3)",
+    });
+    assert.match(visibility.sql, /"assigned_user_id" is null/);
+    assert.match(visibility.sql, /"department_id" in \(\$3, \$4\)/);
+    const negated = compileDataQuery({
+      table: "scheduling_bookings",
+      action: "select",
+      filters: [{ op: "not_eq", column: "status", value: "rescheduled" }],
+    });
+    assert.match(negated.sql, /"status" is distinct from \$1/);
+    const updated = compileDataQuery({
+      table: "notifications",
+      action: "update",
+      values: { is_read: true },
+      filters: [{ op: "eq", column: "id", value: "note-1" }],
+      columns: "id,is_read",
+    });
+    assert.match(updated.sql, /set "is_read" = \$1 where "id" = \$2/);
+    assert.deepEqual(updated.values, [true, "note-1"]);
+  });
+
+  it("rejects unsafe identifiers and compiles named RPC arguments", () => {
+    assert.throws(() => compileDataQuery({ table: "profiles;drop", action: "select" }), /invalid_identifier/);
+    const rpc = compileRpc("load_user_auth_context", { p_user_id: "user-1" });
+    assert.match(rpc.sql, /public\."load_user_auth_context"/);
+    assert.deepEqual(rpc.values, ["user-1"]);
+  });
+
+  it("denies avatar path traversal and cross-user avatar writes", () => {
+    assert.throws(
+      () => assertStorageAccess({
+        bucket: "avatars",
+        objectPath: "../secret",
+        userId: "user-1",
+        companyId: "company-1",
+        isSuperAdmin: false,
+      }),
+      /invalid_storage_path/,
+    );
+    assert.throws(
+      () => assertStorageAccess({
+        bucket: "avatars",
+        objectPath: "user-2/photo.png",
+        userId: "user-1",
+        companyId: "company-1",
+        isSuperAdmin: false,
+      }),
+      /storage_forbidden/,
+    );
+  });
+
+  it("parses company-scoped realtime payloads and ignores foreign shapes", () => {
+    const event = parseRealtimePayload(JSON.stringify({
+      companyId: "company-1",
+      table: "notifications",
+      type: "INSERT",
+      recordId: "note-1",
+      new: { id: "note-1" },
+    }));
+    assert.equal(event?.recordId, "note-1");
+    assert.equal(parseRealtimePayload("{"), null);
+  });
+});

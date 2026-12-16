@@ -69,8 +69,11 @@ export function productionDatabaseSsl(
   const compat = (params.get("uselibpqcompat") ?? "").toLowerCase() === "true";
   const sslFlag = (params.get("ssl") ?? "").toLowerCase();
 
-  // Contabo parallel selfhost staging talks to loopback Postgres/pooler over the host network.
-  if (String(process.env.VALUEOR_TOPOLOGY ?? "").trim() === "selfhost-supabase") {
+  // Contabo loopback Postgres is reachable only on the host. Production self-host
+  // and isolated staging both use this path. Non-loopback URLs still require TLS.
+  const topology = String(process.env.VALUEOR_TOPOLOGY ?? "").trim();
+  const staging = String(process.env.VALUEOR_ENV ?? "").trim() === "staging";
+  if (topology === "selfhost-supabase" || topology === "first-party-contabo" || staging) {
     const host = url.hostname.toLowerCase();
     if (host === "127.0.0.1" || host === "localhost" || host === "::1") {
       return undefined;

@@ -36,6 +36,7 @@
     "@workspace/quote-platform": "workspace:*",
     "@workspace/application-layer": "workspace:*",
     "@workspace/platform-events": "workspace:*",
+    "@workspace/contabo-runtime": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/platform-observability": "workspace:*",
     "@workspace/platform-ai-provider": "workspace:*",

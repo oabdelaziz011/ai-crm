@@ -30,8 +30,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAuth } from "@/context/auth-context";
 import { useCompanyWorkspace } from "@/context/company-workspace-context";
 import { useToast } from "@/hooks/use-toast";
+import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { useManagedUsers } from "@/hooks/use-users-management";
 import { summarizeBranchHours, readBranchWeeklyHours } from "@/lib/company/branches/branch-weekly-hours";
 import {
@@ -61,8 +63,10 @@ export function CompanyBranchesTab() {
   const { t } = useTranslation("common");
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { company } = useAuth();
   const { bundle, permissions } = useCompanyWorkspace();
   const companyId = bundle?.companyId ?? null;
+  const companyPortalUrl = registrationSuccessLoginUrl(company?.subdomain) ?? null;
 
   const { data: branches = [], isLoading, error } = useBranches(companyId);
   const { data: employees = [] } = useManagedUsers({ companyId });
@@ -448,6 +452,7 @@ export function CompanyBranchesTab() {
             onSubmit={handleSubmit}
             isSaving={createBranch.isPending || updateBranch.isPending}
             managerOptions={managerOptions}
+            companyPortalUrl={companyPortalUrl}
           />
 
           <BranchHoursDialog

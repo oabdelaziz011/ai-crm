@@ -2142,7 +2142,7 @@
         "plan": {
           "label": "Plan",
           "title": "Starting subscription",
-          "description": "Your starting plan is assigned automatically. Billing stays unchanged."
+          "description": "Choose trial, monthly, or yearly. Nothing is charged during setup."
         },
         "review": {
           "label": "Review",
@@ -19072,14 +19072,32 @@
       "readOnlyBadge": "Read-only",
       "defaultName": "Basic",
       "defaultDescription": "Starter plan for new companies. Payment and plan upgrades stay in billing.",
+      "chooseDescription": "Choose how you want to start. You can change billing later — nothing is charged during setup.",
       "trialLabel": "Trial",
       "interval": "Billing interval",
       "monthly": "Monthly",
+      "yearly": "Yearly",
       "price": "Price",
       "month": "month",
+      "year": "year",
       "included": "Included with trial",
       "status": "Status",
-      "noPaymentHint": "No payment is collected during onboarding."
+      "billingCycle": "Billing preference",
+      "noPaymentHint": "No payment is collected during onboarding.",
+      "choices": {
+        "trial": {
+          "title": "Trial",
+          "description": "Start with a free trial on the Basic plan. No payment during setup."
+        },
+        "monthly": {
+          "title": "Monthly",
+          "description": "Basic plan with monthly billing after the trial ends."
+        },
+        "yearly": {
+          "title": "Yearly",
+          "description": "Basic plan with yearly billing after the trial ends."
+        }
+      }
     },
     "review": {
       "company": "Company",

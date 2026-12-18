@@ -1,0 +1,108 @@
+name: Ops Contabo email flags RO
+
+# Read-only: print whether Resend/first-party mail gates are configured on Contabo.
+# Never prints secret values.
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - name: Contabo email env flags (redacted)
+        run: |
+          set -euo pipefail
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "host=$(hostname)"
+
+          print_flags_from_file() {
+            local f="$1"
+            echo "env_file=$f"
+            if [[ ! -r "$f" ]]; then
+              echo "readable=0"
+              return 0
+            fi
+            echo "readable=1"
+            python3 - <<'PY' "$f"
+          import sys
+          path = sys.argv[1]
+          keys = {
+            "VALUEOR_EMAIL_SEND_ENABLED",
+            "VALUEOR_AUTH_TEST_MAILBOX",
+            "RESEND_API_KEY",
+            "FIRST_PARTY_AUTH_SECRET",
+            "FRONTEND_ORIGIN",
+            "VITE_APP_ORIGIN",
+            "VALUEOR_FIRST_PARTY_AUTH",
+          }
+          found = {}
+          with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+              line = raw.strip()
+              if not line or line.startswith("#") or "=" not in line:
+                continue
+              k, v = line.split("=", 1)
+              k = k.strip()
+              if k not in keys:
+                continue
+              v = v.strip().strip('"').strip("'")
+              found[k] = v
+          for k in sorted(keys):
+            v = found.get(k)
+            if v is None:
+              print(f"{k}=missing")
+              continue
+            if k in ("RESEND_API_KEY", "FIRST_PARTY_AUTH_SECRET"):
+              print(f"{k}=set" if v else f"{k}=empty")
+              print(f"{k}_len={len(v)}")
+              continue
+            if k == "VALUEOR_AUTH_TEST_MAILBOX":
+              print(f"{k}={'set' if v else 'empty'}")
+              if v:
+                # show only domain side for diagnostics
+                domain = v.split("@")[-1] if "@" in v else "(no-at)"
+                print(f"{k}_domain={domain}")
+              continue
+            print(f"{k}={v}")
+          PY
+          }
+
+          for f in /opt/valueor/.env /opt/valueor/deploy/vps/production.env; do
+            if [[ -r "$f" ]] || sudo -n test -r "$f" 2>/dev/null; then
+              if [[ -r "$f" ]]; then
+                print_flags_from_file "$f"
+              else
+                tmp="$(mktemp)"
+                sudo -n cat "$f" >"$tmp"
+                print_flags_from_file "$tmp"
+                rm -f "$tmp"
+              fi
+            else
+              echo "env_file=$f readable=0"
+            fi
+          done
+
+          if command -v docker >/dev/null 2>&1; then
+            cid="$(docker ps --format '{{.ID}} {{.Names}}' | awk 'BEGIN{IGNORECASE=1} /api-server|valueor-api/ {print $1; exit}')"
+            if [[ -n "${cid:-}" ]]; then
+              echo "api_container=$cid"
+              for k in VALUEOR_EMAIL_SEND_ENABLED VALUEOR_AUTH_TEST_MAILBOX RESEND_API_KEY FIRST_PARTY_AUTH_SECRET FRONTEND_ORIGIN; do
+                val="$(docker exec "$cid" printenv "$k" 2>/dev/null || true)"
+                if [[ -z "$val" ]]; then
+                  echo "container_${k}=missing"
+                elif [[ "$k" == "RESEND_API_KEY" || "$k" == "FIRST_PARTY_AUTH_SECRET" ]]; then
+                  echo "container_${k}=set"
+                  echo "container_${k}_len=${#val}"
+                elif [[ "$k" == "VALUEOR_AUTH_TEST_MAILBOX" ]]; then
+                  echo "container_${k}=$([ -n "$val" ] && echo set || echo empty)"
+                else
+                  echo "container_${k}=$val"
+                fi
+              done
+            else
+              echo "api_container=missing"
+            fi
+          fi
+          echo "inspect_done=ok"

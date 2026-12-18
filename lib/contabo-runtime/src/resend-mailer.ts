@@ -23,7 +23,15 @@ export type MailerConfig = {
 
 export type MailSendResult =
   | { status: "blocked"; reason: string }
-  | { status: "dry_run"; sender: string; to: string; kind: TransactionalEmailKind }
+  | {
+      status: "dry_run";
+      sender: string;
+      to: string;
+      kind: TransactionalEmailKind;
+      /** Present when the auth layer attaches the confirm link for local logs. */
+      actionUrl?: string;
+      loginUrl?: string;
+    }
   | { status: "sent"; id: string; sender: string; to: string; kind: TransactionalEmailKind };
 
 function normalizeEmail(value: string): string {
@@ -57,8 +65,11 @@ export async function sendTransactionalEmail(
     };
   }
 
+  // Optional allowlist for local/staging only. When unset/empty, production can send
+  // to any recipient once RESEND_API_KEY + VALUEOR_EMAIL_SEND_ENABLED=true are set.
+  // Previous bug: empty mailbox blocked EVERY recipient (`!authorized` was always true).
   const authorized = normalizeEmail(config.authorizedMailbox ?? "");
-  if (!authorized || to !== authorized) {
+  if (authorized && to !== authorized) {
     return { status: "blocked", reason: "recipient_not_authorized_internal_mailbox" };
   }
 

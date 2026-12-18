@@ -39,6 +39,7 @@ import {
 import { BranchManagementError } from "@/lib/company/branches/services";
 import { useCompanyResourceOccupancy } from "@/hooks/billing/use-company-resource-occupancy";
 import { formatResourceOccupancy, occupancyAllowsCreate } from "@/lib/billing/company-resource-limits";
+import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 
 export function BranchesListPage() {
   const { t } = useTranslation("common");
@@ -46,6 +47,7 @@ export function BranchesListPage() {
   const [, setLocation] = useLocation();
   const { company } = useAuth();
   const companyId = company?.id ?? null;
+  const companyPortalUrl = registrationSuccessLoginUrl(company?.subdomain) ?? null;
   const canEdit = useCompanyEditAccess();
 
   const [search, setSearch] = useState("");
@@ -238,6 +240,7 @@ export function BranchesListPage() {
         branch={editing}
         onSubmit={handleSubmit}
         isSaving={isSaving}
+        companyPortalUrl={companyPortalUrl}
       />
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>

@@ -147,7 +147,7 @@ describe("contabo runtime foundation", () => {
     assert.equal(invite.kind, "invitation");
   });
 
-  it("keeps Resend sending blocked without credentials and without an authorized mailbox", async () => {
+  it("keeps Resend sending blocked without credentials; allowlist only when configured", async () => {
     assert.deepEqual(resendMailerReady({}).missing, ["RESEND_API_KEY", "VALUEOR_EMAIL_SEND_ENABLED=true"]);
     const dry = await sendTransactionalEmail(
       { kind: "invitation", to: "ops@example.com", subject: "Invite", text: "hello" },
@@ -160,6 +160,20 @@ describe("contabo runtime foundation", () => {
     );
     assert.equal(blocked.status, "blocked");
     if (blocked.status === "blocked") assert.equal(blocked.reason, "recipient_not_authorized_internal_mailbox");
+    let openAttempts = 0;
+    const openSend = await sendTransactionalEmail(
+      { kind: "verification", to: "customer@example.com", subject: "Verify", text: "hello" },
+      { apiKey: "re_test_key_not_real", sendEnabled: true, authorizedMailbox: "" },
+      async () => {
+        openAttempts += 1;
+        return new Response(JSON.stringify({ id: "msg_open" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    );
+    assert.equal(openAttempts, 1);
+    assert.equal(openSend.status, "sent");
     let attempts = 0;
     const retried = await sendTransactionalEmail(
       { kind: "verification", to: "ops@example.com", subject: "Verify", text: "hello" },

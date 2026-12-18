@@ -37,6 +37,7 @@ export type {
   CompanyOnboardingPayload,
   CompanyOnboardingStepId,
   CompanyOnboardingValues,
+  OnboardingPlanChoice,
 } from "./types";
 export {
   buildOwnerDisplayName,

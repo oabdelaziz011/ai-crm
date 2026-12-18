@@ -49,6 +49,8 @@ type Props = {
   onSubmit: (values: BranchFormSchema) => Promise<void>;
   isSaving?: boolean;
   managerOptions?: ManagerOption[];
+  /** Parent company portal / login origin (system subdomain). Read-only context. */
+  companyPortalUrl?: string | null;
 };
 
 export function BranchFormDialog({
@@ -58,6 +60,7 @@ export function BranchFormDialog({
   onSubmit,
   isSaving,
   managerOptions = [],
+  companyPortalUrl = null,
 }: Props) {
   const { t } = useTranslation("common");
   const isEdit = Boolean(branch);
@@ -126,6 +129,22 @@ export function BranchFormDialog({
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+            {companyPortalUrl ? (
+              <div className="rounded-xl border border-border/70 bg-muted/20 px-3 py-3">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("branches.form.companyPortalUrl", { defaultValue: "Company login link" })}
+                </p>
+                <p className="mt-1 break-all text-sm font-medium text-foreground" dir="ltr">
+                  {companyPortalUrl}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t("branches.form.companyPortalUrlHint", {
+                    defaultValue:
+                      "Generated for the parent company. New branches use this same workspace link.",
+                  })}
+                </p>
+              </div>
+            ) : null}
             <div className="grid grid-cols-2 gap-4">
               <FormField
                 control={form.control}

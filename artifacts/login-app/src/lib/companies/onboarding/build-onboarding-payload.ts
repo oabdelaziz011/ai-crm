@@ -64,5 +64,8 @@ export function buildCompanyOnboardingPayload(
     }),
     status: options.mode === "admin_add" ? "Trial" : undefined,
     subscription_plan: "Basic",
+    billing_cycle: values.planChoice === "yearly" ? "yearly" : "monthly",
+    start_trial: values.planChoice === "trial",
+    plan_choice: values.planChoice,
   };
 }

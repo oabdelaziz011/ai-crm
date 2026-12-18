@@ -1945,7 +1945,7 @@
         "plan": {
           "label": "Tarif",
           "title": "Abo starten",
-          "description": "Ihr Startplan wird automatisch zugewiesen. Die Abrechnung bleibt unverändert."
+          "description": "Wählen Sie Testversion, monatlich oder jährlich. Während der Einrichtung wird nichts berechnet."
         },
         "review": {
           "label": "Überprüfung",
@@ -18871,14 +18871,32 @@
       "readOnlyBadge": "Schreibgeschützt",
       "defaultName": "Basic",
       "defaultDescription": "Starterplan für neue Unternehmen. Zahlungen und Plan-Upgrades bleiben in der Abrechnung.",
+      "chooseDescription": "Wählen Sie, wie Sie starten möchten. Die Abrechnung können Sie später ändern — während der Einrichtung wird nichts berechnet.",
       "trialLabel": "Testversion",
       "interval": "Abrechnungsintervall",
       "monthly": "Monatlich",
+      "yearly": "Jährlich",
       "price": "Preis",
       "month": "Monat",
+      "year": "Jahr",
       "included": "In der Testversion enthalten",
       "status": "Status",
-      "noPaymentHint": "Während des Onboardings wird keine Zahlung eingezogen."
+      "billingCycle": "Abrechnungspräferenz",
+      "noPaymentHint": "Während des Onboardings wird keine Zahlung eingezogen.",
+      "choices": {
+        "trial": {
+          "title": "Testversion",
+          "description": "Starten Sie mit einer kostenlosen Testphase auf dem Basic-Plan. Keine Zahlung bei der Einrichtung."
+        },
+        "monthly": {
+          "title": "Monatlich",
+          "description": "Basic-Plan mit monatlicher Abrechnung nach der Testphase."
+        },
+        "yearly": {
+          "title": "Jährlich",
+          "description": "Basic-Plan mit jährlicher Abrechnung nach der Testphase."
+        }
+      }
     },
     "review": {
       "company": "Unternehmen",

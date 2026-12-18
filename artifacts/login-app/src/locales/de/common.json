@@ -1389,6 +1389,179 @@
             "lastSync": "Letzte Sync",
             "error": "Fehler"
           }
+        },
+        "onboarding": {
+          "title": "WhatsApp-Einrichtungscheckliste",
+          "subtitle": "ValueOR bereitet die erforderlichen Vorlagen fuer dieses Unternehmen vor. Die Meta-Freigabe gilt nur fuer das WhatsApp-Business-Konto dieses Unternehmens.",
+          "loadFailed": "Die WhatsApp-Einrichtungscheckliste konnte nicht geladen werden.",
+          "actionFailed": "Die WhatsApp-Einrichtungsaktion konnte nicht abgeschlossen werden.",
+          "prepare": "Automatische Bereitstellung erneut starten",
+          "sync": "Freigabestatus aktualisieren",
+          "progress": "{{approved}} von {{total}} Vorlagen freigegeben. {{pending}} ausstehend. {{missing}} fehlend.",
+          "status": {
+            "ready": "Bereit",
+            "pending_approval": "Freigabe ausstehend",
+            "action_required": "Aktion erforderlich",
+            "connection_issue": "Verbindungsproblem",
+            "not_supported": "Nicht unterstuetzt"
+          },
+          "checks": {
+            "whatsapp_connection": "WhatsApp-Verbindung geprueft",
+            "phone_number": "Telefonnummer erkannt",
+            "provider_capabilities": "Anbieterfunktionen geprueft",
+            "required_templates": "Erforderliche Vorlagen verfuegbar",
+            "template_approval": "Vorlagenfreigabe abgeschlossen oder ausstehend",
+            "booking_workflows": "Buchungsbestaetigungsablaeufe",
+            "reminder_language": "Erinnerungssprache konfiguriert",
+            "company_timezone": "Unternehmenszeitzone konfiguriert",
+            "customer_consent": "Einwilligungsregeln konfiguriert",
+            "reminder_schedule": "Erinnerungsplan konfiguriert",
+            "dynamic_variables": "Dynamische Variablen gueltig",
+            "worker_health": "Worker- und Anbieterzustand",
+            "send_authorization": "Freigabe fuer den produktiven Erinnerungsversand",
+            "test_message": "Freigabe fuer den kontrollierten Test"
+          },
+          "testTitle": "Kontrollierte Testfreigabe",
+          "testHint": "Damit wird nur ein Testempfaenger freigegeben. Es wird keine Nachricht gesendet und der produktive Erinnerungsversand bleibt aus.",
+          "testRecipient": "Test-Mobilnummer",
+          "testCountryCode": "Landesvorwahl",
+          "testRecipientHelp": "Eine echte Mobilnummer mit Landesvorwahl eingeben. Das ist keine E-Mail-Adresse.",
+          "testRecipientPlaceholder": "1012345678",
+          "testRecipientInvalid": "Eine gueltige Mobilnummer mit Landesvorwahl eingeben.",
+          "testConfirm": "Ich bestaetige, dass dies eine Testnachricht ist und der Empfaenger kein Kundenkontakt ist.",
+          "testAuthorize": "Kontrollierten Test freigeben",
+          "details": {
+            "whatsapp_connection": {
+              "ready": "Die WhatsApp-Verbindung ist geprueft.",
+              "status": "Der WhatsApp-Verbindungsstatus ist {{state}}.",
+              "missing": "Es ist keine WhatsApp-Verbindung eingerichtet."
+            },
+            "phone_number": {
+              "ready": "Die Telefonnummer {{phone}} wurde erkannt.",
+              "action_required": "Die verbundene WhatsApp-Telefonnummer wurde noch nicht erkannt.",
+              "connection_issue": "Ohne WhatsApp-Verbindung ist keine Telefonnummer verfuegbar."
+            },
+            "provider_capabilities": {
+              "evolution": "Evolution kann ValueOR-Erinnerungstext senden, nachdem die Nummer gekoppelt ist. Eine Meta-Vorlagenfreigabe ist fuer diesen Anbieter nicht erforderlich.",
+              "meta": "Meta Cloud API kann freigegebene Vorlagen fuer das WhatsApp-Business-Konto dieses Unternehmens senden.",
+              "not_supported": "Anbieterfunktionen koennen ohne Verbindung nicht geprueft werden."
+            },
+            "required_templates": {
+              "evolution": "Die ValueOR-Erinnerungsvorlagen sind fuer Evolution verfuegbar.",
+              "invalid": "{{error}}",
+              "meta": "Die erforderlichen Vorlagen sind auf dem WhatsApp-Business-Konto dieses Unternehmens vorhanden.",
+              "mismatch": "{{name}} auf diesem WhatsApp-Business-Konto entspricht nicht der ValueOR-Masterdefinition.",
+              "missing": "{{count}} erforderliche Vorlage(n) fehlen auf dem WhatsApp-Business-Konto dieses Unternehmens.",
+              "connection_issue": "Vorlagen koennen erst vorbereitet werden, wenn WhatsApp verbunden ist."
+            },
+            "template_approval": {
+              "evolution": "Evolution-Nachrichten verwenden die Unternehmensvorlagen und benoetigen keine Meta-Freigabe.",
+              "meta": "Meta hat die Freigabe der Terminerinnerungsvorlagen dieses Unternehmens bestaetigt.",
+              "rejected": "{{name}} wurde von Meta fuer dieses WhatsApp-Business-Konto abgelehnt.",
+              "pending": "{{name}} wartet auf die Meta-Freigabe fuer dieses WhatsApp-Business-Konto.",
+              "missing": "Die Terminerinnerungsvorlagen sind fuer das WhatsApp-Business-Konto dieses Unternehmens nicht freigegeben.",
+              "connection_issue": "Die Vorlagenfreigabe kann erst geprueft werden, wenn WhatsApp verbunden ist."
+            },
+            "booking_workflows": {
+              "evolution": "Evolution-Buchungsnachrichten verwenden die zentralen ValueOR-Vorlagen und benoetigen keine Meta-Freigabe.",
+              "meta": "Vorlagen fuer Buchungsbestaetigung, Umbuchung und Stornierung sind fuer dieses WhatsApp-Business-Konto freigegeben.",
+              "rejected": "{{name}} wurde von Meta fuer dieses WhatsApp-Business-Konto abgelehnt.",
+              "pending": "{{approved}} von {{total}} Buchungsvorlagen sind freigegeben. Die Meta-Freigabe steht noch aus.",
+              "missing": "Vorlagen fuer Buchungsbestaetigung, Umbuchung und Stornierung sind fuer dieses WhatsApp-Business-Konto nicht freigegeben.",
+              "connection_issue": "Buchungsvorlagen koennen erst bereitgestellt werden, wenn WhatsApp verbunden ist."
+            },
+            "reminder_language": {
+              "ready": "Die Erinnerungssprache ist auf {{language}} gesetzt.",
+              "action_required": "Die Erinnerungssprache ist nicht konfiguriert."
+            },
+            "company_timezone": {
+              "ready": "Die Unternehmenszeitzone ist {{timezone}}.",
+              "action_required": "Die Unternehmenszeitzone wurde nicht gespeichert."
+            },
+            "customer_consent": {
+              "ready": "WhatsApp-Erinnerungen erfordern die Zustimmung des Kunden und eine Telefonnummer. Eine Telefonnummer allein gilt nie als Zustimmung."
+            },
+            "reminder_schedule": {
+              "ready": "Der Erinnerungsplan ist gespeichert.",
+              "action_required": "Der Erinnerungsplan wurde nicht gespeichert."
+            },
+            "dynamic_variables": {
+              "ready": "Die Erinnerungsvorlagen verwenden nur die unterstuetzten dynamischen Variablen.",
+              "invalid": "{{error}}"
+            },
+            "worker_health": {
+              "disabled": "Der Terminerinnerungs-Worker ist deaktiviert.",
+              "unhealthy": "Der Erinnerungs-Worker ist aktiv, aber es wurde kein aktueller gesunder Takt erfasst.",
+              "disconnected": "Der Erinnerungs-Worker laeuft, aber WhatsApp ist nicht verbunden.",
+              "ready": "Der Erinnerungs-Worker hat einen aktuellen Takt abgeschlossen und der WhatsApp-Anbieter ist verbunden."
+            },
+            "send_authorization": {
+              "action_required": "Der produktive Erinnerungsversand ist nicht freigegeben. Eine Vorlagenfreigabe aktiviert den Versand nicht.",
+              "ready": "Der produktive Erinnerungsversand wurde ausdruecklich freigegeben."
+            },
+            "test_message": {
+              "ready": "Ein kontrollierter Test ist fuer {{recipient}} freigegeben. Die Freigabe sendet keine Nachricht.",
+              "action_required": "Es wurde kein vom Inhaber bestimmter Testempfaenger freigegeben. Das Oeffnen dieser Checkliste sendet keine Nachricht."
+            }
+          },
+          "actions": {
+            "whatsapp_connection": {
+              "status": "WhatsApp erneut verbinden und warten, bis der Status verbunden anzeigt.",
+              "missing": "Meta Cloud API oder Evolution WhatsApp verbinden."
+            },
+            "phone_number": {
+              "action_required": "WhatsApp-Kopplung oder Meta-Telefonregistrierung abschliessen, damit die Nummer erscheint.",
+              "connection_issue": "WhatsApp verbinden."
+            },
+            "provider_capabilities": {
+              "not_supported": "WhatsApp verbinden."
+            },
+            "required_templates": {
+              "invalid": "Die erforderlichen Vorlagenvariablen wiederherstellen.",
+              "mismatch": "Die freigegebene Meta-Vorlage nicht bearbeiten. ValueOR kontaktieren, wenn eine Ersatzversion noetig ist.",
+              "missing": "ValueOR reicht fehlende Vorlagen automatisch fuer dieses WhatsApp-Business-Konto ein. WhatsApp erneut verbinden, falls die Meta-Autorisierung fehlt.",
+              "connection_issue": "WhatsApp verbinden."
+            },
+            "template_approval": {
+              "rejected": "Die Ablehnung in Meta WhatsApp Manager fuer dieses Konto pruefen und danach den Vorlagenstatus synchronisieren.",
+              "pending": "Es ist keine Aktion noetig, ausser Meta fordert eine Aenderung. ValueOR synchronisiert den Freigabestatus.",
+              "missing": "Auf die Meta-Freigabe fuer dieses WhatsApp-Business-Konto warten. Die Freigabe eines anderen Kontos gilt nicht.",
+              "connection_issue": "WhatsApp verbinden."
+            },
+            "booking_workflows": {
+              "rejected": "Die Meta-Ablehnung fuer dieses Konto pruefen. ValueOR markiert die Vorlage nicht als freigegeben.",
+              "pending": "ValueOR synchronisiert die Freigabe weiter automatisch. Buchungsnachrichten bleiben gesperrt, bis die erforderliche Vorlage freigegeben ist.",
+              "missing": "ValueOR stellt diese Vorlagen nach der WhatsApp-Autorisierung automatisch bereit.",
+              "connection_issue": "WhatsApp verbinden."
+            },
+            "reminder_language": {
+              "action_required": "Englisch, Arabisch oder Deutsch waehlen."
+            },
+            "company_timezone": {
+              "action_required": "Die Zeitzone der Terminerinnerung fuer dieses Unternehmen speichern."
+            },
+            "reminder_schedule": {
+              "action_required": "Mindestens ein Erinnerungsintervall speichern."
+            },
+            "dynamic_variables": {
+              "invalid": "Die erforderlichen Platzhalter {{variable_name}} behalten."
+            },
+            "worker_health": {
+              "disabled": "ValueOR muss den Erinnerungs-Worker aktivieren.",
+              "unhealthy": "Warten, bis der Worker einen Takt abgeschlossen hat, und diese Checkliste dann aktualisieren.",
+              "disconnected": "WhatsApp erneut verbinden."
+            },
+            "send_authorization": {
+              "action_required": "Der Unternehmensinhaber muss den produktiven Erinnerungsversand nach einem kontrollierten Test ausdruecklich freigeben. Der Versand bleibt bis zu dieser separaten Freigabe aus."
+            },
+            "test_message": {
+              "action_required": "Einen Testempfaenger eingeben, der kein Kundenkontakt ist, und danach den kontrollierten Test freigeben. Keine Kundennachrichten senden."
+            }
+          },
+          "testStep1": "Eine Telefonnummer eingeben, die nicht als Kundenkontakt gespeichert ist.",
+          "testStep2": "Bestaetigen, dass dies nur ein kontrollierter Test ist.",
+          "testStep3": "Freigeben druecken. ValueOR speichert den Empfaenger und sendet keine Nachricht.",
+          "testNeedInput": "Die Freigabe bleibt aus, bis eine Testnummer eingegeben und das Bestaetigungsfeld markiert ist."
         }
       }
     },
@@ -2264,6 +2437,11 @@
       "invalidPhone": "Enter a gültig mobile number mit its Land.",
       "message": "Nachricht",
       "sendContact": "Senden",
+      "productContact": "Zu diesem Produkt fragen",
+      "productInquiry": "Ich habe eine Frage zu: {{name}}",
+      "productDetailPrice": "Preis",
+      "productsLoading": "Produkte werden geladen…",
+      "productsError": "Produkte konnten nicht geladen werden. Bitte später erneut versuchen.",
       "contactSent": "Thanks. The team has Ihr Nachricht.",
       "chatTitle": "Chatten",
       "assistant": "An assistant can reply erste.",
@@ -10959,6 +11137,76 @@
         "date": "Datum",
         "branch": "Zweig"
       }
+    },
+    "reminders": {
+      "title": "Benachrichtigungen und Erinnerungen",
+      "subtitle": "Legen Sie fest, wie lange vor einem Termin der Kunde erinnert wird und welcher Kanal verwendet wird.",
+      "saved": "Erinnerungseinstellungen gespeichert",
+      "loadFailed": "Erinnerungseinstellungen konnten nicht geladen werden",
+      "saveFailed": "Speichern fehlgeschlagen",
+      "enabled": "Terminerinnerungen aktivieren",
+      "timezone": "Zeitzone",
+      "timezoneHint": "Terminerinnerungen verwenden die Zeitzone dieses Unternehmens. Die Kairo-Zeit ist Africa/Cairo, nicht UTC. Zeitstempel werden in UTC gespeichert und in der Unternehmenszeitzone angezeigt.",
+      "automatic": "Automatisch",
+      "manual": "Manuell",
+      "manualLock": "Eine manuell gewählte Zeitzone ist gespeichert. Die automatische Erkennung überschreibt sie nicht.",
+      "conflict": "Die Erkennungsquellen widersprechen sich. Browser: {{browser}}. Unternehmensstandort: {{location}}. Bestätigen Sie eine Quelle, bevor Sie die automatische Erkennung verwenden.",
+      "useBrowser": "Browser {{timezone}} verwenden",
+      "useLocation": "Standort {{timezone}} verwenden",
+      "detectionUnavailable": "Automatische Erkennung ist nicht verfügbar. Wählen Sie eine Zeitzone manuell.",
+      "detected": "{{timezone}} wurde aus {{source}} erkannt.",
+      "manualTimezone": "Manuelle Zeitzone",
+      "localTime": "Aktuelle Ortszeit",
+      "utcOffset": "UTC-Versatz",
+      "daylightSaving": "Sommerzeit",
+      "inEffect": "Aktiv",
+      "notInEffect": "Nicht aktiv",
+      "detectionSource": "Erkennungsquelle: {{source}}",
+      "lastDetection": "Letzte Erkennung {{time}}",
+      "useAutomatic": "Automatische Erkennung verwenden",
+      "confirmDetected": "Bestätigen Sie eine erkannte Zeitzone, bevor Sie zur automatischen Erkennung zurückkehren.",
+      "returnAutomatic": "Zur automatischen Erkennung zurückkehren",
+      "language": "Sprache",
+      "primaryChannel": "Primärer Kanal",
+      "fallbackChannel": "Ersatzkanal",
+      "originalChannel": "Ursprünglicher Buchungskanal",
+      "remindersBefore": "Erinnerungen vor dem Termin",
+      "minutes": "Minuten",
+      "hours": "Stunden",
+      "days": "Tage",
+      "addReminder": "Erinnerung hinzufügen",
+      "removeReminder": "Erinnerung entfernen",
+      "sendNotAuthorized": "Der produktive Erinnerungsversand ist nicht freigegeben. Eine Vorlagenfreigabe aktiviert den Versand nicht. Der Versand muss nach einem kontrollierten Test freigegeben werden.",
+      "cairoNote": "Die Kairo-Zeit ist Africa/Cairo, nicht UTC. UTC ist nur der gespeicherte Versatz. Die angezeigte Ortszeit ist die Kairo-Zeit.",
+      "quietStart": "Beginn der Ruhezeiten",
+      "quietEnd": "Ende der Ruhezeiten",
+      "templateEn": "Englische Vorlage",
+      "templateAr": "Arabische Vorlage",
+      "templateDe": "Deutsche Vorlage",
+      "languageHint": "Die Sendesprache verwendet die Kommunikationspräferenz des Kunden, wenn sie Englisch, Arabisch oder Deutsch ist. Andernfalls wird der Standard dieses Unternehmens verwendet. Die Dashboard-Sprache ändert die Erinnerungssprache nicht.",
+      "variables": "Variablen:",
+      "save": "Erinnerungseinstellungen speichern",
+      "notReady": "Terminerinnerungen koennen noch nicht aktiviert werden.",
+      "whatsappTemplateEn": "Englische WhatsApp-Vorlage",
+      "whatsappTemplateAr": "Arabische WhatsApp-Vorlage",
+      "whatsappTemplateDe": "Deutsche WhatsApp-Vorlage",
+      "testNoSend": "Die Freigabe einer Testnummer sendet keine WhatsApp-Nachricht und aktiviert keine Produktionserinnerungen. Nutzen Sie Test-Erinnerung senden erst nach Freigabe einer gueltigen Nicht-Kundennummer.",
+      "testStored": "Ein kontrollierter Test ist bereits fuer {{recipient}} freigegeben. Die Freigabe allein sendet keine Nachricht.",
+      "testStoredInvalid": "Die gespeicherte Testnummer ist keine gueltige internationale Mobilnummer. Geben Sie eine neue Nummer mit Laendervorwahl frei, bevor Sie eine Test-Erinnerung senden.",
+      "testAuthorized": "Kontrollierter Test fuer {{recipient}} freigegeben. Die Freigabe allein sendet keine Nachricht.",
+      "testSendTitle": "Test-Erinnerung senden",
+      "testSendHint": "Sendet eine kontrollierte WhatsApp-Terminerinnerung an die freigegebene Nicht-Kunden-Testnummer mit der genehmigten Meta-Vorlage. Produktionserinnerungen bleiben deaktiviert.",
+      "testSendDeliveryNote": "Die Meta-API-Annahme ist nicht dasselbe wie eine bestaetigte Zustellung. Der Zustellstatus kommt bei Verfuegbarkeit ueber WhatsApp-Status-Webhooks.",
+      "testSendButton": "Test-Erinnerung senden",
+      "testSendBusy": "Test-Erinnerung wird gesendet…",
+      "testSendNeedAuth": "Geben Sie zuerst eine gueltige internationale Nicht-Kunden-Mobilnummer frei.",
+      "testSendFailed": "Die kontrollierte Test-Erinnerung konnte nicht gesendet werden.",
+      "testSendRecipient": "Testempfaenger: {{recipient}}",
+      "testSendStatus": "Teststatus: {{status}}",
+      "testSendLanguage": "Vorlagensprache: {{language}}",
+      "testSendMessageId": "Anbieter-Nachrichten-ID: {{id}}",
+      "testSendDelivered": "Zustellung durch Meta-Status-Webhook bestaetigt.",
+      "testSendAcceptedOnly": "Meta hat die Nachricht angenommen. Warte auf Zustellbestaetigung."
     }
   },
   "billing": {

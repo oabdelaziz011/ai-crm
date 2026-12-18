@@ -1472,6 +1472,191 @@
             "lastSync": "Last sync",
             "error": "Error"
           }
+        },
+        "onboarding": {
+          "title": "WhatsApp setup checklist",
+          "subtitle": "ValueOR prepares the required templates for this company. Meta approval applies only to this company's WhatsApp Business Account.",
+          "loadFailed": "The WhatsApp setup checklist could not be loaded.",
+          "actionFailed": "The WhatsApp setup action could not be completed.",
+          "prepare": "Retry automatic provisioning",
+          "sync": "Refresh approval status",
+          "progress": "{{approved}} of {{total}} templates approved. {{pending}} pending. {{missing}} missing.",
+          "status": {
+            "ready": "Ready",
+            "pending_approval": "Pending approval",
+            "action_required": "Action required",
+            "connection_issue": "Connection issue",
+            "not_supported": "Not supported"
+          },
+          "checks": {
+            "whatsapp_connection": "WhatsApp connection verified",
+            "phone_number": "Phone number identified",
+            "provider_capabilities": "Provider capabilities verified",
+            "required_templates": "Required templates available",
+            "template_approval": "Template approval completed or pending",
+            "booking_workflows": "Booking confirmation workflows",
+            "reminder_language": "Reminder language configured",
+            "company_timezone": "Company timezone configured",
+            "customer_consent": "Customer consent rules configured",
+            "reminder_schedule": "Reminder schedule configured",
+            "dynamic_variables": "Dynamic variables valid",
+            "worker_health": "Worker and provider health",
+            "send_authorization": "Production reminder sending authorization",
+            "platform_send_gate": "Platform reminder send gate",
+            "test_message": "Controlled test authorization"
+          },
+          "testTitle": "Controlled test authorization",
+          "testHint": "This authorizes a test recipient only. It does not send a message, and it does not enable production reminders.",
+          "testRecipient": "Test mobile number",
+          "testCountryCode": "Country code",
+          "testRecipientHelp": "Enter a real mobile number with its country code. This is not an email address.",
+          "testRecipientPlaceholder": "1012345678",
+          "testRecipientInvalid": "Enter a valid mobile number with a country code.",
+          "testConfirm": "I confirm this is a test message and the recipient is not a customer contact.",
+          "testAuthorize": "Authorize controlled test",
+          "details": {
+            "whatsapp_connection": {
+              "ready": "WhatsApp connection is verified.",
+              "status": "WhatsApp connection status is {{state}}.",
+              "missing": "No WhatsApp connection is configured."
+            },
+            "phone_number": {
+              "ready": "Phone number {{phone}} is identified.",
+              "action_required": "The connected WhatsApp phone number has not been identified.",
+              "connection_issue": "No phone number is available until WhatsApp is connected."
+            },
+            "provider_capabilities": {
+              "evolution": "Evolution can send ValueOR reminder text after the number is paired. Meta template approval is not required for this provider.",
+              "meta": "Meta Cloud API can send approved templates for this company's WhatsApp Business Account.",
+              "not_supported": "Provider capabilities cannot be verified without a connection."
+            },
+            "required_templates": {
+              "evolution": "ValueOR reminder templates are available for Evolution rendering.",
+              "invalid": "{{error}}",
+              "meta": "Required templates are present on this company's WhatsApp Business Account.",
+              "mismatch": "{{name}} on this WhatsApp Business Account does not match the ValueOR master definition.",
+              "missing": "{{count}} required template(s) are missing from this company's WhatsApp Business Account.",
+              "connection_issue": "Templates cannot be prepared until WhatsApp is connected."
+            },
+            "template_approval": {
+              "evolution": "Evolution messages use the company templates and do not require Meta approval.",
+              "meta": "Meta confirmed approval for this company's appointment reminder templates.",
+              "rejected": "{{name}} was rejected by Meta for this WhatsApp Business Account.",
+              "pending": "{{name}} is waiting for Meta approval on this WhatsApp Business Account.",
+              "missing": "Appointment reminder templates are not approved for this company's WhatsApp Business Account.",
+              "connection_issue": "Template approval cannot be checked until WhatsApp is connected."
+            },
+            "booking_workflows": {
+              "evolution": "Evolution booking messages use the centralized ValueOR templates and do not require Meta approval.",
+              "meta": "Booking confirmation, reschedule, and cancellation templates are approved for this WhatsApp Business Account.",
+              "rejected": "{{name}} was rejected by Meta for this WhatsApp Business Account.",
+              "pending": "{{approved}} of {{total}} booking templates are approved. Meta approval is still pending.",
+              "missing": "Booking confirmation, reschedule, and cancellation templates are not approved for this WhatsApp Business Account.",
+              "connection_issue": "Booking templates cannot be provisioned until WhatsApp is connected."
+            },
+            "reminder_language": {
+              "ready": "Reminder language is set to {{language}}.",
+              "action_required": "Reminder language is not configured."
+            },
+            "company_timezone": {
+              "ready": "Company time zone is {{timezone}}.",
+              "action_required": "Company time zone has not been saved."
+            },
+            "customer_consent": {
+              "ready": "WhatsApp reminders require customer consent and a phone number. A phone number alone is never treated as consent."
+            },
+            "reminder_schedule": {
+              "ready": "Reminder schedule is saved.",
+              "action_required": "Reminder schedule has not been saved."
+            },
+            "dynamic_variables": {
+              "ready": "Reminder templates use only the supported dynamic variables.",
+              "invalid": "{{error}}"
+            },
+            "worker_health": {
+              "disabled": "The appointment reminder worker is disabled.",
+              "unhealthy": "The reminder worker is enabled, but no recent healthy scheduled tick has been recorded.",
+              "disconnected": "The reminder worker is ticking, but WhatsApp is not connected.",
+              "ready": "The reminder worker completed a recent scheduled tick and the WhatsApp provider is connected."
+            },
+            "send_authorization": {
+              "action_required": "Production reminder sending is not authorized. Template approval does not enable sending.",
+              "ready": "Production reminder sending is authorized for this company after a successful controlled test."
+            },
+            "platform_send_gate": {
+              "action_required": "The platform send gate is still closed. Company authorization alone cannot deliver WhatsApp reminders yet.",
+              "platform_gate_closed": "The platform send gate is still closed. Company authorization alone cannot deliver WhatsApp reminders yet.",
+              "ready": "The platform send gate is open for authorized companies."
+            },
+            "test_message": {
+              "ready": "A controlled reminder test succeeded for {{recipient}}.",
+              "authorized_not_sent": "A controlled test recipient is authorized for {{recipient}}, but no successful reminder test-send has been recorded yet.",
+              "action_required": "No owner-designated test recipient has been authorized. Opening this checklist does not send a message."
+            }
+          },
+          "actions": {
+            "whatsapp_connection": {
+              "status": "Reconnect WhatsApp and wait until the connection shows connected.",
+              "missing": "Connect Meta Cloud API or Evolution WhatsApp."
+            },
+            "phone_number": {
+              "action_required": "Finish WhatsApp pairing or Meta phone registration so the number appears.",
+              "connection_issue": "Connect WhatsApp."
+            },
+            "provider_capabilities": {
+              "not_supported": "Connect WhatsApp."
+            },
+            "required_templates": {
+              "invalid": "Restore the required template variables.",
+              "mismatch": "Do not edit the approved Meta template. Contact ValueOR if a replacement version is required.",
+              "missing": "ValueOR submits missing templates automatically for this WhatsApp Business Account. Reconnect WhatsApp if Meta authorization is missing.",
+              "connection_issue": "Connect WhatsApp."
+            },
+            "template_approval": {
+              "rejected": "Review the rejection in Meta WhatsApp Manager for this WhatsApp Business Account, then sync template status.",
+              "pending": "No action is required unless Meta asks for a change. ValueOR will sync the approval status.",
+              "missing": "Wait for Meta approval on this WhatsApp Business Account. Approval on another account does not apply.",
+              "connection_issue": "Connect WhatsApp."
+            },
+            "booking_workflows": {
+              "rejected": "Review the Meta rejection for this WhatsApp Business Account. ValueOR will not mark the template approved.",
+              "pending": "ValueOR continues syncing approval automatically. Booking messages stay blocked until the required template is approved.",
+              "missing": "ValueOR provisions these templates automatically after WhatsApp authorization.",
+              "connection_issue": "Connect WhatsApp."
+            },
+            "reminder_language": {
+              "action_required": "Choose English, Arabic, or German."
+            },
+            "company_timezone": {
+              "action_required": "Save the appointment reminder time zone for this company."
+            },
+            "reminder_schedule": {
+              "action_required": "Save at least one reminder interval."
+            },
+            "dynamic_variables": {
+              "invalid": "Keep the required {{variable_name}} placeholders."
+            },
+            "worker_health": {
+              "disabled": "ValueOR must enable the reminder worker process.",
+              "unhealthy": "Wait for the worker to complete a tick, then refresh this checklist.",
+              "disconnected": "Reconnect WhatsApp."
+            },
+            "send_authorization": {
+              "action_required": "Complete a successful controlled test-send for this company first. That authorizes production reminders for this tenant only."
+            },
+            "platform_send_gate": {
+              "action_required": "Set APPOINTMENT_REMINDER_ALLOW_SEND=true on the API host after controlled testing, then restart the API.",
+              "platform_gate_closed": "Set APPOINTMENT_REMINDER_ALLOW_SEND=true on the API host after controlled testing, then restart the API."
+            },
+            "test_message": {
+              "action_required": "Enter a test recipient that is not a customer contact, then authorize the controlled test. Do not send customer messages.",
+              "authorized_not_sent": "Use Send Test Reminder on Settings → Appointments → Notifications & Reminders. Do not enable production reminders until the test succeeds."
+            }
+          },
+          "testStep1": "Enter a phone number that is not saved as a customer contact.",
+          "testStep2": "Confirm that this is only a controlled test.",
+          "testStep3": "Press authorize. ValueOR stores the recipient and does not send a message.",
+          "testNeedInput": "The authorize button stays off until a test number is entered and the confirmation box is checked."
         }
       }
     },
@@ -2449,6 +2634,11 @@
       "invalidPhone": "Enter a valid mobile number with its country.",
       "message": "Message",
       "sendContact": "Send",
+      "productContact": "Ask about this product",
+      "productInquiry": "I would like to ask about: {{name}}",
+      "productDetailPrice": "Price",
+      "productsLoading": "Loading products…",
+      "productsError": "Products could not be loaded. Please try again later.",
       "contactSent": "Thanks. The team has your message.",
       "chatTitle": "Chat",
       "assistant": "An assistant can reply first.",
@@ -10581,7 +10771,8 @@
       "services": "Services",
       "availability": "Availability",
       "bookingRules": "Booking Rules",
-      "holidays": "Holidays"
+      "holidays": "Holidays",
+      "reminders": "Notifications & Reminders"
     },
     "datePicker": {
       "reasons": {
@@ -11149,6 +11340,76 @@
         "date": "Date",
         "branch": "Branch"
       }
+    },
+    "reminders": {
+      "title": "Notifications & Reminders",
+      "subtitle": "Choose how long before an appointment the customer is reminded, and which channel to use.",
+      "saved": "Reminder settings saved",
+      "loadFailed": "Failed to load reminder settings",
+      "saveFailed": "Save failed",
+      "enabled": "Enable appointment reminders",
+      "timezone": "Time zone",
+      "timezoneHint": "Appointment reminders use this company time zone. Cairo time is Africa/Cairo, not UTC. Timestamps are stored in UTC and displayed in the company time zone.",
+      "automatic": "Automatic",
+      "manual": "Manual",
+      "manualLock": "A manually selected time zone is saved. Automatic detection will not overwrite it.",
+      "conflict": "Detection sources disagree. Browser: {{browser}}. Company location: {{location}}. Confirm one before using automatic detection.",
+      "useBrowser": "Use browser {{timezone}}",
+      "useLocation": "Use location {{timezone}}",
+      "detectionUnavailable": "Automatic detection is unavailable. Select a time zone manually.",
+      "detected": "Detected {{timezone}} from {{source}}.",
+      "manualTimezone": "Manual time zone",
+      "localTime": "Current local time",
+      "utcOffset": "UTC offset",
+      "daylightSaving": "Daylight saving",
+      "inEffect": "In effect",
+      "notInEffect": "Not in effect",
+      "detectionSource": "Detection source: {{source}}",
+      "lastDetection": "Last detection {{time}}",
+      "useAutomatic": "Use automatic detection",
+      "confirmDetected": "Confirm a detected time zone before returning to automatic detection.",
+      "returnAutomatic": "Return to automatic detection",
+      "language": "Language",
+      "primaryChannel": "Primary channel",
+      "fallbackChannel": "Fallback channel",
+      "originalChannel": "Original booking channel",
+      "remindersBefore": "Reminders before the appointment",
+      "minutes": "minutes",
+      "hours": "hours",
+      "days": "days",
+      "addReminder": "Add reminder",
+      "removeReminder": "Remove reminder",
+      "sendNotAuthorized": "Production reminder sending is not authorized. Template approval does not enable sending. Sending must be authorized after a controlled test.",
+      "cairoNote": "Cairo time is Africa/Cairo, not UTC. UTC is only the stored offset. The local time shown is Cairo time.",
+      "quietStart": "Quiet hours start",
+      "quietEnd": "Quiet hours end",
+      "templateEn": "English template",
+      "templateAr": "Arabic template",
+      "templateDe": "German template",
+      "languageHint": "Send language uses the customer communication preference when it is English, Arabic, or German. Otherwise this company default is used. The dashboard language does not change the reminder language.",
+      "variables": "Variables:",
+      "save": "Save reminder settings",
+      "notReady": "Appointment reminders cannot be enabled yet.",
+      "whatsappTemplateEn": "English WhatsApp template",
+      "whatsappTemplateAr": "Arabic WhatsApp template",
+      "whatsappTemplateDe": "German WhatsApp template",
+      "testNoSend": "Authorizing a test recipient does not send a WhatsApp message and does not enable production reminders. Use Send Test Reminder only after a valid non-customer number is authorized.",
+      "testStored": "A controlled test is already authorized for {{recipient}}. Authorization alone does not send a message.",
+      "testStoredInvalid": "The stored test recipient is not a valid international mobile number. Authorize a new number with a country code before using Send Test Reminder.",
+      "testAuthorized": "Controlled test authorized for {{recipient}}. Authorization alone does not send a message.",
+      "testSendTitle": "Send Test Reminder",
+      "testSendHint": "Sends one controlled WhatsApp appointment reminder to the authorized non-customer test number using the approved Meta template. Production reminders stay disabled.",
+      "testSendDeliveryNote": "Meta API acceptance is not the same as confirmed delivery. Delivery status updates through WhatsApp status webhooks when available.",
+      "testSendButton": "Send Test Reminder",
+      "testSendBusy": "Sending test reminder…",
+      "testSendNeedAuth": "Authorize a valid non-customer international mobile number before sending a test reminder.",
+      "testSendFailed": "The controlled reminder test could not be sent.",
+      "testSendRecipient": "Test recipient: {{recipient}}",
+      "testSendStatus": "Test status: {{status}}",
+      "testSendLanguage": "Template language: {{language}}",
+      "testSendMessageId": "Provider message ID: {{id}}",
+      "testSendDelivered": "Delivery confirmed by Meta status webhook.",
+      "testSendAcceptedOnly": "Meta accepted the message. Waiting for delivery confirmation."
     }
   },
   "billing": {

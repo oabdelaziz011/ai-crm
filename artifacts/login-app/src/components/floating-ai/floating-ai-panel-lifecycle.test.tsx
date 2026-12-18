@@ -243,7 +243,14 @@ describe("floating assistant panel lifecycle", () => {
                   children: createElement(AuthActionsContext.Provider, {
                     value: {
                       signIn: async () => ({ error: null }),
-                      signUp: async () => ({ error: null, needsEmailConfirmation: false, session: null }),
+                      signUp: async () => ({
+                        error: null,
+                        needsEmailConfirmation: false,
+                        session: null,
+                        created: false,
+                        emailDelivery: "skipped",
+                        emailDeliveryReason: null,
+                      }),
                       signOut: async () => {},
                       refreshAuthContext: async () => {},
                       applyCompanyMembership: () => {},

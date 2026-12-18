@@ -130,7 +130,7 @@ export function conversationContactIsVerified(
   if (!corpus.trim()) return false;
   if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(corpus)) return true;
   const socialId = String(identity?.externalUserId ?? "").replace(/\D/g, "");
-  const phones = corpus.match(/(?:\+|00)?\d[\d\s\-()]{7,}\d/g) ?? [];
+  const phones: string[] = corpus.match(/(?:\+|00)?\d[\d\s\-()]{7,}\d/g) ?? [];
   return phones.some((phone) => {
     const digits = phone.replace(/\D/g, "");
     return digits.length >= 8 && digits !== socialId;

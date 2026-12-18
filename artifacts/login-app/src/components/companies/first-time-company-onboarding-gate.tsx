@@ -62,7 +62,6 @@ export function FirstTimeCompanyOnboardingGate({
   const [wizardOpen, setWizardOpen] = useState(false);
   const [readyUrl, setReadyUrl] = useState("");
   const [readySubdomain, setReadySubdomain] = useState("");
-  const [readyCompanyName, setReadyCompanyName] = useState("");
   const [pendingBusy, setPendingBusy] = useState(false);
   const [wizardPrefill, setWizardPrefill] = useState<Partial<CompanyOnboardingValues> | null>(
     null,
@@ -196,7 +195,6 @@ export function FirstTimeCompanyOnboardingGate({
                 }),
           });
           if (subdomain && loginOrigin) {
-            setReadyCompanyName(result.company?.name ?? pending.name);
             setReadySubdomain(subdomain);
             setReadyUrl(loginOrigin);
             return;
@@ -291,8 +289,7 @@ export function FirstTimeCompanyOnboardingGate({
     return (
       <div className="mx-auto flex min-h-screen max-w-lg items-center px-6">
         <CompanyWorkspaceReady
-          companyName={readyCompanyName}
-          subdomain={readySubdomain}
+          loginUrl={readyUrl}
           onContinue={() => {
             void navigateToCompanyWorkspace(readySubdomain);
           }}
@@ -343,7 +340,6 @@ export function FirstTimeCompanyOnboardingGate({
           const subdomain = company.subdomain?.trim() ?? "";
           const loginOrigin = registrationSuccessLoginUrl(company.subdomain) ?? "";
           if (subdomain && loginOrigin) {
-            setReadyCompanyName(company.name ?? "");
             setReadySubdomain(subdomain);
             setReadyUrl(loginOrigin);
           }

@@ -7,6 +7,7 @@ import type {
 import { createCommunicationPlatform } from "@/lib/communication/services/communication-platform-service";
 import { toPublishOutcome } from "@/lib/communication/events/domain-event-bridge";
 import { resolveWhatsAppOutboundPhone } from "@/lib/notifications/providers/whatsapp/services/whatsapp-outbound-phone";
+import { resolveWhatsAppNotificationLanguage } from "@/lib/notifications/providers/whatsapp/templates/whatsapp-template-registry";
 
 /** Publishes booking domain events to the communication platform with customer context. */
 export class SupabaseCommunicationBookingEventPublisher implements BookingEventPublisher {
@@ -36,6 +37,48 @@ export class SupabaseCommunicationBookingEventPublisher implements BookingEventP
       .select("name")
       .eq("id", booking.resource_id)
       .maybeSingle();
+
+    const { data: company } = await this.client
+      .from("companies")
+      .select("name")
+      .eq("id", booking.company_id)
+      .maybeSingle();
+
+    let location = String(resource?.name ?? "").trim();
+    if (booking.branch_id) {
+      const { data: branch } = await this.client
+        .from("branches")
+        .select("name, address_line1, address_line2")
+        .eq("id", booking.branch_id)
+        .maybeSingle();
+      const branchLocation = [branch?.address_line1, branch?.address_line2, branch?.name]
+        .filter((part) => typeof part === "string" && part.trim())
+        .join(", ");
+      if (branchLocation) location = branchLocation;
+    }
+
+    const { data: preferences } = await this.client
+      .from("customer_communication_preferences")
+      .select("language")
+      .eq("company_id", booking.company_id)
+      .eq("customer_id", booking.customer_id)
+      .maybeSingle();
+    const { data: whatsappSettings } = await this.client
+      .from("company_whatsapp_settings")
+      .select("default_language")
+      .eq("company_id", booking.company_id)
+      .maybeSingle();
+    const { data: reminderSettings } = await this.client
+      .from("appointment_reminder_settings")
+      .select("language")
+      .eq("company_id", booking.company_id)
+      .maybeSingle();
+    const language = resolveWhatsAppNotificationLanguage({
+      customerLanguage: typeof preferences?.language === "string" ? preferences.language : null,
+      companyLanguage:
+        (typeof whatsappSettings?.default_language === "string" && whatsappSettings.default_language) ||
+        (typeof reminderSettings?.language === "string" ? reminderSettings.language : null),
+    });
 
     // Always use the injected client (service role on webhooks). The browser
     // singleton would hit RLS and abort createBooking before workflow confirmation.
@@ -68,6 +111,10 @@ export class SupabaseCommunicationBookingEventPublisher implements BookingEventP
           customerPhone: outboundPhone,
           serviceName: service?.name ?? "",
           resourceName: resource?.name ?? "",
+          companyName: String(company?.name ?? "").trim(),
+          location,
+          bookingReference: String(booking.confirmation_number || booking.id),
+          language,
           metadata,
         },
       );

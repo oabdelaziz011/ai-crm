@@ -3,8 +3,11 @@
  * Run from artifacts/api-server: npx tsx --test src/services/public-web-chat/public-web-chat-rate-limit.live.test.ts
  */
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { after, before, describe, it } from "node:test";
-import pg from "pg";
+
+const require = createRequire(new URL("../../../../../lib/db/package.json", import.meta.url));
+const pg = require("pg") as typeof import("pg");
 
 const LOCAL_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const db = new pg.Client({ connectionString: LOCAL_DB_URL });

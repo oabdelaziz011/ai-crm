@@ -1,6 +1,6 @@
 import { Link, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
-import { MessageCircle, QrCode } from "lucide-react";
+import { Building2, LayoutDashboard, MessageCircle, QrCode } from "lucide-react";
 import { DashboardCard } from "@/components/dashboard/ui";
 import {
   resolveWhatsAppSettingsTab,
@@ -15,6 +15,16 @@ const TABS: {
   icon: typeof MessageCircle;
   titleKey: string;
 }[] = [
+  {
+    id: "overview",
+    icon: LayoutDashboard,
+    titleKey: "notifications.whatsapp.settings.tabs.overview",
+  },
+  {
+    id: "profile",
+    icon: Building2,
+    titleKey: "notifications.whatsapp.settings.tabs.profile",
+  },
   {
     id: "meta",
     icon: MessageCircle,

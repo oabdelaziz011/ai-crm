@@ -38,6 +38,7 @@ import { logOmniAuthBootstrapOnce } from "@/lib/omnichannel/debug/omni-session-p
 import { authBootstrapProfilesEqual } from "@/lib/auth/normalize-auth-bootstrap-profile";
 import { aiEmployeesTrace } from "@/lib/ai-employees/debug/ai-employees-trace";
 import { wbDebug } from "@/workflow-builder/debug/wb-runtime-debug";
+import { readFirstPartyAccessClaims } from "@/lib/auth/first-party-access-claims";
 
 export interface ProfileRecord {
   id: string;
@@ -131,6 +132,9 @@ export type AuthActionsContextValue = {
     error: AuthErrorLike | null;
     needsEmailConfirmation: boolean;
     session: Session | null;
+    created: boolean;
+    emailDelivery: string;
+    emailDeliveryReason: string | null;
   }>;
   signOut: () => Promise<void>;
   refreshAuthContext: () => Promise<void>;
@@ -243,7 +247,26 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
       });
       if (isStale()) return;
 
+      const sessionClaims = readFirstPartyAccessClaims(latestSessionRef.current?.access_token);
+      const sessionUser = latestSessionRef.current?.user as
+        | { companyId?: string | null; isSuperAdmin?: boolean }
+        | undefined;
+      const sessionCompanyId =
+        (typeof sessionUser?.companyId === "string" && sessionUser.companyId.trim()
+          ? sessionUser.companyId.trim()
+          : null) || sessionClaims.companyId;
+      const sessionIsSuperAdmin = sessionUser?.isSuperAdmin === true;
+
       setProfile((current) => {
+        const withSessionMembership = (profile: NonNullable<typeof nextProfile>) => {
+          const companyId = profile.company_id || current?.company_id || sessionCompanyId || null;
+          const isSuperAdmin = profile.is_super_admin === true || current?.is_super_admin === true || sessionIsSuperAdmin;
+          if (companyId === profile.company_id && isSuperAdmin === profile.is_super_admin) {
+            return profile;
+          }
+          return { ...profile, company_id: companyId, is_super_admin: isSuperAdmin };
+        };
+
         if (authBootstrapProfilesEqual(current, nextProfile)) {
           return current;
         }
@@ -252,10 +275,25 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
         if (current?.company_id && (!nextProfile || !nextProfile.company_id)) {
           appPerfAuthContextUpdate("user");
           if (!nextProfile) return current;
-          return { ...nextProfile, company_id: current.company_id };
+          return withSessionMembership({ ...nextProfile, company_id: current.company_id });
         }
         appPerfAuthContextUpdate("user");
-        return nextProfile;
+        if (!nextProfile) {
+          if (!current && (sessionCompanyId || sessionIsSuperAdmin)) {
+            return {
+              id: userId,
+              company_id: sessionCompanyId,
+              full_name: null,
+              is_super_admin: sessionIsSuperAdmin,
+              preferred_language: null,
+              preferred_theme: null,
+              timezone: null,
+              avatar_url: null,
+            };
+          }
+          return nextProfile;
+        }
+        return withSessionMembership(nextProfile);
       });
 
       if (isStale()) return;
@@ -508,10 +546,18 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
         setSession(data.session);
       }
 
+      const delivery = data as {
+        created?: boolean;
+        emailDelivery?: string;
+        emailDeliveryReason?: string | null;
+      } | null;
       return {
         error: error ? { message: error.message, code: error.code, status: error.status } : null,
         needsEmailConfirmation: Boolean(data.user && !data.session),
         session: data.session ?? null,
+        created: delivery?.created !== false,
+        emailDelivery: delivery?.emailDelivery ?? "not_attempted",
+        emailDeliveryReason: delivery?.emailDeliveryReason ?? null,
       };
     },
     [],
@@ -601,15 +647,21 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
     [session, isLoading],
   );
 
-  const userValue = useMemo<UserContextValue>(
-    () => ({
+  const userValue = useMemo<UserContextValue>(() => {
+    const sessionUser = session?.user as
+      | { companyId?: string | null; isSuperAdmin?: boolean }
+      | undefined;
+    const claims = readFirstPartyAccessClaims(session?.access_token);
+    return {
       profile,
       company,
       displayName,
-      isSuperAdmin: profile?.is_super_admin === true,
-    }),
-    [profile, company, displayName],
-  );
+      isSuperAdmin:
+        profile?.is_super_admin === true
+        || sessionUser?.isSuperAdmin === true
+        || claims.isSuperAdmin,
+    };
+  }, [profile, company, displayName, session?.user, session?.access_token]);
 
   const permissionsValue = useMemo<PermissionsContextValue>(
     () => ({

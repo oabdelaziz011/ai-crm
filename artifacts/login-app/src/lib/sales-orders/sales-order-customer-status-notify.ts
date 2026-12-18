@@ -12,7 +12,25 @@ import {
 } from "@/lib/notifications/providers/whatsapp/services/whatsapp-api-client";
 import { customerStatusToWhatsAppPurpose } from "@/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates";
 import type { SalesOrderStatus } from "./sales-order-types";
-import { buildCustomerOrderStatusMessageLocalized } from "./sales-order-whatsapp-copy";
+import {
+  buildCustomerOrderStatusMessageLocalized,
+  normalizeSalesOrderMessageLang,
+  resolveSalesOrderMessageLang,
+} from "./sales-order-whatsapp-copy";
+import { loadCustomerSpokenLanguage } from "./sales-order-conversation-language";
+import {
+  normalizeStatusNotifyAudience,
+  statusNotifyAllowsCustomer,
+} from "@/lib/sales-order-settings/company-order-settings";
+
+function customerTemplateName(name: string | null | undefined, language: string): string {
+  const trimmed = String(name ?? "").trim();
+  if (trimmed) return trimmed;
+  const lang = normalizeSalesOrderMessageLang(language);
+  if (lang === "ar") return "عميلنا";
+  if (lang === "de") return "Kunde";
+  return "there";
+}
 
 export type CustomerStatusNotifyOutcome =
   | "sent"
@@ -115,11 +133,12 @@ export async function notifyCustomerOrderStatusOnWhatsApp(input: {
     companyDefaultLanguage = null;
   }
 
-  const language =
-    input.language?.trim() ||
-    (existing?.preferred_language ? String(existing.preferred_language) : "") ||
-    companyDefaultLanguage ||
-    "en";
+  const spokenLanguage = await loadCustomerSpokenLanguage(input.client, input.conversationId);
+  const language = resolveSalesOrderMessageLang({
+    conversationLanguage: spokenLanguage,
+    preferredLanguage: existing?.preferred_language ? String(existing.preferred_language) : null,
+    companyDefaultLanguage,
+  });
 
   const messageText = buildCustomerOrderStatusMessage({
     orderNumber: input.orderNumber,
@@ -140,6 +159,36 @@ export async function notifyCustomerOrderStatusOnWhatsApp(input: {
       messageId: existing.customer_status_notify_message_id
         ? String(existing.customer_status_notify_message_id)
         : null,
+      messageText,
+      idempotencyKey,
+    };
+  }
+
+  let audience = normalizeStatusNotifyAudience(null);
+  try {
+    const { data: orderSettings } = await input.client
+      .from("company_order_settings")
+      .select("status_notify_audience")
+      .eq("company_id", input.companyId)
+      .maybeSingle();
+    audience = normalizeStatusNotifyAudience(orderSettings?.status_notify_audience);
+  } catch {
+    audience = "customer_and_delivery";
+  }
+  if (!statusNotifyAllowsCustomer(audience)) {
+    await recordCustomerStatusNotify(input.client, {
+      companyId: input.companyId,
+      orderId: input.orderId,
+      status: input.status,
+      idempotencyKey,
+      notifyStatus: "skipped",
+      error: "audience_excludes_customer",
+      messageId: null,
+    });
+    return {
+      outcome: "skipped",
+      reason: "audience_excludes_customer",
+      messageId: null,
       messageText,
       idempotencyKey,
     };
@@ -166,26 +215,10 @@ export async function notifyCustomerOrderStatusOnWhatsApp(input: {
   }
 
   const windowCheck = await resolveWhatsAppConversationWindow(input.client, input.conversationId);
-  if (!windowCheck.ok) {
-    await recordCustomerStatusNotify(input.client, {
-      companyId: input.companyId,
-      orderId: input.orderId,
-      status: input.status,
-      idempotencyKey,
-      notifyStatus: "skipped",
-      error: windowCheck.reason,
-      messageId: null,
-    });
-    return {
-      outcome: "skipped",
-      reason: windowCheck.reason,
-      messageId: null,
-      messageText,
-      idempotencyKey,
-    };
-  }
-
-  const sessionWindowOpen = isWithinMessagingResponseWindow(windowCheck.lastInboundAt);
+  // A missing conversation must not block an approved order-status template.
+  // Freeform text is used only while the customer session window is open.
+  const sessionWindowOpen =
+    windowCheck.ok && isWithinMessagingResponseWindow(windowCheck.lastInboundAt);
   const purpose = customerStatusToWhatsAppPurpose(String(input.status));
 
   if (input.dryRun) {
@@ -210,32 +243,57 @@ export async function notifyCustomerOrderStatusOnWhatsApp(input: {
 
   try {
     let result: unknown;
+    let deliveredAsTemplate = !sessionWindowOpen;
     if (sessionWindowOpen) {
-      result = await sendWhatsAppTextMessage(input.companyId, phone, messageText, {
-        sessionWindowOpen: true,
-      });
+      try {
+        result = await sendWhatsAppTextMessage(input.companyId, phone, messageText, {
+          sessionWindowOpen: true,
+        });
+      } catch (freeformError) {
+        if (!purpose) throw freeformError;
+        result = await sendWhatsAppPurposeMessage(
+          input.companyId,
+          phone,
+          purpose,
+          {
+            customerName: customerTemplateName(input.customerName, language),
+            orderNumber: input.orderNumber.trim(),
+          },
+          language,
+        );
+        deliveredAsTemplate = true;
+      }
     } else if (!purpose) {
+      const reason = windowCheck.ok
+        ? "messaging_window_closed_no_purpose_template"
+        : windowCheck.reason;
       await recordCustomerStatusNotify(input.client, {
         companyId: input.companyId,
         orderId: input.orderId,
         status: input.status,
         idempotencyKey,
         notifyStatus: "skipped",
-        error: "messaging_window_closed_no_purpose_template",
+        error: reason,
         messageId: null,
       });
       return {
         outcome: "skipped",
-        reason: "messaging_window_closed_no_purpose_template",
+        reason,
         messageId: null,
         messageText,
         idempotencyKey,
       };
     } else {
-      result = await sendWhatsAppPurposeMessage(input.companyId, phone, purpose, {
-        customerName: (input.customerName ?? "").trim() || "there",
-        orderNumber: input.orderNumber.trim(),
-      });
+      result = await sendWhatsAppPurposeMessage(
+        input.companyId,
+        phone,
+        purpose,
+        {
+          customerName: customerTemplateName(input.customerName, language),
+          orderNumber: input.orderNumber.trim(),
+        },
+        language,
+      );
     }
     const messageId =
       result && typeof result === "object" && "messageId" in result
@@ -252,7 +310,7 @@ export async function notifyCustomerOrderStatusOnWhatsApp(input: {
     });
     return {
       outcome: "sent",
-      reason: sessionWindowOpen ? "freeform_delivered" : "template_delivered",
+      reason: deliveredAsTemplate ? "template_delivered" : "freeform_delivered",
       messageId,
       messageText,
       idempotencyKey,

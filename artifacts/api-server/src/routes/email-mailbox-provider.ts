@@ -361,6 +361,8 @@ router.post(
       }
       await assertRouteCommercialFeature(companyId, "email_channel");
       await requireRequestCompanyPermission(req, companyId, EMAIL_CONNECTION_PERMISSION);
+      const { assertLocalExternalOutboundAllowed } = await import("../lib/local-outbound-guard.js");
+      assertLocalExternalOutboundAllowed("email/providers/test-connection");
 
       const platform = getWebhookPlatform();
 

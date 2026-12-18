@@ -1,5 +1,5 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { loadPlatformEnv } from "../../config/env.js";
+import { createServiceDataClient } from "../../platform/service-data-client.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { getSaasPaymentProviderRegistry } from "./provider-registry.js";
 import type { SaasProviderCode } from "./provider-types.js";
@@ -14,13 +14,7 @@ export type CreateSaasCheckoutRequest = {
 };
 
 function serviceClient(): SupabaseClient {
-  const env = loadPlatformEnv();
-  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
-    throw new HttpError(503, "Supabase service credentials unavailable.", "supabase_unavailable");
-  }
-  return createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function resolveProviderOverride(sessionProvider: string): string {

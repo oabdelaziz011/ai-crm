@@ -10,6 +10,7 @@ import {
   whatsappSecretInputMeta,
 } from "@/lib/notifications/providers/whatsapp/services/whatsapp-secret-input";
 import { parseCompanyWhatsAppTemplateBindings } from "@/lib/notifications/providers/whatsapp/services/whatsapp-template-bindings";
+import { resolveAuthenticatedApiBase } from "@/lib/api-server/normalize-api-base";
 
 function mapTokenStatus(value: unknown): WhatsAppTokenStatus {
   const status = String(value ?? "unknown");
@@ -219,6 +220,27 @@ export class WhatsAppSettingsRepository {
         });
       } catch {
         // Audit must not block a successful settings save.
+      }
+    }
+    // Manual Meta connect must create this company's templates immediately.
+    // Failure here must not undo a successful settings save; the sync worker retries.
+    if (saved.phoneNumberId && saved.businessAccountId && settings.enabled !== false) {
+      try {
+        const base = resolveAuthenticatedApiBase();
+        const session = await this.client.auth.getSession();
+        const token = session.data.session?.access_token;
+        if (base && token) {
+          await fetch(`${base}/whatsapp/onboarding/prepare`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ companyId }),
+          });
+        }
+      } catch {
+        // Template preparation is retried by the sync worker.
       }
     }
     return saved;

@@ -1,10 +1,10 @@
+import { createServiceDataClient, createUserDataClient } from "../platform/service-data-client.js";
 /**
  * POST /tickets/ai/resolution-message — Ticket Close & Notify AI draft only.
  * Never sends outbound; never closes tickets; never selects channel/recipient.
  * Reuses the same commercial/RBAC gates as Email AI Draft.
  */
 import { Router, type IRouter, type Request } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
 import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase-auth.js";
 import { HttpError } from "../middleware/error-handler.js";
@@ -28,31 +28,14 @@ router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new HttpError(503, "Supabase service credentials missing", "auth_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function getUserScopedClient(req: Request) {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const anon =
-    process.env.SUPABASE_ANON_KEY ??
-    process.env.SUPABASE_PUBLISHABLE_KEY ??
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const header = req.header("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
-  if (!url || !anon || !token) {
-    throw new HttpError(401, "Authentication required.", "unauthorized");
-  }
-  return createClient(url, anon, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
+  if (!token) throw new HttpError(401, "Authentication required.", "unauthorized");
+  return createUserDataClient(token);
 }
 
 function resolveEffectiveCompanyId(req: Request): string {

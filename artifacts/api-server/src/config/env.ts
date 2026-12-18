@@ -1,9 +1,11 @@
 const REQUIRED_IN_PRODUCTION = [
   "SESSION_SECRET",
-  "SUPABASE_URL",
-  "SUPABASE_SERVICE_ROLE_KEY",
+  "DATABASE_URL",
+  "FIRST_PARTY_AUTH_SECRET",
+  "VALUEOR_FILE_STORAGE_ROOT",
   "INTERNAL_API_KEY",
 ] as const;
+
 
 export type PlatformEnv = {
   nodeEnv: string;
@@ -20,6 +22,7 @@ export type PlatformEnv = {
 export function loadPlatformEnv(): PlatformEnv {
   const nodeEnv = process.env.NODE_ENV ?? "development";
   const missing = REQUIRED_IN_PRODUCTION.filter((key) => !process.env[key]?.trim());
+
   if (nodeEnv === "production" && missing.length > 0) {
     throw new Error(`Missing required production environment variables: ${missing.join(", ")}`);
   }

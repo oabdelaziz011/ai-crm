@@ -14,6 +14,14 @@ describe("resolveAvatarDisplayUrl", () => {
     assert.equal(resolveAvatarDisplayUrl(url), url);
   });
 
+  it("rewrites legacy supabase avatar urls onto the first-party storage origin", () => {
+    const resolved = resolveAvatarDisplayUrl(
+      "https://proj.supabase.co/storage/v1/object/public/avatars/user-1/photo.png",
+      (path) => `https://api.test/${path}`,
+    );
+    assert.equal(resolved, "https://api.test/avatars/user-1/photo.png");
+  });
+
   it("resolves storage paths via public url builder", () => {
     const resolved = resolveAvatarDisplayUrl("avatars/user-1/photo.png", (path) => {
       assert.equal(path, "avatars/user-1/photo.png");

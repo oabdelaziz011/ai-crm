@@ -1,5 +1,5 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { createSmsProvider } from "@login-app/lib/notifications/providers/sms/services/sms-provider";
 import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
 import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase-auth.js";
@@ -16,12 +16,7 @@ router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new Error("Supabase service credentials missing");
-  }
-  return createClient(url, key);
+  return createServiceDataClient();
 }
 
 async function loadDecryptedSmsSettings(companyId: string): Promise<SmsDecryptedSettings | null> {

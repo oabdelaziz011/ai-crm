@@ -1,6 +1,7 @@
 import type { Customer360AggregateDto } from "@workspace/application-layer";
 import type { OperationsCustomer360WorkspaceData } from "@workspace/universal-operations-engine";
 import type { OperationsRow } from "@workspace/universal-operations-engine";
+import { extractCustomerAvatarStoragePath } from "../customers/customer-avatar-path";
 
 const AI_ACTIONS: OperationsCustomer360WorkspaceData["aiActions"] = [
   { id: "aa_1", actionKey: "summarize", labelKey: "actions.summarize", description: "Generate a concise customer summary", requiresConfirmation: true },
@@ -14,6 +15,18 @@ const AI_ACTIONS: OperationsCustomer360WorkspaceData["aiActions"] = [
   { id: "aa_9", actionKey: "whatsapp", labelKey: "actions.generateWhatsapp", description: "Generate WhatsApp message draft", requiresConfirmation: true },
   { id: "aa_10", actionKey: "email", labelKey: "actions.generateEmail", description: "Generate email draft", requiresConfirmation: true },
 ];
+
+function rewriteCustomerPhotoUrl(avatarUrl: string | null | undefined): string | null {
+  const trimmed = avatarUrl?.trim();
+  if (!trimmed) return null;
+  const path = extractCustomerAvatarStoragePath(trimmed);
+  if (!path) return trimmed;
+  const api = String(import.meta.env?.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  return api
+    ? `${api}/api/storage/object/customer-avatars/${encoded}`
+    : `/api/storage/object/customer-avatars/${encoded}`;
+}
 
 function mapTimelineIcon(eventType: string): string {
   const normalized = eventType.toLowerCase();
@@ -103,7 +116,7 @@ export function mapCustomer360AggregateToWorkspace(
       paymentAmountCents: aggregate.invoices.items[0]?.amountCents ?? 0,
     },
     summary: {
-      photoUrl: aggregate.profile.avatarUrl ?? null,
+      photoUrl: rewriteCustomerPhotoUrl(aggregate.profile.avatarUrl),
       isVip: aggregate.summary.isVip,
       customerSince: aggregate.profile.customerSince,
       lastVisit: aggregate.summary.lastVisit ?? aggregate.profile.customerSince,

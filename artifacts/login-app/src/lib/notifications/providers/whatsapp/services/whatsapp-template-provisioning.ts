@@ -6,6 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   WHATSAPP_PURPOSE_TEMPLATE_SPECS,
+  purposeTemplateBody,
   type WhatsAppMessagePurpose,
 } from "@/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates";
 import {
@@ -177,7 +178,7 @@ export async function provisionCompanyWhatsAppTemplates(
         name: metaName,
         language: languageCode,
         category: spec.category,
-        bodyText: spec.body,
+        bodyText: purposeTemplateBody(purpose, languageCode),
         bodyExampleValues: examples,
         allowCategoryChange: true,
       });

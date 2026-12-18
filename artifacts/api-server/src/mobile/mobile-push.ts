@@ -1,9 +1,9 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 /**
  * Device push registration. The company id is the trusted tenant, never the body.
  * This module does not call Expo and does not send a notification.
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { loadPlatformEnv } from "../config/env.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const TOKEN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]+\]$/;
 const PLATFORMS = new Set(["ios", "android", "unknown"]);
@@ -192,13 +192,7 @@ export function applyPushRegistration(rows: PushDeviceRow[], input: {
 }
 
 export function pushRegistryClient(): SupabaseClient {
-  const env = loadPlatformEnv();
-  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
-    throw new Error("push_registry_unconfigured");
-  }
-  return createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function failed(error: { message: string } | null): void {

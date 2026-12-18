@@ -1,9 +1,6 @@
 /**
- * HTTP-level proof that Meta + Evolution inbound gates return
- * meta_not_active / evolution_not_active when active_provider = none.
- *
- * Uses the same evaluateWhatsAppInboundActiveProviderGate helper wired into webhooks.ts.
- * No DB writes / no provider-state changes — getActive is injected.
+ * HTTP-level proof that Meta + Evolution inbound gates allow independent
+ * connections. A disabled connection is ignored; the other provider is not required.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -11,60 +8,45 @@ import express from "express";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  evaluateWhatsAppInboundActiveProviderGate,
-  type WhatsAppInboundActiveProvider,
-} from "../services/whatsapp-provider-manager/whatsapp-inbound-active-provider-gate.js";
+import { evaluateWhatsAppInboundConnectionGate } from "../services/whatsapp-provider-manager/whatsapp-inbound-active-provider-gate.js";
 
 const COMPANY = "d0000010-0001-4001-8001-000000000002";
 const OTHER = "d0000010-0001-4001-8001-000000000003";
 
-function createInboundGateApp(getActive: (companyId: string) => Promise<WhatsAppInboundActiveProvider>) {
+function createInboundGateApp(
+  connections: Record<string, { meta?: string | null; evolution?: string | null }>,
+) {
   const app = express();
   app.use(express.json());
 
-  // Mirrors Meta inbound gate after company channel is resolved.
   app.post("/api/webhooks/whatsapp/:companyChannelId", async (req, res) => {
     const companyId = String(req.body?.companyId ?? "");
-    try {
-      const active = await getActive(companyId);
-      const gate = evaluateWhatsAppInboundActiveProviderGate({
-        channel: "meta",
-        activeProvider: active,
-      });
-      if (gate.action === "ignore") {
-        res.status(gate.httpStatus).json(gate.body);
-        return;
-      }
-      res.status(200).json({ ok: true, continued: true });
-    } catch (error) {
-      res.status(503).json({
-        error: "whatsapp_active_provider_resolution_failed",
-        message: error instanceof Error ? error.message : String(error),
-      });
+    const connectionId = connections[companyId]?.meta ?? null;
+    const gate = evaluateWhatsAppInboundConnectionGate({
+      channel: "meta",
+      connectionId,
+      connectionEnabled: Boolean(connectionId),
+    });
+    if (gate.action === "ignore") {
+      res.status(gate.httpStatus).json(gate.body);
+      return;
     }
+    res.status(200).json({ ok: true, continued: true, connectionId: gate.connectionId });
   });
 
-  // Mirrors Evolution message inbound gate (connection updates are a separate path).
   app.post("/api/webhooks/evolution-whatsapp/:companyId", async (req, res) => {
     const companyId = String(req.params.companyId ?? "");
-    try {
-      const active = await getActive(companyId);
-      const gate = evaluateWhatsAppInboundActiveProviderGate({
-        channel: "evolution",
-        activeProvider: active,
-      });
-      if (gate.action === "ignore") {
-        res.status(gate.httpStatus).json(gate.body);
-        return;
-      }
-      res.status(200).json({ ok: true, continued: true });
-    } catch (error) {
-      res.status(503).json({
-        error: "whatsapp_active_provider_resolution_failed",
-        message: error instanceof Error ? error.message : String(error),
-      });
+    const connectionId = connections[companyId]?.evolution ?? null;
+    const gate = evaluateWhatsAppInboundConnectionGate({
+      channel: "evolution",
+      connectionId,
+      connectionEnabled: Boolean(connectionId),
+    });
+    if (gate.action === "ignore") {
+      res.status(gate.httpStatus).json(gate.body);
+      return;
     }
+    res.status(200).json({ ok: true, continued: true, connectionId: gate.connectionId });
   });
 
   return app;
@@ -89,68 +71,75 @@ async function listen(app: express.Express): Promise<{
   };
 }
 
-describe("HTTP WhatsApp inbound active-provider gates", () => {
-  it("webhooks.ts wires evaluateWhatsAppInboundActiveProviderGate for Meta and Evolution", () => {
+describe("HTTP WhatsApp inbound connection gates", () => {
+  it("webhooks.ts wires evaluateWhatsAppInboundConnectionGate for Meta and Evolution", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const source = readFileSync(join(here, "webhooks.ts"), "utf8");
-    assert.match(source, /evaluateWhatsAppInboundActiveProviderGate/);
+    assert.match(source, /evaluateWhatsAppInboundConnectionGate/);
+    assert.match(source, /whatsappProvider: "meta_cloud"/);
+    assert.match(source, /whatsappConnectionId: metaConnectionId/);
     assert.match(source, /channel:\s*"meta"/);
     assert.match(source, /channel:\s*"evolution"/);
-    assert.match(source, /supabase_unavailable_for_active_provider_gate/);
+    assert.match(source, /createServiceDataClient\(\)/);
+    assert.match(source, /whatsapp_connection_resolution_failed/);
+    assert.doesNotMatch(source, /createClient\(/);
   });
 
-  it("Meta inbound returns meta_not_active when active_provider = none", async () => {
-    const app = createInboundGateApp(async () => "none");
+  it("allows Meta and Evolution inbound for the same company at the same time", async () => {
+    const app = createInboundGateApp({
+      [COMPANY]: { meta: "conn-meta", evolution: "conn-evo" },
+    });
     const { baseUrl, close } = await listen(app);
     try {
-      const res = await fetch(`${baseUrl}/api/webhooks/whatsapp/cc-demo`, {
+      const meta = await fetch(`${baseUrl}/api/webhooks/whatsapp/cc-demo`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ companyId: COMPANY }),
       });
-      assert.equal(res.status, 202);
-      const body = (await res.json()) as {
-        ok: boolean;
-        ignored: string;
-        activeProvider: string;
-      };
-      assert.equal(body.ok, true);
-      assert.equal(body.ignored, "meta_not_active");
-      assert.equal(body.activeProvider, "none");
-    } finally {
-      await close();
-    }
-  });
-
-  it("Evolution inbound returns evolution_not_active when active_provider = none", async () => {
-    const app = createInboundGateApp(async () => "none");
-    const { baseUrl, close } = await listen(app);
-    try {
-      const res = await fetch(`${baseUrl}/api/webhooks/evolution-whatsapp/${COMPANY}`, {
+      const evolution = await fetch(`${baseUrl}/api/webhooks/evolution-whatsapp/${COMPANY}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ event: "messages.upsert", data: {} }),
       });
-      assert.equal(res.status, 202);
-      const body = (await res.json()) as {
-        ok: boolean;
-        ignored: string;
-        activeProvider: string;
-      };
-      assert.equal(body.ok, true);
-      assert.equal(body.ignored, "evolution_not_active");
-      assert.equal(body.activeProvider, "none");
+      assert.equal(meta.status, 200);
+      assert.equal(evolution.status, 200);
+      assert.equal(((await meta.json()) as { connectionId: string }).connectionId, "conn-meta");
+      assert.equal(((await evolution.json()) as { connectionId: string }).connectionId, "conn-evo");
     } finally {
       await close();
     }
   });
 
-  it("preserves tenant isolation — OTHER company active does not unblock DEMO", async () => {
-    const activeByCompany: Record<string, WhatsAppInboundActiveProvider> = {
-      [COMPANY]: "none",
-      [OTHER]: "meta_cloud",
-    };
-    const app = createInboundGateApp(async (companyId) => activeByCompany[companyId] ?? "none");
+  it("ignores a disabled Evolution connection without blocking Meta", async () => {
+    const app = createInboundGateApp({
+      [COMPANY]: { meta: "conn-meta", evolution: null },
+    });
+    const { baseUrl, close } = await listen(app);
+    try {
+      const evolution = await fetch(`${baseUrl}/api/webhooks/evolution-whatsapp/${COMPANY}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event: "messages.upsert" }),
+      });
+      assert.equal(evolution.status, 202);
+      assert.equal(((await evolution.json()) as { ignored: string }).ignored, "evolution_connection_disabled");
+
+      const meta = await fetch(`${baseUrl}/api/webhooks/whatsapp/cc-demo`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ companyId: COMPANY }),
+      });
+      assert.equal(meta.status, 200);
+    } finally {
+      await close();
+    }
+  });
+
+  it("preserves tenant isolation — OTHER company connection does not unblock DEMO", async () => {
+    const app = createInboundGateApp({
+      [COMPANY]: { meta: null, evolution: null },
+      [OTHER]: { meta: "other-meta", evolution: "other-evo" },
+    });
     const { baseUrl, close } = await listen(app);
     try {
       const demoMeta = await fetch(`${baseUrl}/api/webhooks/whatsapp/cc-demo`, {
@@ -159,7 +148,7 @@ describe("HTTP WhatsApp inbound active-provider gates", () => {
         body: JSON.stringify({ companyId: COMPANY }),
       });
       assert.equal(demoMeta.status, 202);
-      assert.equal(((await demoMeta.json()) as { ignored: string }).ignored, "meta_not_active");
+      assert.equal(((await demoMeta.json()) as { ignored: string }).ignored, "meta_connection_disabled");
 
       const otherMeta = await fetch(`${baseUrl}/api/webhooks/whatsapp/cc-other`, {
         method: "POST",
@@ -167,7 +156,6 @@ describe("HTTP WhatsApp inbound active-provider gates", () => {
         body: JSON.stringify({ companyId: OTHER }),
       });
       assert.equal(otherMeta.status, 200);
-      assert.equal(((await otherMeta.json()) as { continued: boolean }).continued, true);
     } finally {
       await close();
     }

@@ -89,6 +89,7 @@ app.use(PUBLIC_WEB_CHAT_ROUTE_PREFIX, publicWebChatRouter);
 // Local product-gallery images for WhatsApp (Meta fetches via the developer tunnel).
 app.use(PUBLIC_COMPANY_BRANDING_ROUTE_PREFIX, publicCompanyBrandingRouter);
 
+app.use("/api/storage/object", express.raw({ type: () => true, limit: "32mb" }));
 applySharedBodyParsers(app);
 
 const sessionClient =

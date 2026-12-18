@@ -23,6 +23,13 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     htmlKey: "notifications.email.templates.appointmentUpdated.html",
     textKey: "notifications.email.templates.appointmentUpdated.text",
   },
+  appointment_reminder: {
+    key: "appointment_reminder",
+    notificationEvent: "appointment_reminder",
+    subjectKey: "notifications.email.templates.appointmentReminder.subject",
+    htmlKey: "notifications.email.templates.appointmentReminder.html",
+    textKey: "notifications.email.templates.appointmentReminder.text",
+  },
   appointment_cancelled: {
     key: "appointment_cancelled",
     notificationEvent: "appointment_cancelled",

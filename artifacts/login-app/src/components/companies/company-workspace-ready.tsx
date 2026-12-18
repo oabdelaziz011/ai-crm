@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
+import { copyRegistrationLoginUrl } from "@/lib/platform/registration-success-url";
 
 export function CompanyWorkspaceReady({
   loginUrl,
@@ -35,7 +36,7 @@ export function CompanyWorkspaceReady({
           type="button"
           variant="outline"
           onClick={() => {
-            void navigator.clipboard.writeText(loginUrl);
+            void copyRegistrationLoginUrl(loginUrl, navigator.clipboard);
           }}
         >
           {t("platformAdmin.copyLoginUrl", { defaultValue: "Copy login URL" })}

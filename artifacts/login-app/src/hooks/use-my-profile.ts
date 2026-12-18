@@ -10,48 +10,11 @@ import type { MyProfile, MyProfileUpdate } from "@/lib/types";
 
 export const MY_PROFILE_KEY = ["my-profile"] as const;
 
-const PROFILE_COLUMNS_FULL = `
-  id,
-  user_id,
-  company_id,
-  email,
-  full_name,
-  avatar_url,
-  job_title,
-  department,
-  department_id,
-  phone,
-  bio,
-  extension_number,
-  preferred_language,
-  preferred_theme,
-  timezone,
-  is_super_admin,
-  is_active,
-  created_at,
-  updated_at,
-  companies (
-    id,
-    name
-  )
-`;
+const PROFILE_COLUMNS_FULL =
+  "id,user_id,company_id,email,full_name,avatar_url,job_title,department,department_id,phone,bio,extension_number,preferred_language,preferred_theme,timezone,is_super_admin,is_active,created_at,updated_at,companies(id,name)";
 
-const PROFILE_COLUMNS_LEGACY = `
-  id,
-  user_id,
-  company_id,
-  email,
-  full_name,
-  avatar_url,
-  is_super_admin,
-  is_active,
-  created_at,
-  updated_at,
-  companies (
-    id,
-    name
-  )
-`;
+const PROFILE_COLUMNS_LEGACY =
+  "id,user_id,company_id,email,full_name,avatar_url,is_super_admin,is_active,created_at,updated_at,companies(id,name)";
 
 function isMissingColumnError(message: string | undefined): boolean {
   if (!message) {

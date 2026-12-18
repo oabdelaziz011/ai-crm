@@ -15,6 +15,7 @@ import { clearPasswordSetupIntent } from "@/lib/auth-redirect";
 import { AUTH_CONTROL_CLASS } from "@/lib/auth/auth-field-styles";
 import { waitForRecoverySession } from "@/lib/auth-session";
 import { supabase } from "@/lib/supabase";
+import { readFirstPartyRecoveryType } from "@/lib/contabo-client";
 
 type ResetPasswordFormValues = {
   password: string;
@@ -28,10 +29,11 @@ export default function ResetPassword() {
   const authErrorMessage = useAuthErrorMessage();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const invitationFlow = readFirstPartyRecoveryType() === "invitation";
 
   const schema = z.object({
-    password: z.string().min(6, t("auth.validation.passwordMin")),
-    confirmPassword: z.string().min(6, t("auth.validation.passwordMin")),
+    password: z.string().min(8, t("auth.validation.passwordMinNew")),
+    confirmPassword: z.string().min(8, t("auth.validation.passwordMinNew")),
   }).refine((values) => values.password === values.confirmPassword, {
     message: t("auth.resetPassword.passwordMismatch"),
     path: ["confirmPassword"],
@@ -83,19 +85,26 @@ export default function ResetPassword() {
     clearPasswordSetupIntent();
 
     toast({
-      title: t("auth.resetPassword.successTitle"),
-      description: t("auth.resetPassword.successDescription"),
+      title: invitationFlow ? t("auth.invitation.successTitle") : t("auth.resetPassword.successTitle"),
+      description: invitationFlow ? t("auth.invitation.successDescription") : t("auth.resetPassword.successDescription"),
     });
     setLocation("/login");
   };
 
   if (error) {
     return (
-      <AuthLayout title={t("auth.resetPassword.errorTitle")} subtitle={t("auth.resetPassword.errorSubtitle")}>
+      <AuthLayout
+        title={invitationFlow ? t("auth.invitation.errorTitle") : t("auth.resetPassword.errorTitle")}
+        subtitle={invitationFlow ? t("auth.invitation.errorSubtitle") : t("auth.resetPassword.errorSubtitle")}
+      >
         <p className="text-sm text-destructive text-center">{error}</p>
-        <Button asChild className="w-full mt-6">
-          <Link href="/forgot-password">{t("auth.resetPassword.requestNewLink")}</Link>
-        </Button>
+        {invitationFlow ? (
+          <p className="mt-6 text-sm text-center text-muted-foreground">{t("auth.invitation.requestNewInvite")}</p>
+        ) : (
+          <Button asChild className="w-full mt-6">
+            <Link href="/forgot-password">{t("auth.resetPassword.requestNewLink")}</Link>
+          </Button>
+        )}
       </AuthLayout>
     );
   }
@@ -109,7 +118,10 @@ export default function ResetPassword() {
   }
 
   return (
-    <AuthLayout title={t("auth.resetPassword.title")} subtitle={t("auth.resetPassword.subtitle")}>
+    <AuthLayout
+      title={invitationFlow ? t("auth.invitation.title") : t("auth.resetPassword.title")}
+      subtitle={invitationFlow ? t("auth.invitation.subtitle") : t("auth.resetPassword.subtitle")}
+    >
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           {form.formState.errors.root && (
@@ -136,7 +148,7 @@ export default function ResetPassword() {
             </FormItem>
           )} />
           <Button type="submit" className="w-full h-12" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : t("auth.resetPassword.submit")}
+            {form.formState.isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : invitationFlow ? t("auth.invitation.submit") : t("auth.resetPassword.submit")}
           </Button>
         </form>
       </Form>

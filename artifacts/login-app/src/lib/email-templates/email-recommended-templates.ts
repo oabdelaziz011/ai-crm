@@ -172,8 +172,117 @@ export const RECOMMENDED_EMAIL_TEMPLATES: readonly RecommendedEmailTemplate[] = 
   },
 ] as const;
 
+const ARABIC_RECOMMENDED_COPY: Record<string, { name: string; subject: string; body: string }> = {
+  welcome_customer: {
+    name: "ترحيب بالعميل",
+    subject: "مرحبًا بك في {{company.name}}",
+    body: "عزيزي {{customer.name}}،\n\nمرحبًا بك في {{company.name}}. يسعدنا مساعدتك.\n\nالخطوة التالية: رد على هذه الرسالة إذا احتجت إلى أي توضيح.\n\nمع التحية،\n{{company.name}}",
+  },
+  thank_you: {
+    name: "شكرًا لك",
+    subject: "شكرًا لك، {{customer.name}}",
+    body: "عزيزي {{customer.name}}،\n\nشكرًا لتواصلك مع {{company.name}}. نقدّر رسالتك.\n\nمع التحية،\n{{company.name}}",
+  },
+  request_more_info: {
+    name: "طلب معلومات إضافية",
+    subject: "نحتاج إلى معلومات إضافية",
+    body: "عزيزي {{customer.name}}،\n\nيرجى مشاركة مزيد من التفاصيل حتى نتمكن من متابعة طلبك.\n\nمع التحية،\n{{company.name}}",
+  },
+  follow_up: {
+    name: "متابعة",
+    subject: "متابعة طلبك",
+    body: "عزيزي {{customer.name}}،\n\nنتابع طلبك. أخبرنا إذا احتجت إلى أي مساعدة إضافية.\n\nمع التحية،\n{{company.name}}",
+  },
+  apology: {
+    name: "اعتذار",
+    subject: "اعتذار بخصوص طلبك",
+    body: "عزيزي {{customer.name}}،\n\nنعتذر عن الإزعاج. طلبك {{ticket.number}} قيد المتابعة.\n\nمع التحية،\n{{company.name}}",
+  },
+  ticket_created: {
+    name: "إنشاء تذكرة",
+    subject: "تم إنشاء التذكرة {{ticket.number}}",
+    body: "عزيزي {{customer.name}}،\n\nأنشأنا التذكرة {{ticket.number}} ({{ticket.subject}}). الحالة الحالية: {{ticket.status}}.\n\nمع التحية،\n{{company.name}}",
+  },
+  ticket_status_update: {
+    name: "تحديث حالة التذكرة",
+    subject: "تحديث بشأن {{ticket.number}}",
+    body: "عزيزي {{customer.name}}،\n\nالتذكرة {{ticket.number}} حاليًا {{ticket.status}} وبأولوية {{ticket.priority}}.\n\nمع التحية،\n{{company.name}}",
+  },
+  ticket_resolved: {
+    name: "حل التذكرة",
+    subject: "تم حل التذكرة {{ticket.number}}",
+    body: "عزيزي {{customer.name}}،\n\nتم وضع علامة تم الحل على التذكرة {{ticket.number}}. رد إذا احتجت إلى مساعدة إضافية.\n\nمع التحية،\n{{company.name}}",
+  },
+  ticket_closed: {
+    name: "إغلاق التذكرة",
+    subject: "تم إغلاق التذكرة {{ticket.number}}",
+    body: "عزيزي {{customer.name}}،\n\nالتذكرة {{ticket.number}} مغلقة الآن.\n\nمع التحية،\n{{company.name}}",
+  },
+  escalation: {
+    name: "تصعيد",
+    subject: "تصعيد التذكرة {{ticket.number}}",
+    body: "عزيزي {{customer.name}}،\n\nتم تصعيد التذكرة {{ticket.number}} ({{ticket.priority}}).\n\nمع التحية،\n{{company.name}}",
+  },
+  sla_delay: {
+    name: "تأخير اتفاقية الخدمة",
+    subject: "تحديث بشأن {{ticket.number}}",
+    body: "عزيزي {{customer.name}}،\n\nما زلنا نعمل على {{ticket.number}} وسنوافيك بالتحديث في أقرب وقت.\n\nمع التحية،\n{{company.name}}",
+  },
+  sales_introduction: {
+    name: "تعريف",
+    subject: "تعريف من {{company.name}}",
+    body: "عزيزي {{customer.name}}،\n\nشكرًا لاهتمامك بـ {{company.name}}.\n\nمع التحية،\n{{company.name}}",
+  },
+  product_inquiry: {
+    name: "استفسار منتج",
+    subject: "بخصوص استفسارك عن المنتج",
+    body: "عزيزي {{customer.name}}،\n\nشكرًا لاستفسارك عن المنتج. سنشارك التفاصيل التي تحتاجها.\n\nمع التحية،\n{{company.name}}",
+  },
+  sales_quotation: {
+    name: "عرض سعر",
+    subject: "متابعة عرض السعر",
+    body: "عزيزي {{customer.name}}،\n\nنتابع عرض السعر الذي شاركناه معك.\n\nمع التحية،\n{{company.name}}",
+  },
+  sales_proposal: {
+    name: "عرض تجاري",
+    subject: "متابعة عرضنا",
+    body: "عزيزي {{customer.name}}،\n\nنتابع العرض المقدم من {{company.name}}.\n\nمع التحية،\n{{company.name}}",
+  },
+  meeting_confirmation: {
+    name: "تأكيد اجتماع",
+    subject: "تأكيد الاجتماع",
+    body: "عزيزي {{customer.name}}،\n\nنؤكد اجتماعك مع {{company.name}}.\n\nمع التحية،\n{{company.name}}",
+  },
+  booking_confirmation: {
+    name: "تأكيد الحجز",
+    subject: "تم تأكيد الحجز {{booking.reference}}",
+    body: "عزيزي {{customer.name}}،\n\nتم تأكيد حجزك {{booking.reference}}.\n\nمع التحية،\n{{company.name}}",
+  },
+  booking_reminder: {
+    name: "تذكير بالحجز",
+    subject: "تذكير: الحجز {{booking.reference}}",
+    body: "عزيزي {{customer.name}}،\n\nهذا تذكير بالحجز {{booking.reference}}.\n\nمع التحية،\n{{company.name}}",
+  },
+  booking_rescheduled: {
+    name: "إعادة جدولة الحجز",
+    subject: "تمت إعادة جدولة الحجز {{booking.reference}}",
+    body: "عزيزي {{customer.name}}،\n\nتمت إعادة جدولة الحجز {{booking.reference}}.\n\nمع التحية،\n{{company.name}}",
+  },
+  booking_cancelled: {
+    name: "إلغاء الحجز",
+    subject: "تم إلغاء الحجز {{booking.reference}}",
+    body: "عزيزي {{customer.name}}،\n\nتم إلغاء الحجز {{booking.reference}}.\n\nمع التحية،\n{{company.name}}",
+  },
+};
+
 export function recommendedTemplatesForCategory(
   categoryId: Exclude<EmailTemplateCategoryId, "other">,
+  language?: string,
 ): RecommendedEmailTemplate[] {
-  return RECOMMENDED_EMAIL_TEMPLATES.filter((row) => row.categoryId === categoryId);
+  const arabic = String(language ?? "").toLowerCase().startsWith("ar");
+  return RECOMMENDED_EMAIL_TEMPLATES.filter((row) => row.categoryId === categoryId).map((row) => {
+    if (!arabic) return row;
+    const copy = ARABIC_RECOMMENDED_COPY[row.code];
+    return copy ? { ...row, ...copy } : row;
+  });
 }

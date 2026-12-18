@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   ensureEvolutionWhatsAppChannel,
+  findEnabledWhatsAppCompanyChannelId,
   isMetaOwnedWhatsAppChannelRow,
 } from "./ensure-evolution-whatsapp-channel.js";
 
@@ -117,5 +118,22 @@ describe("ensureEvolutionWhatsAppChannel Meta preservation", () => {
     assert.equal(inserts.length, 1);
     assert.equal(inserts[0]?.provider, "evolution_api");
     assert.equal(inserts[0]?.display_name, "WhatsApp (Evolution)");
+  });
+
+  it("does not return the Meta WhatsApp channel for Evolution status", async () => {
+    const client = {
+      from() {
+        return queryResult([
+          {
+            id: "meta-channel",
+            provider: "meta",
+            configuration: { credentialsSource: "company_whatsapp_settings" },
+            communication_channel: { key: "whatsapp" },
+          },
+        ]);
+      },
+    };
+    const channelId = await findEnabledWhatsAppCompanyChannelId(client as never, "company-a");
+    assert.equal(channelId, null);
   });
 });

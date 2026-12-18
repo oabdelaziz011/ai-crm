@@ -7,6 +7,7 @@ import NotFound from "@/pages/not-found";
 import { Route, Switch, Router as WouterRouter, Redirect, useLocation } from "wouter";
 import Login from "@/pages/login";
 import Register from "@/pages/register";
+import VerifyEmail from "@/pages/verify-email";
 import ForgotPassword from "@/pages/forgot-password";
 import AuthCallback from "@/pages/auth-callback";
 import ResetPassword from "@/pages/reset-password";
@@ -186,6 +187,7 @@ function Router() {
             return <Register />;
           }}
         />
+        <Route path="/verify-email" component={() => <TenantPublicHostGate><VerifyEmail /></TenantPublicHostGate>} />
         <Route path="/forgot-password" component={() => <TenantPublicHostGate><ForgotPassword /></TenantPublicHostGate>} />
         <Route path="/auth/callback" component={() => <TenantPublicHostGate><AuthCallback /></TenantPublicHostGate>} />
         <Route path="/reset-password" component={() => <TenantPublicHostGate><ResetPassword /></TenantPublicHostGate>} />

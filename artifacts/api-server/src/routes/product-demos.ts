@@ -1,8 +1,8 @@
+import { createServiceDataClient, createUserDataClient } from "../platform/service-data-client.js";
 /**
  * Product demo scheduling & bookings API (independent of clinic scheduling).
  */
 import { Router, type IRouter, type Request } from "express";
-import { createClient } from "@supabase/supabase-js";
 import {
   createProductDemoSchedulingServices,
   PRODUCT_DEMO_PERMISSIONS,
@@ -11,6 +11,7 @@ import {
   ProductDemoValidationError,
 } from "@workspace/product-demo-scheduling";
 import { requireSupabaseAuth } from "../middleware/supabase-auth.js";
+import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { HttpError } from "../middleware/error-handler.js";
 import {
   CompanyPermissionDeniedError,
@@ -24,34 +25,18 @@ import {
 } from "../services/sales-demo-crm-lifecycle.js";
 
 const router: IRouter = Router();
+router.use(confineToPathPrefixes("/product-demos"));
 router.use(requireSupabaseAuth);
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new HttpError(503, "Supabase service credentials missing", "auth_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function getUserScopedClient(req: Request) {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const anon =
-    process.env.SUPABASE_ANON_KEY ??
-    process.env.SUPABASE_PUBLISHABLE_KEY ??
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const header = req.header("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
-  if (!url || !anon || !token) {
-    throw new HttpError(401, "Authentication required.", "unauthorized");
-  }
-  return createClient(url, anon, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
+  if (!token) throw new HttpError(401, "Authentication required.", "unauthorized");
+  return createUserDataClient(token);
 }
 
 function mapError(error: unknown): never {

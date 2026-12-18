@@ -4,6 +4,10 @@ import {
   type EmailTemplateRenderContext,
 } from "./types";
 import { renderEmailTemplate } from "./email-template-renderer";
+import {
+  normalizeNotificationEmailLanguage,
+  wrapNotificationEmailHtml,
+} from "../notifications/providers/email/renderer/notification-email-presentation";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -97,7 +101,15 @@ export async function sendEmailTemplate(
       to: recipientEmail,
       subject: rendered.subject,
       text: rendered.body,
-      html: textToSafeEmailHtml(rendered.body),
+      html: wrapNotificationEmailHtml({
+        language: normalizeNotificationEmailLanguage(
+          typeof (context as { language?: string }).language === "string"
+            ? (context as { language?: string }).language
+            : "en",
+        ),
+        title: rendered.subject,
+        html: textToSafeEmailHtml(rendered.body),
+      }),
       templateId: template.id,
       templateCode: template.code,
     });

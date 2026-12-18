@@ -45,4 +45,10 @@ describe("oversized and invalid JSON bodies", () => {
     assert.equal(result.status, 400);
     assert.equal(result.body?.error, "invalid_json");
   });
+
+  it("returns 400 for a malformed request path", () => {
+    const result = invoke(new URIError("URI malformed"));
+    assert.equal(result.status, 400);
+    assert.equal(result.body?.error, "invalid_path");
+  });
 });

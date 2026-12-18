@@ -41,7 +41,7 @@ function createChainable(result: { data: unknown; error: null }) {
   self.single = async () => result;
   self.then = undefined;
   // Thenable for await client.from(...).update(...)
-  self[Symbol.toStringTag] = "Promise";
+  self.then = (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve);
   return Object.assign(
     Promise.resolve(result),
     self,

@@ -19,6 +19,7 @@ type StaticTitleRule = {
 const STATIC_TITLE_RULES: readonly StaticTitleRule[] = [
   { match: (path) => path === "/login", titleKey: "documentTitle.login" },
   { match: (path) => path === "/register", titleKey: "documentTitle.register" },
+  { match: (path) => path === "/verify-email", titleKey: "documentTitle.verifyEmail" },
   { match: (path) => path === "/forgot-password", titleKey: "documentTitle.forgotPassword" },
   { match: (path) => path === "/reset-password", titleKey: "documentTitle.resetPassword" },
   { match: (path) => path === "/auth/callback", titleKey: "documentTitle.authCallback" },

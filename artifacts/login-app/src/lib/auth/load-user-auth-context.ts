@@ -66,6 +66,7 @@ function isMissingRpcError(message: string | undefined): boolean {
 }
 
 function parseRpcPayload(raw: unknown): AuthBootstrapPayload {
+  // Shared parser also coerces JSON-string RPC bodies from the Contabo data plane.
   return parseRpcPayloadForTest(raw);
 }
 

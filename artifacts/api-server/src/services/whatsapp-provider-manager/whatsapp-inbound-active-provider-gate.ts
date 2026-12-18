@@ -1,7 +1,7 @@
 /**
- * Shared inbound active-provider decisions for Meta + Evolution webhooks.
- * Customer-message inbound is allowed only when the matching provider is active.
- * Connection/QR lifecycle updates for Evolution are handled separately by the route.
+ * Inbound WhatsApp gates.
+ * Independent connections may receive at the same time. A message is ignored
+ * only when that provider's company connection is missing or disabled.
  */
 
 export type WhatsAppInboundActiveProvider = "meta_cloud" | "evolution_api" | "none";
@@ -18,6 +18,19 @@ export type WhatsAppInboundActiveProviderGateResult =
       };
     };
 
+export type WhatsAppInboundConnectionGateResult =
+  | { action: "allow"; connectionId: string }
+  | {
+      action: "ignore";
+      httpStatus: 202;
+      body: {
+        ok: true;
+        ignored: "meta_connection_disabled" | "evolution_connection_disabled";
+        provider: "meta_cloud" | "evolution";
+      };
+    };
+
+/** @deprecated Exclusive active-provider gate. Kept for compatibility with older callers. */
 export function evaluateWhatsAppInboundActiveProviderGate(input: {
   channel: "meta" | "evolution";
   activeProvider: WhatsAppInboundActiveProvider;
@@ -47,6 +60,25 @@ export function evaluateWhatsAppInboundActiveProviderGate(input: {
       ok: true,
       ignored: "evolution_not_active",
       activeProvider: input.activeProvider,
+    },
+  };
+}
+
+export function evaluateWhatsAppInboundConnectionGate(input: {
+  channel: "meta" | "evolution";
+  connectionId: string | null;
+  connectionEnabled: boolean;
+}): WhatsAppInboundConnectionGateResult {
+  if (input.connectionId && input.connectionEnabled) {
+    return { action: "allow", connectionId: input.connectionId };
+  }
+  return {
+    action: "ignore",
+    httpStatus: 202,
+    body: {
+      ok: true,
+      ignored: input.channel === "meta" ? "meta_connection_disabled" : "evolution_connection_disabled",
+      provider: input.channel === "meta" ? "meta_cloud" : "evolution",
     },
   };
 }

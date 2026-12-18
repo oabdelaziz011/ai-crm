@@ -169,6 +169,7 @@ describe("Phase 5H webhook check_in / check_out wiring", () => {
         return {
           success: true,
           bookingId: "booking-a",
+          confirmationNumber: "BK-000123",
           checkedInAt: "2026-08-20T10:05:00.000Z",
           status: "checked_in",
         };
@@ -212,6 +213,7 @@ describe("Phase 5H webhook check_in / check_out wiring", () => {
     assert.equal(result.status, "succeeded");
     assert.equal(reached, true);
     assert.equal((result.output as { status?: string } | null)?.status, "checked_in");
+    assert.equal((result.output as { confirmationNumber?: string } | null)?.confirmationNumber, "BK-000123");
   });
 
   it("missing company product context fails closed", async () => {

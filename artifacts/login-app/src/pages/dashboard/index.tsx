@@ -8,6 +8,7 @@ import { CustomerProfileProvider } from "@/context/customer-profile-context";
 import { FirstTimeCompanyOnboardingGate } from "@/components/companies/first-time-company-onboarding-gate";
 import { CompanyAccessLockScreen } from "@/components/companies/company-access-lock-screen";
 import { resolveTenantCompanyAccessBlock } from "@/lib/companies/company-access-state";
+import { EmailVerificationBanner } from "@/components/auth/email-verification-banner";
 
 export default function DashboardApp() {
   usePreferredLanguageSync();
@@ -40,16 +41,24 @@ export default function DashboardApp() {
   }, [refreshAuthContext]);
 
   if (accessBlock) {
-    return <CompanyAccessLockScreen accessBlock={accessBlock} />;
+    return (
+      <>
+        <EmailVerificationBanner />
+        <CompanyAccessLockScreen accessBlock={accessBlock} />
+      </>
+    );
   }
 
   return (
-    <FirstTimeCompanyOnboardingGate>
-      <CustomerProfileProvider>
-        <DashboardLayout>
-          <DashboardOutlet />
-        </DashboardLayout>
-      </CustomerProfileProvider>
-    </FirstTimeCompanyOnboardingGate>
+    <>
+      <EmailVerificationBanner />
+      <FirstTimeCompanyOnboardingGate>
+        <CustomerProfileProvider>
+          <DashboardLayout>
+            <DashboardOutlet />
+          </DashboardLayout>
+        </CustomerProfileProvider>
+      </FirstTimeCompanyOnboardingGate>
+    </>
   );
 }

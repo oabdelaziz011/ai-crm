@@ -194,10 +194,14 @@ export function WhatsAppConnectionLifecyclePanel({
           {companyName || companyId}
         </p>
         {phone ? (
-          <p className="text-xs text-muted-foreground">phone_number_id: {phone}</p>
+          <p className="text-xs text-muted-foreground">
+            phone_number_id: <span dir="ltr">{phone}</span>
+          </p>
         ) : null}
         {businessAccountId ? (
-          <p className="text-xs text-muted-foreground">WABA: {businessAccountId}</p>
+          <p className="text-xs text-muted-foreground">
+            WABA: <span dir="ltr">{businessAccountId}</span>
+          </p>
         ) : null}
         <p className="text-xs text-muted-foreground">
           {t("notifications.whatsapp.settings.lifecycle.metaNote")}

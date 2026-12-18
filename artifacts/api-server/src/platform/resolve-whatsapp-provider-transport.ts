@@ -7,6 +7,8 @@ import {
   loadEvolutionSettings,
   WhatsAppActiveProviderResolutionError,
 } from "../services/evolution-whatsapp/evolution-whatsapp-service.js";
+import { resolveCompanyWhatsAppConnection } from "../services/whatsapp-connections/whatsapp-connection-service.js";
+import type { WhatsAppWorkflowKey } from "../services/whatsapp-connections/whatsapp-connection-routing.js";
 import {
   isEvolutionWhatsAppEnabled,
   resolveEvolutionApiBaseUrl,
@@ -42,6 +44,16 @@ export type ResolveWhatsAppProviderTransportDeps = {
     apiKey: string;
     instanceName: string;
   }) => WhatsAppTransport;
+  resolveOutboundConnection?: (
+    client: SupabaseClient,
+    companyId: string,
+    routing?: { connectionId?: string | null; workflowKey?: WhatsAppWorkflowKey | null },
+  ) => Promise<{ providerType: "meta_cloud" | "evolution"; id: string; phoneNumber: string | null }>;
+};
+
+export type WhatsAppTransportRouting = {
+  connectionId?: string | null;
+  workflowKey?: WhatsAppWorkflowKey | null;
 };
 
 const defaultDeps: ResolveWhatsAppProviderTransportDeps = {
@@ -52,35 +64,57 @@ const defaultDeps: ResolveWhatsAppProviderTransportDeps = {
   resolveEvolutionApiKey,
   createMetaTransport: () => new MetaWhatsAppTransport(),
   createEvolutionTransport: (opts) => new EvolutionWhatsAppTransport(opts),
+  resolveOutboundConnection: async (client, companyId, routing) => {
+    const connection = await resolveCompanyWhatsAppConnection(client, companyId, routing);
+    return {
+      providerType: connection.providerType,
+      id: connection.id,
+      phoneNumber: connection.phoneNumber,
+    };
+  },
 };
 
 /**
  * Pick Meta vs Evolution notification transport for a company.
- * One active provider per company. Never silently falls back to Meta when
- * Evolution is selected — that would risk dual/wrong-provider sends.
+ * Uses the explicit connection, workflow route, or default connection.
+ * Never silently falls back to another provider after a failure.
  */
 export async function resolveWhatsAppProviderTransport(
   client: SupabaseClient,
   companyId: string,
-  deps: ResolveWhatsAppProviderTransportDeps = defaultDeps,
+  deps: ResolveWhatsAppProviderTransportDeps | undefined = defaultDeps,
+  routing: WhatsAppTransportRouting = {},
 ): Promise<WhatsAppTransport> {
-  const createMeta = deps.createMetaTransport ?? (() => new MetaWhatsAppTransport());
+  const resolvedDeps = deps ?? defaultDeps;
+  const createMeta = resolvedDeps.createMetaTransport ?? (() => new MetaWhatsAppTransport());
   const createEvolution =
-    deps.createEvolutionTransport ?? ((opts) => new EvolutionWhatsAppTransport(opts));
+    resolvedDeps.createEvolutionTransport ?? ((opts) => new EvolutionWhatsAppTransport(opts));
 
   if (!String(companyId ?? "").trim()) {
     throw new WhatsAppActiveProviderResolutionError(
-      "companyId is required to resolve the active WhatsApp provider. Outbound was not dispatched.",
+      "companyId is required to resolve the WhatsApp connection. Outbound was not dispatched.",
     );
   }
 
-  // Active provider from DB is authoritative. Feature flag only gates Evolution usability.
-  const featureEnabled = deps.isEvolutionWhatsAppEnabled();
-  const active = await deps.getActiveWhatsAppProvider(client, companyId);
+  const featureEnabled = resolvedDeps.isEvolutionWhatsAppEnabled();
+  let active: "meta_cloud" | "evolution_api" | "none";
+  if (resolvedDeps.resolveOutboundConnection) {
+    try {
+      const connection = await resolvedDeps.resolveOutboundConnection(client, companyId, routing);
+      active = connection.providerType === "evolution" ? "evolution_api" : "meta_cloud";
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new WhatsAppActiveProviderResolutionError(
+        `${detail} Outbound was not dispatched.`,
+      );
+    }
+  } else {
+    active = await resolvedDeps.getActiveWhatsAppProvider(client, companyId);
+  }
 
   if (active === "none") {
     throw new WhatsAppActiveProviderResolutionError(
-      "No active WhatsApp provider is selected for this company. Activate Evolution or Meta before sending. Message was not dispatched.",
+      "No enabled WhatsApp connection is configured for this company. Message was not dispatched.",
     );
   }
 
@@ -96,7 +130,7 @@ export async function resolveWhatsAppProviderTransport(
 
   let settings;
   try {
-    settings = await deps.loadEvolutionSettings(client, companyId);
+    settings = await resolvedDeps.loadEvolutionSettings(client, companyId);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new EvolutionWhatsAppActiveProviderError(
@@ -104,7 +138,7 @@ export async function resolveWhatsAppProviderTransport(
     );
   }
 
-  const apiKey = deps.resolveEvolutionApiKey();
+  const apiKey = resolvedDeps.resolveEvolutionApiKey();
   if (!settings.instanceName || !apiKey) {
     throw new EvolutionWhatsAppActiveProviderError(
       "WhatsApp active provider is Evolution API, but the Evolution instance or API key is missing. Complete QR pairing or switch the active provider to Meta Cloud. Message was not sent via Meta.",
@@ -112,7 +146,7 @@ export async function resolveWhatsAppProviderTransport(
   }
 
   return createEvolution({
-    baseUrl: deps.resolveEvolutionApiBaseUrl(),
+    baseUrl: resolvedDeps.resolveEvolutionApiBaseUrl(),
     apiKey,
     instanceName: settings.instanceName,
   });

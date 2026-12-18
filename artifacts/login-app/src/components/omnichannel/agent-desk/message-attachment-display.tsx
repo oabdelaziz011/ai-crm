@@ -36,6 +36,7 @@ const ResolvedAttachmentItem = memo(function ResolvedAttachmentItem({
   onFullscreen: (url: string) => void;
 }) {
   const { url, loading } = useResolvedAttachmentDisplayUrl(attachment, conversationId);
+  const [imageFailed, setImageFailed] = useState(false);
 
   if (isImageAttachment(attachment)) {
     if (loading) {
@@ -45,7 +46,14 @@ const ResolvedAttachmentItem = memo(function ResolvedAttachmentItem({
         </div>
       );
     }
-    if (!url) return null;
+    if (!url || imageFailed) {
+      return (
+        <div className="flex items-center gap-2 rounded-xl bg-[var(--ad-surface-2)] px-3 py-2 text-xs text-[var(--ad-text-muted)] ring-1 ring-[var(--ad-border-subtle)]">
+          <FileText className="size-4" aria-hidden />
+          <span className="truncate" dir="auto">{attachment.name ?? attachment.type}</span>
+        </div>
+      );
+    }
     return (
       <div className="overflow-hidden rounded-xl ring-1 ring-[var(--ad-border-subtle)]">
         <button
@@ -58,6 +66,7 @@ const ResolvedAttachmentItem = memo(function ResolvedAttachmentItem({
             src={url}
             alt={attachment.name ?? "attachment"}
             className="max-h-56 w-full object-cover"
+            onError={() => setImageFailed(true)}
           />
           <span className="absolute end-2 top-2 rounded-full bg-foreground/50 p-1 text-background opacity-0 transition-opacity group-hover:opacity-100">
             <Expand className="size-3.5" />

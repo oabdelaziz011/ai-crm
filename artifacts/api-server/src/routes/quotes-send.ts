@@ -1,3 +1,4 @@
+import { createServiceDataClient, createUserDataClient } from "../platform/service-data-client.js";
 /**
  * POST /quotes/send-options — which platform channels can send this quote (and why not).
  * POST /quotes/send         — send the quote via Email Workspace or WhatsApp Cloud.
@@ -7,7 +8,6 @@
  * plumbing reuses the existing ChannelDispatcher (no new provider).
  */
 import { Router, type IRouter, type Request, type Response } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
 import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase-auth.js";
 import { HttpError } from "../middleware/error-handler.js";
@@ -35,24 +35,11 @@ import {
 
 const router: IRouter = Router();
 
-function supabaseUrl(): string {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  if (!url) throw new HttpError(503, "Supabase credentials missing", "auth_unavailable");
-  return url;
-}
-
 function getUserScopedClient(req: Request) {
-  const anon =
-    process.env.SUPABASE_ANON_KEY ??
-    process.env.SUPABASE_PUBLISHABLE_KEY ??
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const header = req.header("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
-  if (!anon || !token) throw new HttpError(401, "Authentication required.", "unauthorized");
-  return createClient(supabaseUrl(), anon, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
+  if (!token) throw new HttpError(401, "Authentication required.", "unauthorized");
+  return createUserDataClient(token);
 }
 
 function resolveEffectiveCompanyId(req: Request): string {

@@ -1,5 +1,5 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { createPlatformAIProviderServices } from "@workspace/platform-ai-provider";
 import { createAIProviderServices } from "@workspace/ai-provider-layer";
 import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
@@ -21,14 +21,7 @@ router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new HttpError(503, "Supabase service credentials missing", "auth_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function readString(value: unknown, fallback = ""): string {

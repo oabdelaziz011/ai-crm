@@ -45,6 +45,7 @@ export const REMINDER_OFFSETS = [
   "follow_up",
   "birthday",
   "recurring",
+  "custom",
 ] as const;
 export type ReminderOffset = (typeof REMINDER_OFFSETS)[number];
 

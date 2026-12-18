@@ -17,6 +17,7 @@ import {
   type PartialCancelItemInput,
 } from "@/lib/sales-orders/sales-orders-query";
 import { notifyCustomerOrderStatusOnWhatsApp } from "@/lib/sales-orders/sales-order-customer-status-notify";
+import i18n from "@/i18n";
 import { buildPartialCancelCustomerMessageLocalized } from "@/lib/sales-orders/sales-order-whatsapp-copy";
 import { sendWhatsAppPurposeMessage, sendWhatsAppTextMessage } from "@/lib/notifications/providers/whatsapp/services/whatsapp-api-client";
 import type { SalesOrdersListFilters } from "@/lib/sales-orders/sales-order-types";
@@ -153,6 +154,19 @@ async function dispatchWorkerWhatsApp(input: {
   dryRun?: boolean;
   dryRunFail?: boolean;
 }) {
+  try {
+    const { data: orderSettings } = await supabase
+      .from("company_order_settings")
+      .select("status_notify_audience")
+      .eq("company_id", input.companyId)
+      .maybeSingle();
+    if (orderSettings?.status_notify_audience === "customer") {
+      return { notifyOk: true as const, notifyError: null, messageId: null };
+    }
+  } catch {
+    // Missing settings keep the current both-recipient behavior.
+  }
+
   if (input.dryRun) {
     if (input.dryRunFail) {
       await recordDeliveryNotifyResult(supabase, {
@@ -241,6 +255,7 @@ async function dispatchWorkerWhatsApp(input: {
             ? `${detail.totalAmount} ${detail.currency}`
             : input.notifyMessage.slice(0, 60),
         },
+        detail?.preferredLanguage || undefined,
       );
       messageId =
         result && typeof result === "object" && "messageId" in result
@@ -318,7 +333,7 @@ export function useSalesOrderApprovalActions(companyId: string | null) {
       dryRunNotify?: boolean;
     }) => {
       if (!companyId) throw new Error("Company required");
-      const result = await approveSalesOrder(supabase, { companyId, ...input });
+      const result = await approveSalesOrder(supabase, { companyId, ...input, language: i18n.language });
       const customerNotify = await dispatchCustomerStatusWhatsApp({
         companyId,
         orderId: input.orderId,
@@ -390,6 +405,7 @@ export function useSalesOrderApprovalActions(companyId: string | null) {
         mode: "manual",
         reassign: input.reassign === true,
         reassignmentReason: input.reassignmentReason,
+        language: i18n.language,
       });
       const notify = await dispatchWorkerWhatsApp({
         companyId,
@@ -454,6 +470,7 @@ export function useSalesOrderApprovalActions(companyId: string | null) {
         companyId,
         orderId: input.orderId,
         userId: input.userId,
+        language: i18n.language,
       });
       if (prepared.skipped) {
         return { skipped: true as const, reason: prepared.reason ?? null };
@@ -509,6 +526,7 @@ export function useSalesOrderApprovalActions(companyId: string | null) {
               orderNumber: detail?.orderNumber ?? input.orderId,
               customerName: detail?.customerName ?? "customer",
             },
+            detail?.preferredLanguage || undefined,
           );
           const messageId =
             wa && typeof wa === "object" && "messageId" in wa

@@ -188,6 +188,49 @@ export const WHATSAPP_PURPOSE_TEMPLATE_SPECS: Record<
   },
 };
 
+const LOCALIZED_PURPOSE_BODIES: Record<string, Partial<Record<"ar" | "de", string>>> = {
+  delivery_worker_dispatch: {
+    ar: "مهمة توصيل جديدة للطلب {{1}}. العميل {{2}}. العنوان {{3}}. هاتف العميل {{4}}. الإجمالي {{5}}. يرجى التواصل مع العميل قبل الوصول والتسليم.",
+    de: "Neuer Lieferauftrag {{1}}. Kunde {{2}}. Adresse {{3}}. Telefon {{4}}. Gesamt {{5}}. Bitte den Kunden vor der Ankunft kontaktieren.",
+  },
+  delivery_worker_cancellation: {
+    ar: "تم إلغاء توصيل الطلب {{1}}. العميل {{2}}. لا تقم بالتوصيل.",
+    de: "Lieferung für Bestellung {{1}} storniert. Kunde {{2}}. Bitte nicht zustellen.",
+  },
+  customer_order_status_pending_approval: {
+    ar: "مرحباً {{1}}، استلمنا طلبك رقم {{2}}. الطلب بانتظار الموافقة، وسنبلغك فور تأكيده.",
+    de: "Hallo {{1}}, wir haben Bestellung {{2}} erhalten. Sie wartet auf Freigabe. Wir informieren Sie nach der Bestätigung.",
+  },
+  customer_order_status_confirmed: {
+    ar: "مرحباً {{1}}، تم تأكيد طلبك رقم {{2}}. بدأنا تجهيزه للتوصيل وسنرسل لك التحديثات التالية.",
+    de: "Hallo {{1}}, Bestellung {{2}} ist bestätigt. Wir bereiten die Lieferung vor und senden weitere Updates.",
+  },
+  customer_order_status_processing: {
+    ar: "مرحباً {{1}}، طلبك رقم {{2}} تم استلامه وجاري تجهيزه الآن. سنبلغك عند خروجه للتوصيل.",
+    de: "Hallo {{1}}, Bestellung {{2}} ist eingegangen und wird jetzt vorbereitet. Wir melden uns, sobald sie unterwegs ist.",
+  },
+  customer_order_status_out_for_delivery: {
+    ar: "مرحباً {{1}}، طلبك رقم {{2}} خرج للتوصيل الآن. سيصلك مندوب التوصيل على العنوان المسجل.",
+    de: "Hallo {{1}}, Bestellung {{2}} ist jetzt unterwegs. Der Fahrer kommt zur hinterlegten Adresse.",
+  },
+  customer_order_status_delivered: {
+    ar: "مرحباً {{1}}، تم تسليم طلبك رقم {{2}}. شكراً لتعاملك معنا.",
+    de: "Hallo {{1}}, Bestellung {{2}} wurde zugestellt. Vielen Dank für Ihre Bestellung.",
+  },
+  customer_order_status_cancelled: {
+    ar: "مرحباً {{1}}، تم إلغاء طلبك رقم {{2}}. إذا كان لديك سؤال يمكنك الرد على هذه الرسالة.",
+    de: "Hallo {{1}}, Bestellung {{2}} wurde storniert. Bei Fragen antworten Sie einfach hier.",
+  },
+};
+
+export function purposeTemplateBody(purpose: WhatsAppMessagePurpose, languageCode?: string | null): string {
+  const spec = WHATSAPP_PURPOSE_TEMPLATE_SPECS[purpose];
+  const lang = String(languageCode ?? spec.language).trim().toLowerCase();
+  if (lang.startsWith("ar")) return LOCALIZED_PURPOSE_BODIES[purpose]?.ar ?? spec.body;
+  if (lang.startsWith("de")) return LOCALIZED_PURPOSE_BODIES[purpose]?.de ?? spec.body;
+  return spec.body;
+}
+
 export function customerStatusToWhatsAppPurpose(
   status: string,
 ): WhatsAppMessagePurpose | null {

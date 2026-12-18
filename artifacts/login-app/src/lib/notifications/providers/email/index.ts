@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { supabase } from "@/lib/supabase";
 import { createEmailProvider } from "@/lib/notifications/providers/email/services/email-provider";
 import { EmailRenderer } from "@/lib/notifications/providers/email/renderer/email-renderer";
@@ -14,10 +15,7 @@ export type EmailProviderServices = {
   deliveryLog: EmailDeliveryLogRepository;
 };
 
-const defaultRenderer = new EmailRenderer((key, params) => {
-  const template = key.split(".").pop() ?? key;
-  return `${template} ${Object.values(params).join(" ")}`.trim();
-});
+const defaultRenderer = EmailRenderer.fromI18next(i18n);
 
 export function createEmailProviderServices(
   client: SupabaseClient = supabase,

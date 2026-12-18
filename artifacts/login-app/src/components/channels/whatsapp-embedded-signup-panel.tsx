@@ -304,10 +304,7 @@ export function WhatsAppEmbeddedSignupPanel({
             }
             toast({
               title: t("notifications.whatsapp.settings.embeddedSignup.cancelled"),
-              description: t("notifications.whatsapp.settings.embeddedSignup.popupClosedHint", {
-                defaultValue:
-                  "Meta login window closed before authorization finished (common after 2FA in some browsers). Complete Facebook 2FA in Chrome first, then click Connect again and keep the Meta window open until it finishes.",
-              }),
+              description: t("notifications.whatsapp.settings.embeddedSignup.popupClosedHint"),
               variant: "destructive",
             });
             return;
@@ -348,13 +345,7 @@ export function WhatsAppEmbeddedSignupPanel({
           } else {
             toast({
               title: t("notifications.whatsapp.settings.embeddedSignup.connectionTestPending"),
-              description: t(
-                "notifications.whatsapp.settings.embeddedSignup.connectionVerifyIncompleteHint",
-                {
-                  defaultValue:
-                    "Meta returned assets and credentials were saved for this company, but ValueOR has not fully verified the connection yet (webhook subscribe and/or Graph phone probe). Run Connection test and confirm webhook status before treating WhatsApp as connected.",
-                },
-              ),
+              description: t("notifications.whatsapp.settings.embeddedSignup.connectionVerifyIncompleteHint"),
               variant: "destructive",
             });
           }

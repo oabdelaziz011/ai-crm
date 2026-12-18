@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, MessageCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useSearch } from "wouter";
+import { Link, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,7 @@ import {
 } from "@/hooks/notifications/use-whatsapp-health";
 import { isWhatsAppApiConfigured } from "@/lib/notifications/providers/whatsapp/services/whatsapp-api-client";
 import { resolveWhatsAppSettingsAuthError } from "@/lib/notifications/providers/whatsapp/services/whatsapp-delivery-log-repository";
+import { describeWhatsAppTokenAction } from "@/lib/notifications/providers/whatsapp/services/whatsapp-token-action";
 import type { WhatsAppSettingsDraft } from "@/lib/notifications/providers/whatsapp/services/whatsapp-settings-repository";
 import type {
   WhatsAppProviderKind,
@@ -48,20 +49,25 @@ import { WebhookVerifyTokenField } from "@/components/channels/webhook-verify-to
 import { generateWhatsAppVerifyToken } from "@workspace/channel-registry";
 import { WhatsAppConnectionLifecyclePanel } from "@/components/channels/whatsapp-connection-lifecycle-panel";
 import { WhatsAppBusinessProfilePanel } from "@/components/channels/whatsapp-business-profile-panel";
+import { WhatsAppEvolutionBusinessProfilePanel } from "@/components/channels/whatsapp-evolution-business-profile-panel";
+import { WhatsAppCoexistenceEligibilityPanel } from "@/components/channels/whatsapp-coexistence-eligibility-panel";
 import { WhatsAppMessageTemplatesPanel } from "@/components/channels/whatsapp-message-templates-panel";
+import { WhatsAppAppointmentTemplatesPanel } from "@/components/channels/whatsapp-appointment-templates-panel";
 import {
   disconnectWhatsAppConnection,
   isWhatsAppLifecycleApiConfigured,
 } from "@/lib/channels/whatsapp-connection-lifecycle-client";
 import { WhatsAppSettingsTabsHub } from "@/components/channels/whatsapp-settings-tabs-hub";
 import { WhatsAppEvolutionPanel } from "@/components/channels/whatsapp-evolution-panel";
+import { WhatsAppConnectionsPanel } from "@/components/channels/whatsapp-connections-panel";
+import { WhatsAppOnboardingChecklist } from "@/components/channels/whatsapp-onboarding-checklist";
 import {
-  activateMetaWhatsAppProvider,
   getEvolutionWhatsAppStatus,
   isWhatsAppEvolutionApiConfigured,
 } from "@/lib/channels/whatsapp-evolution-client";
 import {
   resolveWhatsAppSettingsTab,
+  whatsappSettingsTabHref,
   type ActiveWhatsAppProvider,
 } from "@/lib/channels/whatsapp-settings-tabs";
 
@@ -128,7 +134,8 @@ export function SettingsWhatsAppPage() {
     hash: typeof window !== "undefined" ? window.location.hash : "",
   });
   const activeTab =
-    requestedTab === "evolution" && !canManageEvolution ? "meta" : requestedTab;
+    requestedTab === "evolution" && !canManageEvolution ? "overview" : requestedTab;
+  const [profileProvider, setProfileProvider] = useState<"meta" | "evolution">("meta");
   const [activeProvider, setActiveProvider] = useState<ActiveWhatsAppProvider>("none");
 
   useEffect(() => {
@@ -393,7 +400,7 @@ export function SettingsWhatsAppPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" dir={i18n.dir()}>
       <WhatsAppSettingsTabsHub
         activeTab={activeTab}
         activeProvider={activeProvider}
@@ -402,45 +409,88 @@ export function SettingsWhatsAppPage() {
 
       {activeTab === "evolution" ? (
         <WhatsAppEvolutionPanel companyId={companyId} onActiveProviderChange={setActiveProvider} />
+      ) : activeTab === "overview" ? (
+        <div className="space-y-4" data-testid="whatsapp-overview-tab">
+          <DashboardCard className="space-y-3 p-6">
+            <h3 className="font-semibold">{t("notifications.whatsapp.settings.tabs.overview")}</h3>
+            <p className="text-sm text-muted-foreground">
+              {t("notifications.whatsapp.settings.overviewIntro")}
+            </p>
+            <div className="rounded-md border p-3" data-testid="whatsapp-connect-guide">
+              <p className="text-sm font-medium">{t("notifications.whatsapp.settings.connectGuide.title")}</p>
+              <ol className="mt-2 list-decimal space-y-1 ps-5 text-sm text-muted-foreground">
+                <li>{t("notifications.whatsapp.settings.connectGuide.step1")}</li>
+                <li>{t("notifications.whatsapp.settings.connectGuide.step2")}</li>
+                <li>{t("notifications.whatsapp.settings.connectGuide.step3")}</li>
+              </ol>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button asChild size="sm">
+                  <Link href={whatsappSettingsTabHref("meta")}>{t("notifications.whatsapp.settings.connectGuide.openMeta")}</Link>
+                </Button>
+                {canManageEvolution ? (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={whatsappSettingsTabHref("evolution")}>{t("notifications.whatsapp.settings.connectGuide.openEvolution")}</Link>
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            {companyId ? (
+              <WhatsAppConnectionsPanel companyId={companyId} canManageEvolution={canManageEvolution} />
+            ) : null}
+          </DashboardCard>
+          {companyId ? <WhatsAppOnboardingChecklist companyId={companyId} canEdit={hasPermission("settings.edit")} /> : null}
+          {companyId ? (
+            <WhatsAppAppointmentTemplatesPanel companyId={companyId} canEdit={hasPermission("settings.edit")} />
+          ) : null}
+          {companyId ? (
+            <WhatsAppMessageTemplatesPanel
+              companyId={companyId}
+              hasBusinessAccountId={Boolean((settings?.businessAccountId ?? "").trim())}
+              hasAccessToken={Boolean(settings?.hasAccessToken)}
+              messagingEnabled={Boolean(settings?.enabled ?? draft.enabled)}
+            />
+          ) : null}
+        </div>
+      ) : activeTab === "profile" ? (
+        <div className="space-y-4" data-testid="whatsapp-business-profile-tab">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant={profileProvider === "meta" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setProfileProvider("meta")}
+            >
+              {t("notifications.whatsapp.settings.tabs.meta")}
+            </Button>
+            {canManageEvolution ? (
+              <Button
+                type="button"
+                variant={profileProvider === "evolution" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setProfileProvider("evolution")}
+              >
+                {t("notifications.whatsapp.settings.tabs.evolution")}
+              </Button>
+            ) : null}
+          </div>
+          {profileProvider === "evolution" && canManageEvolution ? (
+            <WhatsAppEvolutionBusinessProfilePanel companyId={companyId} />
+          ) : (
+            <WhatsAppBusinessProfilePanel
+              companyId={companyId}
+              hasConnection={Boolean(
+                (settings?.phoneNumberId ?? "").trim() || settings?.hasAccessToken,
+              )}
+              phoneNumberId={settings?.phoneNumberId ?? null}
+            />
+          )}
+        </div>
       ) : (
         <>
-      {activeProvider === "none" ? (
-        <p
-          className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100"
-          data-testid="whatsapp-messaging-unavailable-meta-tab"
-        >
-          {t("notifications.whatsapp.settings.lifecycle.messagingUnavailable", {
-            defaultValue:
-              "WhatsApp messaging is unavailable. Connect a provider, then use Switch/Activate to make it active.",
-          })}
-        </p>
-      ) : null}
-
+      <WhatsAppCoexistenceEligibilityPanel companyId={companyId} />
       {activeProvider === "evolution_api" ? (
         <p className="text-sm rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
-          {t("notifications.whatsapp.settings.evolution.activeOnMetaTabBanner")}{" "}
-          {canManageEvolution && isWhatsAppEvolutionApiConfigured() ? (
-            <button
-              type="button"
-              className="underline font-medium"
-              onClick={() => {
-                void activateMetaWhatsAppProvider(companyId)
-                  .then((result) => {
-                    setActiveProvider(result.activeProvider);
-                    toast({ title: t("notifications.whatsapp.settings.evolution.metaActivated") });
-                  })
-                  .catch((error: unknown) => {
-                    toast({
-                      title: t("notifications.whatsapp.settings.evolution.activateFailed"),
-                      description: error instanceof Error ? error.message : String(error),
-                      variant: "destructive",
-                    });
-                  });
-              }}
-            >
-              {t("notifications.whatsapp.settings.evolution.switchToMeta")}
-            </button>
-          ) : null}
+          {t("notifications.whatsapp.settings.evolution.activeOnMetaTabBanner")}
         </p>
       ) : null}
 
@@ -497,21 +547,6 @@ export function SettingsWhatsAppPage() {
           void queryClient.invalidateQueries({ queryKey: whatsappSettingsKey(companyId) });
           void refetchHealth();
         }}
-      />
-
-      <WhatsAppBusinessProfilePanel
-        companyId={companyId}
-        hasConnection={Boolean(
-          (settings?.phoneNumberId ?? "").trim() || settings?.hasAccessToken,
-        )}
-        phoneNumberId={settings?.phoneNumberId ?? null}
-      />
-
-      <WhatsAppMessageTemplatesPanel
-        companyId={companyId}
-        hasBusinessAccountId={Boolean((settings?.businessAccountId ?? "").trim())}
-        hasAccessToken={Boolean(settings?.hasAccessToken)}
-        messagingEnabled={Boolean(settings?.enabled ?? draft.enabled)}
       />
 
       <DashboardCard className="p-6 space-y-5">
@@ -603,6 +638,7 @@ export function SettingsWhatsAppPage() {
               <div className="space-y-2">
                 <Label>{t("notifications.whatsapp.settings.phoneNumberId")}</Label>
                 <Input
+                  dir="ltr"
                   value={draft.phoneNumberId}
                   onChange={(event) => setDraft((prev) => ({ ...prev, phoneNumberId: event.target.value }))}
                 />
@@ -613,6 +649,7 @@ export function SettingsWhatsAppPage() {
               <div className="space-y-2">
                 <Label>{t("notifications.whatsapp.settings.businessAccountId")}</Label>
                 <Input
+                  dir="ltr"
                   value={draft.businessAccountId}
                   onChange={(event) =>
                     setDraft((prev) => ({ ...prev, businessAccountId: event.target.value }))
@@ -743,7 +780,8 @@ export function SettingsWhatsAppPage() {
                   </p>
                 ) : null}
                 <p className="mt-2 text-xs break-words text-destructive/90 dark:text-rose-100">
-                  {t("notifications.whatsapp.settings.credentialRemediation")}
+                  {describeWhatsAppTokenAction({ tokenStatus, lastAuthError }) ??
+                    t("notifications.whatsapp.settings.credentialRemediation")}
                 </p>
               </div>
             ) : null}
@@ -848,6 +886,7 @@ export function SettingsWhatsAppPage() {
               <div className="space-y-2">
                 <Label>{t("notifications.whatsapp.settings.testRecipient")}</Label>
                 <Input
+                  dir="ltr"
                   value={testRecipient}
                   placeholder="+966500000000"
                   onChange={(event) => setTestRecipient(event.target.value)}

@@ -24,11 +24,9 @@ function defaultPublicStorageUrl(storagePath: string): string {
   const objectPath = storagePath.startsWith(AVATAR_STORAGE_PATH_PREFIX)
     ? storagePath.slice(AVATAR_STORAGE_PATH_PREFIX.length)
     : storagePath;
-  const base = String(import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/$/, "");
-  if (!base) {
-    return storagePath;
-  }
-  return `${base}/storage/v1/object/public/${AVATAR_STORAGE_BUCKET}/${objectPath}`;
+  const api = String(import.meta.env.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
+  if (!api) return storagePath;
+  return `${api}/api/storage/object/${AVATAR_STORAGE_BUCKET}/${objectPath.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export function resolveAvatarDisplayUrl(
@@ -42,6 +40,11 @@ export function resolveAvatarDisplayUrl(
 
   if (isStorageAvatarPath(trimmed)) {
     return (getPublicStorageUrl ?? defaultPublicStorageUrl)(trimmed);
+  }
+
+  const legacy = trimmed.match(/\/storage\/v1\/object\/(?:public|sign)\/avatars\/([^?]+)/i);
+  if (legacy?.[1]) {
+    return (getPublicStorageUrl ?? defaultPublicStorageUrl)(`avatars/${decodeURIComponent(legacy[1])}`);
   }
 
   return trimmed;

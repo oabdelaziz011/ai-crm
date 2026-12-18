@@ -41,6 +41,34 @@ function mapRow(row: ScheduleRow): CommunicationReminderSchedule {
 export class ReminderScheduleRepository {
   constructor(private readonly client: SupabaseClient) {}
 
+  async loadCompanyReminderSettings(companyId: string): Promise<{
+    enabled: boolean;
+    timezone: string;
+    reminders: Array<{ amount: number; unit: "minutes" | "hours" | "days" }>;
+  } | null> {
+    const { data, error } = await this.client
+      .from("appointment_reminder_settings")
+      .select("enabled, timezone, reminders")
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (error || !data) return null;
+    const reminders = Array.isArray(data.reminders)
+      ? data.reminders.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const row = item as { amount?: unknown; unit?: unknown };
+          const unit = row.unit === "minutes" || row.unit === "days" || row.unit === "hours" ? row.unit : null;
+          const amount = Number(row.amount);
+          if (!unit || !Number.isInteger(amount) || amount <= 0) return [];
+          return [{ amount, unit: unit as "minutes" | "hours" | "days" }];
+        })
+      : [];
+    return {
+      enabled: Boolean(data.enabled),
+      timezone: String(data.timezone || "UTC"),
+      reminders,
+    };
+  }
+
   async listDue(companyId: string, before = new Date()): Promise<CommunicationReminderSchedule[]> {
     const { data, error } = await this.client
       .from("communication_reminder_schedules")
@@ -108,6 +136,7 @@ const OFFSET_MINUTES: Record<ReminderOffset, number | null> = {
   follow_up: 24 * 60,
   birthday: null,
   recurring: null,
+  custom: null,
 };
 
 /** Pure timezone-aware reminder scheduling. */
@@ -129,25 +158,29 @@ export class ReminderScheduler {
     channels: CommunicationChannel[];
     offsets?: ReminderOffset[];
   }): Promise<CommunicationReminderSchedule[]> {
-    const offsets = input.offsets ?? ["24h_before", "3h_before", "1h_before", "30m_before"];
-    const created: CommunicationReminderSchedule[] = [];
+    const settings = await this.repository.loadCompanyReminderSettings(input.companyId);
+    if (!settings?.enabled) return [];
 
-    for (const offset of offsets) {
-      const scheduledAt = this.computeScheduledAt(input.appointmentStartIso, offset);
+    const created: CommunicationReminderSchedule[] = [];
+    const rules = settings.reminders;
+
+    for (const rule of rules) {
+      const minutes = rule.unit === "days" ? rule.amount * 1440 : rule.unit === "hours" ? rule.amount * 60 : rule.amount;
+      const scheduledAt = new Date(new Date(input.appointmentStartIso).getTime() - minutes * 60_000).toISOString();
       if (!scheduledAt || new Date(scheduledAt) <= new Date()) continue;
 
       for (const channel of input.channels) {
         const row = await this.repository.create({
           companyId: input.companyId,
           templateKey: "booking_reminder",
-          offset,
+          offset: "custom",
           channel,
           enabled: true,
           referenceType: "booking",
           referenceId: input.bookingId,
           scheduledAt,
-          timezone: input.timezone,
-          payload: { bookingId: input.bookingId },
+          timezone: settings.timezone || input.timezone,
+          payload: { bookingId: input.bookingId, minutesBefore: minutes },
         });
         created.push(row);
       }

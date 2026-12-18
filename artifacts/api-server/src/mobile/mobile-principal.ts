@@ -1,10 +1,9 @@
+import { createServiceDataClient, createUserDataClient } from "../platform/service-data-client.js";
 /**
  * Shared native principal lookup. The company comes from X-ValueOR-Instance
  * and the same membership rules as GET /api/mobile/session.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createClient } from "@supabase/supabase-js";
-import { loadPlatformEnv } from "../config/env.js";
 import { HttpError } from "../middleware/error-handler.js";
 import {
   decideMobileAccess,
@@ -44,29 +43,13 @@ function isTenantSchemaMissingError(error: { message?: string; code?: string } |
 }
 
 function serviceClient() {
-  const env = loadPlatformEnv();
-  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
-    throw new HttpError(503, "Authentication service unavailable.", "auth_unavailable");
-  }
-  return createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function userClient(token: string) {
-  const env = loadPlatformEnv();
-  const key =
-    process.env.SUPABASE_ANON_KEY?.trim()
-    || process.env.SUPABASE_PUBLISHABLE_KEY?.trim()
-    || process.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
-  if (!env.supabaseUrl || !key) {
-    throw new HttpError(503, "Authentication service unavailable.", "auth_unavailable");
-  }
-  return createClient(env.supabaseUrl, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
+  return createUserDataClient(token);
 }
+
 
 export async function resolveMobilePrincipal(input: {
   userId: string | null;

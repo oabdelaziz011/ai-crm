@@ -18,18 +18,42 @@ export function normalizeSalesOrderMessageLang(
   return "en";
 }
 
-/** preferred_language → company WhatsApp default → fallback en */
+const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const GERMAN_WORDS =
+  /\b(?:welche|welcher|welches|bitte|nicht|ich|für|fuer|und|der|die|das|hallo|danke|bestellung|lieferung)\b/iu;
+const ENGLISH_WORDS =
+  /\b(?:what|which|when|where|please|hello|hi|the|is|are|order|delivery|thanks|thank)\b/i;
+
+/** Language the customer actually wrote. Null when the thread has no clear signal. */
+export function detectCustomerSpokenLanguage(
+  texts: readonly string[] | null | undefined,
+): SalesOrderMessageLang | null {
+  const list = Array.isArray(texts) ? texts : [];
+  for (let index = list.length - 1; index >= 0; index -= 1) {
+    const trimmed = String(list[index] ?? "").trim();
+    if (trimmed.length < 2) continue;
+    const arabic = (trimmed.match(new RegExp(ARABIC_SCRIPT.source, "g")) ?? []).length;
+    const latin = (trimmed.match(/[A-Za-zÄÖÜäöüß]/g) ?? []).length;
+    if (arabic >= 2 && arabic >= latin) return "ar";
+    if (arabic >= 1 && latin === 0) return "ar";
+    if (GERMAN_WORDS.test(trimmed)) return "de";
+    if (ENGLISH_WORDS.test(trimmed)) return "en";
+  }
+  return null;
+}
+
+/** Customer conversation language wins, then stored order language, then company default. */
 export function resolveSalesOrderMessageLang(input: {
   preferredLanguage?: string | null;
   companyDefaultLanguage?: string | null;
   conversationLanguage?: string | null;
 }): SalesOrderMessageLang {
+  const conv = String(input.conversationLanguage ?? "").trim();
+  if (conv) return normalizeSalesOrderMessageLang(conv);
   const preferred = String(input.preferredLanguage ?? "").trim();
   if (preferred) return normalizeSalesOrderMessageLang(preferred);
   const company = String(input.companyDefaultLanguage ?? "").trim();
   if (company) return normalizeSalesOrderMessageLang(company);
-  const conv = String(input.conversationLanguage ?? "").trim();
-  if (conv) return normalizeSalesOrderMessageLang(conv);
   return "en";
 }
 
@@ -50,7 +74,7 @@ const STATUS_LABEL: Record<
     pending_approval: "في انتظار الموافقة",
     confirmed: "تم التأكيد",
     processing: "تم الاستلام وجاري التجهيز",
-    out_for_delivery: "اتسلمت للدليفري",
+    out_for_delivery: "خرج للتوصيل",
     delivered: "تم التسليم",
     cancelled: "ملغي",
     draft: "مسودة",
@@ -94,34 +118,43 @@ export function buildCustomerOrderStatusMessageLocalized(input: {
 
   if (lang === "ar") {
     return joinLines([
-      `تحديث الطلب`,
+      `تحديث حالة الطلب`,
       `مرحباً ${name}`,
       `رقم الطلب: ${order}`,
-      `الحالة: ${status}`,
+      `الحالة الحالية: ${status}`,
       eta ? `موعد الوصول المتوقع: ${eta}` : null,
+      input.status === "delivered"
+        ? `تم التسليم. شكراً لتعاملك معنا.`
+        : `سنرسل لك تحديثاً عند كل تغيير حتى يتم التسليم.`,
       input.status === "cancelled"
-        ? `لو عندك استفسار، رد على الرسالة دي.`
+        ? `إذا كان لديك سؤال، يمكنك الرد على هذه الرسالة.`
         : null,
     ]);
   }
   if (lang === "de") {
     return joinLines([
-      `Bestellupdate`,
+      `Bestellstatus`,
       `Hallo ${name}`,
       `Bestellung: ${order}`,
-      `Status: ${status}`,
+      `Aktueller Status: ${status}`,
       eta ? `Voraussichtliche Ankunft: ${eta}` : null,
+      input.status === "delivered"
+        ? `Die Bestellung wurde zugestellt. Vielen Dank.`
+        : `Wir senden Ihnen bei jeder Änderung ein Update bis zur Zustellung.`,
       input.status === "cancelled"
-        ? `Bei Fragen einfach hier antworten.`
+        ? `Bei Fragen antworten Sie einfach hier.`
         : null,
     ]);
   }
   return joinLines([
-    `Order update`,
-    `Hi ${name}`,
+    `Order status update`,
+    `Hello ${name}`,
     `Order: ${order}`,
-    `Status: ${status}`,
+    `Current status: ${status}`,
     eta ? `Estimated arrival: ${eta}` : null,
+    input.status === "delivered"
+      ? `Your order has been delivered. Thank you.`
+      : `We will message you at each update until delivery.`,
     input.status === "cancelled"
       ? `If you have questions, reply to this message.`
       : null,
@@ -154,9 +187,10 @@ export function buildDeliveryWorkerDispatchMessageLocalized(input: {
 
   if (lang === "ar") {
     return joinLines([
-      `طلب توصيل جديد`,
+      `مهمة توصيل جديدة`,
+      `مرحباً ${dash(input.workerName)}`,
+      `تم إسناد طلب توصيل إليك.`,
       `رقم الطلب: ${input.orderNumber}`,
-      `العامل: ${dash(input.workerName)}`,
       `العميل: ${dash(input.customerName)}`,
       `هاتف العميل: ${dash(input.customerPhone)}`,
       input.customerSecondaryPhone?.trim()
@@ -175,8 +209,9 @@ export function buildDeliveryWorkerDispatchMessageLocalized(input: {
   if (lang === "de") {
     return joinLines([
       `Neue Lieferzuweisung`,
+      `Hallo ${dash(input.workerName)}`,
+      `Ihnen wurde eine Lieferung zugewiesen.`,
       `Bestellung: ${input.orderNumber}`,
-      `Fahrer: ${dash(input.workerName)}`,
       `Kunde: ${dash(input.customerName)}`,
       `Telefon: ${dash(input.customerPhone)}`,
       input.customerSecondaryPhone?.trim()
@@ -194,8 +229,9 @@ export function buildDeliveryWorkerDispatchMessageLocalized(input: {
   }
   return joinLines([
     `New delivery assignment`,
+    `Hello ${dash(input.workerName)}`,
+    `A delivery has been assigned to you.`,
     `Order: ${input.orderNumber}`,
-    `Worker: ${dash(input.workerName)}`,
     `Customer: ${dash(input.customerName)}`,
     `Phone: ${dash(input.customerPhone)}`,
     input.customerSecondaryPhone?.trim()

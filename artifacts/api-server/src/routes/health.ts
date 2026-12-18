@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { HealthCheckResponse } from "@workspace/api-zod";
 import { getWebhookPlatform } from "../platform/create-webhook-platform.js";
 import { WEBHOOK_RUNTIME_FEATURES } from "../platform/create-webhook-automation-services.js";
+
 import { getMetricsSnapshot } from "../middleware/metrics.js";
 import { logger } from "../lib/logger.js";
 import { execSync } from "node:child_process";
@@ -23,7 +24,7 @@ function livenessPayload() {
 async function readinessPayload() {
   const checks: Record<string, "ok" | "degraded" | "failed"> = {
     process: "ok",
-    supabase: "failed",
+    database: "failed",
     platform: "failed",
     storage: "degraded",
     aiProvider: "degraded",
@@ -33,8 +34,9 @@ async function readinessPayload() {
   try {
     const platform = getWebhookPlatform();
     const { error } = await platform.client.from("companies").select("id").limit(1);
-    checks.supabase = error ? "failed" : "ok";
+    checks.database = error ? "failed" : "ok";
     checks.platform = error ? "failed" : "ok";
+
 
     const { error: storageError } = await platform.client.storage.listBuckets();
     checks.storage = storageError ? "degraded" : "ok";
@@ -56,7 +58,9 @@ async function readinessPayload() {
   checks.workers =
     workerFlags.embeddingWorker || workerFlags.notificationQueue ? "ok" : "degraded";
 
-  const healthy = checks.supabase === "ok" && checks.platform === "ok";
+  const dataReady = checks.database === "ok";
+
+  const healthy = dataReady && checks.platform === "ok";
 
   return {
     status: healthy ? "ready" : "not_ready",

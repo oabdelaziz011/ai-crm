@@ -25,6 +25,8 @@ let sessionIdleTimeoutWorker: { stop: () => void } | null = null;
 let emailInboundPollWorker: { stop: () => void } | null = null;
 let salesFollowUpWorker: { stop: () => Promise<void> | void } | null = null;
 let whatsAppReplyRecoveryWorker: { stop: () => void } | null = null;
+let appointmentReminderWorker: { stop: () => void } | null = null;
+let whatsAppTemplateSyncWorker: { stop: () => void } | null = null;
 
 const listenHost = "127.0.0.1";
 const server = listenHost
@@ -114,6 +116,24 @@ function onListen(err: Error | undefined) {
     .catch((workerErr) => {
       logger.warn({ err: workerErr }, "WhatsApp reply recovery worker failed to start");
     });
+
+  // Appointment reminders. Scheduling can run; provider send stays off unless APPOINTMENT_REMINDER_ALLOW_SEND=true.
+  void import("./services/appointment-reminder-worker.js")
+    .then(({ startAppointmentReminderWorker }) => {
+      appointmentReminderWorker = startAppointmentReminderWorker();
+    })
+    .catch((workerErr) => {
+      logger.warn({ err: workerErr }, "Appointment reminder worker failed to start");
+    });
+
+  // Status-only Meta template sync. This worker never submits templates and never sends messages.
+  void import("./services/whatsapp-templates/whatsapp-template-sync-worker.js")
+    .then(({ startWhatsAppTemplateSyncWorker }) => {
+      whatsAppTemplateSyncWorker = startWhatsAppTemplateSyncWorker();
+    })
+    .catch((workerErr) => {
+      logger.warn({ err: workerErr }, "WhatsApp template sync worker failed to start");
+    });
 }
 
 function shutdown(signal: string): void {
@@ -127,6 +147,8 @@ function shutdown(signal: string): void {
     logger.warn({ err }, "Sales follow-up worker stop failed");
   });
   whatsAppReplyRecoveryWorker?.stop();
+  appointmentReminderWorker?.stop();
+  whatsAppTemplateSyncWorker?.stop();
   void Promise.all([stopEmail, stopFollowUp]).finally(() => {
     server.close((err) => {
       if (err) {

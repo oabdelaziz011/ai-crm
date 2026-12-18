@@ -73,18 +73,15 @@ export const EmployeeIdentityCard = memo(function EmployeeIdentityCard({
 
   const avatarNode = (
     <Avatar className={cn(avatarSize, "shrink-0")}>
-      {avatarSrc ? (
-        <AvatarImage key={avatarSrc} src={avatarSrc} alt={fullName} />
-      ) : (
-        <AvatarFallback
-          delayMs={0}
-          className="text-[10px] font-semibold text-white"
-          style={{ backgroundColor: fallbackBg }}
-          aria-hidden
-        >
-          {initials(fullName)}
-        </AvatarFallback>
-      )}
+      {avatarSrc ? <AvatarImage key={avatarSrc} src={avatarSrc} alt={fullName} /> : null}
+      <AvatarFallback
+        delayMs={0}
+        className="text-[10px] font-semibold text-white"
+        style={{ backgroundColor: fallbackBg }}
+        aria-hidden
+      >
+        {initials(fullName)}
+      </AvatarFallback>
     </Avatar>
   );
 

@@ -1,23 +1,31 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BookingDomainEvent, BookingEventPublisher } from "./events.js";
+import {
+  computeReminderScheduledAt,
+  reminderMinutesBefore,
+  type AppointmentReminderRule,
+} from "./appointment-reminder-policy.js";
+import { resolveAppointmentSchedulingTimezone } from "./appointment-timezone.js";
 
-type ReminderOffset = "24h_before" | "3h_before" | "1h_before" | "30m_before";
-
-const OFFSET_MINUTES: Record<ReminderOffset, number> = {
-  "24h_before": 24 * 60,
-  "3h_before": 3 * 60,
-  "1h_before": 60,
-  "30m_before": 30,
-};
-
-const REMINDER_OFFSETS: ReminderOffset[] = ["24h_before", "3h_before", "1h_before", "30m_before"];
 const REMINDER_CHANNELS = ["whatsapp", "email"] as const;
 
-function computeScheduledAt(appointmentStartIso: string, offset: ReminderOffset): string | null {
-  const startMs = new Date(appointmentStartIso).getTime();
-  const scheduledAt = new Date(startMs - OFFSET_MINUTES[offset] * 60_000);
-  if (scheduledAt <= new Date()) return null;
-  return scheduledAt.toISOString();
+function parseReminderRules(value: unknown): AppointmentReminderRule[] {
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as { amount?: unknown; unit?: unknown };
+    const unit = row.unit === "minutes" || row.unit === "days" || row.unit === "hours" ? row.unit : null;
+    const amount = Number(row.amount);
+    if (!unit || !Number.isInteger(amount) || amount <= 0) return [];
+    return [{ amount, unit }];
+  });
 }
 
 function hashRecipient(value: string): string {
@@ -51,10 +59,25 @@ export class SupabaseBookingNotificationPublisher implements BookingEventPublish
     const booking =
       event.type === "BookingRescheduled" ? event.payload.booking : event.payload.booking;
 
+    if (event.type === "BookingRescheduled") {
+      try {
+        await this.cancelBookingReminders(
+          event.payload.previousBooking.company_id,
+          event.payload.previousBooking.id,
+        );
+      } catch (error) {
+        console.warn(
+          "[booking-reminders] previous booking cancel failed; booking update continues",
+          error instanceof Error ? error.message : error,
+        );
+      }
+    }
+
     const { data: customer } = await this.client
       .from("customers")
       .select("name, email, phone")
       .eq("id", booking.customer_id)
+      .eq("company_id", booking.company_id)
       .maybeSingle();
 
     const recipientKey = customer?.phone ?? customer?.email ?? booking.customer_id;
@@ -93,7 +116,7 @@ export class SupabaseBookingNotificationPublisher implements BookingEventPublish
       .eq("company_id", companyId)
       .eq("reference_type", "booking")
       .eq("reference_id", bookingId)
-      .eq("status", "pending");
+      .in("status", ["pending", "processing"]);
 
     if (error) throw new Error(error.message);
   }
@@ -104,26 +127,40 @@ export class SupabaseBookingNotificationPublisher implements BookingEventPublish
     appointmentStartIso: string,
     timezone: string,
   ): Promise<void> {
-    for (const offset of REMINDER_OFFSETS) {
-      const scheduledAt = computeScheduledAt(appointmentStartIso, offset);
+    const { data: settings } = await this.client
+      .from("appointment_reminder_settings")
+      .select("enabled, reminders, timezone")
+      .eq("company_id", companyId)
+      .maybeSingle();
+    // Missing or disabled settings must not create new reminder rows.
+    if (!settings?.enabled) return;
+
+    const rules = parseReminderRules(settings.reminders);
+    const scheduleTimezone = resolveAppointmentSchedulingTimezone({
+      bookingTimezone: timezone,
+      companyTimezone: String(settings.timezone || "UTC"),
+    });
+
+    for (const rule of rules) {
+      const scheduledAt = computeReminderScheduledAt(appointmentStartIso, rule);
       if (!scheduledAt) continue;
 
       for (const channel of REMINDER_CHANNELS) {
         const { error } = await this.client.from("communication_reminder_schedules").insert({
           company_id: companyId,
           template_key: "booking_reminder",
-          offset_type: offset,
+          offset_type: "custom",
           channel,
           enabled: true,
           reference_type: "booking",
           reference_id: bookingId,
           scheduled_at: scheduledAt,
-          timezone,
-          payload: { bookingId },
+          timezone: scheduleTimezone,
+          payload: JSON.stringify({ bookingId, minutesBefore: reminderMinutesBefore(rule) }),
           status: "pending",
         });
 
-        if (error) throw new Error(error.message);
+        if (error && !/duplicate|unique/i.test(error.message)) throw new Error(error.message);
       }
     }
   }

@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { SalesOrderStatusNotifySettings } from "@/components/settings/sales/sales-order-status-notify-settings";
 
 export function SalesOrderApprovalsTab({
   companyId,
@@ -105,6 +106,15 @@ export function SalesOrderApprovalsTab({
             {t("dashboard.settings.salesOrder.approvals.defaultReviewerHelp")}
           </p>
         </div>
+
+        <SalesOrderStatusNotifySettings
+          companyId={companyId}
+          audience={values.statusNotifyAudience ?? "customer_and_delivery"}
+          canEdit={canEdit}
+          onAudienceChange={(next) =>
+            form.setValue("statusNotifyAudience", next, { shouldDirty: true })
+          }
+        />
 
         <label className="flex items-start gap-3 text-sm">
           <Checkbox

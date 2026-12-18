@@ -457,18 +457,19 @@ export function useResendManagedUserInvitation() {
       const normalized = email.trim().toLowerCase();
       const redirectTo = await resolvePasswordSetupRedirectForEmail(normalized);
 
-      const signupResend = await supabase.auth.resend({
-        type: "signup",
-        email: normalized,
-        options: { emailRedirectTo: redirectTo },
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user?.id;
+      const { data: caller } = userId
+        ? await supabase.from("profiles").select("company_id").eq("id", userId).maybeSingle()
+        : { data: null };
+      const companyId = typeof caller?.company_id === "string" ? caller.company_id : "";
+      if (!companyId) throw new Error(translateAuthErrorMessage({ message: "invitation_unavailable" }));
+      const invited = await supabase.functions.invoke("resend-invitation", {
+        body: { email: normalized, companyId },
       });
-
-      if (!signupResend.error) return;
-
-      const { error } = await supabase.auth.resetPasswordForEmail(normalized, {
-        redirectTo,
-      });
-      if (error) throw new Error(translateAuthErrorMessage(error));
+      if (invited.error) {
+        throw new Error(translateAuthErrorMessage(invited.error));
+      }
     },
   });
 }

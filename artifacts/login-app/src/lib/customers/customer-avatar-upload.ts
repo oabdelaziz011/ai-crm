@@ -1,4 +1,5 @@
 import { AVATAR_MAX_INLINE_BYTES } from "@/lib/avatar-url";
+import { storageObjectUploadUrl } from "@/lib/first-party-storage";
 import { supabase } from "@/lib/supabase";
 import {
   CUSTOMER_AVATARS_BUCKET,
@@ -43,11 +44,7 @@ export class CustomerAvatarUploadError extends Error {
 }
 
 function resolveSupabaseUrl(): string {
-  const url = (supabase as unknown as { supabaseUrl?: string }).supabaseUrl;
-  if (url) return url.replace(/\/$/, "");
-  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  if (!envUrl) throw new CustomerAvatarUploadError("upload_failed", "Supabase URL unavailable");
-  return envUrl.replace(/\/$/, "");
+  return "";
 }
 
 export function getCustomerAvatarPublicUrl(storagePath: string): string {
@@ -93,17 +90,13 @@ async function uploadCustomerAvatarObject(input: {
   const token = sessionData.session?.access_token;
   if (!token) throw new CustomerAvatarUploadError("unauthenticated");
 
-  const apikey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
-  if (!apikey) throw new CustomerAvatarUploadError("missing_key");
-
-  const endpoint = `${resolveSupabaseUrl()}/storage/v1/object/${CUSTOMER_AVATARS_BUCKET}/${storagePath}`;
+  const endpoint = storageObjectUploadUrl(CUSTOMER_AVATARS_BUCKET, storagePath, resolveSupabaseUrl());
 
   try {
     await new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint);
       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-      xhr.setRequestHeader("apikey", apikey);
       xhr.setRequestHeader("Content-Type", validation.mimeType);
       xhr.setRequestHeader("x-upsert", "false");
       xhr.onload = () => {

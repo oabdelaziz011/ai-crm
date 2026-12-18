@@ -38,6 +38,10 @@ function bodyParserStatus(err: unknown): number | null {
   return null;
 }
 
+function isUriError(err: unknown): boolean {
+  return err instanceof URIError || (err instanceof Error && err.name === "URIError");
+}
+
 export function errorHandler(
   err: unknown,
   req: Request,
@@ -45,23 +49,28 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   const parsedStatus = err instanceof HttpError ? null : bodyParserStatus(err);
-  const statusCode = err instanceof HttpError ? err.statusCode : parsedStatus ?? 500;
+  const uriError = isUriError(err);
+  const statusCode = err instanceof HttpError ? err.statusCode : uriError ? 400 : parsedStatus ?? 500;
   const code =
     err instanceof HttpError
       ? err.code ?? "internal_error"
-      : statusCode === 413
-        ? "payload_too_large"
-        : statusCode === 400
-          ? "invalid_json"
-          : "internal_error";
+      : uriError
+        ? "invalid_path"
+        : statusCode === 413
+          ? "payload_too_large"
+          : statusCode === 400
+            ? "invalid_json"
+            : "internal_error";
   const message =
     err instanceof HttpError
       ? err.message
-      : statusCode === 413
-        ? "Request body is too large."
-        : statusCode === 400
-          ? "Request body is not valid JSON."
-          : "An unexpected error occurred.";
+      : uriError
+        ? "Request path is not valid."
+        : statusCode === 413
+          ? "Request body is too large."
+          : statusCode === 400
+            ? "Request body is not valid JSON."
+            : "An unexpected error occurred.";
 
   if (statusCode >= 500) {
     logger.error(

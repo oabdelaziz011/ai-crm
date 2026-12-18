@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createServiceDataClient } from "./service-data-client.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createConversationServices } from "@workspace/ai-conversation";
 import { createAIExecutionServices } from "@workspace/ai-execution-engine";
 import { createIntentEngineServices, createLlmEmailRoutingClassifier, createEmailRoutingEngine } from "@workspace/ai-intent-engine";
@@ -87,7 +88,6 @@ import { createEmailAcknowledgementPorts } from "./email-acknowledgement-port.js
 import { createResolveEmailDepartmentOwnership } from "./email-conversation-department-ownership-port.js";
 import { fetchImapRuntimeMessages } from "./email-imap-runtime.js";
 import { logger } from "../lib/logger.js";
-import { instrumentSupabaseClientForWhatsAppPerf } from "@workspace/channel-platform/server";
 import { WA_REQUEST_CACHE_NS, waRequestGetOrLoad } from "@workspace/channel-platform";
 
 /**
@@ -129,28 +129,9 @@ export type WebhookPlatform = {
 let cachedPlatform: WebhookPlatform | null = null;
 
 export function createSupabaseServiceClient(): SupabaseClient {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.SUPABASE_SECRET_KEY;
-
-  if (!url || !key) {
-    throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for webhook processing.");
-  }
-
-  if (
-    process.env.NODE_ENV === "production" &&
-    key === process.env.VITE_SUPABASE_PUBLISHABLE_KEY
-  ) {
-    throw new Error("Service role key must not use the publishable Supabase key in production.");
-  }
-
-  const client = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  // Emit Supabase query stages when an inbound WhatsApp profiler is active.
-  return instrumentSupabaseClientForWhatsAppPerf(client);
+  return createServiceDataClient();
 }
+
 
 export function getWebhookPlatform(): WebhookPlatform {
   if (cachedPlatform) return cachedPlatform;
@@ -428,10 +409,15 @@ export function getWebhookPlatform(): WebhookPlatform {
     whatsAppCredentialLifecycle,
     whatsAppOutboundDiagnostic: (detail) => logger.info({ ...detail, event: "whatsapp.outbound" }, "WhatsApp outbound diagnostic"),
     resolveWhatsAppActiveProvider: async (companyId) => {
-      const {
-        getActiveWhatsAppProvider,
-      } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
-      return getActiveWhatsAppProvider(client, companyId);
+      const { listCompanyWhatsAppConnections } = await import(
+        "../services/whatsapp-connections/whatsapp-connection-service.js"
+      );
+      const connections = await listCompanyWhatsAppConnections(client, companyId);
+      const fallback = connections.find(
+        (row) => row.isDefault && row.enabled && row.connectionStatus === "connected",
+      );
+      if (!fallback) return "none";
+      return fallback.providerType === "evolution" ? "evolution_api" : "meta_cloud";
     },
     resolveEvolutionWhatsAppCredentials: async (companyId) => {
       const {
@@ -459,10 +445,15 @@ export function getWebhookPlatform(): WebhookPlatform {
           credentialsLoader: whatsAppCredentialsLoader,
           // Same company-scoped resolver as EvolutionAware — never Meta-bypass when none/Evolution.
           resolveActiveProvider: async (companyId) => {
-            const {
-              getActiveWhatsAppProvider,
-            } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
-            return getActiveWhatsAppProvider(client, companyId);
+            const { listCompanyWhatsAppConnections } = await import(
+              "../services/whatsapp-connections/whatsapp-connection-service.js"
+            );
+            const connections = await listCompanyWhatsAppConnections(client, companyId);
+            const fallback = connections.find(
+              (row) => row.isDefault && row.enabled && row.connectionStatus === "connected",
+            );
+            if (!fallback) return "none";
+            return fallback.providerType === "evolution" ? "evolution_api" : "meta_cloud";
           },
           onResponse: (detail) =>
             logger.info(

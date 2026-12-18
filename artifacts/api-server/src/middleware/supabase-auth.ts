@@ -1,6 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
-import { createClient, type User } from "@supabase/supabase-js";
-import { loadPlatformEnv } from "../config/env.js";
+import type { User } from "@supabase/supabase-js";
+import { pool } from "@workspace/db";
+import { createServiceDataClient } from "../platform/service-data-client.js";
+import { firstPartyTokenAccepted } from "../platform/first-party-mode.js";
+import { resolveActiveFirstPartyClaims } from "../lib/first-party-session.js";
+
 import { HttpError } from "./error-handler.js";
 import {
   enterOutboundValidation,
@@ -29,17 +33,39 @@ declare global {
   }
 }
 
-const env = loadPlatformEnv();
-
 function getAuthClient() {
-  const url = env.supabaseUrl;
-  const key = env.supabaseServiceRoleKey;
-  if (!url || !key) {
-    throw new HttpError(503, "Authentication service unavailable.", "auth_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
+}
+
+
+async function loadFirstPartyUser(token: string): Promise<{
+  user: User;
+  companyId: string | null;
+  isSuperAdmin: boolean;
+} | null> {
+  if (!firstPartyTokenAccepted() || !token.startsWith("v1.")) return null;
+  const claims = await resolveActiveFirstPartyClaims(token);
+  if (!claims) return null;
+  const profile = await pool.query(
+    `select company_id, coalesce(is_super_admin, false) as is_super_admin
+       from public.profiles
+      where id = $1 or user_id = $1
+      limit 1`,
+    [claims.sub],
+  );
+  const row = profile.rows[0] as { company_id?: string | null; is_super_admin?: boolean } | undefined;
+  return {
+    user: {
+      id: claims.sub,
+      email: claims.email,
+      app_metadata: {},
+      user_metadata: {},
+      aud: "authenticated",
+      created_at: new Date(claims.iat * 1000).toISOString(),
+    } as User,
+    companyId: row?.company_id ?? claims.companyId,
+    isSuperAdmin: row?.is_super_admin === true,
+  };
 }
 
 function requestHostHeader(req: Request): string {
@@ -109,22 +135,18 @@ export async function requireSupabaseAuth(
       return;
     }
 
-    const client = getAuthClient();
-    const { data, error } = await client.auth.getUser(token);
-    if (error || !data.user) {
+    const firstParty = await loadFirstPartyUser(token);
+    let userId = firstParty?.user.id ?? "";
+    if (firstParty) {
+      req.supabaseUser = firstParty.user;
+      req.supabaseCompanyId = firstParty.companyId;
+      req.supabaseIsSuperAdmin = firstParty.isSuperAdmin;
+      req.supabaseAuthToken = token;
+    } else {
       throw new HttpError(401, "Invalid or expired session.", "unauthorized");
     }
 
-    const { data: profile } = await client
-      .from("profiles")
-      .select("company_id, is_super_admin")
-      .or(`id.eq.${data.user.id},user_id.eq.${data.user.id}`)
-      .maybeSingle();
-
-    req.supabaseUser = data.user;
-    req.supabaseCompanyId = profile?.company_id ?? null;
-    req.supabaseIsSuperAdmin = Boolean(profile?.is_super_admin);
-    req.supabaseAuthToken = token;
+    const client = getAuthClient();
 
     const host = resolveRequestTenantHost(req);
     if (host.kind === "conflict") {
@@ -141,7 +163,7 @@ export async function requireSupabaseAuth(
         const { data: adminContext } = await client
           .from("platform_admin_contexts")
           .select("id")
-          .eq("actor_id", data.user.id)
+          .eq("actor_id", userId)
           .eq("company_id", company.id)
           .is("revoked_at", null)
           .gt("expires_at", new Date().toISOString())
@@ -151,7 +173,7 @@ export async function requireSupabaseAuth(
       const decision = evaluateTenantHostAccess({
         hostKind: "tenant",
         company: company ?? null,
-        userCompanyId: profile?.company_id ?? null,
+        userCompanyId: req.supabaseCompanyId ?? null,
         isSuperAdmin: Boolean(req.supabaseIsSuperAdmin),
         hasAdminContext,
       });

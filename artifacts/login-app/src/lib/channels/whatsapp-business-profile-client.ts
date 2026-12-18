@@ -21,6 +21,10 @@ export type WhatsAppBusinessProfile = {
   syncedAt: string;
   /** Meta denied the profile edge; saves will fail until asset/token permissions are fixed. */
   profileAccessDenied?: boolean;
+  providerConfirmed?: boolean;
+  graphError?: { code: number | null; message: string } | null;
+  localSnapshot?: Record<string, unknown> | null;
+  localSnapshotProviderConfirmed?: boolean;
 };
 
 export type WhatsAppPhoneVerificationStatus = {

@@ -11,6 +11,7 @@ export type MetaListedWhatsAppTemplate = {
   language: string;
   status: string;
   category: string | null;
+  bodyText?: string | null;
 };
 
 export type MetaCreatedWhatsAppTemplate = {
@@ -173,7 +174,7 @@ export async function listMetaWhatsAppMessageTemplates(
     const out: MetaListedWhatsAppTemplate[] = [];
     let url: string | null =
       `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(wabaId)}/message_templates` +
-      `?limit=100&fields=${encodeURIComponent("id,name,language,status,category")}`;
+      `?limit=100&fields=${encodeURIComponent("id,name,language,status,category,components")}`;
 
     while (url) {
       const response = await fetchFn(url, {
@@ -196,12 +197,23 @@ export async function listMetaWhatsAppMessageTemplates(
         const name = String(row.name ?? "").trim();
         const language = String(row.language ?? "").trim();
         if (!name || !language) continue;
+        const components = Array.isArray(row.components) ? row.components : [];
+        let bodyText: string | null = null;
+        for (const component of components) {
+          if (!component || typeof component !== "object") continue;
+          const typed = component as { type?: unknown; text?: unknown };
+          if (String(typed.type ?? "").toUpperCase() === "BODY" && typeof typed.text === "string") {
+            bodyText = typed.text;
+            break;
+          }
+        }
         out.push({
           id: String(row.id ?? "").trim(),
           name,
           language,
           status: String(row.status ?? "UNKNOWN"),
           category: row.category != null ? String(row.category) : null,
+          bodyText,
         });
       }
       const next = body.paging?.next?.trim() ?? "";

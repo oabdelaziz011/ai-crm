@@ -20,16 +20,81 @@ const FULLY_WIRED_LLM_TOOLS = [
   "check_in",
   "check_out",
   "close_ticket",
+  "confirm_order_cancellation",
   "convert_lead",
   "create_booking",
   "create_customer",
+  "create_demo_booking",
+  "create_draft_quote",
+  "create_lead",
+  "create_sales_order",
+  "create_ticket",
+  "escalate_to_human",
+  "find_duplicate_customers",
+  "find_next_available",
+  "find_next_demo",
+  "get_customer_order_status",
+  "get_order_cancellation_eligibility",
+  "get_product_details",
+  "get_quote_delivery_status",
+  "invoice_search",
+  "knowledge_search",
+  "list_customer_orders",
+  "list_customer_orders_for_cancellation",
+  "list_demo_types",
+  "merge_lead",
+  "preview_sales_order",
+  "qualify_lead",
+  "queue_handoff",
+  "recommend_appointment",
+  "request_send_quote",
+  "reschedule_booking",
+  "return_to_ai",
+  "score_lead",
+  "search_availability",
+  "search_bookings",
+  "search_customer",
+  "search_demo_availability",
+  "search_lead",
+  "search_products",
+  "search_ticket",
+  "suggest_next_action",
+  "update_customer",
+  "update_lead",
+  "update_ticket",
+  "validate_delivery_zone",
+];
+
+const FULLY_WIRED_HANDLER_KEYS = [
+  ...FULLY_WIRED_LLM_TOOLS,
+  "import_customers",
+  "merge_customers",
+].sort();
+
+const PARTIAL_PORT_LLM_TOOLS = [
+  "add_ticket_comment",
+  "assign_lead",
+  "assign_ticket",
+  "booking_search",
+  "cancel_booking",
+  "change_ticket_priority",
+  "change_ticket_status",
+  "check_in",
+  "check_out",
+  "close_ticket",
+  "convert_lead",
+  "create_booking",
+  "create_customer",
+  "create_demo_booking",
   "create_lead",
   "create_ticket",
   "escalate_to_human",
   "find_duplicate_customers",
   "find_next_available",
+  "find_next_demo",
   "invoice_search",
   "knowledge_search",
+  "list_demo_types",
   "merge_lead",
   "qualify_lead",
   "queue_handoff",
@@ -40,6 +105,7 @@ const FULLY_WIRED_LLM_TOOLS = [
   "search_availability",
   "search_bookings",
   "search_customer",
+  "search_demo_availability",
   "search_lead",
   "search_ticket",
   "suggest_next_action",
@@ -70,7 +136,7 @@ describe("api-server webhook Tool Router wiring", () => {
     assert.ok(toolRouterServices.router);
     assert.deepEqual(tools.allowedToolKeys().sort(), FULLY_WIRED_LLM_TOOLS);
     assert.equal(tools.listLlmTools().length, FULLY_WIRED_LLM_TOOLS.length);
-    assert.equal(listRegisteredToolHandlerKeys(createOptions).length, 38);
+    assert.deepEqual(listRegisteredToolHandlerKeys(createOptions).sort(), FULLY_WIRED_HANDLER_KEYS);
   });
 
   it("passes tools into createEnterpriseRuntimeIntegrations for webhook runtime", () => {
@@ -103,7 +169,7 @@ describe("api-server webhook Tool Router wiring", () => {
     });
 
     assert.equal(integrations.tools, tools);
-    assert.deepEqual(tools.allowedToolKeys().sort(), FULLY_WIRED_LLM_TOOLS);
+    assert.deepEqual(tools.allowedToolKeys().sort(), PARTIAL_PORT_LLM_TOOLS);
   });
 
   it("resolves a company actor user id before runtime execution for tool-capable webhook requests", async () => {

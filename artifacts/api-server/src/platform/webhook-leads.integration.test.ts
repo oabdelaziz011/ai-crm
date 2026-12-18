@@ -51,6 +51,7 @@ function createMockSupabaseClient() {
 function sampleLead(overrides: Record<string, unknown> = {}) {
   return {
     id: "lead-1",
+    companyId: "company-a",
     title: "Prospect",
     contactName: "Ada",
     email: "ada@example.com",
@@ -94,6 +95,16 @@ function createRecordingLeadPorts(): LeadAgentToolPorts & {
     async searchLeads(input) {
       calls.push({ method: "searchLeads", input: { ...input } });
       return { leads: [lead as never], total: 1 };
+    },
+    async getLead(input) {
+      calls.push({ method: "getLead", input: { ...input } });
+      return {
+        lead: sampleLead({
+          id: String(input.leadId),
+          companyId: String(input.companyId),
+          email: "ada@example.com",
+        }) as never,
+      };
     },
     async mergeLeads(input) {
       calls.push({ method: "mergeLeads", input: { ...input } });
@@ -287,8 +298,14 @@ describe("Phase 5G webhook Leads wiring", () => {
       });
 
       assert.equal(result.status, "succeeded", toolKey);
-      assert.equal(ports.calls.length, 1, toolKey);
-      assert.equal(ports.calls[0]?.input.companyId, "company-a", toolKey);
+      if (toolKey === "merge_lead") {
+        assert.equal(ports.calls.some((call) => call.method === "getLead"), true, toolKey);
+        assert.equal(ports.calls.some((call) => call.method === "mergeLeads"), true, toolKey);
+        assert.equal(ports.calls.every((call) => call.input.companyId === "company-a"), true, toolKey);
+      } else {
+        assert.equal(ports.calls.length, 1, toolKey);
+        assert.equal(ports.calls[0]?.input.companyId, "company-a", toolKey);
+      }
     }
   });
 

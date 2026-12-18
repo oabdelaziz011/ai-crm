@@ -75,14 +75,18 @@ export function extractCustomerAvatarStoragePath(publicUrl: string | null | unde
   const trimmed = publicUrl.trim();
   if (!trimmed) return null;
 
-  const marker = `/storage/v1/object/public/${CUSTOMER_AVATARS_BUCKET}/`;
-  const idx = trimmed.indexOf(marker);
-  if (idx === -1) {
+  const markers = [
+    `/storage/v1/object/public/${CUSTOMER_AVATARS_BUCKET}/`,
+    `/api/storage/object/${CUSTOMER_AVATARS_BUCKET}/`,
+  ];
+  const marker = markers.find((item) => trimmed.includes(item));
+  if (!marker) {
     if (/^[0-9a-f-]{36}\/customers\/[0-9a-f-]{36}\/[a-zA-Z0-9._-]+$/i.test(trimmed)) {
       return trimmed;
     }
     return null;
   }
+  const idx = trimmed.indexOf(marker);
   const path = decodeURIComponent(trimmed.slice(idx + marker.length).split("?")[0]?.split("#")[0] ?? "");
   return path.trim() || null;
 }

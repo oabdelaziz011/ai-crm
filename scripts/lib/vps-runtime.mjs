@@ -2,7 +2,12 @@
  * Hostname checks for the single-VPS production layout.
  * Names problems only. Does not read or return secret values.
  */
-import { isLocalDatabaseUrl, isRecordedProductionDatabaseUrl, isRecordedProductionSupabaseUrl } from "./env-mode.mjs";
+import {
+  isLocalDatabaseUrl,
+  isRecordedProductionDatabaseUrl,
+  isRecordedProductionSupabaseUrl,
+  isSelfhostSupabaseTopology,
+} from "./env-mode.mjs";
 import { productionRuntimeProblems } from "./production-runtime.mjs";
 
 /** Canonical public URLs for the Hetzner Nginx cutover. Frontend may be app or www during migration. */
@@ -27,8 +32,9 @@ export const VPS_FRONTEND_ORIGINS = new Set([
  * @returns {string[]}
  */
 export function vpsProcessProblems(env, options = {}) {
-  const selfhost = String(options.topology || "") === "selfhost-supabase";
-  const problems = productionRuntimeProblems(env, options);
+  const topology = String(options.topology || env.VALUEOR_TOPOLOGY || "").trim();
+  const selfhost = topology === "selfhost-supabase" || topology === "first-party-contabo" || isSelfhostSupabaseTopology(env);
+  const problems = productionRuntimeProblems(env, { ...options, topology: selfhost ? "selfhost-supabase" : topology });
   for (const key of ["VITE_APP_ORIGIN", "FRONTEND_ORIGIN", "VITE_SITE_URL"]) {
     const actual = String(env[key] ?? "").trim().replace(/\/+$/, "");
     if (!VPS_FRONTEND_ORIGINS.has(actual)) {

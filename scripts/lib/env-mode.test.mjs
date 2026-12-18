@@ -80,6 +80,7 @@ describe("environment isolation", () => {
 
   it("accepts Contabo selfhost-supabase production topology and rejects hosted cloud for it", () => {
     assert.equal(isSelfhostSupabaseTopology({ VALUEOR_TOPOLOGY: "selfhost-supabase" }), true);
+    assert.equal(isSelfhostSupabaseTopology({ VALUEOR_TOPOLOGY: "first-party-contabo" }), true);
     assert.equal(isSelfhostSupabaseUrl("https://supabase.valueor.org"), true);
     assert.equal(isSelfhostSupabaseUrl("http://127.0.0.1:8000"), true);
     assert.equal(isSelfhostSupabaseUrl(recordedProductionSupabaseOrigin()), false);

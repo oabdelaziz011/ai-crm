@@ -7,12 +7,14 @@
 import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isSelfhostSupabaseTopology } from "../../scripts/lib/env-mode.mjs";
 import { vpsProcessProblems } from "../../scripts/lib/vps-runtime.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const problems = vpsProcessProblems(process.env, {
-  topology: process.env.VALUEOR_TOPOLOGY,
-});
+const topology = isSelfhostSupabaseTopology(process.env)
+  ? "selfhost-supabase"
+  : process.env.VALUEOR_TOPOLOGY;
+const problems = vpsProcessProblems(process.env, { topology });
 if (problems.length) {
   console.error(["VPS API configuration is not ready.", ...problems.map((problem) => `  - ${problem}`)].join("\n"));
   process.exit(1);

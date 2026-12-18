@@ -122,7 +122,7 @@ elif [[ -n "$EMERGENCY_MARKER_EARLY" && -f "$EMERGENCY_MARKER_EARLY" ]]; then
   echo "[deploy] skip full env validate for .contabo-api-emergency-restore marker"
 else
   DEPLOY_TOPOLOGY=nginx-systemd
-  if grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?selfhost-supabase["'\'']?' \
+  if grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?(selfhost-supabase|first-party-contabo)["'\'']?' \
     "$ENV_FILE" \
     || grep -Eiq '^[[:space:]]*(SUPABASE_URL|VITE_SUPABASE_URL)[[:space:]]*=[[:space:]]*["'\'']?https://supabase\.valueor\.org' \
       "$ENV_FILE" \
@@ -143,11 +143,12 @@ fi
 if [[ -n "$EMERGENCY_MARKER" && -f "$EMERGENCY_MARKER" ]]; then
   echo "[deploy] mode=contabo-api-emergency-restore tooling_sha=${SHA}"
   STATE_FILE=/var/lib/valueor/deploy-state.json
-  API_CURRENT=/opt/valueor-releases/current
-  SAFE_START=/usr/local/sbin/valueor-api-safe-start.sh
+  # Contabo release current pointer (see scripts/lib/systemd-release.mjs DEFAULT_PATHS).
+  API_CURRENT=/opt/valueor-current
+  SAFE_START=/etc/valueor/api-safe-start.sh
   echo "=== pre symlinks ==="
-  ls -la /opt/valueor-releases/current /var/www/valueor 2>/dev/null || true
-  readlink /opt/valueor-releases/current 2>/dev/null || true
+  ls -la /opt/valueor-current /var/www/valueor 2>/dev/null || true
+  readlink /opt/valueor-current 2>/dev/null || true
   readlink /var/www/valueor 2>/dev/null || true
   echo "=== deploy-state ==="
   if [[ -f "$STATE_FILE" ]]; then
@@ -165,28 +166,32 @@ if [[ -n "$EMERGENCY_MARKER" && -f "$EMERGENCY_MARKER" ]]; then
     echo "--- $f ---"
     sed -E 's/^(Environment=.*(SECRET|KEY|TOKEN|PASSWORD|DATABASE_URL)=).*/\1[redacted]/i' "$f" || true
   done
-  PREV_API=""
+  # After automatic rollback, apiRelease is the last known-good pointer.
+  # previousApiRelease may be the failed newer release — do not prefer it.
+  TARGET_API=""
   if [[ -f "$STATE_FILE" ]]; then
-    PREV_API="$(/usr/bin/node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); process.stdout.write(String(j.previousApiRelease||""));' "$STATE_FILE" || true)"
+    TARGET_API="$(/usr/bin/node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); process.stdout.write(String(j.apiRelease||""));' "$STATE_FILE" || true)"
   fi
-  if [[ -z "$PREV_API" || ! -d "$PREV_API" ]]; then
+  if [[ -z "$TARGET_API" || ! -d "$TARGET_API" ]]; then
     if [[ -d /opt/valueor-releases/c2245db2541b258f-fp-reconcile1 ]]; then
-      PREV_API=/opt/valueor-releases/c2245db2541b258f-fp-reconcile1
-      echo "[deploy] fallback previous_api=${PREV_API}"
+      TARGET_API=/opt/valueor-releases/c2245db2541b258f-fp-reconcile1
+      echo "[deploy] fallback api=${TARGET_API}"
     else
-      echo "No previousApiRelease available"
+      echo "No apiRelease available"
       rm -f "$EMERGENCY_MARKER" || true
       exit 2
     fi
   fi
-  echo "[deploy] restoring api -> ${PREV_API} (FE untouched)"
-  ln -sfn "$PREV_API" "$API_CURRENT"
+  echo "[deploy] restoring api -> ${TARGET_API} (FE untouched)"
+  ln -sfn "$TARGET_API" "$API_CURRENT"
   if [[ -f "$SAFE_START" ]] && grep -q 'start-api.mjs' "$SAFE_START" 2>/dev/null; then
-    sed -i 's|/opt/valueor-releases/[^/ ]*/deploy/vps/start-api.mjs|/opt/valueor-releases/current/deploy/vps/start-api.mjs|g' "$SAFE_START" || true
+    sed -i 's|/opt/valueor-releases/[^/ ]*/deploy/vps/start-api.mjs|/opt/valueor-current/deploy/vps/start-api.mjs|g' "$SAFE_START" || true
+    sed -i 's|/opt/valueor-current/deploy/vps/start-api.mjs|/opt/valueor-current/deploy/vps/start-api.mjs|g' "$SAFE_START" || true
   fi
+  systemctl reset-failed valueor-api.service || true
   systemctl daemon-reload || true
   systemctl restart valueor-api.service || true
-  sleep 3
+  sleep 5
   systemctl is-active valueor-api.service || true
   echo "=== journal post (80) ==="
   journalctl -u valueor-api.service -n 80 --no-pager 2>/dev/null \

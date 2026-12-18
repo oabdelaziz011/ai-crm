@@ -36,7 +36,8 @@ export function isLoopbackUrl(value) {
  * @returns {string[]}
  */
 export function productionRuntimeProblems(env, options = {}) {
-  const selfhost = String(options.topology || "") === "selfhost-supabase";
+  const topology = String(options.topology || env.VALUEOR_TOPOLOGY || "").trim();
+  const selfhost = topology === "selfhost-supabase" || topology === "first-party-contabo";
   const problems = [];
   if (env.VALUEOR_ENV !== "production") {
     problems.push("VALUEOR_ENV must be production.");

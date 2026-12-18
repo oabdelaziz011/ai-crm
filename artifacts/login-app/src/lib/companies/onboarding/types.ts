@@ -1,5 +1,8 @@
 export type CompanyOnboardingMode = "first_time" | "admin_add";
 
+/** Register plan step: unpaid signup; cycle preference for later billing. */
+export type OnboardingPlanChoice = "trial" | "monthly" | "yearly";
+
 export type CompanyOnboardingStepId =
   | "company"
   | "business"
@@ -53,6 +56,8 @@ export type CompanyOnboardingValues = {
    * Never holds translated UI labels.
    */
   acquisitionSourceDetail: string;
+  /** Register wizard only — trial / monthly / yearly preference. */
+  planChoice: OnboardingPlanChoice;
 };
 
 export type CompanyOnboardingPayload = {
@@ -81,6 +86,11 @@ export type CompanyOnboardingPayload = {
   acquisition_source_detail?: string | null;
   status?: string;
   subscription_plan?: string;
+  /** monthly | yearly — recorded on the company for later billing. */
+  billing_cycle?: "monthly" | "yearly";
+  /** true when the user chose the trial card (signup stays unpaid either way). */
+  start_trial?: boolean;
+  plan_choice?: OnboardingPlanChoice;
 };
 
 export function emptyCompanyOnboardingValues(
@@ -113,6 +123,7 @@ export function emptyCompanyOnboardingValues(
     acquisitionSource: "",
     acquisitionSubSource: "",
     acquisitionSourceDetail: "",
+    planChoice: "trial",
     ...overrides,
   };
 }

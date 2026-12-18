@@ -432,7 +432,29 @@ describe("buildCompanyOnboardingPayload", () => {
     assert.equal(payload.owner_phone, "+201011111111");
     assert.equal(payload.contact_phone, "+201022222222");
     assert.equal(payload.subscription_plan, "Basic");
+    assert.equal(payload.billing_cycle, "monthly");
+    assert.equal(payload.start_trial, true);
+    assert.equal(payload.plan_choice, "trial");
     assert.equal(payload.acquisition_source, "linkedin");
+  });
+  it("maps yearly plan choice into billing_cycle", () => {
+    const payload = buildCompanyOnboardingPayload(
+      emptyCompanyOnboardingValues({
+        name: "Acme",
+        legalName: "Acme LLC",
+        businessType: "clinic",
+        industry: "healthcare",
+        contactEmail: "ops@acme.test",
+        contactPhone: "1022222222",
+        contactPhoneRegion: "EG",
+        acquisitionSource: "linkedin",
+        planChoice: "yearly",
+      }),
+      { mode: "first_time" },
+    );
+    assert.equal(payload.billing_cycle, "yearly");
+    assert.equal(payload.start_trial, false);
+    assert.equal(payload.plan_choice, "yearly");
   });
 });
 

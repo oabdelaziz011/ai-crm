@@ -4,13 +4,32 @@ import { logger } from "../lib/logger.js";
 import { authRateLimiter } from "../middleware/rate-limit.js";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 
-function logEmailResult(result: { status: string; kind?: string; reason?: string }): void {
+function logEmailResult(result: {
+  status: string;
+  kind?: string;
+  reason?: string;
+  actionUrl?: string;
+  loginUrl?: string;
+}): void {
   logger.info({
     event: "first_party_email",
     status: result.status,
     kind: result.kind ?? null,
     reason: result.status === "blocked" ? result.reason ?? null : null,
+    // Local/dev dry_run: surface confirm + login URLs so register can be tested without Resend.
+    actionUrl: result.status === "dry_run" ? result.actionUrl ?? null : null,
+    loginUrl: result.status === "dry_run" ? result.loginUrl ?? null : null,
   });
+}
+
+function emailDeliveryPayload(result: { status: string; reason?: string } | null | undefined) {
+  if (!result?.status) {
+    return { emailDelivery: "not_attempted" as const, emailDeliveryReason: null as string | null };
+  }
+  return {
+    emailDelivery: result.status,
+    emailDeliveryReason: result.status === "blocked" ? result.reason ?? null : null,
+  };
 }
 
 const router: IRouter = Router();
@@ -83,8 +102,10 @@ router.post("/first-party/register", async (req, res): Promise<void> => {
   }
   try {
     const result = await auth.register(String(req.body?.email ?? ""), String(req.body?.password ?? ""));
-    if (result.verification && "kind" in result.verification) logEmailResult(result.verification);
-    res.status(201).json({ accepted: true });
+    const verification =
+      result.verification && "status" in result.verification ? result.verification : null;
+    if (verification && "kind" in verification) logEmailResult(verification);
+    res.status(201).json({ accepted: true, ...emailDeliveryPayload(verification) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "register_failed";
     res.status(400).json({ error: message === "password_too_short" || message === "invalid_email" ? message : "register_failed" });
@@ -99,7 +120,8 @@ router.post("/first-party/resend-verification", async (req, res): Promise<void> 
   }
   const result = await auth.resendVerification(String(req.body?.email ?? ""));
   if ("kind" in result) logEmailResult(result);
-  res.json({ accepted: true });
+  const delivery = "status" in result ? emailDeliveryPayload(result) : emailDeliveryPayload(null);
+  res.json({ accepted: true, ...delivery });
 });
 
 router.post("/first-party/password-reset", async (req, res): Promise<void> => {

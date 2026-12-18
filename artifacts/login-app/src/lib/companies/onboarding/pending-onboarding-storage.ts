@@ -154,5 +154,13 @@ export function companyOnboardingValuesFromPayload(
       source: payload.acquisition_source,
       detail: payload.acquisition_source_detail,
     }),
+    planChoice:
+      payload.plan_choice === "monthly" || payload.plan_choice === "yearly" || payload.plan_choice === "trial"
+        ? payload.plan_choice
+        : payload.billing_cycle === "yearly"
+          ? "yearly"
+          : payload.start_trial === false
+            ? "monthly"
+            : "trial",
   };
 }

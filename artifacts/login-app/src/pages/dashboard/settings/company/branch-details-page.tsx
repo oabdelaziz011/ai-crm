@@ -21,12 +21,14 @@ import {
 } from "@/lib/company/branches/hooks";
 import type { BranchFormSchema } from "@/lib/company/branches/validators";
 import { nestedSectionHref } from "@/lib/routing";
+import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 
 export function BranchDetailsPage() {
   const { t } = useTranslation("common");
   const { toast } = useToast();
   const { company } = useAuth();
   const companyId = company?.id ?? null;
+  const companyPortalUrl = registrationSuccessLoginUrl(company?.subdomain) ?? null;
   const canEdit = useCompanyEditAccess();
   const [, params] = useRoute("/branches/:branchId");
   const branchId = params?.branchId ?? null;
@@ -184,6 +186,7 @@ export function BranchDetailsPage() {
         branch={branch}
         onSubmit={handleSave}
         isSaving={isSaving}
+        companyPortalUrl={companyPortalUrl}
       />
     </div>
   );

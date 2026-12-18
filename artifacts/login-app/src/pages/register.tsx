@@ -43,6 +43,7 @@ import {
   validateOnboardingPhoneInput,
   type CompanyOnboardingFieldErrors,
   type CompanyOnboardingValues,
+  type OnboardingPlanChoice,
 } from "@/lib/companies/onboarding";
 import { supabase } from "@/lib/supabase";
 import {
@@ -382,13 +383,8 @@ export default function Register() {
       if (step === "business") {
         setBranchDrafts((current) => {
           if (current.some((draft) => draft.isMain)) return current;
-          const seeded = [
-            createBranchDraft({
-              isMain: true,
-              name: values.name.trim(),
-              address: values.address.trim(),
-            }),
-          ];
+          // Leave name/address/maps empty — the user enters them manually.
+          const seeded = [createBranchDraft({ isMain: true })];
           savePendingOnboardingBranches(seeded);
           return seeded;
         });
@@ -559,6 +555,7 @@ export default function Register() {
           setWorkspaceSubdomain(subdomain);
           setWorkspaceReadyUrl(loginOrigin);
           void refreshAuthContext();
+          void navigateToCompanyWorkspace(subdomain);
           return;
         }
         void refreshAuthContext();
@@ -1252,63 +1249,107 @@ export default function Register() {
           <OnboardingBranchesStep
             drafts={branchDrafts}
             errors={branchErrors}
+            allowExtraBranches={false}
             onChange={(next) => {
-              setBranchDrafts(next);
-              savePendingOnboardingBranches(next);
+              const mainOnly = next.some((draft) => draft.isMain)
+                ? next.filter((draft) => draft.isMain).slice(0, 1)
+                : next.slice(0, 1);
+              setBranchDrafts(mainOnly);
+              savePendingOnboardingBranches(mainOnly);
               setBranchErrors({});
             }}
           />
         ) : null}
 
         {step === "plan" ? (
-          <div className="rounded-2xl border border-border/70 bg-muted/10 p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {t("companyOnboarding.plan.readOnlyBadge")}
-                </p>
-                <h4 className="mt-1 text-xl font-semibold text-foreground">
-                  {basicPlan?.name ?? t("companyOnboarding.plan.defaultName")}
-                </h4>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t("companyOnboarding.plan.defaultDescription")}
-                </p>
-              </div>
-              <div className="rounded-full border border-border/70 px-3 py-1 text-xs font-medium">
-                {t("companyOnboarding.plan.trialLabel")}
-              </div>
-            </div>
-            <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-border/60 bg-background px-3 py-3">
-                <dt className="text-xs text-muted-foreground">
-                  {t("companyOnboarding.plan.interval")}
-                </dt>
-                <dd className="mt-1 text-sm font-medium text-foreground">
-                  {t("companyOnboarding.plan.monthly")}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-border/60 bg-background px-3 py-3">
-                <dt className="text-xs text-muted-foreground">
-                  {t("companyOnboarding.plan.price")}
-                </dt>
-                <dd className="mt-1 text-sm font-medium text-foreground">
-                  {basicPlan
-                    ? `${basicPlan.price_monthly ?? 0} / ${t("companyOnboarding.plan.month")}`
-                    : t("companyOnboarding.plan.included")}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-border/60 bg-background px-3 py-3">
-                <dt className="text-xs text-muted-foreground">
-                  {t("companyOnboarding.plan.status")}
-                </dt>
-                <dd className="mt-1 text-sm font-medium text-foreground">
-                  {t("status.trial")}
-                </dd>
-              </div>
-            </dl>
-            <p className="mt-4 text-xs text-muted-foreground">
-              {t("companyOnboarding.plan.noPaymentHint")}
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {t("companyOnboarding.plan.chooseDescription", {
+                defaultValue:
+                  "Choose how you want to start. You can change billing later — nothing is charged during setup.",
+              })}
             </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {(
+                [
+                  {
+                    id: "trial" as const,
+                    title: t("companyOnboarding.plan.choices.trial.title", {
+                      defaultValue: t("companyOnboarding.plan.trialLabel"),
+                    }),
+                    description: t("companyOnboarding.plan.choices.trial.description", {
+                      defaultValue: "Try ValueOR with the Basic plan. No payment during setup.",
+                    }),
+                    meta: t("companyOnboarding.plan.included"),
+                    badge: t("companyOnboarding.plan.trialLabel"),
+                  },
+                  {
+                    id: "monthly" as const,
+                    title: t("companyOnboarding.plan.choices.monthly.title", {
+                      defaultValue: t("companyOnboarding.plan.monthly"),
+                    }),
+                    description: t("companyOnboarding.plan.choices.monthly.description", {
+                      defaultValue: "Basic plan billed monthly after the trial ends.",
+                    }),
+                    meta: basicPlan
+                      ? `${basicPlan.price_monthly ?? 0} / ${t("companyOnboarding.plan.month")}`
+                      : t("companyOnboarding.plan.monthly"),
+                    badge: t("companyOnboarding.plan.monthly"),
+                  },
+                  {
+                    id: "yearly" as const,
+                    title: t("companyOnboarding.plan.choices.yearly.title", {
+                      defaultValue: t("companyOnboarding.plan.yearly", { defaultValue: "Yearly" }),
+                    }),
+                    description: t("companyOnboarding.plan.choices.yearly.description", {
+                      defaultValue: "Basic plan billed yearly after the trial ends.",
+                    }),
+                    meta: basicPlan
+                      ? `${basicPlan.price_yearly ?? basicPlan.price_monthly ?? 0} / ${t(
+                          "companyOnboarding.plan.year",
+                          { defaultValue: "year" },
+                        )}`
+                      : t("companyOnboarding.plan.yearly", { defaultValue: "Yearly" }),
+                    badge: t("companyOnboarding.plan.yearly", { defaultValue: "Yearly" }),
+                  },
+                ] satisfies Array<{
+                  id: OnboardingPlanChoice;
+                  title: string;
+                  description: string;
+                  meta: string;
+                  badge: string;
+                }>
+              ).map((choice) => {
+                const selected = values.planChoice === choice.id;
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    onClick={() => patch({ planChoice: choice.id })}
+                    className={cn(
+                      "rounded-2xl border p-4 text-start transition",
+                      selected
+                        ? "border-primary bg-primary/5 shadow-sm ring-1 ring-primary/40"
+                        : "border-border/70 bg-muted/10 hover:border-border hover:bg-muted/20",
+                    )}
+                    aria-pressed={selected}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="text-base font-semibold text-foreground">{choice.title}</h4>
+                      <span className="rounded-full border border-border/70 px-2.5 py-0.5 text-[11px] font-medium">
+                        {choice.badge}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">{choice.description}</p>
+                    <p className="mt-3 text-sm font-medium text-foreground">{choice.meta}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {basicPlan?.name ?? t("companyOnboarding.plan.defaultName")}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">{t("companyOnboarding.plan.noPaymentHint")}</p>
           </div>
         ) : null}
 
@@ -1384,6 +1425,14 @@ export default function Register() {
                   id: "plan" as const,
                   rows: [
                     ["plan", basicPlan?.name ?? t("companyOnboarding.plan.defaultName")],
+                    [
+                      "billingCycle",
+                      values.planChoice === "yearly"
+                        ? t("companyOnboarding.plan.yearly", { defaultValue: "Yearly" })
+                        : values.planChoice === "monthly"
+                          ? t("companyOnboarding.plan.monthly")
+                          : t("companyOnboarding.plan.trialLabel"),
+                    ],
                     ["status", t("status.trial")],
                   ],
                 },

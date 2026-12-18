@@ -81,6 +81,8 @@ export function renderAuthEmail(input: {
   recipientName?: string | null;
   companyName?: string | null;
   actionUrl?: string | null;
+  /** Post-confirm sign-in URL shown in verification mail. */
+  loginUrl?: string | null;
   expiresInHours?: number;
 }): AuthEmailContent {
   const language = normalizeAuthEmailLanguage(input.language);
@@ -88,6 +90,7 @@ export function renderAuthEmail(input: {
   const company = input.companyName?.trim() || "";
   const hours = input.expiresInHours ?? 1;
   const url = input.actionUrl?.trim() || null;
+  const loginUrl = input.loginUrl?.trim() || null;
 
   if (language === "ar") {
     const greeting = `مرحبًا ${name}،`;
@@ -97,13 +100,24 @@ export function renderAuthEmail(input: {
       const body = [
         "لقد أنشأت حسابًا في ValueOR. يجب تأكيد هذا البريد الإلكتروني قبل تفعيل الوصول إلى مساحة العمل.",
         `ينتهي رابط التأكيد خلال ${hours} ساعة، ويمكن استخدامه مرة واحدة فقط.`,
+        loginUrl
+          ? `بعد التأكيد، سجّل الدخول من هذا الرابط: ${loginUrl}`
+          : "بعد التأكيد، سجّل الدخول من صفحة تسجيل الدخول في ValueOR.",
         "إذا لم تنشئ هذا الحساب، يمكنك تجاهل هذه الرسالة.",
       ];
       return {
         language,
         subject,
         ctaUrl: url,
-        text: textBody([greeting, ...body, url ? `أكد بريدك الإلكتروني: ${url}` : "", "مع التحية،", "فريق ValueOR", footer]),
+        text: textBody([
+          greeting,
+          ...body,
+          url ? `أكد بريدك الإلكتروني: ${url}` : "",
+          loginUrl ? `رابط تسجيل الدخول: ${loginUrl}` : "",
+          "مع التحية،",
+          "فريق ValueOR",
+          footer,
+        ]),
         html: layout({ language, title: subject, greeting, body, ctaLabel: "تأكيد البريد الإلكتروني", ctaUrl: url ?? undefined, footer }),
       };
     }
@@ -188,13 +202,24 @@ export function renderAuthEmail(input: {
     const body = [
       "You created a ValueOR account. Confirm this email address before you can access the workspace.",
       `This confirmation link expires in ${hours} hour${hours === 1 ? "" : "s"} and can be used only once.`,
+      loginUrl
+        ? `After confirming, sign in here: ${loginUrl}`
+        : "After confirming, sign in from the ValueOR login page.",
       "If you did not create this account, you can ignore this email.",
     ];
     return {
       language,
       subject,
       ctaUrl: url,
-      text: textBody([greeting, ...body, url ? `Confirm your email: ${url}` : "", "Regards,", "The ValueOR team", footer]),
+      text: textBody([
+        greeting,
+        ...body,
+        url ? `Confirm your email: ${url}` : "",
+        loginUrl ? `Sign-in link: ${loginUrl}` : "",
+        "Regards,",
+        "The ValueOR team",
+        footer,
+      ]),
       html: layout({ language, title: subject, greeting, body, ctaLabel: "Confirm email address", ctaUrl: url ?? undefined, footer }),
     };
   }

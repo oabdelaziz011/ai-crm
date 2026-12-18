@@ -27,12 +27,16 @@ export function OnboardingBranchesStep({
   drafts,
   errors,
   onChange,
+  allowExtraBranches = false,
 }: {
   drafts: BranchDraft[];
   errors: Record<string, Partial<Record<"name" | "address" | "locationUrl" | "hours", BranchDraftFieldError>>>;
   onChange: (drafts: BranchDraft[]) => void;
+  /** Company registration keeps a single main branch only. */
+  allowExtraBranches?: boolean;
 }) {
   const { t } = useTranslation("common");
+  const visibleDrafts = allowExtraBranches ? drafts : drafts.filter((draft) => draft.isMain).slice(0, 1);
 
   const patchDraft = (clientId: string, partial: Partial<BranchDraft>) => {
     onChange(drafts.map((draft) => (draft.clientId === clientId ? { ...draft, ...partial } : draft)));
@@ -40,10 +44,10 @@ export function OnboardingBranchesStep({
 
   return (
     <div className="space-y-5">
-      {drafts.length === 0 ? (
+      {visibleDrafts.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("auth.register.branches.empty")}</p>
       ) : null}
-      {drafts.map((draft, index) => {
+      {visibleDrafts.map((draft, index) => {
         const fieldErrors = errors[draft.clientId] ?? {};
         return (
           <section key={draft.clientId} className="rounded-2xl border border-border/70 bg-muted/10 p-4">
@@ -56,7 +60,7 @@ export function OnboardingBranchesStep({
               </h3>
               {draft.isMain ? (
                 <span className="text-xs text-muted-foreground">{t("auth.register.required")}</span>
-              ) : (
+              ) : allowExtraBranches ? (
                 <Button
                   type="button"
                   variant="ghost"
@@ -65,7 +69,7 @@ export function OnboardingBranchesStep({
                 >
                   {t("auth.register.branches.remove")}
                 </Button>
-              )}
+              ) : null}
             </div>
             <div className="grid grid-cols-1 gap-3">
               <div>
@@ -186,18 +190,20 @@ export function OnboardingBranchesStep({
           </section>
         );
       })}
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() =>
-          onChange([
-            ...drafts,
-            createBranchDraft({ isMain: false, clientId: `branch-${drafts.length}-${Date.now()}` }),
-          ])
-        }
-      >
-        {t("auth.register.branches.add")}
-      </Button>
+      {allowExtraBranches ? (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() =>
+            onChange([
+              ...drafts,
+              createBranchDraft({ isMain: false, clientId: `branch-${drafts.length}-${Date.now()}` }),
+            ])
+          }
+        >
+          {t("auth.register.branches.add")}
+        </Button>
+      ) : null}
     </div>
   );
 }

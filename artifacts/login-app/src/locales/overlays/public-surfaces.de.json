@@ -97,7 +97,7 @@
         "branches": {
           "label": "Filialen",
           "title": "Hauptfiliale und Öffnungszeiten",
-          "description": "Die Firmenadresse wird die Hauptfiliale. Fügen Sie einen Kartenlink und Öffnungszeiten hinzu und weitere Filialen, wenn Sie sie brauchen."
+          "description": "Geben Sie Name, Adresse und Kartenlink der Hauptfiliale selbst ein und legen Sie die Öffnungszeiten fest. Weitere Filialen können Sie später in den Firmeneinstellungen hinzufügen."
         }
       },
       "branches": {
@@ -132,6 +132,19 @@
           "duplicateName": "Jede Filiale braucht einen eigenen Namen."
         }
       }
+    },
+    "verifyEmail": {
+      "title": "E-Mail bestätigen",
+      "subtitle": "Noch ein Schritt zur Aktivierung Ihres Kontos.",
+      "description": "Wir haben einen Bestätigungslink gesendet an:",
+      "nextStep": "Öffnen Sie den Link in der E-Mail und melden Sie sich danach über die Login-URL in derselben Nachricht an.",
+      "resend": "Bestätigungs-E-Mail erneut senden",
+      "resent": "Falls ein Konto mit dieser E-Mail existiert, wurde eine neue Bestätigung gesendet.",
+      "resendFailed": "Die Bestätigungs-E-Mail konnte nicht gesendet werden. Bitte versuchen Sie es gleich erneut.",
+      "backToLogin": "Zurück zur Anmeldung",
+      "prompt": "Bestätigen Sie Ihre E-Mail, um fortzufahren.",
+      "legacyPrompt": "Bestätigen Sie Ihre E-Mail, um fortzufahren.",
+      "verified": "E-Mail bestätigt. Sie können sich jetzt anmelden."
     }
   },
   "forms": {
@@ -158,8 +171,13 @@
   "branches": {
     "form": {
       "locationUrl": "Standort-URL",
-      "locationUrlHint": "Google-Maps-Link. Leer lassen nur, wenn diese Filiale noch keinen öffentlichen Link hat."
+      "locationUrlHint": "Google-Maps-Link. Leer lassen nur, wenn diese Filiale noch keinen öffentlichen Link hat.",
+      "companyPortalUrl": "Firmen-Login-Link",
+      "companyPortalUrlHint": "Für die Mutterfirma erzeugt. Neue Filialen nutzen denselben Workspace-Link — er wird nicht pro Filiale geändert."
     }
+  },
+  "documentTitle": {
+    "verifyEmail": "E-Mail bestätigen"
   },
   "legal": {
     "language": "Sprache",

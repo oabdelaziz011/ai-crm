@@ -195,8 +195,10 @@ export function FirstTimeCompanyOnboardingGate({
                 }),
           });
           if (subdomain && loginOrigin) {
+            // After email confirm → login → company create: land on the system company host.
             setReadySubdomain(subdomain);
             setReadyUrl(loginOrigin);
+            void navigateToCompanyWorkspace(subdomain);
             return;
           }
         } catch (error) {
@@ -342,6 +344,7 @@ export function FirstTimeCompanyOnboardingGate({
           if (subdomain && loginOrigin) {
             setReadySubdomain(subdomain);
             setReadyUrl(loginOrigin);
+            void navigateToCompanyWorkspace(subdomain);
           }
         }}
       />

@@ -24,7 +24,7 @@
         "branches": {
           "label": "Branches",
           "title": "Main branch and hours",
-          "description": "The company address becomes the main branch. Add a map link and working hours, then add other branches if you need them."
+          "description": "Enter the main branch name, address, and map link yourself, then set working hours. Extra branches can be added later from company settings."
         }
       },
       "branches": {
@@ -59,13 +59,31 @@
           "duplicateName": "Each branch needs its own name."
         }
       }
+    },
+    "verifyEmail": {
+      "title": "Confirm your email",
+      "subtitle": "One more step to activate your account.",
+      "description": "We sent a confirmation link to:",
+      "nextStep": "Open the link in that email, then sign in with the login URL included in the message.",
+      "resend": "Resend confirmation email",
+      "resent": "If an account exists for this email, a new confirmation message was sent.",
+      "resendFailed": "Could not send the confirmation email. Try again in a moment.",
+      "backToLogin": "Back to sign in",
+      "prompt": "Confirm your email to continue.",
+      "legacyPrompt": "Confirm your email to continue.",
+      "verified": "Email confirmed. You can sign in now."
     }
   },
   "branches": {
     "form": {
       "locationUrl": "Location URL",
-      "locationUrlHint": "Google Maps link. Leave blank only if this branch has no public map link yet."
+      "locationUrlHint": "Google Maps link. Leave blank only if this branch has no public map link yet.",
+      "companyPortalUrl": "Company login link",
+      "companyPortalUrlHint": "Generated for the parent company. New branches use this same workspace link — it is not edited per branch."
     }
+  },
+  "documentTitle": {
+    "verifyEmail": "Confirm Email"
   },
   "legal": {
     "contact": {

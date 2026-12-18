@@ -379,15 +379,17 @@ export class FirstPartyAuthService {
       companyId: companyId ?? user.companyId ?? null,
     });
     const link = `${this.appOrigin.replace(/\/$/, "")}/auth/callback?type=${purpose}&token=${encodeURIComponent(token.token)}`;
+    const loginUrl = this.loginUrl();
     const rendered = renderAuthEmail({
       kind: purpose,
       language: user.preferredLanguage,
       recipientName: user.fullName,
       companyName: user.companyName,
       actionUrl: link,
+      loginUrl: purpose === "verification" ? loginUrl : undefined,
       expiresInHours: 1,
     });
-    return sendTransactionalEmail(
+    const result = await sendTransactionalEmail(
       {
         kind: purpose === "invitation" ? "invitation" : purpose,
         to: user.email,
@@ -397,5 +399,13 @@ export class FirstPartyAuthService {
       },
       this.mailer,
     );
+    if (result.status === "dry_run") {
+      return {
+        ...result,
+        actionUrl: link,
+        loginUrl: purpose === "verification" ? loginUrl : undefined,
+      };
+    }
+    return result;
   }
 }

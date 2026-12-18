@@ -222,9 +222,10 @@ export function isProductionPublicHost(url) {
   }
 }
 
-/** Contabo parallel self-hosted Supabase verification topology (not mobile staging). */
+/** Contabo self-hosted Supabase topologies (parallel cutover + first-party Contabo). */
 export function isSelfhostSupabaseTopology(env) {
-  return String(env?.VALUEOR_TOPOLOGY ?? "").trim() === "selfhost-supabase";
+  const topology = String(env?.VALUEOR_TOPOLOGY ?? "").trim();
+  return topology === "selfhost-supabase" || topology === "first-party-contabo";
 }
 
 /** Loopback gateway or dedicated supabase.valueor.org origin (parallel stack). */

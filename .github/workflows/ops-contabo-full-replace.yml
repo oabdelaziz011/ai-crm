@@ -1,0 +1,109 @@
+name: Ops Contabo full replace
+
+# Full Contabo install (API + frontend) via valueor-prod-deploy WITHOUT .replace-frontend-only.
+# Restarts valueor-api. Use when Resend/API fixes must ship with the FE artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      tooling_sha:
+        description: Main SHA for deploy tooling checkout on Contabo
+        required: true
+      release_sha:
+        description: Release SHA matching artifact version.json
+        required: true
+      artifact_run_id:
+        description: GitHub Actions run id that produced valueor-production-release
+        required: true
+      confirm:
+        description: Type replace-full
+        required: true
+        type: string
+
+jobs:
+  replace:
+    if: github.event.inputs.confirm == 'replace-full'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Clean stale Contabo full-replace downloads
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/valueor-gha-full-replace-artifacts
+          mkdir -p /tmp/valueor-gha-full-replace-artifacts
+
+      - name: Download verified production release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: valueor-production-release
+          path: /tmp/valueor-gha-full-replace-artifacts
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.inputs.artifact_run_id }}
+
+      - name: Stage full incoming (API + frontend)
+        env:
+          RELEASE_SHA: ${{ github.event.inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          RELEASE_SHA="$(printf '%s' "$RELEASE_SHA" | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid release_sha"
+            exit 2
+          fi
+          TGZ="/tmp/valueor-gha-full-replace-artifacts/valueor-release-${RELEASE_SHA}.tgz"
+          if [[ ! -f "$TGZ" ]]; then
+            TGZ="$(find /tmp/valueor-gha-full-replace-artifacts -name "valueor-release-${RELEASE_SHA}.tgz" -type f | head -n 1)"
+          fi
+          test -f "$TGZ"
+          STAGE="/tmp/valueor-incoming-full-${RELEASE_SHA}"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/extracted"
+          tar -xzf "$TGZ" -C "$STAGE/extracted"
+          test -f "$STAGE/extracted/frontend/index.html"
+          test -f "$STAGE/extracted/frontend/version.json"
+          test -f "$STAGE/extracted/api/artifacts/api-server/dist/main.mjs"
+          ACTUAL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8"))["sha"].lower())' "$STAGE/extracted/frontend/version.json")"
+          test "$ACTUAL" = "$RELEASE_SHA"
+          INCOMING="/tmp/valueor-incoming-${RELEASE_SHA}"
+          rm -rf "$INCOMING"
+          mkdir -p "$INCOMING"
+          cp -a "$STAGE/extracted/api" "$INCOMING/api"
+          cp -a "$STAGE/extracted/frontend" "$INCOMING/frontend"
+          # Intentionally NO .replace-frontend-only — full API+FE + restart
+          test ! -f "$INCOMING/.replace-frontend-only"
+          echo "INCOMING=$INCOMING" >>"$GITHUB_ENV"
+          echo "RELEASE_SHA=$RELEASE_SHA" >>"$GITHUB_ENV"
+
+      - name: Install via approved production wrapper
+        env:
+          TOOLING_SHA: ${{ github.event.inputs.tooling_sha }}
+        run: |
+          set -euo pipefail
+          TOOLING_SHA="$(printf '%s' "$TOOLING_SHA" | tr '[:upper:]' '[:lower:]')"
+          test -n "${INCOMING:-}"
+          echo "Invoking valueor-prod-deploy tooling_sha=${TOOLING_SHA} incoming=${INCOMING}"
+          sudo -n /usr/local/sbin/valueor-prod-deploy "$TOOLING_SHA" "$INCOMING"
+
+      - name: Post-replace verification
+        env:
+          RELEASE_SHA: ${{ github.event.inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          RELEASE_SHA="$(printf '%s' "$RELEASE_SHA" | tr '[:upper:]' '[:lower:]')"
+          curl -sS --max-time 15 https://valueor.org/version.json | tee /tmp/vo-fe-public.json
+          python3 - <<'PY'
+          import json,os
+          j=json.load(open("/tmp/vo-fe-public.json",encoding="utf-8"))
+          assert j.get("sha","").lower()==os.environ["RELEASE_SHA"], j
+          print("public_sha_ok")
+          PY
+          code="$(curl -sS -o /tmp/vo-api-health.json -w '%{http_code}' --max-time 10 https://api.valueor.org/api/healthz || true)"
+          echo "api_health_http=$code"
+          test "$code" = "200"
+          cat /tmp/vo-api-health.json; echo
+          systemctl is-active valueor-api.service || true
+          echo "full_replace_done=ok"

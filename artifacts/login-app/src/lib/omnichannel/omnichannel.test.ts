@@ -358,23 +358,33 @@ describe("permissions and performance", () => {
     );
   });
 
-  it("allows full inbox for admins and scopes agents to owned chats", () => {
+  it("allows full inbox for View All and scopes View Assigned via ownership helper", () => {
     const adminAccess = {
       userId: "admin-1",
       companyId: "c1",
       isSuperAdmin: false,
-      hasPermission: (code: string) =>
-        code === "ai.conversations.view" || code === "handoff.manage" || code === "users.view",
+      hasPermission: (code: string) => code === "ai.conversations.view",
     };
     const agentAccess = {
       userId: "agent-1",
       companyId: "c1",
       isSuperAdmin: false,
-      hasPermission: (code: string) => code === "ai.conversations.view" || code === "handoff.view",
+      hasPermission: (code: string) =>
+        code === "ai.conversations.view_assigned" || code === "ai.conversations.reply",
+    };
+    const usersOnly = {
+      userId: "hr-1",
+      companyId: "c1",
+      isSuperAdmin: false,
+      hasPermission: (code: string) => code === "users.view",
     };
 
+    assert.equal(canViewOmnichannelConsole(adminAccess), true);
+    assert.equal(canViewOmnichannelConsole(agentAccess), true);
+    assert.equal(canViewOmnichannelConsole(usersOnly), false);
     assert.equal(canViewAllOmnichannelConversations(adminAccess), true);
     assert.equal(canViewAllOmnichannelConversations(agentAccess), false);
+    assert.equal(canViewAllOmnichannelConversations(usersOnly), false);
 
     const rows = [
       {

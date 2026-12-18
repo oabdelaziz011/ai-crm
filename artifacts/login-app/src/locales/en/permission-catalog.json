@@ -324,7 +324,7 @@
     },
     "ai.conversations.view_assigned": {
       "name": "View Assigned Conversations",
-      "description": "View only conversations assigned to the signed-in user.",
+      "description": "View conversations assigned to the signed-in user, unassigned conversations in their department queue, and conversations in departments they manage. Does not grant company-wide View All.",
       "group": "conversations"
     },
     "ai.email.manage": {

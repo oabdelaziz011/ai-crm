@@ -4,15 +4,20 @@ import {
   CompanyRealtimeHub,
   REALTIME_CHANNEL,
   attachListenNotify,
+  tenantContextSql,
+  type RealtimeEvent,
 } from "@workspace/contabo-runtime";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { resolveActiveFirstPartyClaims } from "../lib/first-party-session.js";
+
 const router: IRouter = Router();
 
 router.use(confineToPathPrefixes("/realtime"));
 
 const hub = new CompanyRealtimeHub();
 let listening = false;
+
+const CONVERSATION_REALTIME_TABLES = new Set(["conversations", "conversation_messages"]);
 
 async function ensureListener(): Promise<void> {
   if (listening) return;
@@ -39,6 +44,75 @@ async function ensureListener(): Promise<void> {
   });
 }
 
+/**
+ * Drop conversation / message bodies the subscriber cannot SELECT under
+ * Phase 6D (`conversation_visible_to_caller` / `can_read_conversation`).
+ * Company membership alone must not stream other agents' threads.
+ */
+async function mayDeliverConversationRealtime(input: {
+  userId: string;
+  companyId: string;
+  isSuperAdmin: boolean;
+  event: RealtimeEvent;
+}): Promise<boolean> {
+  if (!CONVERSATION_REALTIME_TABLES.has(input.event.table)) {
+    return true;
+  }
+  if (input.isSuperAdmin) {
+    return true;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query("set local role authenticated");
+    const settings = tenantContextSql({
+      userId: input.userId,
+      role: "authenticated",
+      companyId: input.companyId,
+      isSuperAdmin: false,
+    });
+    await client.query(settings.sql, settings.values);
+
+    let conversationId: string | null = null;
+    if (input.event.table === "conversations") {
+      conversationId = input.event.recordId;
+    } else {
+      const row = (input.event.new ?? input.event.old) as Record<string, unknown> | null | undefined;
+      const fromPayload = row?.conversation_id;
+      conversationId = typeof fromPayload === "string" ? fromPayload : null;
+      if (!conversationId) {
+        const lookup = await client.query<{ cid: string | null }>(
+          `select conversation_id::text as cid from public.conversation_messages where id = $1::uuid`,
+          [input.event.recordId],
+        );
+        conversationId = lookup.rows[0]?.cid ?? null;
+      }
+    }
+
+    if (!conversationId) {
+      await client.query("rollback");
+      return false;
+    }
+
+    const result = await client.query<{ ok: boolean }>(
+      `select public.can_read_conversation($1::uuid) as ok`,
+      [conversationId],
+    );
+    await client.query("commit");
+    return result.rows[0]?.ok === true;
+  } catch {
+    try {
+      await client.query("rollback");
+    } catch {
+      // ignore rollback errors
+    }
+    return false;
+  } finally {
+    client.release();
+  }
+}
+
 router.get("/realtime/stream", async (req, res): Promise<void> => {
   const header = req.header("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : String(req.query.access_token ?? "");
@@ -53,7 +127,8 @@ router.get("/realtime/stream", async (req, res): Promise<void> => {
     [claims.sub],
   );
   const row = profile.rows[0] as { company_id?: string | null; is_super_admin?: boolean } | undefined;
-  if (row?.is_super_admin !== true && row?.company_id !== companyId) {
+  const isSuperAdmin = row?.is_super_admin === true;
+  if (!isSuperAdmin && row?.company_id !== companyId) {
     res.status(403).json({ error: "forbidden" });
     return;
   }
@@ -63,7 +138,17 @@ router.get("/realtime/stream", async (req, res): Promise<void> => {
   res.setHeader("Connection", "keep-alive");
   res.flushHeaders?.();
   const unsubscribe = hub.subscribe(companyId, (event) => {
-    res.write(`data: ${JSON.stringify(event)}\n\n`);
+    void (async () => {
+      const allowed = await mayDeliverConversationRealtime({
+        userId: claims.sub,
+        companyId,
+        isSuperAdmin,
+        event,
+      });
+      if (!allowed) return;
+      if (res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(event)}\n\n`);
+    })();
   });
   const heartbeat = setInterval(() => {
     res.write(`event: ping\ndata: ${Date.now()}\n\n`);

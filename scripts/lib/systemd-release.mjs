@@ -399,3 +399,40 @@ export function symlinkReplaceCommands(linkPath, targetPath) {
     `mv -Tf "${tmp}" "${link}"`,
   ];
 }
+
+/**
+ * RC / overlay release provenance for Contabo scoped deploys.
+ * `commit` and `release_id` must be full 40-char SHAs (or an explicit release_id override).
+ */
+export function buildReleaseSourceJson({
+  commit,
+  releaseId = null,
+  baseRelease = null,
+  overlay = "scoped",
+  stampedAt = new Date().toISOString(),
+}) {
+  const full = assertFullGitSha(commit);
+  const id = String(releaseId ?? full).trim() || full;
+  return {
+    commit: full,
+    release_id: id,
+    base_release: baseRelease == null || baseRelease === "" ? null : String(baseRelease),
+    overlay: String(overlay || "scoped"),
+    stamped_at: stampedAt,
+  };
+}
+
+/** Frontend version.json shape expected by RC smoke (full SHA fields). */
+export function buildFrontendVersionJson({
+  commit,
+  releaseId = null,
+  service = "login-app",
+}) {
+  const full = assertFullGitSha(commit);
+  return {
+    service: String(service || "login-app"),
+    sha: full,
+    commit: full,
+    release_id: String(releaseId ?? full).trim() || full,
+  };
+}

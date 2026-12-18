@@ -7,11 +7,11 @@
 import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSelfhostSupabaseTopology } from "../../scripts/lib/env-mode.mjs";
+import { isContaboLoopbackTopology } from "../../scripts/lib/env-mode.mjs";
 import { vpsProcessProblems } from "../../scripts/lib/vps-runtime.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const topology = isSelfhostSupabaseTopology(process.env)
+const topology = isContaboLoopbackTopology(process.env)
   ? "selfhost-supabase"
   : process.env.VALUEOR_TOPOLOGY;
 const problems = vpsProcessProblems(process.env, { topology });

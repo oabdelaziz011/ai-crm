@@ -222,10 +222,19 @@ export function isProductionPublicHost(url) {
   }
 }
 
-/** Contabo self-hosted Supabase topologies (parallel cutover + first-party Contabo). */
+/** Contabo parallel self-hosted Supabase cutover topology (not mobile staging). */
 export function isSelfhostSupabaseTopology(env) {
-  const topology = String(env?.VALUEOR_TOPOLOGY ?? "").trim();
-  return topology === "selfhost-supabase" || topology === "first-party-contabo";
+  return String(env?.VALUEOR_TOPOLOGY ?? "").trim() === "selfhost-supabase";
+}
+
+/** Live Contabo first-party production topology (loopback Postgres + local Kong/API). */
+export function isFirstPartyContaboTopology(env) {
+  return String(env?.VALUEOR_TOPOLOGY ?? "").trim() === "first-party-contabo";
+}
+
+/** Either Contabo self-host shape (cutover or live first-party). */
+export function isContaboLoopbackTopology(env) {
+  return isSelfhostSupabaseTopology(env) || isFirstPartyContaboTopology(env);
 }
 
 /** Loopback gateway or dedicated supabase.valueor.org origin (parallel stack). */
@@ -326,6 +335,30 @@ export function assertStagingEnvironmentSafety(env) {
 export function assertProductionEnvironmentSafety(env) {
   const mode = resolveValueorEnv(env.VALUEOR_ENV);
   if (mode !== VALUEOR_ENV_PRODUCTION) return;
+
+  // Live Contabo first-party: reject hosted cloud + require loopback Postgres.
+  // Do not constrain SUPABASE_URL to the cutover gateway shapes (Kong may be docker-local).
+  if (isFirstPartyContaboTopology(env)) {
+    const offenders = [];
+    const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL || "";
+    if (/\.supabase\.co\b/i.test(supabaseUrl)) {
+      offenders.push("SUPABASE_URL (hosted Supabase Cloud not allowed for first-party-contabo)");
+    }
+    if (!isLocalDatabaseUrl(env.DATABASE_URL) && !/127\.0\.0\.1|localhost/i.test(String(env.DATABASE_URL ?? ""))) {
+      offenders.push("DATABASE_URL (first-party-contabo requires loopback Postgres)");
+    }
+    if (offenders.length > 0) {
+      throw new Error(
+        [
+          "PRODUCTION FIRST-PARTY CONTABO SAFETY CHECK FAILED",
+          "VALUEOR_TOPOLOGY=first-party-contabo has invalid Contabo endpoints.",
+          "Offending configuration:",
+          ...offenders.map((item) => `  - ${item}`),
+        ].join("\n"),
+      );
+    }
+    return;
+  }
 
   // Authorized Contabo cutover: production may use self-hosted Supabase when explicitly flagged.
   if (isSelfhostSupabaseTopology(env)) {

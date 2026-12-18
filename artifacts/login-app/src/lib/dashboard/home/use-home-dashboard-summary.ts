@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { endOfMonth, format, startOfMonth, subMonths } from "date-fns";
+import { addDays, endOfMonth, format, startOfMonth, subMonths, subWeeks } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { RevenueReportService } from "@/lib/billing/reports/revenue-report-service";
 import { APP_QUERY_STALE_MS } from "@/lib/react-query/create-query-client";
@@ -9,12 +9,26 @@ import {
   INVOICE_OPEN_STATUSES,
   isInvoiceOutstandingStatus,
   isInvoiceOverdue,
+  isInvoicePaidStatus,
   invoiceOpenBalance,
 } from "@/lib/dashboard/home/invoice-financial-status";
+import {
+  buildBookingsChartMonths,
+  monthlyFromInvoiceCollections,
+  monthlyFromPayments,
+  seriesHasPositiveValues,
+} from "@/lib/dashboard/home/home-chart-series";
 import type { HomeAccessContext, HomeWidgetId } from "@/lib/dashboard/home/widget-registry";
 import { listVisibleHomeWidgets } from "@/lib/dashboard/home/widget-registry";
 import type { MonthlyPoint } from "@/lib/dashboard/executive-metrics";
 import { EXECUTIVE_MONTHS } from "@/lib/dashboard/executive-metrics";
+
+/** Completed cash statuses on customer_payments (legacy rows may use `paid`). */
+const PAYMENT_COLLECTED_STATUSES = ["completed", "paid"] as const;
+
+/** Weekly bookings chart horizon: past weeks + upcoming scheduled appointments. */
+const BOOKINGS_CHART_WEEKS_BACK = 7;
+const BOOKINGS_CHART_WEEKS_FORWARD = 12;
 
 export type HomeChannelCount = { channel: string; count: number };
 export type HomeWeeklyPoint = { weekKey: string; label: string; value: number };
@@ -223,24 +237,10 @@ function buildMonthBuckets(now = new Date(), count = EXECUTIVE_MONTHS): Date[] {
   return Array.from({ length: count }, (_, index) => subMonths(now, count - 1 - index));
 }
 
-function monthlyFromPayments(
-  payments: Array<{ amount_cents: number | null; paid_at: string | null; created_at: string | null }>,
-  months: Date[],
-): MonthlyPoint[] {
-  return months.map((month) => {
-    const start = startOfMonth(month).toISOString();
-    const end = endOfMonth(month).toISOString();
-    const cents = payments.reduce((sum, p) => {
-      const ts = String(p.paid_at ?? p.created_at ?? "");
-      if (!ts || ts < start || ts > end) return sum;
-      return sum + Number(p.amount_cents ?? 0);
-    }, 0);
-    return {
-      month: format(month, "yyyy-MM"),
-      label: format(month, "MMM"),
-      value: Math.round(cents) / 100,
-    };
-  });
+function endOfLocalDay(d: Date): Date {
+  const copy = new Date(d);
+  copy.setHours(23, 59, 59, 999);
+  return copy;
 }
 
 export function useHomeDashboardSummary(input: {
@@ -333,15 +333,19 @@ export function useHomeDashboardSummary(input: {
         track(
           "finance",
           (async () => {
-            const reports = new RevenueReportService(supabase);
-            const metrics = await reports.getMetrics(companyId);
-            empty.outstandingCents = metrics.outstandingCents;
+            try {
+              const reports = new RevenueReportService(supabase);
+              const metrics = await reports.getMetrics(companyId);
+              empty.outstandingCents = metrics.outstandingCents;
+            } catch {
+              // Direct invoice/payment queries below still populate KPIs + charts.
+            }
 
             const { data: payments, error } = await supabase
               .from("customer_payments")
               .select("amount_cents, created_at, paid_at, status")
               .eq("company_id", companyId)
-              .eq("status", "completed");
+              .in("status", [...PAYMENT_COLLECTED_STATUSES]);
             if (error) throw new Error(error.message);
             const rows = payments ?? [];
             const sum = (from: Date, to: Date) =>
@@ -354,7 +358,8 @@ export function useHomeDashboardSummary(input: {
               }, 0);
             empty.collectedCents = sum(window.from, window.to);
             empty.collectedCentsPrevious = sum(window.previousFrom, window.previousTo);
-            empty.collectedMonthly = monthlyFromPayments(rows, buildMonthBuckets());
+            const months = buildMonthBuckets();
+            empty.collectedMonthly = monthlyFromPayments(rows, months);
 
             // Positive open-status filter — more reliable than not.in via data proxy.
             const { data: openRows, error: openErr } = await supabase
@@ -376,7 +381,7 @@ export function useHomeDashboardSummary(input: {
                 }),
               0,
             );
-            if (open.length > 0 || metrics.outstandingCents === 0) {
+            if (open.length > 0 || (empty.outstandingCents ?? 0) === 0) {
               empty.outstandingCents = rowOutstanding;
             }
 
@@ -385,7 +390,8 @@ export function useHomeDashboardSummary(input: {
               || visibleIds.has("overview.finance")
               || visibleIds.has("attention.overdue_invoices")
               || visibleIds.has("chart.invoice_status")
-              || visibleIds.has("ops.follow_ups");
+              || visibleIds.has("ops.follow_ups")
+              || visibleIds.has("chart.revenue_trend");
             if (needsInvoiceDetail) {
               empty.invoicesPaidCount = await countRows("invoices", (q) =>
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -394,18 +400,54 @@ export function useHomeDashboardSummary(input: {
                   .eq("invoice_type", "customer")
                   .eq("status", "paid"),
               );
+              // Include CRM invoices (amount/invoice_date, often null invoice_type) plus
+              // financial-platform customer invoices — activity feed uses the same pool.
               const { data: invoiceRows, error: invErr } = await supabase
                 .from("invoices")
-                .select("id, status, due_date, total_cents, paid_cents")
+                .select(
+                  "id, status, due_date, total_cents, paid_cents, paid_at, issued_at, created_at, amount, invoice_date, invoice_type",
+                )
                 .eq("company_id", companyId)
-                .eq("invoice_type", "customer")
+                .or("invoice_type.eq.customer,invoice_type.is.null")
                 .limit(5000);
               if (invErr) throw new Error(invErr.message);
               const now = new Date();
-              const rows = invoiceRows ?? [];
-              empty.invoicesOverdueCount = rows.filter((row) =>
+              const invoiceList = invoiceRows ?? [];
+              empty.invoicesOverdueCount = invoiceList.filter((row) =>
                 isInvoiceOverdue({ status: row.status, dueDate: row.due_date, now }),
               ).length;
+
+              // Revenue trend: prefer cash payments; fall back to invoice collections.
+              if (
+                visibleIds.has("chart.revenue_trend")
+                && !seriesHasPositiveValues(empty.collectedMonthly)
+              ) {
+                empty.collectedMonthly = monthlyFromInvoiceCollections(invoiceList, months);
+                if ((empty.collectedCents ?? 0) === 0) {
+                  const invSum = (from: Date, to: Date) =>
+                    invoiceList.reduce((s, inv) => {
+                      const paidCents = Number(inv.paid_cents ?? 0);
+                      if (!isInvoicePaidStatus(inv.status) && paidCents <= 0) return s;
+                      const ts = String(
+                        inv.paid_at ?? inv.issued_at ?? inv.invoice_date ?? inv.created_at ?? "",
+                      );
+                      if (!ts) return s;
+                      const fromIso = from.toISOString();
+                      const toIso = to.toISOString();
+                      const inRange = ts.includes("T") || ts.length > 10
+                        ? ts >= fromIso && ts <= toIso
+                        : ts.slice(0, 10) >= fromIso.slice(0, 10)
+                          && ts.slice(0, 10) <= toIso.slice(0, 10);
+                      if (!inRange) return s;
+                      if (paidCents > 0) return s + paidCents;
+                      const totalCents = Number(inv.total_cents ?? 0);
+                      if (totalCents > 0) return s + totalCents;
+                      return s + Math.round(Number(inv.amount ?? 0) * 100);
+                    }, 0);
+                  empty.collectedCents = invSum(window.from, window.to);
+                  empty.collectedCentsPrevious = invSum(window.previousFrom, window.previousTo);
+                }
+              }
 
               if (visibleIds.has("chart.invoice_status") || visibleIds.has("overview.finance")) {
                 let paidAmount = 0;
@@ -414,7 +456,7 @@ export function useHomeDashboardSummary(input: {
                 let paidCount = 0;
                 let outstandingOnly = 0;
                 let overdueOnly = 0;
-                for (const row of rows) {
+                for (const row of invoiceList) {
                   const openBal = invoiceOpenBalance({
                     totalCents: row.total_cents,
                     paidCents: row.paid_cents,
@@ -425,7 +467,7 @@ export function useHomeDashboardSummary(input: {
                   } else if (isInvoiceOutstandingStatus(row.status)) {
                     outstandingOnly += 1;
                     outstandingAmount += openBal;
-                  } else if (String(row.status ?? "").toLowerCase() === "paid") {
+                  } else if (isInvoicePaidStatus(row.status)) {
                     paidCount += 1;
                     paidAmount += Number(row.total_cents ?? row.paid_cents ?? 0);
                   }
@@ -554,18 +596,25 @@ export function useHomeDashboardSummary(input: {
               || visibleIds.has("chart.bookings_trend")
               || visibleIds.has("chart.booking_status")
             ) {
+              // Chart horizon is independent of the KPI date filter so short ranges
+              // (today / 7d) and upcoming scheduled appointments still render.
+              const chartFrom = startOfWeekMonday(subWeeks(new Date(), BOOKINGS_CHART_WEEKS_BACK));
+              const chartTo = endOfLocalDay(addDays(new Date(), BOOKINGS_CHART_WEEKS_FORWARD * 7));
+              const statusFrom = window.from.getTime() < chartFrom.getTime() ? window.from : chartFrom;
+              const statusTo = window.to.getTime() > chartTo.getTime() ? window.to : chartTo;
+
               const { data: weekRows, error: weekErr } = await supabase
                 .from("scheduling_bookings")
                 .select("start_at, status")
                 .eq("company_id", companyId)
                 .is("deleted_at", null)
-                .gte("start_at", window.from.toISOString())
-                .lte("start_at", window.to.toISOString())
+                .gte("start_at", statusFrom.toISOString())
+                .lte("start_at", statusTo.toISOString())
                 .limit(5000);
               if (weekErr) throw new Error(weekErr.message);
               const rows = weekRows ?? [];
               if (visibleIds.has("chart.bookings_weekly") || visibleIds.has("chart.bookings_trend")) {
-                const buckets = buildWeeklyBuckets(window.from, window.to);
+                const buckets = buildWeeklyBuckets(chartFrom, chartTo);
                 for (const row of rows) {
                   const ts = row.start_at ? new Date(String(row.start_at)) : null;
                   if (!ts || Number.isNaN(ts.getTime())) continue;
@@ -577,13 +626,68 @@ export function useHomeDashboardSummary(input: {
                   ...b,
                   label: `W${i + 1}`,
                 }));
+
+                // If the near-term weekly window is empty, bucket by month across
+                // past + upcoming months (scheduled future appointments must count).
+                if (!seriesHasPositiveValues(empty.bookingsWeekly)) {
+                  const months = buildBookingsChartMonths();
+                  const monthFrom = startOfMonth(months[0]!);
+                  const monthTo = endOfMonth(months[months.length - 1]!);
+                  const [{ data: monthRows, error: monthErr }, legacyResult] = await Promise.all([
+                    supabase
+                      .from("scheduling_bookings")
+                      .select("start_at")
+                      .eq("company_id", companyId)
+                      .is("deleted_at", null)
+                      .gte("start_at", monthFrom.toISOString())
+                      .lte("start_at", monthTo.toISOString())
+                      .limit(5000),
+                    input.userId
+                      ? supabase
+                          .from("bookings")
+                          .select("booking_date")
+                          .eq("user_id", input.userId)
+                          .gte("booking_date", format(monthFrom, "yyyy-MM-dd"))
+                          .lte("booking_date", format(monthTo, "yyyy-MM-dd"))
+                          .limit(5000)
+                      : Promise.resolve({ data: [] as Array<{ booking_date: string }>, error: null }),
+                  ]);
+                  if (monthErr) throw new Error(monthErr.message);
+                  if (legacyResult.error) throw new Error(legacyResult.error.message);
+                  const scheduleTs = (monthRows ?? []).map((row) => String(row.start_at ?? ""));
+                  const legacyTs = (legacyResult.data ?? []).map((row) => String(row.booking_date ?? ""));
+                  empty.bookingsWeekly = months.map((month) => {
+                    const start = startOfMonth(month).toISOString();
+                    const end = endOfMonth(month).toISOString();
+                    const startDay = format(startOfMonth(month), "yyyy-MM-dd");
+                    const endDay = format(endOfMonth(month), "yyyy-MM-dd");
+                    let value = 0;
+                    for (const ts of scheduleTs) {
+                      if (ts && ts >= start && ts <= end) value += 1;
+                    }
+                    for (const ts of legacyTs) {
+                      if (!ts) continue;
+                      const day = ts.slice(0, 10);
+                      if (day >= startDay && day <= endDay) value += 1;
+                    }
+                    return {
+                      weekKey: format(month, "yyyy-MM"),
+                      label: format(month, "MMM"),
+                      value,
+                    };
+                  });
+                }
               }
               if (visibleIds.has("chart.booking_status")) {
-                empty.bookingStatusMix = tallyStatus(rows);
-                const completed = rows.filter((r) =>
+                const inWindow = rows.filter((row) => {
+                  const ts = row.start_at ? String(row.start_at) : "";
+                  return ts >= window.from.toISOString() && ts <= window.to.toISOString();
+                });
+                empty.bookingStatusMix = tallyStatus(inWindow);
+                const completed = inWindow.filter((r) =>
                   ["completed", "complete", "done"].includes(String(r.status ?? "").toLowerCase()),
                 ).length;
-                const cancelled = rows.filter((r) =>
+                const cancelled = inWindow.filter((r) =>
                   ["cancelled", "canceled"].includes(String(r.status ?? "").toLowerCase()),
                 ).length;
                 const terminal = completed + cancelled;

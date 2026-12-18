@@ -56,8 +56,15 @@ import { resolveSubscriptionPaymentNotice } from "@/lib/dashboard/resolve-subscr
 import type { CompanySubscription } from "@/lib/billing/types";
 import {
   buildActivityTimeline,
+  buildMonthBuckets,
   comparePeriods,
+  monthlyBookings,
+  monthlyRevenue,
 } from "@/lib/dashboard/executive-metrics";
+import {
+  buildBookingsChartMonths,
+  seriesHasPositiveValues,
+} from "@/lib/dashboard/home/home-chart-series";
 import {
   HOME_DATE_RANGE_OPTIONS,
   type HomeDateRangeKey,
@@ -81,7 +88,10 @@ import {
 import { HomeInboxCommand } from "@/components/dashboard/home/home-inbox-command";
 import { HomeServicesPulse, type HomeServiceTile } from "@/components/dashboard/home/home-services-pulse";
 import { HomeAiVision } from "@/components/dashboard/home/home-ai-vision";
-import { deriveHomeAiSuggestions } from "@/lib/dashboard/home/derive-home-ai-suggestions";
+import {
+  deriveHomeAiSuggestions,
+  deriveHomeGrowthSuggestions,
+} from "@/lib/dashboard/home/derive-home-ai-suggestions";
 import { QueryRefreshIndicator } from "@/components/ui/query-refresh-indicator";
 import {
   Select,
@@ -259,10 +269,17 @@ export function DashboardHomePage() {
 
   const customersQuery = useCustomers();
   const bookingsQuery = useBookings({
-    enabled: Boolean(companyId) && (canViewBookings || visible.has("chart.bookings_weekly")),
+    enabled:
+      Boolean(companyId)
+      && (canViewBookings
+        || visible.has("chart.bookings_weekly")
+        || visible.has("chart.bookings_trend")),
   });
   const invoicesQuery = useInvoices(500, {
-    enabled: Boolean(companyId) && canViewInvoices && visible.has("activity.business"),
+    enabled:
+      Boolean(companyId)
+      && canViewInvoices
+      && (visible.has("activity.business") || visible.has("chart.revenue_trend")),
   });
 
   const customers = customersQuery.data ?? [];
@@ -671,14 +688,31 @@ export function DashboardHomePage() {
       .filter((row) => row.count > 0);
   }, [summary.counts.channelMix, t]);
 
-  const bookingsBarData = useMemo(
-    () =>
-      (summary.counts.bookingsWeekly ?? []).map((row) => ({
+  const revenueChartData = useMemo(() => {
+    const fromSummary = summary.counts.collectedMonthly ?? [];
+    if (seriesHasPositiveValues(fromSummary)) return fromSummary;
+    // CRM invoices already power Latest Activity — reuse them when payments series is empty.
+    if (canViewInvoices && invoices.length > 0) {
+      return monthlyRevenue(invoices, buildMonthBuckets());
+    }
+    return fromSummary;
+  }, [summary.counts.collectedMonthly, canViewInvoices, invoices]);
+
+  const bookingsBarData = useMemo(() => {
+    const fromSummary = (summary.counts.bookingsWeekly ?? []).map((row) => ({
+      label: row.label,
+      value: row.value,
+    }));
+    if (seriesHasPositiveValues(fromSummary)) return fromSummary;
+    // Shared list hook (scheduling + legacy) — include upcoming months for scheduled appts.
+    if (bookings.length > 0) {
+      return monthlyBookings(bookings, buildBookingsChartMonths()).map((row) => ({
         label: row.label,
         value: row.value,
-      })),
-    [summary.counts.bookingsWeekly],
-  );
+      }));
+    }
+    return fromSummary;
+  }, [summary.counts.bookingsWeekly, bookings]);
 
   const activityRows = useMemo(
     () =>
@@ -784,28 +818,19 @@ export function DashboardHomePage() {
     return tiles.slice(0, 4);
   }, [summary.counts, t, visible]);
 
-  const hasRevenueData = (summary.counts.collectedMonthly ?? []).some((d) => d.value > 0);
-  const hasBookingsData = bookingsBarData.some((d) => d.value > 0);
-  const hasPipelineData = (summary.counts.pipelineStages ?? []).some((s) => s.count > 0);
-  const hasCustomerGrowth = (summary.counts.customersMonthly ?? []).some((d) => d.value > 0);
-  const showRevenueChart =
-    visible.has("chart.revenue_trend")
-    && (summary.isLoading || hasRevenueData);
+  // Keep chart cards mounted whenever the widget is permitted (empty state is fine —
+  // hiding when series is empty made Revenue Analytics look "removed").
+  const showRevenueChart = visible.has("chart.revenue_trend");
   const showBookingsChart =
-    (visible.has("chart.bookings_weekly") || visible.has("chart.bookings_trend"))
-    && (summary.isLoading || hasBookingsData);
-  const showPipelineChart =
-    visible.has("chart.pipeline_stages")
-    && (summary.isLoading || hasPipelineData);
-  const showCustomerGrowthChart =
-    visible.has("chart.customer_growth")
-    && (summary.isLoading || hasCustomerGrowth);
+    visible.has("chart.bookings_weekly") || visible.has("chart.bookings_trend");
+  const showPipelineChart = visible.has("chart.pipeline_stages");
+  const showCustomerGrowthChart = visible.has("chart.customer_growth");
   // Channel + conversation status charts live in the middle Inbox command card (no duplicate below).
 
-  const chartCount =
+  // Pipeline sits under Latest Activity; analytics row keeps revenue + customer growth (+ bookings).
+  const analyticsChartCount =
     Number(showRevenueChart)
     + Number(showBookingsChart)
-    + Number(showPipelineChart)
     + Number(showCustomerGrowthChart);
 
   const formatDashboardError = (raw: string) => {
@@ -855,6 +880,35 @@ export function DashboardHomePage() {
       title: t(row.titleKey),
       body: t(row.bodyKey, row.bodyParams),
       ctaLabel: t(row.ctaKey),
+      href: row.href,
+    }));
+  }, [showAiVision, summary.counts, visible, t]);
+
+  const aiGrowthItems = useMemo(() => {
+    if (!showAiVision) return [];
+    const pipelineOpenCount = (summary.counts.pipelineStages ?? []).reduce(
+      (sum, stage) => sum + (stage.count ?? 0),
+      0,
+    );
+    return deriveHomeGrowthSuggestions(
+      {
+        invoicesOverdueCount: summary.counts.invoicesOverdueCount,
+        invoicesOutstandingAmount: centsToMajor(summary.counts.outstandingCents),
+        leadsOpen: summary.counts.leadsOpen,
+        pipelineOpenCount: summary.counts.pipelineStages ? pipelineOpenCount : null,
+        pipelineValue: summary.counts.pipelineValue,
+        customersNew: summary.counts.customersNew,
+        bookingsPending: summary.counts.bookingsPending,
+        collectedRevenue: centsToMajor(summary.counts.collectedCents),
+      },
+      visible,
+      6,
+    ).map((row) => ({
+      id: row.id,
+      severity: row.severity,
+      title: t(row.titleKey, { defaultValue: row.titleKey }),
+      body: t(row.bodyKey, { ...row.bodyParams, defaultValue: row.bodyKey }),
+      ctaLabel: t(row.ctaKey, { defaultValue: row.ctaKey }),
       href: row.href,
     }));
   }, [showAiVision, summary.counts, visible, t]);
@@ -930,6 +984,46 @@ export function DashboardHomePage() {
         trailing={<QueryRefreshIndicator active={summary.isFetching || authLoading} />}
       />
 
+      {/* Platform strip — directly under welcome (platform operators only) */}
+      {visible.has("platform.companies") ? (
+        <section>
+          <HomeSectionHeader
+            eyebrow="Platform"
+            title={t("dashboard.home.smart.platform.companies")}
+          />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-6">
+            {(
+              [
+                ["total", summary.counts.companiesTotal, "from-sky-500/15"],
+                ["new7d", summary.counts.companiesNew7d, "from-teal-500/15"],
+                ["pending", summary.counts.companiesPending, "from-amber-500/15"],
+                ["active", summary.counts.companiesActive, "from-emerald-500/15"],
+                ["suspended", summary.counts.companiesSuspended, "from-rose-500/15"],
+                ["trial", summary.counts.companiesTrial, "from-violet-500/15"],
+              ] as const
+            ).map(([key, value, wash]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setLocation("/companies")}
+                className={`group relative overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br ${wash} to-card p-3 text-start shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md`}
+              >
+                <span
+                  className="pointer-events-none absolute -end-3 -top-3 size-14 rounded-full bg-primary/5 transition group-hover:bg-primary/10"
+                  aria-hidden
+                />
+                <p className="relative text-[11px] font-medium text-muted-foreground">
+                  {t(`dashboard.home.smart.platform.${key}`)}
+                </p>
+                <p className="relative mt-1 text-xl font-semibold tracking-tight tabular-nums text-foreground">
+                  {value ?? "—"}
+                </p>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {/* Business summary KPIs */}
       {kpiCards.length > 0 ? (
         <section>
@@ -982,9 +1076,9 @@ export function DashboardHomePage() {
         </section>
       ) : null}
 
-      {/* My work — focus + inbox charts | services pulse + actions */}
-      {(showInbox || showProducts || quickActionItems.length > 0 || myFocusItems.length > 0 || serviceTiles.length > 0 || showAiVision) ? (
-        <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
+      {/* My work — focus + inbox + activity + pipeline | services + actions + AI */}
+      {(showInbox || showProducts || quickActionItems.length > 0 || myFocusItems.length > 0 || serviceTiles.length > 0 || showAiVision || showActivity || showPipelineChart) ? (
+        <section className="grid grid-cols-1 items-start gap-3 xl:grid-cols-12">
           <div className="flex flex-col gap-3 xl:col-span-7">
             <HomeSectionHeader
               eyebrow={t("dashboard.home.smart.focus.eyebrow", { defaultValue: "My work" })}
@@ -1048,6 +1142,34 @@ export function DashboardHomePage() {
                   || (canViewInvoices && invoicesQuery.isLoading)
                 }
               />
+            ) : null}
+            {showPipelineChart ? (
+              <Suspense
+                fallback={
+                  <DashboardCard className="h-[240px] animate-pulse bg-muted/40">
+                    <span className="sr-only">Loading</span>
+                  </DashboardCard>
+                }
+              >
+                <HomeHorizontalBarsChart
+                  title={t("dashboard.home.smart.charts.pipelineStages")}
+                  subtitle={t("dashboard.home.smart.charts.pipelineStagesSub", {
+                    defaultValue: "Open opportunities by stage",
+                  })}
+                  badgeLabel={
+                    summary.counts.pipelineValue != null
+                      ? fmtMoneyExact(summary.counts.pipelineValue)
+                      : undefined
+                  }
+                  data={(summary.counts.pipelineStages ?? []).map((s) => ({
+                    label: s.name,
+                    value: s.count,
+                    secondary: s.revenue,
+                  }))}
+                  loading={(summary.isLoading || authLoading) && !summary.counts.pipelineStages}
+                  emptyLabel={t("dashboard.home.smart.empty.noPipeline")}
+                />
+              </Suspense>
             ) : null}
           </div>
 
@@ -1116,9 +1238,24 @@ export function DashboardHomePage() {
         </section>
       ) : null}
 
-      {/* Analytics — charts with real data only */}
-      {chartCount > 0 ? (
-        <section>
+      {/* Full-width growth coach — does not replace any chart card */}
+      {showAiVision && aiGrowthItems.length > 0 ? (
+        <HomeAiVision
+          layout="wide"
+          title={t("dashboard.home.smart.aiGrowth.title", {
+            defaultValue: "AI growth coach",
+          })}
+          subtitle={t("dashboard.home.smart.aiGrowth.subtitle", {
+            defaultValue: "Actions to raise revenue and grow the business from live signals.",
+          })}
+          items={aiGrowthItems}
+          onNavigate={setLocation}
+        />
+      ) : null}
+
+      {/* Analytics — Revenue Analytics + Customer Growth side by side (both kept) */}
+      {analyticsChartCount > 0 ? (
+        <section className="flex flex-col gap-3">
           <HomeSectionHeader
             eyebrow={t("dashboard.home.smart.charts.eyebrow", { defaultValue: "Insights" })}
             title={t("dashboard.home.smart.charts.title")}
@@ -1129,7 +1266,7 @@ export function DashboardHomePage() {
           <Suspense
             fallback={
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {Array.from({ length: Math.min(chartCount, 2) }).map((_, i) => (
+                {Array.from({ length: Math.min(Math.max(analyticsChartCount, 2), 2) }).map((_, i) => (
                   <DashboardCard key={i} className="h-[260px] animate-pulse bg-muted/40">
                     <span className="sr-only">Loading</span>
                   </DashboardCard>
@@ -1142,39 +1279,13 @@ export function DashboardHomePage() {
                 <HomeRevenueAreaChart
                   title={t("dashboard.home.smart.charts.revenueTrend")}
                   subtitle={t("dashboard.home.smart.charts.revenueTrendSub")}
-                  data={summary.counts.collectedMonthly ?? []}
-                  loading={(summary.isLoading || authLoading) && !summary.counts.collectedMonthly}
+                  data={revenueChartData}
+                  loading={
+                    (summary.isLoading || authLoading || invoicesQuery.isLoading)
+                    && !seriesHasPositiveValues(revenueChartData)
+                  }
                   emptyLabel={t("dashboard.home.executive.noChartData")}
                   valueFormatter={fmtMoneyExact}
-                />
-              ) : null}
-              {showBookingsChart ? (
-                <HomeBookingsBarChart
-                  title={t("dashboard.home.smart.charts.bookingsWeekly")}
-                  subtitle={t("dashboard.home.smart.charts.bookingsTrendSub")}
-                  data={bookingsBarData}
-                  loading={(summary.isLoading || authLoading) && !summary.counts.bookingsWeekly}
-                  emptyLabel={t("dashboard.home.executive.noChartData")}
-                />
-              ) : null}
-              {showPipelineChart ? (
-                <HomeHorizontalBarsChart
-                  title={t("dashboard.home.smart.charts.pipelineStages")}
-                  subtitle={t("dashboard.home.smart.charts.pipelineStagesSub", {
-                    defaultValue: "Open opportunities by stage",
-                  })}
-                  badgeLabel={
-                    summary.counts.pipelineValue != null
-                      ? fmtMoneyExact(summary.counts.pipelineValue)
-                      : undefined
-                  }
-                  data={(summary.counts.pipelineStages ?? []).map((s) => ({
-                    label: s.name,
-                    value: s.count,
-                    secondary: s.revenue,
-                  }))}
-                  loading={(summary.isLoading || authLoading) && !summary.counts.pipelineStages}
-                  emptyLabel={t("dashboard.home.smart.empty.noPipeline")}
                 />
               ) : null}
               {showCustomerGrowthChart ? (
@@ -1187,42 +1298,28 @@ export function DashboardHomePage() {
                   valueFormatter={(v) => Math.round(v).toLocaleString()}
                 />
               ) : null}
+              {showBookingsChart ? (
+                <div
+                  className={
+                    showRevenueChart && showCustomerGrowthChart
+                      ? "md:col-span-2"
+                      : undefined
+                  }
+                >
+                  <HomeBookingsBarChart
+                    title={t("dashboard.home.smart.charts.bookingsWeekly")}
+                    subtitle={t("dashboard.home.smart.charts.bookingsTrendSub")}
+                    data={bookingsBarData}
+                    loading={
+                      (summary.isLoading || authLoading || bookingsQuery.isLoading)
+                      && !seriesHasPositiveValues(bookingsBarData)
+                    }
+                    emptyLabel={t("dashboard.home.executive.noChartData")}
+                  />
+                </div>
+              ) : null}
             </div>
           </Suspense>
-        </section>
-      ) : null}
-
-      {/* Platform strip — platform operators only */}
-      {visible.has("platform.companies") ? (
-        <section>
-          <HomeSectionHeader
-            eyebrow="Platform"
-            title={t("dashboard.home.smart.platform.companies")}
-          />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
-            {(
-              [
-                ["total", summary.counts.companiesTotal],
-                ["new7d", summary.counts.companiesNew7d],
-                ["pending", summary.counts.companiesPending],
-                ["active", summary.counts.companiesActive],
-                ["suspended", summary.counts.companiesSuspended],
-                ["trial", summary.counts.companiesTrial],
-              ] as const
-            ).map(([key, value]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setLocation("/companies")}
-                className="rounded-xl border border-border/80 bg-card p-2.5 text-start shadow-sm transition hover:border-primary/40"
-              >
-                <p className="text-[11px] text-muted-foreground">
-                  {t(`dashboard.home.smart.platform.${key}`)}
-                </p>
-                <p className="mt-0.5 text-lg font-semibold tabular-nums">{value ?? "—"}</p>
-              </button>
-            ))}
-          </div>
         </section>
       ) : null}
 

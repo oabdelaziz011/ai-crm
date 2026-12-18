@@ -22,6 +22,17 @@ export type HomeAiSuggestionCounts = {
   customersTotal: number | null;
 };
 
+export type HomeGrowthSuggestionCounts = {
+  invoicesOverdueCount: number | null;
+  invoicesOutstandingAmount: number | null;
+  leadsOpen: number | null;
+  pipelineOpenCount: number | null;
+  pipelineValue: number | null;
+  customersNew: number | null;
+  bookingsPending: number | null;
+  collectedRevenue: number | null;
+};
+
 /**
  * Deterministic AI Vision suggestions from live home aggregates.
  * Only emits items the caller is allowed to see (via visible widget ids).
@@ -109,6 +120,120 @@ export function deriveHomeAiSuggestions(
       },
       href: "/customers",
       ctaKey: "dashboard.home.smart.aiVision.ctaCustomers",
+    });
+  }
+
+  return out.slice(0, Math.max(1, limit));
+}
+
+/**
+ * Deterministic growth / revenue suggestions for the home middle column.
+ * Permission-scoped via visible widget ids — never invents metrics.
+ */
+export function deriveHomeGrowthSuggestions(
+  counts: HomeGrowthSuggestionCounts,
+  visible: ReadonlySet<HomeWidgetId>,
+  limit = 3,
+): HomeAiSuggestion[] {
+  const out: HomeAiSuggestion[] = [];
+
+  if (
+    visible.has("attention.overdue_invoices")
+    && (counts.invoicesOverdueCount ?? 0) > 0
+  ) {
+    out.push({
+      id: "collect-overdue",
+      severity: "warning",
+      titleKey: "dashboard.home.smart.aiGrowth.collectTitle",
+      bodyKey: "dashboard.home.smart.aiGrowth.collectBody",
+      bodyParams: { count: counts.invoicesOverdueCount ?? 0 },
+      href: "/invoices",
+      ctaKey: "dashboard.home.smart.aiGrowth.ctaInvoices",
+    });
+  } else if (
+    (visible.has("kpi.outstanding") || visible.has("kpi.collected_revenue"))
+    && (counts.invoicesOutstandingAmount ?? 0) > 0
+  ) {
+    out.push({
+      id: "collect-outstanding",
+      severity: "info",
+      titleKey: "dashboard.home.smart.aiGrowth.outstandingTitle",
+      bodyKey: "dashboard.home.smart.aiGrowth.outstandingBody",
+      href: "/invoices",
+      ctaKey: "dashboard.home.smart.aiGrowth.ctaInvoices",
+    });
+  }
+
+  if (
+    visible.has("chart.pipeline_stages")
+    && (counts.pipelineOpenCount ?? 0) > 0
+  ) {
+    out.push({
+      id: "advance-pipeline",
+      severity: "info",
+      titleKey: "dashboard.home.smart.aiGrowth.pipelineTitle",
+      bodyKey: "dashboard.home.smart.aiGrowth.pipelineBody",
+      bodyParams: { count: counts.pipelineOpenCount ?? 0 },
+      href: "/leads",
+      ctaKey: "dashboard.home.smart.aiGrowth.ctaPipeline",
+    });
+  }
+
+  if (
+    visible.has("attention.leads_follow_up")
+    && (counts.leadsOpen ?? 0) > 0
+  ) {
+    out.push({
+      id: "convert-leads",
+      severity: "info",
+      titleKey: "dashboard.home.smart.aiGrowth.leadsTitle",
+      bodyKey: "dashboard.home.smart.aiGrowth.leadsBody",
+      bodyParams: { count: counts.leadsOpen ?? 0 },
+      href: "/leads",
+      ctaKey: "dashboard.home.smart.aiGrowth.ctaLeads",
+    });
+  }
+
+  if (
+    visible.has("kpi.customers_new")
+    && counts.customersNew != null
+    && counts.customersNew === 0
+  ) {
+    out.push({
+      id: "acquire-customers",
+      severity: "warning",
+      titleKey: "dashboard.home.smart.aiGrowth.acquireTitle",
+      bodyKey: "dashboard.home.smart.aiGrowth.acquireBody",
+      href: "/customers",
+      ctaKey: "dashboard.home.smart.aiGrowth.ctaCustomers",
+    });
+  }
+
+  if (
+    (visible.has("attention.pending_bookings") || visible.has("kpi.bookings"))
+    && (counts.bookingsPending ?? 0) > 0
+  ) {
+    out.push({
+      id: "confirm-bookings",
+      severity: "info",
+      titleKey: "dashboard.home.smart.aiGrowth.bookingsTitle",
+      bodyKey: "dashboard.home.smart.aiGrowth.bookingsBody",
+      bodyParams: { count: counts.bookingsPending ?? 0 },
+      href: "/bookings",
+      ctaKey: "dashboard.home.smart.aiGrowth.ctaBookings",
+    });
+  }
+
+  if (out.length === 0) {
+    out.push({
+      id: "grow-steady",
+      severity: "success",
+      titleKey: "dashboard.home.smart.aiGrowth.defaultTitle",
+      bodyKey: "dashboard.home.smart.aiGrowth.defaultBody",
+      href: visible.has("overview.products") ? "/products" : "/customers",
+      ctaKey: visible.has("overview.products")
+        ? "dashboard.home.smart.aiGrowth.ctaProducts"
+        : "dashboard.home.smart.aiGrowth.ctaCustomers",
     });
   }
 

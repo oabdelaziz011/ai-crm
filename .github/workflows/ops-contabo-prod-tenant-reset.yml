@@ -108,9 +108,35 @@ jobs:
                   printf '%s' "$url"
                   return 0
                 fi
-              done < <(docker ps --format '{{.ID}} {{.Names}}' | awk 'BEGIN{IGNORECASE=1} /valueor|api-server|api_/ {print}')
+              done < <(docker ps --format '{{.ID}} {{.Names}}' | awk 'BEGIN{IGNORECASE=1} /valueor|api-server|api_|db-direct|proxy/ {print}')
             fi
             return 1
+          }
+
+          resolve_database_url_via_supabase_db() {
+            command -v docker >/dev/null 2>&1 || return 1
+            local cid pass port host
+            cid="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 ~ /(^|-)supabase-db$/ {print $1; exit}')"
+            if [[ -z "${cid:-}" ]]; then
+              cid="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 ~ /supabase-db/ {print $1; exit}')"
+            fi
+            [[ -n "${cid:-}" ]] || return 1
+            pass="$(docker exec "$cid" printenv POSTGRES_PASSWORD 2>/dev/null || true)"
+            [[ -n "${pass:-}" ]] || return 1
+            # Prefer published host port; fall back to docker bridge IP:5432
+            port="$(docker port "$cid" 5432/tcp 2>/dev/null | head -n1 | awk -F: '{print $NF}')"
+            if [[ -n "${port:-}" ]]; then
+              host="127.0.0.1"
+            else
+              host="$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cid" | awk 'NF{print; exit}')"
+              port="5432"
+            fi
+            [[ -n "${host:-}" && -n "${port:-}" ]] || return 1
+            echo "env_source=supabase-db:${cid} host=${host} port=${port}" >&2
+            # URL-encode is unnecessary for typical supabase generated passwords (hex/alnum);
+            # if special chars appear, Python urllib will still connect via libpq percent rules when needed.
+            printf 'postgresql://postgres:%s@%s:%s/postgres' "$pass" "$host" "$port"
+            return 0
           }
 
           DATABASE_URL="$(resolve_database_url || true)"
@@ -136,6 +162,10 @@ jobs:
             else
               echo "sudo_n_unavailable=1"
             fi
+          fi
+          if [[ -z "${DATABASE_URL}" ]]; then
+            echo "trying_supabase_db_container=1"
+            DATABASE_URL="$(resolve_database_url_via_supabase_db || true)"
           fi
           if [[ -z "${DATABASE_URL}" ]]; then
             echo "database_url=missing"

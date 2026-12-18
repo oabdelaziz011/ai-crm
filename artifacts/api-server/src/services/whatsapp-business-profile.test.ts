@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
   WhatsAppBusinessProfileError,
+  diagnoseWhatsAppBusinessProfileAccess,
+  diagnoseWhatsAppBusinessProfileAccess,
   getWhatsAppBusinessProfile,
   readImageDimensions,
   syncWhatsAppBusinessProfile,
@@ -401,6 +403,112 @@ describe("whatsapp-business-profile Meta Graph flows", () => {
     );
   });
 
+  it("distinguishes Graph #10 permission denial from #190 token invalid on updates", async () => {
+    await assert.rejects(
+      () =>
+        updateWhatsAppBusinessProfile(
+          "company-a",
+          { about: "Hi" },
+          {
+            credentialsLoader: mockCredentialsLoader(),
+            fetchFn: async () =>
+              new Response(
+                JSON.stringify({ error: { message: "Permission denied", code: 10 } }),
+                { status: 403 },
+              ),
+          },
+        ),
+      (err: unknown) =>
+        err instanceof WhatsAppBusinessProfileError &&
+        err.code === "BP_PERMISSION_DENIED" &&
+        err.metaErrorCode === 10,
+    );
+
+    await assert.rejects(
+      () =>
+        updateWhatsAppBusinessProfile(
+          "company-a",
+          { about: "Hi" },
+          {
+            credentialsLoader: mockCredentialsLoader(),
+            fetchFn: async () =>
+              new Response(
+                JSON.stringify({ error: { message: "Invalid OAuth access token", code: 190 } }),
+                { status: 401 },
+              ),
+          },
+        ),
+      (err: unknown) =>
+        err instanceof WhatsAppBusinessProfileError &&
+        err.code === "BP_TOKEN_INVALID" &&
+        err.metaErrorCode === 190,
+    );
+  });
+
+  it("marks profileAccessDenied on GET when Meta returns #10 without throwing", async () => {
+    const profile = await getWhatsAppBusinessProfile("company-a", {
+      credentialsLoader: mockCredentialsLoader(),
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.includes("whatsapp_business_profile")) {
+          return new Response(
+            JSON.stringify({ error: { message: "(#10) Application does not have permission", code: 10 } }),
+            { status: 403 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            display_phone_number: "+10000000000",
+            verified_name: "ValueOR",
+            is_official_business_account: false,
+            is_pin_enabled: true,
+            name_status: "APPROVED",
+          }),
+          { status: 200 },
+        );
+      },
+    });
+    assert.equal(profile.profileAccessDenied, true);
+    assert.equal(profile.phoneNumberId, "phone-1");
+    assert.equal(profile.verifiedName, "ValueOR");
+  });
+
+  it("diagnoseWhatsAppBusinessProfileAccess returns classifications without tokens", async () => {
+    const secret = "EAAShouldNeverAppearInResponse";
+    const diagnostic = await diagnoseWhatsAppBusinessProfileAccess("company-a", {
+      credentialsLoader: mockCredentialsLoader({ accessToken: secret }),
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.includes("whatsapp_business_profile")) {
+          return new Response(
+            JSON.stringify({ error: { message: `(#10) denied ${secret}`, code: 10 } }),
+            { status: 403 },
+          );
+        }
+        if (url.includes("message_templates")) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        }
+        if (url.includes("waba-1")) {
+          return new Response(JSON.stringify({ id: "waba-1", name: "WABA" }), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({ display_phone_number: "+1", verified_name: "X", name_status: "APPROVED" }),
+          { status: 200 },
+        );
+      },
+    });
+    assert.equal(diagnostic.graphApiVersion, "v21.0");
+    assert.equal(diagnostic.profileAccessDenied, true);
+    assert.equal(diagnostic.allRequiredOk, false);
+    const profile = diagnostic.probes.find((p) => p.name === "profile");
+    assert.equal(profile?.classification, "permission_denied");
+    assert.equal(profile?.metaErrorCode, 10);
+    assert.ok(diagnostic.metaAdminSteps.some((step) => /Full control/i.test(step)));
+    assert.ok(diagnostic.metaAdminSteps.some((step) => /Do not disconnect/i.test(step)));
+    const serialized = JSON.stringify(diagnostic);
+    assert.doesNotMatch(serialized, new RegExp(secret));
+  });
+
   it("maps unsupported connection / Business App modes to BP_UNSUPPORTED_MODE", async () => {
     await assert.rejects(
       () =>
@@ -483,6 +591,7 @@ describe("whatsapp-business-profile Meta Graph flows", () => {
     assert.match(route, /\/whatsapp\/business-profile\/update/);
     assert.match(route, /\/whatsapp\/business-profile\/picture/);
     assert.match(route, /\/whatsapp\/business-profile\/sync/);
+    assert.match(route, /\/whatsapp\/business-profile\/diagnose/);
     assert.match(route, /settings\.edit/);
     assert.match(route, /phoneNumberId cannot be supplied by the client/);
     assert.doesNotMatch(route, /\/api\/webhooks\/whatsapp/);

@@ -207,6 +207,47 @@ const PRODUCTION_PUBLISH_MARKERS = [
 const APPROVED_PRODUCTION_WORKFLOW = "vps-deploy.yml";
 const APPROVED_FRONTEND_REPLACE_WORKFLOW = "contabo-fe-replace.yml";
 const APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW = "ops-apply-sales-followup-via-deploy.yml";
+const APPROVED_CONTABO_FULL_REPLACE_WORKFLOW = "ops-contabo-full-replace.yml";
+
+/**
+ * Constraints for Contabo full API+FE replace via valueor-prod-deploy.
+ * Stages .skip-env-validate; never SSH/SCP publish or rollback.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function contaboFullReplaceWorkflowProblems(text) {
+  const problems = [];
+  const body = String(text ?? "");
+  if (!body.includes("valueor-production")) {
+    problems.push(`${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must run on the valueor-production self-hosted runner.`);
+  }
+  if (!/\.skip-env-validate\b/.test(body)) {
+    problems.push(`${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must stage .skip-env-validate for Contabo full installs.`);
+  }
+  if (!/confirm\s*==\s*'replace-full'/.test(body)) {
+    problems.push(`${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must require confirm == 'replace-full'.`);
+  }
+  const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
+  if (deployHits.length !== 1) {
+    problems.push(
+      `${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must contain exactly one /usr/local/sbin/valueor-prod-deploy invocation (found ${deployHits.length}).`,
+    );
+  }
+  if (/\bvalueor-prod-rollback\b/.test(body)) {
+    problems.push(`${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must not invoke valueor-prod-rollback.`);
+  }
+  for (const marker of PRODUCTION_PUBLISH_MARKERS) {
+    if (marker.source === "\\bvalueor-prod-deploy\\b") continue;
+    if (marker.source === "\\bsystemd-release-deploy\\.sh\\b") continue;
+    if (marker.test(body)) {
+      problems.push(
+        `${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must not contain production publish marker ${marker}.`,
+      );
+    }
+  }
+  return problems;
+}
 
 /**
  * Constraints for the approved frontend-only corrective workflow.
@@ -333,11 +374,15 @@ export function githubWorkflowProductionEntryProblems(workflows) {
       ...salesFollowupViaDeployWorkflowProblems(byName.get(APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW)),
     );
   }
+  if (byName.has(APPROVED_CONTABO_FULL_REPLACE_WORKFLOW)) {
+    problems.push(...contaboFullReplaceWorkflowProblems(byName.get(APPROVED_CONTABO_FULL_REPLACE_WORKFLOW)));
+  }
 
   for (const [name, text] of byName) {
     if (name === APPROVED_PRODUCTION_WORKFLOW) continue;
     if (name === APPROVED_FRONTEND_REPLACE_WORKFLOW) continue;
     if (name === APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW) continue;
+    if (name === APPROVED_CONTABO_FULL_REPLACE_WORKFLOW) continue;
     for (const marker of PRODUCTION_PUBLISH_MARKERS) {
       if (marker.test(text)) {
         problems.push(`${name} must not contain production publish marker ${marker}. Use ${APPROVED_PRODUCTION_WORKFLOW} only.`);

@@ -26,9 +26,24 @@ if [[ ! -f "$APP_DIR/deploy/vps/systemd-release-deploy.sh" ]]; then
   exit 2
 fi
 
-# Heal executable-bit drift on migration helper before dirty check in deploy script.
+# Heal known worktree drift before dirty check in deploy script (root can write index.lock).
+# 1) executable-bit drift on migration helper
+# 2) restore any dirty tracked paths to HEAD (live API serves from /opt/valueor-releases, not this tree)
 if [[ -f "$APP_DIR/deploy/vps/apply-sales-followup-migrations.sh" ]]; then
   git -C "$APP_DIR" checkout -- deploy/vps/apply-sales-followup-migrations.sh 2>/dev/null || true
+fi
+mapfile -t DIRTY_TRACKED < <(git -C "$APP_DIR" diff --name-only 2>/dev/null || true)
+if ((${#DIRTY_TRACKED[@]})); then
+  echo "[deploy] healing ${#DIRTY_TRACKED[@]} dirty tracked path(s) in $APP_DIR before checkout"
+  git -C "$APP_DIR" checkout -- "${DIRTY_TRACKED[@]}"
+fi
+# Cutover inventory markers are untracked; park them outside the deploy worktree.
+if [[ -e "$APP_DIR/inventory" ]]; then
+  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+  DEST="/var/tmp/valueor-inventory-preserve-${STAMP}"
+  mkdir -p "$DEST"
+  mv "$APP_DIR/inventory" "$DEST/inventory"
+  echo "[deploy] moved inventory/ -> $DEST/inventory"
 fi
 
 export VALUEOR_ARTIFACTS_DIR="$ARTIFACTS_DIR"

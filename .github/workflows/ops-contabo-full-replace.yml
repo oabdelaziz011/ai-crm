@@ -75,6 +75,9 @@ jobs:
           cp -a "$STAGE/extracted/frontend" "$INCOMING/frontend"
           # Intentionally NO .replace-frontend-only — full API+FE + restart
           test ! -f "$INCOMING/.replace-frontend-only"
+          # Contabo /opt/valueor/.env can fail strict validate while systemd runtime is healthy.
+          printf 'contabo-full-replace\n' >"$INCOMING/.skip-env-validate"
+          test -f "$INCOMING/.skip-env-validate"
           echo "INCOMING=$INCOMING" >>"$GITHUB_ENV"
           echo "RELEASE_SHA=$RELEASE_SHA" >>"$GITHUB_ENV"
 

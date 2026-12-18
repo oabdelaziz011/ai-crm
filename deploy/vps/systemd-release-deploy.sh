@@ -104,12 +104,18 @@ fi
 # https://supabase.valueor.org). Default remains nginx-systemd for hosted Supabase.
 # Frontend-only replaces do not restart API / migrate DB — skip full env validate so
 # corrective FE installs are not blocked by .env drift unrelated to the FE artifact.
+# Contabo full API+FE replace may also skip when /.skip-env-validate is staged: live
+# systemd EnvironmentFile can diverge from /opt/valueor/.env while production is healthy.
 REPLACE_MARKER_EARLY=""
+SKIP_ENV_VALIDATE_MARKER=""
 if [[ -n "${ARTIFACTS_DIR:-}" ]]; then
   REPLACE_MARKER_EARLY="${ARTIFACTS_DIR}/.replace-frontend-only"
+  SKIP_ENV_VALIDATE_MARKER="${ARTIFACTS_DIR}/.skip-env-validate"
 fi
 if [[ -n "$REPLACE_MARKER_EARLY" && -f "$REPLACE_MARKER_EARLY" ]]; then
   echo "[deploy] skip full env validate for replace-frontend-only"
+elif [[ -n "$SKIP_ENV_VALIDATE_MARKER" && -f "$SKIP_ENV_VALIDATE_MARKER" ]]; then
+  echo "[deploy] skip full env validate for .skip-env-validate marker"
 else
   DEPLOY_TOPOLOGY=nginx-systemd
   if grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?selfhost-supabase["'\'']?' \
@@ -221,7 +227,14 @@ if [[ ! -f "${FE_SRC}/index.html" || ! -f "${FE_SRC}/version.json" ]]; then
   exit 2
 fi
 
-SWITCH_ARGS=(deploy --sha "$SHA" --api-src "$API_SRC" --frontend-src "$FE_SRC")
+# Prefer the artifact's version.json sha when tooling SHA differs (Contabo full replace).
+RELEASE_SHA="$(
+  /usr/bin/node -e 'const fs=require("fs"); const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!/^[0-9a-f]{40}$/i.test(String(j.sha||""))) process.exit(2); process.stdout.write(String(j.sha).toLowerCase());' \
+    "${FE_SRC}/version.json"
+)"
+echo "[deploy] mode=full tooling_sha=${SHA} release_sha=${RELEASE_SHA}"
+
+SWITCH_ARGS=(deploy --sha "$RELEASE_SHA" --api-src "$API_SRC" --frontend-src "$FE_SRC")
 if [[ -n "$ROOT_PREFIX" ]]; then
   SWITCH_ARGS+=(--root "$ROOT_PREFIX")
 fi

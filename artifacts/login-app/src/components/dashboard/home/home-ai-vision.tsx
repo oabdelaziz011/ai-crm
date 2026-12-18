@@ -41,6 +41,8 @@ export type HomeAiVisionProps = {
   onNavigate: (href: string) => void;
   askAiLabel?: string;
   onAskAi?: () => void;
+  /** `wide` = full-bleed row with multi-column suggestion tiles */
+  layout?: "stack" | "wide";
   className?: string;
 };
 
@@ -54,13 +56,16 @@ export function HomeAiVision({
   onNavigate,
   askAiLabel,
   onAskAi,
+  layout = "stack",
   className,
 }: HomeAiVisionProps) {
+  const wide = layout === "wide";
   return (
     <DashboardCard
       className={cn(
         "relative overflow-hidden rounded-2xl border-primary/15 p-4 shadow-sm",
         "bg-[linear-gradient(145deg,hsl(var(--primary)/0.10)_0%,hsl(var(--card))_48%,hsl(var(--card))_100%)]",
+        wide && "w-full p-4 sm:p-5",
         className,
       )}
     >
@@ -74,14 +79,30 @@ export function HomeAiVision({
           <Sparkles className="size-4" aria-hidden />
         </span>
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold tracking-tight text-foreground">{title}</h3>
+          <h3
+            className={cn(
+              "font-semibold tracking-tight text-foreground",
+              wide ? "text-base sm:text-lg" : "text-sm",
+            )}
+          >
+            {title}
+          </h3>
           {subtitle ? (
-            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{subtitle}</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground sm:text-xs">
+              {subtitle}
+            </p>
           ) : null}
         </div>
       </div>
 
-      <ul className="relative z-[1] space-y-2">
+      <ul
+        className={cn(
+          "relative z-[1]",
+          wide
+            ? "grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+            : "space-y-2",
+        )}
+      >
         {items.map((item) => {
           const tone = SEVERITY[item.severity];
           return (
@@ -90,7 +111,7 @@ export function HomeAiVision({
                 type="button"
                 onClick={() => onNavigate(item.href)}
                 className={cn(
-                  "group relative flex w-full flex-col gap-1.5 overflow-hidden rounded-xl border px-3 py-2.5 text-start transition",
+                  "group relative flex h-full w-full flex-col gap-1.5 overflow-hidden rounded-xl border px-3 py-2.5 text-start transition",
                   "hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   tone.chip,
                 )}

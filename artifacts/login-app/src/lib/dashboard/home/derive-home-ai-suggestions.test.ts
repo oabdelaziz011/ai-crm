@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   deriveHomeAiSuggestions,
+  deriveHomeGrowthSuggestions,
   type HomeAiSuggestionCounts,
+  type HomeGrowthSuggestionCounts,
 } from "./derive-home-ai-suggestions";
 import type { HomeWidgetId } from "./widget-registry";
 
@@ -15,6 +17,22 @@ function counts(partial: Partial<HomeAiSuggestionCounts> = {}): HomeAiSuggestion
     leadsOpen: null,
     bookingsToday: null,
     customersTotal: null,
+    ...partial,
+  };
+}
+
+function growthCounts(
+  partial: Partial<HomeGrowthSuggestionCounts> = {},
+): HomeGrowthSuggestionCounts {
+  return {
+    invoicesOverdueCount: null,
+    invoicesOutstandingAmount: null,
+    leadsOpen: null,
+    pipelineOpenCount: null,
+    pipelineValue: null,
+    customersNew: null,
+    bookingsPending: null,
+    collectedRevenue: null,
     ...partial,
   };
 }
@@ -67,5 +85,26 @@ describe("deriveHomeAiSuggestions", () => {
       ]),
     );
     assert.equal(rows.length, 3);
+  });
+});
+
+describe("deriveHomeGrowthSuggestions", () => {
+  it("prioritizes overdue collection when invoices are visible", () => {
+    const rows = deriveHomeGrowthSuggestions(
+      growthCounts({ invoicesOverdueCount: 4, pipelineOpenCount: 2 }),
+      new Set<HomeWidgetId>(["attention.overdue_invoices", "chart.pipeline_stages"]),
+    );
+    assert.equal(rows[0]?.id, "collect-overdue");
+    assert.ok(rows.some((s) => s.id === "advance-pipeline"));
+  });
+
+  it("falls back to steady growth tip when nothing actionable", () => {
+    const rows = deriveHomeGrowthSuggestions(
+      growthCounts(),
+      new Set<HomeWidgetId>(["overview.products"]),
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.id, "grow-steady");
+    assert.equal(rows[0]?.href, "/products");
   });
 });

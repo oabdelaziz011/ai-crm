@@ -30,6 +30,17 @@ mkdir -p "$DEST"
 rsync -a --delete "$SRC/" "$DEST/"
 tar -xzf "$OVERLAY_TGZ" -C "$DEST"
 
+# Main-based overlays must not drop Contabo first-party mounts that exist only on the live tree.
+# If the overlay replaced routes/index.ts without first-party routers, restore mounts from the pre-overlay copy.
+INDEX_SRC="$DEST/artifacts/api-server/src/routes/index.ts"
+INDEX_LIVE="$SRC/artifacts/api-server/src/routes/index.ts"
+if [[ -f "$INDEX_SRC" && -f "$INDEX_LIVE" ]]; then
+  if ! grep -q 'firstPartyAuthRouter' "$INDEX_SRC" && grep -q 'firstPartyAuthRouter' "$INDEX_LIVE"; then
+    echo "Preserving first-party route mounts from live tree into overlayed routes/index.ts"
+    cp -a "$INDEX_LIVE" "$INDEX_SRC"
+  fi
+fi
+
 export FULL_SHA STAMP BASE_RELEASE_NAME
 cd "$DEST"
 node <<'NODE'

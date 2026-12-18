@@ -50,55 +50,98 @@ jobs:
           echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo "mode=${MODE}"
 
+          extract_database_url_from_file() {
+            local f="$1"
+            awk -F= '
+              /^[[:space:]]*#/ {next}
+              $1=="DATABASE_URL" {
+                v=substr($0, index($0,"=")+1)
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+                gsub(/^"/, "", v); gsub(/"$/, "", v)
+                gsub(/^'\''/, "", v); gsub(/'\''$/, "", v)
+                print v
+                exit
+              }' "$f"
+          }
+
           resolve_database_url() {
             local candidates=(
               /opt/valueor/.env
               /opt/valueor/deploy/vps/production.env
+              /opt/valueor/selfhost-supabase/.env
               /home/github-runner/.valueor-db-url
               /home/runner/.valueor-db-url
             )
-            local f
+            local f url
             for f in "${candidates[@]}"; do
               if [[ -r "$f" ]]; then
-                echo "env_source=$f" >&2
-                awk -F= '
-                  /^[[:space:]]*#/ {next}
-                  $1=="DATABASE_URL" {
-                    v=substr($0, index($0,"=")+1)
-                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-                    gsub(/^"/, "", v); gsub(/"$/, "", v)
-                    gsub(/^'\''/, "", v); gsub(/'\''$/, "", v)
-                    print v
-                    exit
-                  }' "$f"
-                return 0
+                url="$(extract_database_url_from_file "$f" || true)"
+                if [[ -n "${url}" ]]; then
+                  echo "env_source=$f" >&2
+                  printf '%s' "$url"
+                  return 0
+                fi
               fi
             done
             if command -v systemctl >/dev/null 2>&1; then
               local pid
-              pid="$(systemctl show -p MainPID --value valueor-api 2>/dev/null || true)"
-              if [[ -n "${pid:-}" && "${pid}" != "0" && -r "/proc/${pid}/environ" ]]; then
-                echo "env_source=proc:${pid}" >&2
-                tr '\0' '\n' <"/proc/${pid}/environ" | awk -F= '
-                  $1=="DATABASE_URL" { print substr($0, index($0,"=")+1); exit }'
-                return 0
-              fi
+              for svc in valueor-api valueor-api.service; do
+                pid="$(systemctl show -p MainPID --value "$svc" 2>/dev/null || true)"
+                if [[ -n "${pid:-}" && "${pid}" != "0" && -r "/proc/${pid}/environ" ]]; then
+                  url="$(tr '\0' '\n' <"/proc/${pid}/environ" | awk -F= '
+                    $1=="DATABASE_URL" { print substr($0, index($0,"=")+1); exit }')"
+                  if [[ -n "${url}" ]]; then
+                    echo "env_source=proc:${pid}" >&2
+                    printf '%s' "$url"
+                    return 0
+                  fi
+                fi
+              done
             fi
             if command -v docker >/dev/null 2>&1; then
-              local cid
-              cid="$(docker ps --format '{{.ID}} {{.Names}}' | awk '/api|valueor/ {print $1; exit}')"
-              if [[ -n "${cid:-}" ]]; then
-                echo "env_source=docker:${cid}" >&2
-                docker exec "$cid" printenv DATABASE_URL 2>/dev/null || true
-                return 0
-              fi
+              local cid name
+              while read -r cid name; do
+                [[ -z "${cid:-}" ]] && continue
+                url="$(docker exec "$cid" printenv DATABASE_URL 2>/dev/null || true)"
+                if [[ -n "${url}" ]]; then
+                  echo "env_source=docker:${name:-$cid}" >&2
+                  printf '%s' "$url"
+                  return 0
+                fi
+              done < <(docker ps --format '{{.ID}} {{.Names}}' | awk 'BEGIN{IGNORECASE=1} /valueor|api-server|api_/ {print}')
             fi
             return 1
           }
 
           DATABASE_URL="$(resolve_database_url || true)"
           if [[ -z "${DATABASE_URL}" ]]; then
+            echo "trying_sudo_env_resolve=1"
+            if sudo -n true 2>/dev/null; then
+              for f in /opt/valueor/.env /opt/valueor/deploy/vps/production.env /opt/valueor/selfhost-supabase/.env; do
+                if sudo -n test -r "$f"; then
+                  echo "env_source=sudo:$f"
+                  DATABASE_URL="$(sudo -n awk -F= '
+                    /^[[:space:]]*#/ {next}
+                    $1=="DATABASE_URL" {
+                      v=substr($0, index($0,"=")+1)
+                      gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+                      gsub(/^"/, "", v); gsub(/"$/, "", v)
+                      gsub(/^'\''/, "", v); gsub(/'\''$/, "", v)
+                      print v
+                      exit
+                    }' "$f")"
+                  [[ -n "$DATABASE_URL" ]] && break
+                fi
+              done
+            else
+              echo "sudo_n_unavailable=1"
+            fi
+          fi
+          if [[ -z "${DATABASE_URL}" ]]; then
             echo "database_url=missing"
+            ls -la /opt/valueor /opt/valueor/.env 2>&1 | head -n 40 || true
+            id; groups || true
+            docker ps --format '{{.Names}}' 2>&1 | head -n 30 || true
             exit 4
           fi
           echo "database_url=present len=${#DATABASE_URL}"

@@ -1,6 +1,8 @@
 name: Ops heal Contabo worktree
 
-# One-shot: diagnose/clean /opt/valueor dirty state blocking valueor-prod-deploy.
+# One-shot: backup + restore /opt/valueor dirty tracked files blocking valueor-prod-deploy.
+# Does not touch /opt/valueor/.env, running releases, or nginx. Moves untracked inventory/
+# aside so porcelain is clean while preserving cutover markers.
 on:
   workflow_dispatch:
     inputs:
@@ -16,35 +18,80 @@ jobs:
   heal:
     if: github.event.inputs.confirm == 'heal-contabo-worktree'
     runs-on: [self-hosted, linux, x64, valueor-production]
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Diagnose and heal apply-helper drift
+      - name: Backup and restore dirty Contabo worktree
         run: |
           set -euo pipefail
           echo "host=$(hostname) utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          id; groups || true
-          echo "=== sbin deploy wrapper ==="
-          ls -la /usr/local/sbin/valueor-prod-deploy /usr/local/sbin/valueor-prod-rollback 2>&1 || true
+          id
+          APP_DIR=/opt/valueor
+          GIT=(git -c safe.directory=/opt/valueor -C "$APP_DIR")
+          OUT="$GITHUB_WORKSPACE/artifacts/integrations/evidence/contabo-worktree-heal"
+          mkdir -p "$OUT"
+
           echo "=== status before ==="
-          git -C /opt/valueor status --short || true
-          git -C /opt/valueor rev-parse HEAD || true
-          ls -la /opt/valueor/deploy/vps/apply-sales-followup-migrations.sh 2>&1 || true
-          ls -la /opt/valueor/.git 2>&1 | head -n 5 || true
-          echo "=== try gha-runner checkout heal ==="
-          if git -C /opt/valueor checkout -- deploy/vps/apply-sales-followup-migrations.sh 2> /tmp/heal.err; then
-            echo "heal=gha_checkout_ok"
+          "${GIT[@]}" rev-parse HEAD
+          "${GIT[@]}" status -sb
+          "${GIT[@]}" status --porcelain >"$OUT/status-before.txt"
+          "${GIT[@]}" diff >"$OUT/local-modifications.patch" || true
+          "${GIT[@]}" diff --name-only >"$OUT/local-modifications.files.txt" || true
+
+          while IFS= read -r f; do
+            [[ -z "$f" ]] && continue
+            if [[ -f "$APP_DIR/$f" ]]; then
+              mkdir -p "$OUT/files/$(dirname "$f")"
+              cp -a "$APP_DIR/$f" "$OUT/files/$f"
+            fi
+          done <"$OUT/local-modifications.files.txt"
+
+          # Restore tracked modifications to HEAD (deploy will detach to target SHA next).
+          if [[ -s "$OUT/local-modifications.files.txt" ]]; then
+            mapfile -t FILES <"$OUT/local-modifications.files.txt"
+            echo "Restoring ${#FILES[@]} tracked path(s)"
+            "${GIT[@]}" checkout -- "${FILES[@]}"
           else
-            echo "heal=gha_checkout_failed"
-            cat /tmp/heal.err || true
+            echo "No tracked dirty paths"
           fi
-          echo "=== try chmod restore as gha-runner ==="
-          chmod a-x /opt/valueor/deploy/vps/apply-sales-followup-migrations.sh 2> /tmp/chmod.err && echo chmod_ok=1 || cat /tmp/chmod.err || true
-          echo "=== reinstall sbin wrapper from worktree if writable (usually not) ==="
-          if [[ -w /usr/local/sbin/valueor-prod-deploy ]]; then
-            cp /opt/valueor/deploy/vps/valueor-prod-deploy.sh /usr/local/sbin/valueor-prod-deploy && echo sbin_cp_ok=1 || true
-          else
-            echo sbin_not_writable=1
+
+          # Benign executable-bit drift on migration helper (also healed in deploy wrapper).
+          if [[ -f "$APP_DIR/deploy/vps/apply-sales-followup-migrations.sh" ]]; then
+            "${GIT[@]}" checkout -- deploy/vps/apply-sales-followup-migrations.sh 2>/dev/null || true
+            chmod a-x "$APP_DIR/deploy/vps/apply-sales-followup-migrations.sh" 2>/dev/null || true
           fi
+
+          # Preserve untracked inventory/ outside the deploy worktree (cutover markers).
+          if [[ -e "$APP_DIR/inventory" ]]; then
+            STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+            DEST="/var/tmp/valueor-inventory-preserve-${STAMP}"
+            if mkdir -p "$DEST" 2>/dev/null && mv "$APP_DIR/inventory" "$DEST/inventory"; then
+              echo "Moved inventory/ -> $DEST/inventory"
+              echo "$DEST" >"$OUT/inventory-moved-to.txt"
+              # Best-effort copy into artifact too
+              cp -a "$DEST/inventory" "$OUT/inventory" 2>/dev/null || true
+            else
+              echo "WARN: could not move inventory/; trying local exclude"
+              mkdir -p "$APP_DIR/.git/info"
+              if ! grep -qx 'inventory/' "$APP_DIR/.git/info/exclude" 2>/dev/null; then
+                echo 'inventory/' >>"$APP_DIR/.git/info/exclude"
+              fi
+            fi
+          fi
+
           echo "=== status after ==="
-          git -C /opt/valueor status --short || true
-          ls -la /opt/valueor/deploy/vps/apply-sales-followup-migrations.sh 2>&1 || true
+          "${GIT[@]}" status -sb
+          "${GIT[@]}" status --porcelain >"$OUT/status-after.txt"
+          if [[ -n "$("${GIT[@]}" status --porcelain)" ]]; then
+            echo "REFUSING: worktree still dirty after heal"
+            cat "$OUT/status-after.txt"
+            exit 2
+          fi
+          echo "heal_ok=1"
+
+      - name: Upload heal evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contabo-worktree-heal
+          path: artifacts/integrations/evidence/contabo-worktree-heal/
+          if-no-files-found: warn

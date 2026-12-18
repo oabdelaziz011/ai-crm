@@ -46,6 +46,7 @@ export class NotificationChannelCommunicationProvider implements CommunicationPr
         customerName: context.recipient.name ?? "",
         customerEmail: context.recipient.email ?? "",
         customerPhone: recipientPhone,
+        language: context.recipient.language ?? context.renderedVariables.language ?? "",
         ...(bookingId ? { bookingId } : {}),
         ...(businessExceptionItemId ? { businessExceptionItemId } : {}),
       };

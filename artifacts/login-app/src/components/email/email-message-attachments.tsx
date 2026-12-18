@@ -50,6 +50,7 @@ const ResolvedEmailAttachmentItem = memo(function ResolvedEmailAttachmentItem({
   onPreview: (url: string) => void;
 }) {
   const { url, loading } = useResolvedAttachmentDisplayUrl(attachment, conversationId);
+  const [imageFailed, setImageFailed] = useState(false);
 
   if (isImageAttachment(attachment)) {
     if (loading) {
@@ -59,7 +60,7 @@ const ResolvedEmailAttachmentItem = memo(function ResolvedEmailAttachmentItem({
         </div>
       );
     }
-    if (!url) {
+    if (!url || imageFailed) {
       return (
         <div className="inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-background px-2 py-1 text-xs">
           <span className="truncate" dir="ltr">
@@ -80,6 +81,7 @@ const ResolvedEmailAttachmentItem = memo(function ResolvedEmailAttachmentItem({
             src={url}
             alt={attachment.name ?? "attachment"}
             className="max-h-48 w-full object-cover"
+            onError={() => setImageFailed(true)}
           />
           <span className="absolute end-2 top-2 rounded-full bg-foreground/50 p-1 text-background opacity-0 transition-opacity group-hover:opacity-100">
             <Expand className="size-3.5" />

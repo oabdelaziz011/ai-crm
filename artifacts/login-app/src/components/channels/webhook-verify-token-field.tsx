@@ -54,19 +54,12 @@ export function WebhookVerifyTokenField({
       onChange(plaintext);
       setRevealed(true);
       toast({
-        title: t("notifications.webhookVerifyToken.revealed", {
-          defaultValue: "Stored verify token revealed",
-        }),
-        description: t("notifications.webhookVerifyToken.revealedHint", {
-          defaultValue:
-            "Copy this exact value into Meta Verify Token. Leave the field unchanged and Save only if you intentionally replace it.",
-        }),
+        title: t("notifications.webhookVerifyToken.revealed"),
+        description: t("notifications.webhookVerifyToken.revealedHint"),
       });
     } catch {
       toast({
-        title: t("notifications.webhookVerifyToken.revealFailed", {
-          defaultValue: "Could not reveal stored verify token",
-        }),
+        title: t("notifications.webhookVerifyToken.revealFailed"),
         variant: "destructive",
       });
     } finally {
@@ -77,14 +70,10 @@ export function WebhookVerifyTokenField({
   const onCopy = async () => {
     if (!canCopy) {
       toast({
-        title: t("notifications.webhookVerifyToken.copyUnavailable", {
-          defaultValue: "Nothing to copy",
-        }),
-        description: t("notifications.webhookVerifyToken.copyUnavailableHint", {
-          defaultValue: canRevealStored
-            ? "Click Reveal stored to load the current token for Meta, or Generate a new one (then Save)."
-            : "Generate a new verify token first, copy it for Meta, then Save. Stored tokens stay masked until revealed.",
-        }),
+        title: t("notifications.webhookVerifyToken.copyUnavailable"),
+        description: canRevealStored
+          ? t("notifications.webhookVerifyToken.copyUnavailableReveal")
+          : t("notifications.webhookVerifyToken.copyUnavailableGenerate"),
         variant: "destructive",
       });
       return;
@@ -94,18 +83,12 @@ export function WebhookVerifyTokenField({
     try {
       await navigator.clipboard.writeText(plaintext);
       toast({
-        title: t("notifications.webhookVerifyToken.copied", {
-          defaultValue: "Verify token copied",
-        }),
-        description: t("notifications.webhookVerifyToken.copiedHint", {
-          defaultValue: "Paste this exact value into Meta Developers, then Save in ValueOR before verifying the webhook.",
-        }),
+        title: t("notifications.webhookVerifyToken.copied"),
+        description: t("notifications.webhookVerifyToken.copiedHint"),
       });
     } catch {
       toast({
-        title: t("notifications.webhookVerifyToken.copyFailed", {
-          defaultValue: "Could not copy to clipboard",
-        }),
+        title: t("notifications.webhookVerifyToken.copyFailed"),
         variant: "destructive",
       });
     } finally {
@@ -120,7 +103,7 @@ export function WebhookVerifyTokenField({
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={onGenerate}>
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-            {t("notifications.webhookVerifyToken.generate", { defaultValue: "Generate" })}
+            {t("notifications.webhookVerifyToken.generate")}
           </Button>
           {canRevealStored ? (
             <Button
@@ -129,16 +112,14 @@ export function WebhookVerifyTokenField({
               size="sm"
               disabled={revealBusy}
               onClick={() => void onReveal()}
-              aria-label={t("notifications.webhookVerifyToken.revealAria", {
-                defaultValue: "Reveal stored verify token for Meta",
-              })}
+              aria-label={t("notifications.webhookVerifyToken.revealAria")}
             >
               {revealBusy ? (
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Eye className="mr-1.5 h-3.5 w-3.5" />
               )}
-              {t("notifications.webhookVerifyToken.reveal", { defaultValue: "Reveal stored" })}
+              {t("notifications.webhookVerifyToken.reveal")}
             </Button>
           ) : null}
           <Button
@@ -147,16 +128,14 @@ export function WebhookVerifyTokenField({
             size="sm"
             disabled={!canCopy || copyBusy}
             onClick={() => void onCopy()}
-            aria-label={t("notifications.webhookVerifyToken.copyAria", {
-              defaultValue: "Copy verify token to clipboard",
-            })}
+            aria-label={t("notifications.webhookVerifyToken.copyAria")}
           >
             {copyBusy ? (
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
             ) : (
               <Copy className="mr-1.5 h-3.5 w-3.5" />
             )}
-            {t("notifications.webhookVerifyToken.copy", { defaultValue: "Copy" })}
+            {t("notifications.webhookVerifyToken.copy")}
           </Button>
           <Button
             type="button"
@@ -167,8 +146,8 @@ export function WebhookVerifyTokenField({
             aria-pressed={revealed}
             aria-label={
               revealed
-                ? t("notifications.webhookVerifyToken.hideAria", { defaultValue: "Hide verify token" })
-                : t("notifications.webhookVerifyToken.showAria", { defaultValue: "Show verify token" })
+                ? t("notifications.webhookVerifyToken.hideAria")
+                : t("notifications.webhookVerifyToken.showAria")
             }
           >
             {revealed ? (
@@ -177,8 +156,8 @@ export function WebhookVerifyTokenField({
               <Eye className="mr-1.5 h-3.5 w-3.5" />
             )}
             {revealed
-              ? t("notifications.webhookVerifyToken.hide", { defaultValue: "Hide" })
-              : t("notifications.webhookVerifyToken.show", { defaultValue: "Show" })}
+              ? t("notifications.webhookVerifyToken.hide")
+              : t("notifications.webhookVerifyToken.show")}
           </Button>
         </div>
       </div>
@@ -190,9 +169,7 @@ export function WebhookVerifyTokenField({
         spellCheck={false}
         placeholder={
           hasStoredToken
-            ? t("notifications.webhookVerifyToken.storedPlaceholder", {
-                defaultValue: "Token saved — generate to replace & copy for Meta",
-              })
+            ? t("notifications.webhookVerifyToken.storedPlaceholder")
             : ""
         }
         onChange={(event) => {
@@ -202,11 +179,9 @@ export function WebhookVerifyTokenField({
       />
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
       <p className="text-xs text-muted-foreground">
-        {t("notifications.webhookVerifyToken.copyWorkflow", {
-          defaultValue: canRevealStored
-            ? "Reveal stored → Copy → paste into Meta Verify Token (do not Generate unless replacing). Or Generate → Copy → paste into Meta → Save here."
-            : "Generate → Copy (clipboard) → paste into Meta Verify Token → Save here. Leave blank when saving to keep the existing token.",
-        })}
+        {canRevealStored
+          ? t("notifications.webhookVerifyToken.copyWorkflowReveal")
+          : t("notifications.webhookVerifyToken.copyWorkflowGenerate")}
       </p>
     </div>
   );

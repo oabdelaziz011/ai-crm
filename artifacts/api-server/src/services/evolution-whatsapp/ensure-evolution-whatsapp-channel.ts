@@ -75,7 +75,7 @@ export async function ensureEvolutionWhatsAppChannel(
     .eq("company_id", companyId)
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
-    .limit(20);
+    .limit(50);
 
   if (existingError) throw new Error(existingError.message);
 
@@ -83,9 +83,10 @@ export async function ensureEvolutionWhatsAppChannel(
     (row) => whatsappCatalogKey(row) === "whatsapp",
   );
 
-  const evolutionExisting = whatsappRows.find(
+  const evolutionRows = whatsappRows.filter(
     (row) => String((row as { provider?: unknown }).provider ?? "").toLowerCase() === "evolution_api",
   );
+  const evolutionExisting = evolutionRows[0];
   const reusableExisting =
     evolutionExisting ??
     whatsappRows.find((row) => !isMetaOwnedWhatsAppChannelRow(row as { provider?: unknown; configuration?: unknown }));
@@ -111,6 +112,17 @@ export async function ensureEvolutionWhatsAppChannel(
       })
       .eq("id", reusableExisting.id);
     if (updateError) throw new Error(updateError.message);
+    const duplicateIds = evolutionRows
+      .map((row) => String((row as { id?: unknown }).id ?? ""))
+      .filter((id) => id && id !== String(reusableExisting.id));
+    if (duplicateIds.length > 0) {
+      const { error: disableError } = await client
+        .from("company_channels")
+        .update({ is_enabled: false, updated_at: new Date().toISOString() })
+        .eq("company_id", companyId)
+        .in("id", duplicateIds);
+      if (disableError) throw new Error(disableError.message);
+    }
     return { companyChannelId: reusableExisting.id as string, created: false };
   }
 
@@ -169,13 +181,11 @@ export async function findEnabledWhatsAppCompanyChannelId(
     .eq("is_enabled", true)
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
-    .limit(20);
+    .limit(50);
   if (error) throw new Error(error.message);
   const evolution = (data ?? []).find((entry) => {
     if (whatsappCatalogKey(entry) !== "whatsapp") return false;
     return String((entry as { provider?: unknown }).provider ?? "").toLowerCase() === "evolution_api";
   });
-  if (evolution?.id) return String(evolution.id);
-  const row = (data ?? []).find((entry) => whatsappCatalogKey(entry) === "whatsapp");
-  return row?.id ? String(row.id) : null;
+  return evolution?.id ? String(evolution.id) : null;
 }

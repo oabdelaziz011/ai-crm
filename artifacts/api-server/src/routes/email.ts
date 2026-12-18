@@ -1,7 +1,9 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import i18next from "i18next";
 import en from "@login-app/locales/en/common.json" with { type: "json" };
+import ar from "@login-app/locales/ar/common.json" with { type: "json" };
+import de from "@login-app/locales/de/common.json" with { type: "json" };
 import { SmtpEmailTransport } from "@login-app/lib/notifications/providers/email/adapter/smtp-email-transport";
 import { EmailRenderer } from "@login-app/lib/notifications/providers/email/renderer/email-renderer";
 import { createEmailProvider } from "@login-app/lib/notifications/providers/email/services/email-provider";
@@ -32,7 +34,13 @@ const testSendCooldown = new Map<string, number>();
 
 void i18next.init({
   lng: "en",
-  resources: { en: { common: en } },
+  fallbackLng: "en",
+  supportedLngs: ["en", "ar", "de"],
+  resources: {
+    en: { common: en },
+    ar: { common: ar },
+    de: { common: de },
+  },
 });
 
 router.use(providerOpsRateLimiter);
@@ -40,17 +48,11 @@ router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new Error("Supabase service credentials missing");
-  }
-  return createClient(url, key);
+  return createServiceDataClient();
 }
 
-function createProvider(client: ReturnType<typeof createClient> | import("@supabase/supabase-js").SupabaseClient) {
-  const t = i18next.getFixedT("en", "common");
-  const renderer = EmailRenderer.fromI18n(t);
+function createProvider(client: import("@supabase/supabase-js").SupabaseClient) {
+  const renderer = EmailRenderer.fromI18next(i18next);
   // EmailProvider is typed against login-app's SupabaseClient generics; cast at the boundary.
   return createEmailProvider(client as never, new SmtpEmailTransport(), renderer, {
     emailsSentCommercial: createEmailsSentCommercialPort(client),
@@ -83,9 +85,15 @@ router.post("/email/test-connection", async (req, res, next) => {
     }
     await assertRouteCommercialFeature(companyId, "email_channel");
     await requireRequestCompanyPermission(req, companyId, EMAIL_CONNECTION_PERMISSION);
+    const { assertLocalExternalOutboundAllowed } = await import("../lib/local-outbound-guard.js");
+    assertLocalExternalOutboundAllowed("email/test-connection");
     const client = getServiceClient();
     const provider = createProvider(client);
-    const result = await provider.testConnection(companyId, recipientEmail);
+    const result = await provider.testConnection(
+      companyId,
+      recipientEmail,
+      typeof req.body?.language === "string" ? req.body.language : null,
+    );
     logger.info(
       {
         event: "email_test_connection_sent",

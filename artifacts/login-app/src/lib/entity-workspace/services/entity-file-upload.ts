@@ -1,3 +1,4 @@
+import { storageObjectUploadUrl } from "@/lib/first-party-storage";
 import { supabase } from "@/lib/supabase";
 
 export const ENTITY_NOTE_ATTACHMENT_BUCKET = "entity-files";
@@ -144,11 +145,7 @@ function sanitizeFileName(name: string): string {
 }
 
 function resolveSupabaseUrl(): string {
-  const url = (supabase as unknown as { supabaseUrl?: string }).supabaseUrl;
-  if (url) return url.replace(/\/$/, "");
-  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  if (!envUrl) throw new Error("Supabase URL unavailable");
-  return envUrl.replace(/\/$/, "");
+  return "";
 }
 
 function buildStoragePath(input: {
@@ -219,17 +216,13 @@ export async function uploadEntityNoteFileWithProgress(input: {
   const token = sessionData.session?.access_token;
   if (!token) throw new Error("Not authenticated");
 
-  const apikey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
-  if (!apikey) throw new Error("Supabase key unavailable");
-
-  const endpoint = `${resolveSupabaseUrl()}/storage/v1/object/${ENTITY_NOTE_ATTACHMENT_BUCKET}/${storagePath}`;
+  const endpoint = storageObjectUploadUrl(ENTITY_NOTE_ATTACHMENT_BUCKET, storagePath, resolveSupabaseUrl());
 
   try {
     await new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint);
       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-      xhr.setRequestHeader("apikey", apikey);
       xhr.setRequestHeader("Content-Type", mimeType);
       xhr.setRequestHeader("x-upsert", "false");
       xhr.upload.onprogress = (event) => {

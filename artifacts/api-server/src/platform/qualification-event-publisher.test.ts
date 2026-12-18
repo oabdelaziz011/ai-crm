@@ -30,7 +30,7 @@ describe("inbound qualification event publisher", () => {
   it("wires that publisher into the shared login lead platform", () => {
     assert.match(
       factory,
-      /events: createSalesFollowUpAwareLeadEventPublisher\(client, createLeadEventBridge\(\)\)/,
+      /events:\s*createSalesFollowUpAwareLeadEventPublisher\(client, createLeadEventBridge\(client\)\)/,
     );
   });
 });

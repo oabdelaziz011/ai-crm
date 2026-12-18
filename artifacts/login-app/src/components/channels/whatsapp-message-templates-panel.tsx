@@ -96,7 +96,9 @@ export function WhatsAppMessageTemplatesPanel({
   const syncMutation = useSyncWhatsAppCompanyTemplates(companyId);
   const provisionMutation = useProvisionWhatsAppCompanyTemplates(companyId);
 
-  const templates = templatesQuery.data?.templates ?? [];
+  const templates = (templatesQuery.data?.templates ?? []).filter((row) =>
+    (WHATSAPP_TRANSACTIONAL_PURPOSES as readonly string[]).includes(row.purposeKey),
+  );
   const lastSyncedAt = templatesQuery.data?.lastSyncedAt ?? null;
   const readiness = templatesQuery.readiness;
   const setupPending = readiness.setupPending || templatesQuery.data?.setupPending === true;
@@ -195,6 +197,11 @@ export function WhatsAppMessageTemplatesPanel({
           </h3>
           <p className="text-sm text-muted-foreground max-w-2xl">
             {t("notifications.whatsapp.settings.messageTemplates.description")}
+            {" "}
+            {t("notifications.whatsapp.settings.messageTemplates.separateFromAppointments", {
+              purposes: WHATSAPP_TRANSACTIONAL_PURPOSES.length,
+              languages: templates.length,
+            })}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -409,22 +416,22 @@ export function WhatsAppMessageTemplatesPanel({
                         }
                         data-purpose-failed={hasPurposeError ? "true" : "false"}
                       >
-                        <td className="px-3 py-2 font-mono text-xs">{row.metaTemplateName}</td>
-                        <td className="px-3 py-2">{row.purposeKey}</td>
-                        <td className="px-3 py-2">{row.languageCode}</td>
-                        <td className="px-3 py-2">{row.recipient ?? "—"}</td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 text-start font-mono text-xs"><bdi dir="ltr">{row.metaTemplateName}</bdi></td>
+                        <td className="px-3 py-2 text-start"><bdi dir="ltr">{row.purposeKey}</bdi></td>
+                        <td className="px-3 py-2 text-start"><bdi dir="ltr">{row.languageCode}</bdi></td>
+                        <td className="px-3 py-2 text-start">{row.recipient ?? "—"}</td>
+                        <td className="px-3 py-2 text-start">
                           <span
                             className={`inline-flex rounded px-2 py-0.5 text-xs font-medium ${statusTone(row.metaStatus)}`}
                           >
                             {row.metaStatus}
                           </span>
                         </td>
-                        <td className="px-3 py-2 whitespace-nowrap">
+                        <td className="px-3 py-2 text-start whitespace-nowrap">
                           {formatDateTime(row.lastSyncedAt, i18n.language)}
                         </td>
                         <td
-                          className="px-3 py-2 text-destructive max-w-[14rem] break-words"
+                          className="px-3 py-2 text-start text-destructive max-w-[14rem] break-words"
                           data-testid={
                             hasPurposeError
                               ? `whatsapp-template-error-${row.purposeKey}`

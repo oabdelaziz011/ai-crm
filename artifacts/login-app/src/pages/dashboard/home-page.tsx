@@ -1,21 +1,30 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
-import { format } from "date-fns";
+import {
+  lazy,
+  Suspense,
+  useMemo,
+  useState,
+  type ElementType,
+} from "react";
+import { format, formatDistanceToNow } from "date-fns";
 import { resolveDateFnsLocale } from "@/lib/i18n/date-fns-locale";
 import { useLocation } from "wouter";
 import {
-  AlertCircle,
-  ArrowRight,
+  AlertTriangle,
   CalendarDays,
   CalendarPlus,
   DollarSign,
   FileText,
-  Lightbulb,
-  Percent,
-  Sparkles,
-  TrendingUp,
+  Inbox,
+  Mail,
+  MessageSquare,
+  Package,
+  Send,
+  Target,
+  Ticket,
+  UserCheck,
   UserPlus,
   Users,
-  Activity,
+  type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/auth-context";
@@ -29,20 +38,14 @@ import { useCustomers } from "@/hooks/use-customers";
 import { useBookings } from "@/hooks/use-bookings";
 import { useInvoices } from "@/hooks/use-invoices";
 import { useAuthUser } from "@/hooks/use-rbac";
-import { useCurrentUserBranches } from "@/lib/company/branches/hooks";
-import { getDashboardRouteById } from "@/config/dashboard-route-registry";
-import { requestOpenFloatingAi } from "@/lib/floating-ai/open-assistant";
+import { useCommercialFeatureLookup } from "@/hooks/billing/use-commercial-feature-lookup";
 import { CustomerModal } from "@/components/dashboard/customer-modal";
 import { BookingModal } from "@/components/dashboard/booking-modal";
 import { InvoiceModal } from "@/components/dashboard/invoice-modal";
-import { Can } from "@/components/rbac/permission-guard";
-import { Button } from "@/components/ui/button";
 import {
   DashboardCard,
   DashboardErrorBanner,
 } from "@/components/dashboard/ui";
-import { ExecutiveKpiCard, ExecutiveKpiSkeleton } from "@/components/dashboard/executive/executive-kpi-card";
-import { DashboardPageFallback } from "@/components/dashboard/dashboard-page-fallback";
 import {
   canInitiateCompanyOnlinePayment,
   canUpdateCompany,
@@ -51,59 +54,142 @@ import {
 import { resolveTrialBanner } from "@/lib/dashboard/resolve-trial-banner";
 import { resolveSubscriptionPaymentNotice } from "@/lib/dashboard/resolve-subscription-payment-notice";
 import type { CompanySubscription } from "@/lib/billing/types";
-
-const ExecutiveTrendChart = lazy(() =>
-  import("@/components/dashboard/executive/executive-trend-chart").then((module) => ({
-    default: module.ExecutiveTrendChart,
-  })),
-);
 import {
   buildActivityTimeline,
-  buildMonthBuckets,
-  bookingsPreviousMonth,
-  bookingsThisMonth,
   comparePeriods,
-  conversionRate,
-  conversionRatePrevious,
-  deriveAiInsight,
-  derivePrimaryAction,
-  fmtCurrency,
-  missedAppointments,
-  monthlyBookings,
-  monthlyCollections,
-  monthlyCustomerGrowth,
-  monthlyRevenue,
-  newCustomersPreviousMonth,
-  newCustomersThisMonth,
-  outstandingAmount,
-  outstandingCount,
-  outstandingInvoiceTrend,
-  pendingBookings,
-  revenuePreviousMonth,
-  revenueThisMonth,
-  todayBookingsList,
-  utilizationRate,
-  utilizationWeekTrend,
-  waitingCustomersToday,
-  type ExecutiveKpiId,
 } from "@/lib/dashboard/executive-metrics";
-import type { Booking } from "@/lib/types";
-import { queryShellStateFromQuery } from "@/lib/react-query/query-shell-state";
+import {
+  HOME_DATE_RANGE_OPTIONS,
+  type HomeDateRangeKey,
+} from "@/lib/dashboard/home/date-range";
+import {
+  listVisibleQuickActions,
+  resolveHomeWorkspaceDestination,
+  type HomeAccessContext,
+  type HomeWidgetId,
+  type QuickActionId,
+} from "@/lib/dashboard/home/widget-registry";
+import { useHomeDashboardSummary } from "@/lib/dashboard/home/use-home-dashboard-summary";
+import { HomeKpiCard, HomeKpiSkeleton } from "@/components/dashboard/home/home-kpi-card";
+import { HomeWelcomePanel } from "@/components/dashboard/home/home-welcome-panel";
+import { HomeMyFocus, type HomeFocusItem } from "@/components/dashboard/home/home-my-focus";
+import { HomeSectionHeader } from "@/components/dashboard/home/home-section-header";
+import {
+  HomeQuickActionsGrid,
+  HomeLatestActivityList,
+} from "@/components/dashboard/home/home-ops-widgets";
+import { HomeInboxCommand } from "@/components/dashboard/home/home-inbox-command";
+import { HomeServicesPulse, type HomeServiceTile } from "@/components/dashboard/home/home-services-pulse";
+import { HomeAiVision } from "@/components/dashboard/home/home-ai-vision";
+import { deriveHomeAiSuggestions } from "@/lib/dashboard/home/derive-home-ai-suggestions";
 import { QueryRefreshIndicator } from "@/components/ui/query-refresh-indicator";
-import { cn } from "@/lib/utils";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { formatCompanyMoney } from "@/lib/currency/format-money";
+
+const HomeBookingsBarChart = lazy(() =>
+  import("@/components/dashboard/home/home-bookings-bar-chart").then((m) => ({
+    default: m.HomeBookingsBarChart,
+  })),
+);
+const HomeRevenueAreaChart = lazy(() =>
+  import("@/components/dashboard/home/home-revenue-area-chart").then((m) => ({
+    default: m.HomeRevenueAreaChart,
+  })),
+);
+const HomeHorizontalBarsChart = lazy(() =>
+  import("@/components/dashboard/home/home-horizontal-bars-chart").then((m) => ({
+    default: m.HomeHorizontalBarsChart,
+  })),
+);
+
+function fmtMoneyExact(amount: number): string {
+  return formatCompanyMoney(amount, undefined, undefined, {
+    preferCode: true,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function centsToMajor(cents: number | null | undefined): number | null {
+  if (cents == null) return null;
+  return Number(cents) / 100;
+}
+
+function trendFromCounts(current: number, previous: number) {
+  const trend = comparePeriods(current, previous);
+  if (current === 0 && previous === 0) return null;
+  return {
+    changePct: trend.changePct,
+    trendUp: trend.trendUp,
+    comparisonLabel: trend.comparisonLabel,
+  };
+}
+
+function channelLabelKey(channel: string): string {
+  const key = channel.toLowerCase();
+  if (key.includes("whatsapp") || key === "wa") return "whatsapp";
+  if (key.includes("email") || key === "mail") return "email";
+  if (
+    key.includes("web")
+    || key.includes("site")
+    || key.includes("chat")
+    || key === "widget"
+  ) {
+    return "web";
+  }
+  return "other";
+}
+
+const QUICK_ACTION_ORDER: QuickActionId[] = [
+  "booking.create",
+  "customer.create",
+  "invoice.create",
+  "opportunity.create",
+  "lead.create",
+  "product.create",
+  "ticket.create",
+  "inbox.send",
+];
+
+type KpiDraft = {
+  id: HomeWidgetId;
+  label: string;
+  value: string | number;
+  icon: ElementType;
+  href: string;
+  unavailable: boolean;
+  info: string;
+  trend: ReturnType<typeof trendFromCounts>;
+  priority: number;
+};
 
 export function DashboardHomePage() {
   const { t, i18n } = useTranslation("common");
   const [, setLocation] = useLocation();
-  const { displayName, company, profile } = useAuth();
+  const { displayName, company, profile, user, isLoading: authLoading } = useAuth();
   const { identity } = useCompanyIdentity(Boolean(company?.id ?? profile?.company_id));
   const { hasPermission, isSuperAdmin } = useAuthUser();
+  const { lookup: commercialFeatureEnabled } = useCommercialFeatureLookup();
   const companyId = profile?.company_id ?? null;
   const dateLocale = resolveDateFnsLocale(i18n.language);
-  const access = useMemo(
-    () => ({ isSuperAdmin, hasPermission }),
-    [isSuperAdmin, hasPermission],
+  const [dateRange, setDateRange] = useState<HomeDateRangeKey>("30d");
+
+  const access = useMemo<HomeAccessContext>(
+    () => ({
+      isSuperAdmin,
+      hasPermission,
+      commercialFeatureEnabled: (code) => commercialFeatureEnabled(code),
+      hasCompanyContext: Boolean(companyId),
+    }),
+    [isSuperAdmin, hasPermission, commercialFeatureEnabled, companyId],
   );
+
   const canSeeTrialBanner =
     canViewCompanySubscription(access) || canUpdateCompany(access);
   const canPayOnline = canInitiateCompanyOnlinePayment(access);
@@ -132,11 +218,12 @@ export function DashboardHomePage() {
       subscriptionQuery.data?.grace_period_ends_at,
     ],
   );
+
   const billingSummaryQuery = useWorkspaceBillingSummary(
     Boolean(companyId && canPayOnline && paymentNotice?.showPayCta),
   );
+
   const trialBanner = useMemo(() => {
-    // Prefer the payment notice when it already covers trial urgency (avoid double banners).
     if (paymentNotice && paymentNotice.phase !== "locked") return null;
     return resolveTrialBanner({
       canView: canSeeTrialBanner,
@@ -158,122 +245,35 @@ export function DashboardHomePage() {
     subscriptionQuery.data?.current_period_end,
   ]);
 
-  const canViewCustomers = isSuperAdmin || hasPermission("customers.view");
-  const canViewBookings = isSuperAdmin || hasPermission("bookings.view");
-  const canViewOperations = isSuperAdmin || hasPermission("operations.read");
-  const canViewInvoices = isSuperAdmin || hasPermission("invoices.view");
-  const canViewReports = isSuperAdmin || hasPermission("reports.view");
-  const canCreateCustomer = isSuperAdmin || hasPermission("customers.create");
-  const canCreateBooking = isSuperAdmin || hasPermission("bookings.create");
-  const canCreateInvoice = isSuperAdmin || hasPermission("invoices.create");
+  const summary = useHomeDashboardSummary({
+    companyId,
+    access,
+    dateRange,
+    userId: user?.id ?? null,
+  });
+  const visible = summary.visibleWidgetIds;
+
+  const canViewCustomers = visible.has("kpi.customers_total") || visible.has("activity.business");
+  const canViewBookings = visible.has("kpi.bookings");
+  const canViewInvoices = visible.has("kpi.collected_revenue") || visible.has("activity.business");
 
   const customersQuery = useCustomers();
-  const bookingsQuery = useBookings({ enabled: canViewBookings || canViewOperations });
-  const invoicesQuery = useInvoices();
+  const bookingsQuery = useBookings({
+    enabled: Boolean(companyId) && (canViewBookings || visible.has("chart.bookings_weekly")),
+  });
+  const invoicesQuery = useInvoices(500, {
+    enabled: Boolean(companyId) && canViewInvoices && visible.has("activity.business"),
+  });
+
   const customers = customersQuery.data ?? [];
   const bookings = bookingsQuery.data ?? [];
   const invoices = invoicesQuery.data ?? [];
-  const customersError = customersQuery.error;
-  const bookingsError = bookingsQuery.error;
-  const invoicesError = invoicesQuery.error;
-
-  const customersShell = queryShellStateFromQuery(customersQuery);
-  const bookingsShell = queryShellStateFromQuery(bookingsQuery);
-  const invoicesShell = queryShellStateFromQuery(invoicesQuery);
-  const initialLoad =
-    customersShell.isInitialLoad || bookingsShell.isInitialLoad || invoicesShell.isInitialLoad;
-  const backgroundRefresh =
-    customersShell.isBackgroundRefresh
-    || bookingsShell.isBackgroundRefresh
-    || invoicesShell.isBackgroundRefresh;
-  const { data: userBranches = [] } = useCurrentUserBranches(companyId);
 
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
 
-  const errors = [customersError, bookingsError, invoicesError].filter(Boolean);
-
   const now = useMemo(() => new Date(), []);
-  const monthBuckets = useMemo(() => buildMonthBuckets(now), [now]);
-
-  const branchLabel = useMemo(() => {
-    if (userBranches.length === 0) return t("dashboard.home.executive.allBranches");
-    const primary = userBranches.find((b) => b.is_primary) ?? userBranches[0];
-    return userBranches.length > 1
-      ? t("dashboard.home.executive.branchWithCount", { name: primary.name, count: userBranches.length })
-      : primary.name;
-  }, [userBranches, t]);
-
-  const metrics = useMemo(() => {
-    const revCurrent = revenueThisMonth(invoices, now);
-    const revPrev = revenuePreviousMonth(invoices, now);
-    const bookCurrent = bookingsThisMonth(bookings, now);
-    const bookPrev = bookingsPreviousMonth(bookings, now);
-    const custCurrent = newCustomersThisMonth(customers, now);
-    const custPrev = newCustomersPreviousMonth(customers, now);
-    const convCurrent = conversionRate(bookings, now);
-    const convPrev = conversionRatePrevious(bookings, now);
-    const outstanding = outstandingCount(invoices);
-    const outstandingAmt = outstandingAmount(invoices);
-    const util = utilizationRate(bookings, now);
-    const utilTrend = utilizationWeekTrend(bookings, now);
-    const outstandingTrend = outstandingInvoiceTrend(invoices, now);
-
-    return {
-      revenue: comparePeriods(revCurrent, revPrev),
-      bookings: comparePeriods(bookCurrent, bookPrev),
-      customers: comparePeriods(custCurrent, custPrev),
-      outstanding: outstandingTrend,
-      conversion: comparePeriods(convCurrent, convPrev),
-      utilization: utilTrend,
-      revCurrent,
-      bookCurrent,
-      custCurrent,
-      convCurrent,
-      util,
-      outstandingCount: outstanding,
-      outstandingAmt,
-      pending: pendingBookings(bookings).length,
-    };
-  }, [bookings, customers, invoices, now]);
-
-  const charts = useMemo(
-    () => ({
-      revenue: monthlyRevenue(invoices, monthBuckets),
-      bookings: monthlyBookings(bookings, monthBuckets),
-      customers: monthlyCustomerGrowth(customers, monthBuckets),
-      collections: monthlyCollections(invoices, monthBuckets),
-    }),
-    [bookings, customers, invoices, monthBuckets],
-  );
-
-  const operations = useMemo(
-    () => ({
-      today: todayBookingsList(bookings, now),
-      pending: pendingBookings(bookings).slice(0, 5),
-      waiting: waitingCustomersToday(bookings, now),
-      missed: missedAppointments(bookings, now),
-    }),
-    [bookings, now],
-  );
-
-  const aiInsight = useMemo(
-    () => deriveAiInsight(bookings, invoices, customers, now),
-    [bookings, invoices, customers, now],
-  );
-
-  const activity = useMemo(
-    () => buildActivityTimeline(customers, bookings, invoices, 10),
-    [customers, bookings, invoices],
-  );
-
-  const primaryAction = derivePrimaryAction(
-    canViewOperations ? metrics.pending : 0,
-    canViewInvoices ? metrics.outstandingCount : 0,
-    canCreateBooking,
-  );
-
   const hour = now.getHours();
   const greetingKey =
     hour < 12
@@ -282,517 +282,949 @@ export function DashboardHomePage() {
         ? "dashboard.home.greetingAfternoon"
         : "dashboard.home.greetingEvening";
 
-  const comparisonLabel = t("dashboard.home.executive.vsLastMonth");
+  const greetingName = useMemo(() => {
+    const composed = [profile?.first_name, profile?.last_name]
+      .map((part) => (part ?? "").trim())
+      .filter(Boolean)
+      .join(" ");
+    if (composed) return composed;
+    const fromProfile = (profile?.full_name || "").trim();
+    if (fromProfile) return fromProfile;
+    const fromAuth = (displayName || "").trim();
+    if (fromAuth) return fromAuth;
+    const email = (user?.email || "").trim();
+    if (email.includes("@")) return email.split("@")[0] ?? email;
+    return email;
+  }, [displayName, profile?.first_name, profile?.last_name, profile?.full_name, user?.email]);
 
-  const operationsQueuePendingHref = `${getDashboardRouteById("universal-operations").nestedPath}/queue?statusId=st_waiting&datePreset=this_month`;
+  const allQuickActions = useMemo(() => listVisibleQuickActions(access), [access]);
+  const periodLabel = t(`dashboard.home.smart.dateRange.${dateRange}`);
+  const companyLabel = identity?.name || company?.name || "";
 
-  const kpiDrillDown: Record<ExecutiveKpiId, string> = {
-    revenue: getDashboardRouteById("reports").nestedPath,
-    bookings: canViewOperations
-      ? getDashboardRouteById("universal-operations").nestedPath
-      : getDashboardRouteById("scheduling").nestedPath,
-    customers: getDashboardRouteById("customers").nestedPath,
-    outstanding: getDashboardRouteById("invoices").nestedPath,
-    conversion: canViewOperations
-      ? getDashboardRouteById("universal-operations").nestedPath
-      : getDashboardRouteById("scheduling").nestedPath,
-    utilization: canViewOperations
-      ? getDashboardRouteById("universal-operations").nestedPath
-      : getDashboardRouteById("scheduling").nestedPath,
-  };
+  const workspaceDest = useMemo(() => resolveHomeWorkspaceDestination(access), [access]);
 
-  const kpiDefinitions = useMemo(() => {
-    const items: Array<{
-      id: ExecutiveKpiId;
-      visible: boolean;
-      label: string;
-      value: string | number;
-      icon: typeof DollarSign;
-      trend: ReturnType<typeof comparePeriods>;
-    }> = [];
+  /** Personal work pulse — assigned to me / waiting on me / actionable ops. */
+  const myFocusItems = useMemo(() => {
+    const items: HomeFocusItem[] = [];
+    const push = (
+      id: string,
+      count: number | null | undefined,
+      tone: HomeFocusItem["tone"],
+      icon: ElementType,
+      href: string,
+      labelKey: string,
+      hint?: string,
+    ) => {
+      if (count == null || count <= 0) return;
+      items.push({
+        id,
+        count,
+        tone,
+        icon,
+        href,
+        label: t(labelKey),
+        hint,
+      });
+    };
 
-    if (canViewReports || canViewInvoices) {
-      items.push({
-        id: "revenue",
-        visible: true,
-        label: t("dashboard.reports.stats.revenue"),
-        value: fmtCurrency(metrics.revCurrent),
-        icon: DollarSign,
-        trend: metrics.revenue,
-      });
+    if (visible.has("inbox.summary")) {
+      push(
+        "focus.waiting_on_me",
+        summary.counts.conversationsWaitingOnMe,
+        "amber",
+        Inbox,
+        "/omnichannel",
+        "dashboard.home.smart.focus.waitingOnMe",
+        t("dashboard.home.smart.focus.waitingOnMeHint", {
+          defaultValue: "Unread · assigned to you",
+        }),
+      );
+      push(
+        "focus.assigned_to_me",
+        summary.counts.conversationsAssignedToMe,
+        "teal",
+        UserCheck,
+        "/omnichannel",
+        "dashboard.home.smart.focus.assignedToMe",
+        t("dashboard.home.smart.focus.assignedToMeHint", {
+          defaultValue: "In your queue",
+        }),
+      );
+      // Fall back to unread in scope when assigned-to-me is unavailable.
+      if (
+        (summary.counts.conversationsWaitingOnMe == null
+          || summary.counts.conversationsWaitingOnMe === 0)
+        && (summary.counts.conversationsUnread ?? 0) > 0
+      ) {
+        push(
+          "focus.unread",
+          summary.counts.conversationsUnread,
+          "sky",
+          MessageSquare,
+          "/omnichannel",
+          "dashboard.home.smart.attention.unreadConversations",
+        );
+      }
     }
-    if (canViewBookings) {
-      items.push({
-        id: "bookings",
-        visible: true,
-        label: t("dashboard.bookings.stats.total"),
-        value: metrics.bookCurrent,
-        icon: CalendarDays,
-        trend: metrics.bookings,
-      });
+    if (visible.has("attention.pending_bookings")) {
+      push(
+        "focus.pending_bookings",
+        summary.counts.bookingsPending,
+        "teal",
+        CalendarDays,
+        "/bookings",
+        "dashboard.home.smart.attention.pendingBookings",
+      );
     }
-    if (canViewCustomers) {
-      items.push({
-        id: "customers",
-        visible: true,
-        label: t("dashboard.customers.stats.newMonth"),
-        value: metrics.custCurrent,
-        icon: Users,
-        trend: metrics.customers,
-      });
+    if (visible.has("attention.overdue_invoices")) {
+      push(
+        "focus.overdue",
+        summary.counts.invoicesOverdueCount,
+        "rose",
+        AlertTriangle,
+        "/invoices",
+        "dashboard.home.smart.attention.overdueInvoices",
+      );
     }
-    if (canViewInvoices) {
-      items.push({
-        id: "outstanding",
-        visible: true,
-        label: t("dashboard.invoices.stats.outstanding"),
-        value: metrics.outstandingCount,
-        icon: AlertCircle,
-        trend: metrics.outstanding,
-      });
+    if (visible.has("attention.leads_follow_up")) {
+      push(
+        "focus.leads",
+        summary.counts.leadsOpen,
+        "violet",
+        Target,
+        "/leads",
+        "dashboard.home.smart.attention.leadsFollowUp",
+      );
     }
-    if (canViewBookings) {
-      items.push({
-        id: "conversion",
-        visible: true,
-        label: t("dashboard.home.executive.conversionRate"),
-        value: `${metrics.convCurrent}%`,
-        icon: Percent,
-        trend: metrics.conversion,
-      });
-      items.push({
-        id: "utilization",
-        visible: true,
-        label: t("dashboard.home.executive.utilization"),
-        value: `${metrics.util}%`,
-        icon: Activity,
-        trend: metrics.utilization,
-      });
+    if (visible.has("attention.open_tickets")) {
+      push(
+        "focus.tickets",
+        summary.counts.ticketsOpen,
+        "sky",
+        Ticket,
+        "/tickets",
+        "dashboard.home.smart.attention.openTickets",
+      );
     }
+    return items.slice(0, 4);
+  }, [summary.counts, t, visible]);
 
-    return items;
+  const welcomeFocusChips = useMemo(() => {
+    return myFocusItems.slice(0, 3).map((item) => ({
+      id: item.id,
+      label: item.label,
+      value: item.count,
+      onClick: () => setLocation(item.href),
+    }));
+  }, [myFocusItems, setLocation]);
+
+  /** Exactly four KPI slots — permission-ranked, no duplicates elsewhere. */
+  const kpiCards = useMemo(() => {
+    const pool: KpiDraft[] = [];
+    const add = (
+      id: HomeWidgetId,
+      priority: number,
+      label: string,
+      raw: number | string | null,
+      icon: ElementType,
+      href: string,
+      infoKey: string,
+      current?: number | null,
+      previous?: number | null,
+    ) => {
+      if (!visible.has(id)) return;
+      pool.push({
+        id,
+        priority,
+        label,
+        value: raw == null ? "—" : raw,
+        icon,
+        href,
+        unavailable: raw == null,
+        info: t(infoKey),
+        trend:
+          current != null && previous != null ? trendFromCounts(current, previous) : null,
+      });
+    };
+
+    const collectedMajor = centsToMajor(summary.counts.collectedCents);
+    add(
+      "kpi.collected_revenue",
+      10,
+      t("dashboard.home.smart.kpi.collectedRevenue"),
+      collectedMajor != null ? fmtMoneyExact(collectedMajor) : null,
+      DollarSign,
+      "/invoices",
+      "dashboard.home.smart.kpi.info.collectedRevenue",
+      collectedMajor,
+      centsToMajor(summary.counts.collectedCentsPrevious),
+    );
+    add(
+      "kpi.customers_total",
+      20,
+      t("dashboard.home.smart.kpi.customersTotal"),
+      summary.counts.customersTotal,
+      Users,
+      "/customers",
+      "dashboard.home.smart.kpi.info.customersTotal",
+    );
+    add(
+      "kpi.customers_new",
+      25,
+      t("dashboard.home.smart.kpi.customersNew"),
+      summary.counts.customersNew,
+      UserPlus,
+      "/customers",
+      "dashboard.home.smart.kpi.info.customersNew",
+      summary.counts.customersNew,
+      summary.counts.customersNewPrevious,
+    );
+    add(
+      "kpi.bookings",
+      30,
+      t("dashboard.home.smart.kpi.bookings"),
+      summary.counts.bookingsInRange,
+      CalendarDays,
+      "/bookings",
+      "dashboard.home.smart.kpi.info.bookings",
+      summary.counts.bookingsInRange,
+      summary.counts.bookingsPrevious,
+    );
+    add(
+      "kpi.leads_open",
+      40,
+      t("dashboard.home.smart.kpi.leadsOpen"),
+      summary.counts.leadsOpen,
+      Target,
+      "/leads",
+      "dashboard.home.smart.kpi.info.leadsOpen",
+    );
+    add(
+      "kpi.outstanding",
+      50,
+      t("dashboard.home.smart.kpi.outstanding"),
+      centsToMajor(summary.counts.outstandingCents) != null
+        ? fmtMoneyExact(centsToMajor(summary.counts.outstandingCents)!)
+        : null,
+      FileText,
+      "/invoices",
+      "dashboard.home.smart.kpi.info.outstanding",
+    );
+    add(
+      "kpi.opportunities",
+      60,
+      t("dashboard.home.smart.kpi.opportunities"),
+      summary.counts.opportunitiesOpen,
+      Target,
+      "/opportunities",
+      "dashboard.home.smart.kpi.info.opportunities",
+    );
+    add(
+      "kpi.tickets_open",
+      70,
+      t("dashboard.home.smart.kpi.ticketsOpen"),
+      summary.counts.ticketsOpen,
+      Ticket,
+      "/tickets",
+      "dashboard.home.smart.kpi.info.ticketsOpen",
+    );
+
+    // Prefer customers_total over customers_new when both available (avoid two customer KPIs).
+    const sorted = [...pool].sort((a, b) => a.priority - b.priority);
+    const picked: KpiDraft[] = [];
+    let hasCustomerKpi = false;
+    for (const card of sorted) {
+      if (picked.length >= 4) break;
+      if (card.id === "kpi.customers_total" || card.id === "kpi.customers_new") {
+        if (hasCustomerKpi) continue;
+        hasCustomerKpi = true;
+      }
+      picked.push(card);
+    }
+    return picked;
+  }, [summary.counts, t, visible]);
+
+  const inboxPreviewIds = useMemo(() => {
+    return new Set((summary.counts.inboxPreview ?? []).map((row) => row.id));
+  }, [summary.counts.inboxPreview]);
+
+  const activity = useMemo(() => {
+    if (!visible.has("activity.business")) return [];
+    const cust = canViewCustomers ? customers : [];
+    const book = canViewBookings ? bookings : [];
+    const inv = canViewInvoices ? invoices : [];
+    return buildActivityTimeline(cust, book, inv, 12)
+      .filter((item) => !inboxPreviewIds.has(String(item.id)))
+      .slice(0, 5);
   }, [
-    canViewBookings,
+    visible,
     canViewCustomers,
+    canViewBookings,
     canViewInvoices,
-    canViewReports,
-    metrics,
-    t,
+    customers,
+    bookings,
+    invoices,
+    inboxPreviewIds,
   ]);
 
-  const handlePrimaryAction = () => {
-    if (primaryAction === "pending") setLocation(operationsQueuePendingHref);
-    else if (primaryAction === "outstanding") setLocation(getDashboardRouteById("invoices").nestedPath);
-    else setBookingModalOpen(true);
+  const quickActionItems = useMemo(() => {
+    const byId = new Map(allQuickActions.map((a) => [a.id, a]));
+    const ordered = QUICK_ACTION_ORDER.map((id) => byId.get(id)).filter(
+      (a): a is NonNullable<typeof a> => Boolean(a),
+    );
+    const extras = allQuickActions.filter((a) => !QUICK_ACTION_ORDER.includes(a.id));
+    const list = [...ordered, ...extras].slice(0, 4);
+
+    const iconMap: Record<string, LucideIcon> = {
+      "customer.create": UserPlus,
+      "booking.create": CalendarPlus,
+      "invoice.create": FileText,
+      "inbox.send": Send,
+      "lead.create": Target,
+      "opportunity.create": Target,
+      "product.create": Package,
+      "ticket.create": Ticket,
+      "campaign.create": Mail,
+    };
+
+    const toneById: Record<string, "teal" | "sky" | "amber" | "violet" | "rose"> = {
+      "booking.create": "teal",
+      "customer.create": "sky",
+      "invoice.create": "amber",
+      "opportunity.create": "violet",
+      "lead.create": "violet",
+      "inbox.send": "sky",
+      "product.create": "teal",
+      "ticket.create": "rose",
+      "campaign.create": "amber",
+    };
+
+    return list.map((action) => ({
+      id: action.id,
+      label: t(action.titleKey),
+      icon: iconMap[action.id] ?? MessageSquare,
+      href: action.href,
+      tone: toneById[action.id] ?? "teal",
+      onClick: () => {
+        if (action.modal === "customer") setCustomerModalOpen(true);
+        else if (action.modal === "booking") setBookingModalOpen(true);
+        else if (action.modal === "invoice") setInvoiceModalOpen(true);
+        else if (action.href) setLocation(action.href);
+      },
+    }));
+  }, [allQuickActions, setLocation, t]);
+
+  const inboxChannelRows = useMemo(() => {
+    const iconMap: Record<string, LucideIcon> = {
+      whatsapp: MessageSquare,
+      web: MessageSquare,
+      email: Mail,
+      other: MessageSquare,
+    };
+    const preview = summary.counts.inboxPreview ?? [];
+    return preview.map((row) => {
+      const key = channelLabelKey(row.channel);
+      const channelLabel = t(`dashboard.home.smart.channels.${key}`);
+      const metaParts = [
+        row.state
+          ? t(`dashboard.home.smart.inbox.state.${row.state}`, { defaultValue: String(row.state) })
+          : null,
+        row.assigneeName
+          ? t("dashboard.home.smart.inbox.assignedTo", {
+              name: row.assigneeName,
+              defaultValue: `Assigned: ${row.assigneeName}`,
+            })
+          : null,
+      ].filter(Boolean);
+      return {
+        id: row.id,
+        label: row.title,
+        count: 1,
+        icon: iconMap[key] ?? MessageSquare,
+        href: `/omnichannel?conversation=${encodeURIComponent(row.id)}`,
+        subtitle: [channelLabel, row.preview].filter(Boolean).join(" · "),
+        meta: metaParts.length > 0 ? metaParts.join(" · ") : undefined,
+        unread: row.unread === true,
+        timeLabel: row.updatedAt
+          ? formatDistanceToNow(new Date(row.updatedAt), {
+              addSuffix: true,
+              locale: dateLocale,
+            })
+          : undefined,
+      };
+    });
+  }, [summary.counts.inboxPreview, dateLocale, t]);
+
+  const channelSegments = useMemo(() => {
+    const rows = summary.counts.channelMix ?? [];
+    const grouped = new Map<string, number>();
+    for (const row of rows) {
+      const key = channelLabelKey(row.channel);
+      grouped.set(key, (grouped.get(key) ?? 0) + row.count);
+    }
+    return (["whatsapp", "web", "email", "other"] as const)
+      .map((key) => ({
+        channel: key,
+        label: t(`dashboard.home.smart.channels.${key}`),
+        count: grouped.get(key) ?? 0,
+      }))
+      .filter((row) => row.count > 0);
+  }, [summary.counts.channelMix, t]);
+
+  const bookingsBarData = useMemo(
+    () =>
+      (summary.counts.bookingsWeekly ?? []).map((row) => ({
+        label: row.label,
+        value: row.value,
+      })),
+    [summary.counts.bookingsWeekly],
+  );
+
+  const activityRows = useMemo(
+    () =>
+      activity.map((item) => {
+        const typeLabel = t(`dashboard.home.executive.activity.${item.type}`, {
+          status: item.subtitle,
+          defaultValue: item.type,
+        });
+        const tone =
+          item.type === "booking"
+            ? ("teal" as const)
+            : item.type === "invoice"
+              ? ("amber" as const)
+              : ("sky" as const);
+        return {
+          id: item.id,
+          title: `${typeLabel}: ${item.title}`,
+          timeLabel: formatDistanceToNow(new Date(item.timestamp), {
+            addSuffix: true,
+            locale: dateLocale,
+          }),
+          icon:
+            item.type === "booking"
+              ? CalendarDays
+              : item.type === "invoice"
+                ? FileText
+                : Users,
+          href: item.href,
+          tone,
+        };
+      }),
+    [activity, dateLocale, t],
+  );
+
+  const conversationStatusSegments = useMemo(() => {
+    const rows = summary.counts.conversationStatusMix ?? [];
+    return rows
+      .filter((row) => row.count > 0)
+      .map((row) => ({
+        key: row.key,
+        label: t(`dashboard.home.smart.inbox.state.${row.key}`, {
+          defaultValue: row.label || row.key,
+        }),
+        count: row.count,
+      }));
+  }, [summary.counts.conversationStatusMix, t]);
+
+  const serviceTiles = useMemo(() => {
+    const tiles: HomeServiceTile[] = [];
+    if (visible.has("inbox.summary")) {
+      tiles.push({
+        id: "svc.inbox",
+        label: t("dashboard.home.smart.services.tiles.inbox", {
+          defaultValue: "Unread inbox",
+        }),
+        value: summary.counts.conversationsUnread,
+        href: "/omnichannel",
+        icon: Inbox,
+        tone: "sky",
+      });
+    }
+    if (visible.has("attention.pending_bookings") || visible.has("kpi.bookings")) {
+      tiles.push({
+        id: "svc.bookings",
+        label: t("dashboard.home.smart.services.tiles.bookings", {
+          defaultValue: "Pending bookings",
+        }),
+        value: summary.counts.bookingsPending,
+        href: "/bookings",
+        icon: CalendarDays,
+        tone: "amber",
+      });
+    }
+    if (visible.has("attention.leads_follow_up") || visible.has("kpi.leads_open")) {
+      tiles.push({
+        id: "svc.leads",
+        label: t("dashboard.home.smart.services.tiles.leads", {
+          defaultValue: "Open leads",
+        }),
+        value: summary.counts.leadsOpen,
+        href: "/leads",
+        icon: Target,
+        tone: "violet",
+      });
+    }
+    if (visible.has("overview.products")) {
+      const productsTotal =
+        summary.counts.productsActive != null || summary.counts.productsInactive != null
+          ? Number(summary.counts.productsActive ?? 0)
+            + Number(summary.counts.productsInactive ?? 0)
+          : null;
+      tiles.push({
+        id: "svc.products",
+        label: t("dashboard.home.smart.services.tiles.products", {
+          defaultValue: "Products",
+        }),
+        value: productsTotal,
+        href: "/products",
+        icon: Package,
+        tone: "teal",
+      });
+    }
+    return tiles.slice(0, 4);
+  }, [summary.counts, t, visible]);
+
+  const hasRevenueData = (summary.counts.collectedMonthly ?? []).some((d) => d.value > 0);
+  const hasBookingsData = bookingsBarData.some((d) => d.value > 0);
+  const hasPipelineData = (summary.counts.pipelineStages ?? []).some((s) => s.count > 0);
+  const hasCustomerGrowth = (summary.counts.customersMonthly ?? []).some((d) => d.value > 0);
+  const showRevenueChart =
+    visible.has("chart.revenue_trend")
+    && (summary.isLoading || hasRevenueData);
+  const showBookingsChart =
+    (visible.has("chart.bookings_weekly") || visible.has("chart.bookings_trend"))
+    && (summary.isLoading || hasBookingsData);
+  const showPipelineChart =
+    visible.has("chart.pipeline_stages")
+    && (summary.isLoading || hasPipelineData);
+  const showCustomerGrowthChart =
+    visible.has("chart.customer_growth")
+    && (summary.isLoading || hasCustomerGrowth);
+  // Channel + conversation status charts live in the middle Inbox command card (no duplicate below).
+
+  const chartCount =
+    Number(showRevenueChart)
+    + Number(showBookingsChart)
+    + Number(showPipelineChart)
+    + Number(showCustomerGrowthChart);
+
+  const formatDashboardError = (raw: string) => {
+    if (/authentication_required/i.test(raw)) {
+      return t("dashboard.home.smart.errors.sessionRequired", {
+        defaultValue: "Your session expired or is still loading. Sign in again to refresh dashboard data.",
+      });
+    }
+    return raw;
   };
 
-  const primaryActionKey = `dashboard.home.executive.primaryAction.${primaryAction}`;
+  const hardErrors = [summary.error, customersQuery.error, bookingsQuery.error, invoicesQuery.error]
+    .filter(Boolean)
+    .map((e) => formatDashboardError(e instanceof Error ? e.message : String(e)))
+    .filter((msg) => msg.trim().length > 0);
+  const softErrors = (summary.partialErrors ?? [])
+    .filter((msg) => /authentication_required/i.test(msg))
+    .map(formatDashboardError)
+    .filter((msg) => msg.trim().length > 0);
+  const errorMessages = [...new Set([...hardErrors, ...softErrors])];
+  const sessionAuthIssue = errorMessages.some((msg) =>
+    /session expired|sessionRequired|authentication/i.test(msg),
+  );
 
-  const hasAnySection =
-    kpiDefinitions.length > 0
-    || canViewReports
-    || canViewBookings
-    || canViewCustomers
-    || canViewInvoices
-    || canViewOperations;
+  const showProducts = visible.has("overview.products");
+  const showInbox = visible.has("inbox.summary");
+  const showActivity = visible.has("activity.business");
+  const showAiVision = visible.has("insight.ai_vision");
+  const canAskAi = isSuperAdmin || hasPermission("ai_chat.view");
+
+  const aiVisionItems = useMemo(() => {
+    if (!showAiVision) return [];
+    return deriveHomeAiSuggestions(
+      {
+        conversationsWaitingOnMe: summary.counts.conversationsWaitingOnMe,
+        conversationsUnread: summary.counts.conversationsUnread,
+        invoicesOverdueCount: summary.counts.invoicesOverdueCount,
+        bookingsPending: summary.counts.bookingsPending,
+        leadsOpen: summary.counts.leadsOpen,
+        bookingsToday: summary.counts.bookingsToday,
+        customersTotal: summary.counts.customersTotal,
+      },
+      visible,
+    ).map((row) => ({
+      id: row.id,
+      severity: row.severity,
+      title: t(row.titleKey),
+      body: t(row.bodyKey, row.bodyParams),
+      ctaLabel: t(row.ctaKey),
+      href: row.href,
+    }));
+  }, [showAiVision, summary.counts, visible, t]);
+
+  const kpiAccents = ["teal", "sky", "amber", "violet"] as const;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6">
-      {errors.length > 0 && (
-        <DashboardErrorBanner message={errors.map((e) => e!.message).join(" · ")} />
-      )}
-
+    <div className="box-border flex w-full min-w-0 max-w-none flex-col gap-5 bg-transparent px-4 py-4 sm:gap-6 sm:px-6 sm:py-5">
       {paymentNotice ? (
         <DashboardSubscriptionPaymentBanner
           model={paymentNotice}
           access={access}
           paymentPanel={
-            paymentNotice.showPayCta &&
-            canPayOnline &&
-            companyId &&
-            subscriptionQuery.data ? (
+            paymentNotice.showPayCta
+            && canPayOnline
+            && companyId
+            && subscriptionQuery.data ? (
               <CompanySaasPaymentPanel
                 companyId={companyId}
                 subscription={subscriptionQuery.data as CompanySubscription}
                 plan={
-                  (billingSummaryQuery.data?.plan as CompanySubscription["plan"] | null | undefined) ??
-                  subscriptionQuery.data.plan
+                  (billingSummaryQuery.data?.plan as CompanySubscription["plan"] | null | undefined)
+                  ?? null
                 }
                 currency={billingSummaryQuery.data?.currency ?? null}
-                assignedAmount={billingSummaryQuery.data?.next_invoice_amount ?? null}
-                listAmount={billingSummaryQuery.data?.list_price_amount ?? null}
-                onlineCheckoutAllowed={billingSummaryQuery.data?.online_checkout_allowed ?? true}
-                approvalStatus={
-                  billingSummaryQuery.data?.approval_status ??
-                  billingSummaryQuery.data?.company?.approval_status ??
-                  company?.approval_status
-                }
-                payableSource={billingSummaryQuery.data?.payable_source ?? null}
-                discountPercent={billingSummaryQuery.data?.discount_percent ?? null}
-                preApprovalPaid={Boolean(billingSummaryQuery.data?.pre_approval_paid)}
-                paymentPortalState={billingSummaryQuery.data?.payment_portal_state ?? null}
               />
-            ) : undefined
+            ) : null
           }
         />
       ) : null}
       {trialBanner ? <DashboardTrialBanner model={trialBanner} access={access} /> : null}
 
-      {/* SECTION 1 — Executive Hero (compact) */}
-      <section className="flex flex-col gap-4 rounded-xl border border-border bg-card px-5 py-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium tracking-[0.1em] text-muted-foreground">
-            <span className="uppercase">
-              {format(now, i18n.language?.startsWith("ar") ? "EEEE، d MMMM yyyy" : "EEEE, MMM d, yyyy", {
-                locale: dateLocale,
-              })}
-            </span>
-            {identity?.name && (
-              <>
-                <span className="text-border">·</span>
-                <span className="text-foreground/80 normal-case tracking-normal">{identity.name}</span>
-              </>
-            )}
-            <span className="text-border">·</span>
-            <span className="uppercase">{branchLabel}</span>
-          </div>
-          <h1 className="mt-1 truncate text-xl font-bold tracking-tight md:text-2xl">
-            {t(greetingKey, {
-              name: displayName,
-              defaultValue: t("dashboard.home.greeting", { name: displayName }),
+      {errorMessages.length > 0 ? (
+        <DashboardErrorBanner message={errorMessages.join(" · ")}>
+          {sessionAuthIssue ? (
+            <button
+              type="button"
+              className="ms-3 text-sm font-semibold underline underline-offset-2"
+              onClick={() => setLocation("/login")}
+            >
+              {t("dashboard.home.smart.errors.signInAgain", { defaultValue: "Sign in again" })}
+            </button>
+          ) : null}
+        </DashboardErrorBanner>
+      ) : null}
+
+      {/* Hero — greeting + live personal focus chips */}
+      <HomeWelcomePanel
+        dateLabel={format(
+          now,
+          i18n.language?.startsWith("ar") ? "EEEE، d MMMM yyyy" : "EEEE, MMMM d, yyyy",
+          { locale: dateLocale },
+        )}
+        greeting={t(greetingKey, {
+          name: greetingName || t("dashboard.home.smart.fallbackName", { defaultValue: "there" }),
+          defaultValue: t("dashboard.home.greeting", {
+            name: greetingName || t("dashboard.home.smart.fallbackName", { defaultValue: "there" }),
+          }),
+        })}
+        subtitle={t("dashboard.home.smart.subtitlePlain", {
+          defaultValue: "Today's business snapshot and what needs follow-up.",
+        })}
+        companyLabel={companyLabel || undefined}
+        focusChips={welcomeFocusChips}
+        ctaLabel={
+          workspaceDest
+            ? t("dashboard.home.smart.welcome.cta", { defaultValue: "Open workspace" })
+            : undefined
+        }
+        onCtaClick={
+          workspaceDest ? () => setLocation(workspaceDest.href) : undefined
+        }
+        trailing={<QueryRefreshIndicator active={summary.isFetching || authLoading} />}
+      />
+
+      {/* Business summary KPIs */}
+      {kpiCards.length > 0 ? (
+        <section>
+          <HomeSectionHeader
+            eyebrow={t("dashboard.home.smart.kpi.eyebrow", { defaultValue: "Business pulse" })}
+            title={t("dashboard.home.smart.kpi.title")}
+            description={t("dashboard.home.smart.filter.liveNote", {
+              defaultValue:
+                "Date filter applies to period KPIs and analytics. Your focus items stay live.",
             })}
-          </h1>
-        </div>
+            action={
+              <Select value={dateRange} onValueChange={(v) => setDateRange(v as HomeDateRangeKey)}>
+                <SelectTrigger className="h-8 w-[160px] text-xs">
+                  <SelectValue placeholder={t("dashboard.home.smart.dateRange.label")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {HOME_DATE_RANGE_OPTIONS.map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {t(`dashboard.home.smart.dateRange.${key}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {summary.isLoading || authLoading
+              ? Array.from({ length: 4 }).map((_, i) => <HomeKpiSkeleton key={i} />)
+              : kpiCards.map((kpi, index) => (
+                  <HomeKpiCard
+                    key={kpi.id}
+                    label={kpi.label}
+                    value={kpi.value}
+                    icon={kpi.icon}
+                    accent={kpiAccents[index % kpiAccents.length]}
+                    unavailable={kpi.unavailable}
+                    info={kpi.info}
+                    trend={
+                      kpi.trend
+                        ? {
+                            ...kpi.trend,
+                            periodLabel,
+                          }
+                        : null
+                    }
+                    onClick={() => setLocation(kpi.href)}
+                  />
+                ))}
+          </div>
+        </section>
+      ) : null}
 
-        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:max-w-md lg:items-end">
-          <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 lg:w-full">
-            <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {t("dashboard.home.executive.dailyInsight", {
-                insight: t(aiInsight.bodyKey, {
-                  ...aiInsight.bodyParams,
-                  defaultValue: t("dashboard.home.executive.dailyInsightFallback"),
-                }),
+      {/* My work — focus + inbox charts | services pulse + actions */}
+      {(showInbox || showProducts || quickActionItems.length > 0 || myFocusItems.length > 0 || serviceTiles.length > 0 || showAiVision) ? (
+        <section className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
+          <div className="flex flex-col gap-3 xl:col-span-7">
+            <HomeSectionHeader
+              eyebrow={t("dashboard.home.smart.focus.eyebrow", { defaultValue: "My work" })}
+              title={t("dashboard.home.smart.focus.title", { defaultValue: "Waiting on you" })}
+              description={t("dashboard.home.smart.focus.subtitle", {
+                defaultValue: "Assigned work and items that need your action right now.",
               })}
-            </p>
-          </div>
-          <Button size="sm" className="shrink-0 gap-2" onClick={handlePrimaryAction}>
-            {t(primaryActionKey)}
-            <ArrowRight className="size-3.5" />
-          </Button>
-        </div>
-      </section>
-
-      {!hasAnySection ? (
-        <DashboardCard className="p-10 text-center">
-          <p className="text-sm text-muted-foreground">{t("dashboard.home.noSections")}</p>
-        </DashboardCard>
-      ) : (
-        <>
-          {/* SECTION 2 — Primary KPIs */}
-          {kpiDefinitions.length > 0 && (
-            <section>
-          <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  {t("dashboard.home.executive.kpiTitle")}
-                </h2>
-                <QueryRefreshIndicator active={backgroundRefresh} />
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-                {initialLoad
-                  ? Array.from({ length: Math.min(6, kpiDefinitions.length || 4) }).map((_, i) => (
-                      <ExecutiveKpiSkeleton key={i} />
-                    ))
-                  : kpiDefinitions.map((kpi) => (
-                      <ExecutiveKpiCard
-                        key={kpi.id}
-                        label={kpi.label}
-                        value={kpi.value}
-                        icon={kpi.icon}
-                        trend={kpi.trend}
-                        comparisonLabel={comparisonLabel}
-                        onClick={() => setLocation(kpiDrillDown[kpi.id])}
-                      />
-                    ))}
-              </div>
-            </section>
-          )}
-
-          {/* SECTION 3 — Business Overview Charts */}
-          {(canViewReports || canViewInvoices || canViewBookings || canViewCustomers) && (
-            <section>
-              <div className="mb-3">
-                <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  {t("dashboard.home.executive.chartsTitle")}
-                </h2>
-              </div>
-              <Suspense fallback={<DashboardPageFallback />}>
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {(canViewReports || canViewInvoices) && (
-                  <ExecutiveTrendChart
-                    chartId="revenue"
-                    title={t("dashboard.home.executive.revenueTrend")}
-                    subtitle={t("dashboard.home.executive.revenueTrendSub")}
-                    icon={<TrendingUp className="size-4 text-primary" />}
-                    data={charts.revenue}
-                    loading={initialLoad}
-                    valueFormatter={fmtCurrency}
-                    emptyLabel={t("dashboard.home.executive.noChartData")}
-                  />
-                )}
-                {canViewBookings && (
-                  <ExecutiveTrendChart
-                    chartId="bookings"
-                    title={t("dashboard.home.executive.bookingsTrend")}
-                    subtitle={t("dashboard.home.executive.bookingsTrendSub")}
-                    icon={<CalendarDays className="size-4 text-primary" />}
-                    data={charts.bookings}
-                    loading={initialLoad}
-                    emptyLabel={t("dashboard.home.executive.noChartData")}
-                  />
-                )}
-                {canViewCustomers && (
-                  <ExecutiveTrendChart
-                    chartId="customers"
-                    title={t("dashboard.home.executive.customerGrowth")}
-                    subtitle={t("dashboard.home.executive.customerGrowthSub")}
-                    icon={<Users className="size-4 text-primary" />}
-                    data={charts.customers}
-                    loading={initialLoad}
-                    emptyLabel={t("dashboard.home.executive.noChartData")}
-                    color="hsl(var(--success))"
-                  />
-                )}
-                {canViewInvoices && (
-                  <ExecutiveTrendChart
-                    chartId="collections"
-                    title={t("dashboard.home.executive.collections")}
-                    subtitle={t("dashboard.home.executive.collectionsSub")}
-                    data={charts.collections}
-                    loading={initialLoad}
-                    valueFormatter={(v) => `${v}%`}
-                    emptyLabel={t("dashboard.home.executive.noChartData")}
-                    color="hsl(38 92% 50%)"
-                  />
-                )}
-              </div>
-              </Suspense>
-            </section>
-          )}
-
-          {/* SECTION 4 + 5 — Operations & AI Insight (operations.read) */}
-          {canViewOperations && (
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-              <section className="xl:col-span-2">
-                <div className="mb-3">
-                  <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                    {t("dashboard.home.executive.operationsTitle")}
-                  </h2>
-                </div>
-                <DashboardCard className="divide-y divide-border overflow-hidden">
-                  <OperationsRow
-                    label={t("dashboard.home.executive.todayBookings")}
-                    count={operations.today.length}
-                    loading={initialLoad}
-                    empty={t("dashboard.home.executive.noTodayBookings")}
-                  >
-                    {operations.today.slice(0, 4).map((b: Booking) => (
-                      <MiniRow
-                        key={b.id}
-                        title={b.customers?.name ?? b.service}
-                        meta={format(new Date(b.booking_date), "p", { locale: dateLocale })}
-                        badge={localizeBookingStatus(t, b.status)}
-                      />
-                    ))}
-                  </OperationsRow>
-                  <OperationsRow
-                    label={t("dashboard.home.executive.pendingApprovals")}
-                    count={operations.pending.length}
-                    loading={initialLoad}
-                    empty={t("dashboard.home.executive.noPending")}
-                    onHeaderClick={() => setLocation(operationsQueuePendingHref)}
-                  >
-                    {operations.pending.slice(0, 3).map((b: Booking) => (
-                      <MiniRow
-                        key={b.id}
-                        title={b.customers?.name ?? b.service}
-                        meta={format(new Date(b.booking_date), "PP", { locale: dateLocale })}
-                        badge={localizeBookingStatus(t, b.status)}
-                        onClick={() => setLocation(operationsQueuePendingHref)}
-                      />
-                    ))}
-                  </OperationsRow>
-                  <OperationsRow
-                    label={t("dashboard.home.executive.waitingCustomers")}
-                    count={operations.waiting.length}
-                    loading={initialLoad}
-                    empty={t("dashboard.home.executive.noWaiting")}
-                  >
-                    {operations.waiting.slice(0, 3).map((b: Booking) => (
-                      <MiniRow
-                        key={b.id}
-                        title={b.customers?.name ?? b.service}
-                        meta={format(new Date(b.booking_date), "p", { locale: dateLocale })}
-                        badge={t("dashboard.home.executive.bookingStatus.waiting")}
-                      />
-                    ))}
-                  </OperationsRow>
-                  <OperationsRow
-                    label={t("dashboard.home.executive.missedAppointments")}
-                    count={operations.missed.length}
-                    loading={initialLoad}
-                    empty={t("dashboard.home.executive.noMissed")}
-                  >
-                    {operations.missed.slice(0, 3).map((b: Booking) => (
-                      <MiniRow
-                        key={b.id}
-                        title={b.customers?.name ?? b.service}
-                        meta={format(new Date(b.booking_date), "p", { locale: dateLocale })}
-                        badge={localizeBookingStatus(t, b.status)}
-                      />
-                    ))}
-                  </OperationsRow>
-                </DashboardCard>
-              </section>
-
-            <section>
-              <div className="mb-3">
-                <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  {t("dashboard.home.executive.aiInsightTitle")}
-                </h2>
-              </div>
-              <DashboardCard className="h-full p-5">
-                <div
-                  className={cn(
-                    "mb-4 flex size-10 items-center justify-center rounded-lg",
-                    aiInsight.severity === "warning" && "bg-warning/15 text-warning",
-                    aiInsight.severity === "success" && "bg-success/15 text-success",
-                    aiInsight.severity === "info" && "bg-primary/15 text-primary",
-                  )}
-                >
-                  <Lightbulb className="size-5" />
-                </div>
-                <h3 className="text-base font-semibold">
-                  {t(aiInsight.titleKey)}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                  {t(aiInsight.bodyKey, aiInsight.bodyParams)}
-                </p>
-                {metrics.outstandingAmt > 0 && canViewInvoices && (
-                  <p className="mt-4 font-mono text-lg font-semibold tabular-nums text-foreground">
-                    {fmtCurrency(metrics.outstandingAmt)}
-                    <span className="ms-2 text-xs font-normal text-muted-foreground">
-                      {t("dashboard.home.executive.atRisk")}
-                    </span>
-                  </p>
-                )}
-              </DashboardCard>
-            </section>
-          </div>
-          )}
-
-          {/* SECTION 6 — Quick Actions */}
-          <section>
-            <div className="mb-3">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                {t("dashboard.home.executive.quickActionsTitle")}
-              </h2>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Can permission="customers.create">
-                <QuickActionButton
-                  icon={UserPlus}
-                  label={t("buttons.addCustomer")}
-                  onClick={() => setCustomerModalOpen(true)}
-                />
-              </Can>
-              <Can permission="bookings.create">
-                <QuickActionButton
-                  icon={CalendarPlus}
-                  label={t("buttons.newBooking")}
-                  onClick={() => setBookingModalOpen(true)}
-                />
-              </Can>
-              <Can permission="invoices.create">
-                <QuickActionButton
-                  icon={FileText}
-                  label={t("buttons.newInvoice")}
-                  onClick={() => setInvoiceModalOpen(true)}
-                />
-              </Can>
-              <QuickActionButton
-                icon={Sparkles}
-                label={t("appShell.commandPalette.askAi")}
-                onClick={() => requestOpenFloatingAi({ surface: "guide" })}
+            />
+            <HomeMyFocus
+              title={t("dashboard.home.smart.focus.railTitle", { defaultValue: "Focus now" })}
+              subtitle={t("dashboard.home.smart.focus.railSub", {
+                defaultValue: "Live · scoped to your permissions",
+              })}
+              items={myFocusItems}
+              onNavigate={setLocation}
+              emptyLabel={t("dashboard.home.smart.focus.clear", {
+                defaultValue: "Nothing is waiting on you right now.",
+              })}
+            />
+            {showInbox ? (
+              <HomeInboxCommand
+                title={t("dashboard.home.smart.inbox.summary")}
+                channelTitle={t("dashboard.home.smart.charts.channelMix")}
+                statusTitle={t("dashboard.home.smart.charts.conversationStatus")}
+                previewRows={inboxChannelRows}
+                channelSegments={channelSegments}
+                statusSegments={
+                  visible.has("chart.conversation_status")
+                    ? conversationStatusSegments
+                    : []
+                }
+                unreadTotal={summary.counts.conversationsUnread}
+                emptyPreviewLabel={t("dashboard.home.smart.empty.noInboxPreview", {
+                  defaultValue: t("dashboard.home.smart.empty.noChannelData"),
+                })}
+                emptyChannelLabel={t("dashboard.home.smart.empty.noChannelData")}
+                totalLabel={t("dashboard.home.smart.charts.channelTotal")}
+                footerLabel={t("dashboard.home.smart.actions.openInbox")}
+                onFooterClick={() => setLocation("/omnichannel")}
+                onRowClick={(row) => setLocation(row.href || "/omnichannel")}
+                loading={
+                  (summary.isLoading || authLoading)
+                  && !summary.counts.inboxPreview
+                  && !summary.counts.channelMix
+                }
               />
-            </div>
-          </section>
+            ) : null}
+            {showActivity ? (
+              <HomeLatestActivityList
+                title={t("dashboard.home.smart.activity.title")}
+                items={activityRows}
+                emptyLabel={t("dashboard.home.executive.noActivity")}
+                footerLabel={t("dashboard.home.smart.activity.viewAll")}
+                onFooterClick={() => setLocation("/customers")}
+                onItemClick={(item) => {
+                  if (item.href) setLocation(item.href);
+                }}
+                loading={
+                  (canViewCustomers && customersQuery.isLoading)
+                  || (canViewBookings && bookingsQuery.isLoading)
+                  || (canViewInvoices && invoicesQuery.isLoading)
+                }
+              />
+            ) : null}
+          </div>
 
-          {/* SECTION 7 — Recent Activity */}
-          <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                {t("dashboard.home.executive.activityTitle")}
-              </h2>
+          <div className="flex flex-col gap-3 xl:col-span-5">
+            <HomeSectionHeader
+              eyebrow={t("dashboard.home.smart.services.eyebrow", { defaultValue: "Services" })}
+              title={t("dashboard.home.smart.services.title", { defaultValue: "Your modules" })}
+              description={t("dashboard.home.smart.services.subtitle", {
+                defaultValue: "Catalog and shortcuts for what you can run today.",
+              })}
+            />
+            {serviceTiles.length > 0 || showProducts ? (
+              <HomeServicesPulse
+                title={t("dashboard.home.smart.services.pulseTitle", {
+                  defaultValue: "Service pulse",
+                })}
+                tiles={serviceTiles}
+                productsActive={showProducts ? summary.counts.productsActive : null}
+                productsInactive={showProducts ? summary.counts.productsInactive : null}
+                productsTitle={t("dashboard.home.smart.overview.products")}
+                activeLabel={t("dashboard.home.smart.overview.active")}
+                inactiveLabel={t("dashboard.home.smart.overview.inactive")}
+                emptyCatalogLabel={t("dashboard.home.smart.services.emptyCatalog", {
+                  defaultValue: "No products in the catalog yet — add your first offering.",
+                })}
+                manageCatalogLabel={t("dashboard.home.smart.overview.viewProducts", {
+                  defaultValue: "View products",
+                })}
+                onManageCatalog={() => setLocation("/products")}
+                onNavigate={setLocation}
+                loading={
+                  (summary.isLoading || authLoading)
+                  && summary.counts.productsActive == null
+                  && summary.counts.conversationsUnread == null
+                }
+              />
+            ) : null}
+            {quickActionItems.length > 0 ? (
+              <HomeQuickActionsGrid
+                title={t("dashboard.home.smart.actions.title")}
+                actions={quickActionItems}
+                onNavigate={setLocation}
+              />
+            ) : null}
+            {showAiVision && aiVisionItems.length > 0 ? (
+              <HomeAiVision
+                title={t("dashboard.home.smart.aiVision.title", {
+                  defaultValue: "AI Vision",
+                })}
+                subtitle={t("dashboard.home.smart.aiVision.subtitle", {
+                  defaultValue: "Suggested next steps from your live workspace signals.",
+                })}
+                items={aiVisionItems}
+                onNavigate={setLocation}
+                askAiLabel={
+                  canAskAi
+                    ? t("dashboard.home.smart.aiVision.askAi", {
+                        defaultValue: "Ask the AI assistant",
+                      })
+                    : undefined
+                }
+                onAskAi={canAskAi ? () => setLocation("/ai-chat") : undefined}
+              />
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Analytics — charts with real data only */}
+      {chartCount > 0 ? (
+        <section>
+          <HomeSectionHeader
+            eyebrow={t("dashboard.home.smart.charts.eyebrow", { defaultValue: "Insights" })}
+            title={t("dashboard.home.smart.charts.title")}
+            description={t("dashboard.home.smart.charts.subtitle", {
+              defaultValue: "Trends from completed payments, bookings, pipeline, and conversations.",
+            })}
+          />
+          <Suspense
+            fallback={
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {Array.from({ length: Math.min(chartCount, 2) }).map((_, i) => (
+                  <DashboardCard key={i} className="h-[260px] animate-pulse bg-muted/40">
+                    <span className="sr-only">Loading</span>
+                  </DashboardCard>
+                ))}
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2">
+              {showRevenueChart ? (
+                <HomeRevenueAreaChart
+                  title={t("dashboard.home.smart.charts.revenueTrend")}
+                  subtitle={t("dashboard.home.smart.charts.revenueTrendSub")}
+                  data={summary.counts.collectedMonthly ?? []}
+                  loading={(summary.isLoading || authLoading) && !summary.counts.collectedMonthly}
+                  emptyLabel={t("dashboard.home.executive.noChartData")}
+                  valueFormatter={fmtMoneyExact}
+                />
+              ) : null}
+              {showBookingsChart ? (
+                <HomeBookingsBarChart
+                  title={t("dashboard.home.smart.charts.bookingsWeekly")}
+                  subtitle={t("dashboard.home.smart.charts.bookingsTrendSub")}
+                  data={bookingsBarData}
+                  loading={(summary.isLoading || authLoading) && !summary.counts.bookingsWeekly}
+                  emptyLabel={t("dashboard.home.executive.noChartData")}
+                />
+              ) : null}
+              {showPipelineChart ? (
+                <HomeHorizontalBarsChart
+                  title={t("dashboard.home.smart.charts.pipelineStages")}
+                  subtitle={t("dashboard.home.smart.charts.pipelineStagesSub", {
+                    defaultValue: "Open opportunities by stage",
+                  })}
+                  badgeLabel={
+                    summary.counts.pipelineValue != null
+                      ? fmtMoneyExact(summary.counts.pipelineValue)
+                      : undefined
+                  }
+                  data={(summary.counts.pipelineStages ?? []).map((s) => ({
+                    label: s.name,
+                    value: s.count,
+                    secondary: s.revenue,
+                  }))}
+                  loading={(summary.isLoading || authLoading) && !summary.counts.pipelineStages}
+                  emptyLabel={t("dashboard.home.smart.empty.noPipeline")}
+                />
+              ) : null}
+              {showCustomerGrowthChart ? (
+                <HomeRevenueAreaChart
+                  title={t("dashboard.home.smart.charts.customerGrowth")}
+                  subtitle={t("dashboard.home.smart.charts.customerGrowthSub")}
+                  data={summary.counts.customersMonthly ?? []}
+                  loading={(summary.isLoading || authLoading) && !summary.counts.customersMonthly}
+                  emptyLabel={t("dashboard.home.executive.noChartData")}
+                  valueFormatter={(v) => Math.round(v).toLocaleString()}
+                />
+              ) : null}
             </div>
-            <DashboardCard className="overflow-hidden">
-              {initialLoad ? (
-                <div className="divide-y divide-border">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-4 px-5 py-4">
-                      <div className="size-8 animate-pulse rounded-full bg-muted" />
-                      <div className="flex-1 space-y-2">
-                        <div className="h-3 w-40 animate-pulse rounded bg-muted" />
-                        <div className="h-2.5 w-24 animate-pulse rounded bg-muted/60" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : activity.length === 0 ? (
-                <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-                  {t("dashboard.home.executive.noActivity")}
+          </Suspense>
+        </section>
+      ) : null}
+
+      {/* Platform strip — platform operators only */}
+      {visible.has("platform.companies") ? (
+        <section>
+          <HomeSectionHeader
+            eyebrow="Platform"
+            title={t("dashboard.home.smart.platform.companies")}
+          />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+            {(
+              [
+                ["total", summary.counts.companiesTotal],
+                ["new7d", summary.counts.companiesNew7d],
+                ["pending", summary.counts.companiesPending],
+                ["active", summary.counts.companiesActive],
+                ["suspended", summary.counts.companiesSuspended],
+                ["trial", summary.counts.companiesTrial],
+              ] as const
+            ).map(([key, value]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setLocation("/companies")}
+                className="rounded-xl border border-border/80 bg-card p-2.5 text-start shadow-sm transition hover:border-primary/40"
+              >
+                <p className="text-[11px] text-muted-foreground">
+                  {t(`dashboard.home.smart.platform.${key}`)}
                 </p>
-              ) : (
-                <div className="relative divide-y divide-border">
-                  <div className="absolute start-[29px] top-4 bottom-4 w-px bg-border" aria-hidden="true" />
-                  {activity.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setLocation(item.href)}
-                      className="relative flex w-full items-start gap-4 px-5 py-4 text-start transition-colors hover:bg-muted/30"
-                    >
-                      <div className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-card">
-                        {item.type === "customer" && <Users className="size-3.5 text-primary" />}
-                        {item.type === "booking" && <CalendarDays className="size-3.5 text-primary" />}
-                        {item.type === "invoice" && <DollarSign className="size-3.5 text-primary" />}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{item.title}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {t(`dashboard.home.executive.activity.${item.type}`, {
-                            status:
-                              item.type === "booking"
-                                ? localizeBookingStatus(t, item.subtitle)
-                                : item.subtitle,
-                          })}
-                          {" · "}
-                          {format(
-                            new Date(item.timestamp),
-                            i18n.language?.startsWith("ar") ? "d MMM، p" : "MMM d, p",
-                            { locale: dateLocale },
-                          )}
-                        </p>
-                      </div>
-                      <ArrowRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </DashboardCard>
-          </section>
-        </>
-      )}
+                <p className="mt-0.5 text-lg font-semibold tabular-nums">{value ?? "—"}</p>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <CustomerModal open={customerModalOpen} onClose={() => setCustomerModalOpen(false)} />
       <BookingModal
@@ -807,131 +1239,5 @@ export function DashboardHomePage() {
         customers={customers}
       />
     </div>
-  );
-}
-
-function localizeBookingStatus(
-  t: (key: string, options?: Record<string, unknown>) => string,
-  status: string,
-): string {
-  const key = status.trim().toLowerCase();
-  const map: Record<string, string> = {
-    pending: "dashboard.home.executive.bookingStatus.pending",
-    confirmed: "dashboard.home.executive.bookingStatus.confirmed",
-    cancelled: "dashboard.home.executive.bookingStatus.cancelled",
-    canceled: "dashboard.home.executive.bookingStatus.cancelled",
-    waiting: "dashboard.home.executive.bookingStatus.waiting",
-  };
-  const i18nKey = map[key];
-  return i18nKey ? t(i18nKey) : status;
-}
-
-function OperationsRow({
-  label,
-  count,
-  loading,
-  empty,
-  children,
-  onHeaderClick,
-}: {
-  label: string;
-  count: number;
-  loading?: boolean;
-  empty: string;
-  children?: ReactNode;
-  onHeaderClick?: () => void;
-}) {
-  return (
-    <div className="px-5 py-4">
-      <div className="flex items-center justify-between gap-3">
-        {onHeaderClick ? (
-          <button
-            type="button"
-            onClick={onHeaderClick}
-            className="text-start text-sm font-medium text-foreground hover:text-primary hover:underline underline-offset-2"
-          >
-            {label}
-          </button>
-        ) : (
-          <p className="text-sm font-medium">{label}</p>
-        )}
-        {loading ? (
-          <div className="h-5 w-8 animate-pulse rounded bg-muted" />
-        ) : (
-          <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
-            {count}
-          </span>
-        )}
-      </div>
-      {!loading && count === 0 && (
-        <p className="mt-2 text-xs text-muted-foreground">{empty}</p>
-      )}
-      {count > 0 && <div className="mt-2 space-y-1">{children}</div>}
-    </div>
-  );
-}
-
-function MiniRow({
-  title,
-  meta,
-  badge,
-  onClick,
-}: {
-  title: string;
-  meta: string;
-  badge: string;
-  onClick?: () => void;
-}) {
-  const content = (
-    <>
-      <div className="min-w-0">
-        <p className="truncate text-xs font-medium">{title}</p>
-        <p className="text-[11px] text-muted-foreground">{meta}</p>
-      </div>
-      <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-muted-foreground">
-        {badge}
-      </span>
-    </>
-  );
-
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        className="flex w-full items-center justify-between gap-2 rounded-lg bg-muted/30 px-3 py-2 text-start transition-colors hover:bg-muted/50"
-      >
-        {content}
-      </button>
-    );
-  }
-
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/30 px-3 py-2">
-      {content}
-    </div>
-  );
-}
-
-function QuickActionButton({
-  icon: Icon,
-  label,
-  onClick,
-}: {
-  icon: typeof UserPlus;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-4 py-5 text-center transition-all hover:border-primary/30 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10">
-        <Icon className="size-[18px] text-primary" />
-      </div>
-      <span className="text-xs font-medium">{label}</span>
-    </button>
   );
 }

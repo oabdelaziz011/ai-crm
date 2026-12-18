@@ -355,13 +355,34 @@ export async function disconnectEvolutionWhatsApp(input: {
     phoneNumber: settings.phoneNumber,
     lastError: null,
   });
-  // If Evolution was the active router, clear it — never keep routing to a disconnected provider.
+  // Disconnect only Evolution. Keep Meta routing when Meta remains the connected default.
   try {
-    const active = await getActiveWhatsAppProvider(input.client, input.companyId);
-    if (active === "evolution_api") {
-      await setActiveWhatsAppProvider(input.client, input.companyId, "none");
+    const { listCompanyWhatsAppConnections, syncCompanyWhatsAppConnections } = await import(
+      "../whatsapp-connections/whatsapp-connection-service.js"
+    );
+    await syncCompanyWhatsAppConnections(input.client, input.companyId);
+    const connections = await listCompanyWhatsAppConnections(input.client, input.companyId, { sync: false });
+    const metaDefault = connections.find(
+      (row) =>
+        row.providerType === "meta_cloud" &&
+        row.isDefault &&
+        row.enabled &&
+        row.connectionStatus === "connected",
+    );
+    if (metaDefault) {
+      await setActiveWhatsAppProvider(input.client, input.companyId, "meta_cloud");
+    } else {
+      const remainingDefault = connections.find(
+        (row) => row.isDefault && row.enabled && row.connectionStatus === "connected",
+      );
+      if (!remainingDefault) {
+        const active = await getActiveWhatsAppProvider(input.client, input.companyId);
+        if (active === "evolution_api") {
+          await setActiveWhatsAppProvider(input.client, input.companyId, "none");
+        }
+      }
     }
   } catch {
-    // Best-effort; caller/manager may still force none.
+    // Connection sync is best-effort. Never disable Meta because Evolution disconnected.
   }
 }

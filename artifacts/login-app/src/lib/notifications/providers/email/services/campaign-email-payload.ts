@@ -1,6 +1,10 @@
 import type { CampaignContentAttachment } from "@/lib/campaigns/types";
 import { isSafeCampaignStoragePath, parseCampaignAttachments } from "@/lib/campaigns/campaign-content";
 import type { RenderedEmail } from "@/lib/notifications/providers/email/types/email-types";
+import {
+  normalizeNotificationEmailLanguage,
+  wrapNotificationEmailHtml,
+} from "@/lib/notifications/providers/email/renderer/notification-email-presentation";
 
 export function escapeCampaignEmailHtml(value: string): string {
   return value
@@ -23,11 +27,17 @@ export function applyCampaignEmailRender(rendered: RenderedEmail, params: Record
   if (!isMarketingCampaignEmailParams(params)) return rendered;
   const title = (params.campaignTitle ?? "").trim();
   const detail = params.detail ?? "";
+  const language = normalizeNotificationEmailLanguage(params.language || params.locale || params.preferredLanguage);
+  const subject = title || rendered.subject;
   return {
     ...rendered,
-    subject: title || rendered.subject,
+    subject,
     text: detail,
-    html: campaignDetailToEmailHtml(detail),
+    html: wrapNotificationEmailHtml({
+      language,
+      title: subject,
+      html: campaignDetailToEmailHtml(detail),
+    }),
   };
 }
 

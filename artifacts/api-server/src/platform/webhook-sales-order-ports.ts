@@ -18,7 +18,9 @@ import { resolveWhatsAppProviderTransport } from "./resolve-whatsapp-provider-tr
 async function createCompanyWhatsAppProvider(client: SupabaseClient, companyId: string) {
   const t = i18next.getFixedT("en", "common");
   const renderer = WhatsAppRenderer.fromI18n(t);
-  const transport = await resolveWhatsAppProviderTransport(client, companyId);
+  const transport = await resolveWhatsAppProviderTransport(client, companyId, undefined, {
+    workflowKey: "notification",
+  });
   return createWhatsAppProvider(client, transport, renderer, {
     whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
   });
@@ -28,7 +30,7 @@ export function createWebhookSalesOrderPorts(
   client: SupabaseClient,
   customerService: ToolCustomerServicePort,
 ): SalesOrderToolPorts {
-  return createSupabaseSalesOrderPorts(client, {
+  const ports = createSupabaseSalesOrderPorts(client, {
     customerService,
     resolveActorUserIdForCompany: (companyId) => resolveCompanyActorUserId(client, companyId),
     async cancelFollowUpAfterPurchase({ companyId, leadId }) {
@@ -69,6 +71,14 @@ export function createWebhookSalesOrderPorts(
           };
         }
 
+        const { data: cancelSettings } = await client
+          .from("company_order_settings")
+          .select("status_notify_audience")
+          .eq("company_id", input.companyId)
+          .maybeSingle();
+        if (cancelSettings?.status_notify_audience === "customer") {
+          return { ok: true, messageId: null };
+        }
         const provider = await createCompanyWhatsAppProvider(client, input.companyId);
         const { data: orderRow } = await client
           .from("sales_orders")
@@ -113,6 +123,26 @@ export function createWebhookSalesOrderPorts(
           };
         }
 
+        const { data: orderSettings } = await client
+          .from("company_order_settings")
+          .select("status_notify_audience")
+          .eq("company_id", input.companyId)
+          .maybeSingle();
+        if (orderSettings?.status_notify_audience === "delivery") {
+          await client
+            .from("sales_orders")
+            .update({
+              customer_status_notify_status: "skipped",
+              customer_status_notify_error: "audience_excludes_customer",
+              customer_status_notify_idempotency_key: input.idempotencyKey,
+              customer_status_notify_for_status: input.status,
+              customer_status_notify_attempted_at: new Date().toISOString(),
+            })
+            .eq("company_id", input.companyId)
+            .eq("id", input.orderId);
+          return { ok: true, skipped: true, error: "audience_excludes_customer" };
+        }
+
         // WhatsApp-only: require a WhatsApp channel session (no Email fallback).
         let sessionWindowOpen = false;
         if (input.conversationId) {
@@ -155,8 +185,33 @@ export function createWebhookSalesOrderPorts(
         const { customerStatusToWhatsAppPurpose } = await import(
           "@login-app/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates.js"
         );
-        const name = input.customerName.trim() || "there";
-        const lang = input.preferredLanguage ?? null;
+        const { loadCustomerSpokenLanguage } = await import(
+          "@login-app/lib/sales-orders/sales-order-conversation-language.js"
+        );
+        const { resolveSalesOrderMessageLang } = await import(
+          "@login-app/lib/sales-orders/sales-order-whatsapp-copy.js"
+        );
+        const spoken = await loadCustomerSpokenLanguage(client, input.conversationId);
+        const { data: waSettings } = await client
+          .from("company_whatsapp_settings")
+          .select("default_language")
+          .eq("company_id", input.companyId)
+          .maybeSingle();
+        const lang = resolveSalesOrderMessageLang({
+          conversationLanguage: spoken,
+          preferredLanguage: input.preferredLanguage ?? null,
+          companyDefaultLanguage: waSettings?.default_language ? String(waSettings.default_language) : null,
+        });
+        const name =
+          input.customerName.trim() ||
+          (lang === "ar" ? "عميلنا" : lang === "de" ? "Kunde" : "there");
+        if (spoken) {
+          await client
+            .from("sales_orders")
+            .update({ preferred_language: spoken })
+            .eq("company_id", input.companyId)
+            .eq("id", input.orderId);
+        }
         const message =
           (input.status === "pending_approval" || input.status === "confirmed") && input.etaText
             ? buildBookingCompleteCustomerMessageLocalized({
@@ -203,7 +258,7 @@ export function createWebhookSalesOrderPorts(
             input.customerPhone,
             purpose,
             { customerName: name, orderNumber: input.orderNumber },
-            { freeformText: message },
+            { freeformText: message, languageCode: lang },
           );
         }
 
@@ -241,4 +296,17 @@ export function createWebhookSalesOrderPorts(
       }
     },
   });
+
+  const createSalesOrder = ports.createSalesOrder.bind(ports);
+  ports.createSalesOrder = async (input) => {
+    const { loadCustomerSpokenLanguage } = await import(
+      "@login-app/lib/sales-orders/sales-order-conversation-language.js"
+    );
+    const spoken = await loadCustomerSpokenLanguage(client, input.conversationId);
+    return createSalesOrder({
+      ...input,
+      preferredLanguage: spoken || input.preferredLanguage,
+    });
+  };
+  return ports;
 }

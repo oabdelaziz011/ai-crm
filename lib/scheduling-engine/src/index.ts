@@ -70,6 +70,57 @@ export {
   type BookingEventPublisher,
 } from "./booking-domain/events.js";
 export { SupabaseBookingNotificationPublisher } from "./booking-domain/supabase-booking-notification-publisher.js";
+export {
+  APPOINTMENT_REMINDER_VARIABLES,
+  DEFAULT_APPOINTMENT_REMINDER_SETTINGS,
+  computeReminderScheduledAt,
+  isWithinQuietHours,
+  reminderMinutesBefore,
+  renderAppointmentReminderTemplate,
+  metaAppointmentReminderLanguageCode,
+  formatAppointmentReminderDateTime,
+  appointmentReminderBodyParameters,
+  classifyAppointmentReminderFailure,
+  nextAppointmentReminderAttemptAt,
+  appointmentReminderTemplateForLanguage,
+  normalizeAppointmentReminderLanguage,
+  resolveAppointmentReminderLanguage,
+  resolveAppointmentReminderRoute,
+  validateAppointmentReminderSettings,
+  validateAppointmentReminderTemplate,
+} from "./booking-domain/appointment-reminder-policy.js";
+export type {
+  AppointmentReminderChannel,
+  AppointmentReminderLanguage,
+  AppointmentReminderRule,
+  AppointmentReminderSettings,
+  AppointmentReminderUnit,
+  ReminderRouteDecision,
+  ReminderRouteInput,
+} from "./booking-domain/appointment-reminder-policy.js";
+export {
+  bookingUsesCompanyTimeZone,
+  describeTimeZone,
+  detectBrowserTimeZone,
+  detectTimeZoneFromLocation,
+  groupTimeZonesByRegion,
+  isDaylightSavingTime,
+  isSupportedIanaTimeZone,
+  listSupportedTimeZones,
+  normalizeIanaTimeZone,
+  reconcileDetectedTimeZones,
+  reinterpretLocalInstant,
+  resolveAppointmentSchedulingTimezone,
+  resolveLocalDateTime,
+  searchTimeZones,
+  timeZoneCity,
+  timeZoneRegion,
+  timeZoneSearchText,
+} from "./booking-domain/appointment-timezone.js";
+export type {
+  AppointmentTimezoneDetectionSource,
+  AppointmentTimezoneMode,
+} from "./booking-domain/appointment-timezone.js";
 
 export function createSchedulingEngines(client: SupabaseClient) {
   return {

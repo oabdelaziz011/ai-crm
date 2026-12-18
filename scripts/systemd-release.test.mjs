@@ -20,6 +20,8 @@ import {
   PRODUCTION_TOPOLOGY,
   apiReleaseDir,
   assertFullGitSha,
+  buildFrontendVersionJson,
+  buildReleaseSourceJson,
   frontendReleaseDir,
   githubWorkflowProductionEntryProblems,
   productionScriptProblems,
@@ -94,6 +96,32 @@ describe("systemd release helpers", () => {
 
   it("rejects invalid SHAs", () => {
     assert.throws(() => assertFullGitSha("abc"), /40-char/);
+  });
+
+  it("stamps full-SHA RELEASE_SOURCE.json and version.json for scoped RC deploys", () => {
+    const source = buildReleaseSourceJson({
+      commit: SHA_A,
+      releaseId: SHA_A,
+      baseRelease: "3e08f82dfd017481-fp-wa-remind-enable1",
+      overlay: "scoped",
+      stampedAt: "2026-12-18T00:00:00.000Z",
+    });
+    assert.deepEqual(source, {
+      commit: SHA_A,
+      release_id: SHA_A,
+      base_release: "3e08f82dfd017481-fp-wa-remind-enable1",
+      overlay: "scoped",
+      stamped_at: "2026-12-18T00:00:00.000Z",
+    });
+    assert.throws(() => buildReleaseSourceJson({ commit: "short" }), /40-char/);
+
+    const version = buildFrontendVersionJson({ commit: SHA_B, releaseId: SHA_B });
+    assert.deepEqual(version, {
+      service: "login-app",
+      sha: SHA_B,
+      commit: SHA_B,
+      release_id: SHA_B,
+    });
   });
 
   it("builds release drop-in without replacing the unit template", () => {

@@ -19,7 +19,7 @@ export function SettingsSubNav() {
   ]);
 
   return (
-    <nav key={i18n.language} className="mb-6 flex flex-wrap gap-2 border-b border-white/5 pb-4">
+    <nav key={i18n.language} className="mb-6 flex max-w-full flex-wrap gap-2 overflow-x-auto border-b border-white/5 pb-4">
       {items.map((item) => {
         const href = nestedSectionHref(item.nestedPath);
         const active = isNestedSectionActive(location, item.nestedPath);

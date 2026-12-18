@@ -1,5 +1,5 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
 import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase-auth.js";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
@@ -23,14 +23,7 @@ router.use(requireSupabaseAuth);
 router.use(requireCompanyScope("companyId"));
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new HttpError(503, "Supabase service credentials missing", "supabase_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function mapEsError(error: unknown): never {
@@ -117,6 +110,12 @@ router.post("/whatsapp/embedded-signup/complete", async (req, res, next) => {
       },
       { client },
     );
+
+    void import("../services/whatsapp-templates/whatsapp-onboarding-templates.js")
+      .then(({ provisionCompanyTemplatesAfterConnect }) =>
+        provisionCompanyTemplatesAfterConnect(client, companyId, "meta_cloud"),
+      )
+      .catch(() => undefined);
 
     res.json(result);
   } catch (error) {

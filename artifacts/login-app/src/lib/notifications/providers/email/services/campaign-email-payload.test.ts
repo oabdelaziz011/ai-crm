@@ -23,8 +23,10 @@ describe("campaign email payload", () => {
     );
     assert.equal(rendered.subject, "Spring sale");
     assert.equal(rendered.text, "20% off\nthis week");
-    assert.equal(rendered.html, campaignDetailToEmailHtml("20% off\nthis week"));
+    assert.match(rendered.html, /<!DOCTYPE html>/);
+    assert.match(rendered.html, /VALUEOR/);
     assert.match(rendered.html, /20% off<br>this week/);
+    assert.notEqual(rendered.html, campaignDetailToEmailHtml("20% off\nthis week"));
   });
 
   it("does not rewrite unrelated notification emails", () => {

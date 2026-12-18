@@ -25,7 +25,6 @@ import {
   canViewOmnichannelConsole,
   canViewPublicWebChatInbox,
   filterConversationsByChannelPermission,
-  filterConversationsByOwnership,
   resolveOmnichannelInboxChannels,
 } from "@/lib/omnichannel/permissions";
 import { mapListFilters } from "@/lib/omnichannel/services/omnichannel-list-filters";
@@ -56,9 +55,11 @@ export function useOmnichannelConsole(filters: OmnichannelListFilters, selectedI
   const inboxChannels = resolveOmnichannelInboxChannels(access);
   const { data: aiAssistantSettings } = useAiAssistantSettings(companyId);
 
+  // Do NOT force assignedUserId here. ConversationService applies View Assigned
+  // visibility (self | own-dept unassigned | managed departments). Forcing self
+  // ANDs with that OR-predicate and incorrectly hides manager/department queues.
   const listQuery = useConversationListInfinite(
     mapListFilters(filters, {
-      forceAssignedUserId: !canViewAll && access?.userId ? access.userId : undefined,
       includePublicWebChat: canViewWebChat,
     }),
   );
@@ -150,9 +151,10 @@ export function useOmnichannelConsole(filters: OmnichannelListFilters, selectedI
       includePublicWebChat: canViewWebChat,
     });
     const filtered = conversationAggregator.applyFilters(supported, filters);
+    // Default queue: agents land on "mine"; View All lands on "all".
+    // Service-layer visibility already excluded other agents' chats for View Assigned.
     const effectiveQueue = !canViewAll ? (filters.queue ?? "mine") : (filters.queue ?? "all");
-    const queued = applyConversationQueue(filtered, effectiveQueue, user?.id);
-    return filterConversationsByOwnership(queued, access, !canViewAll);
+    return applyConversationQueue(filtered, effectiveQueue, user?.id);
   }, [
     flatConversations,
     customersById,
@@ -196,8 +198,7 @@ export function useOmnichannelConsole(filters: OmnichannelListFilters, selectedI
       includePublicWebChat: canViewWebChat,
     });
     const filtered = conversationAggregator.applyFilters(supported, filters);
-    const scoped = filterConversationsByOwnership(filtered, access, !canViewAll);
-    return filterConversationsByChannelPermission(scoped, inboxChannels);
+    return filterConversationsByChannelPermission(filtered, inboxChannels);
   }, [
     flatConversations,
     customersById,
@@ -206,7 +207,6 @@ export function useOmnichannelConsole(filters: OmnichannelListFilters, selectedI
     filters,
     access,
     ownershipLabels,
-    canViewAll,
     canViewWebChat,
     inboxChannels,
     ticketContextsByConversationId,

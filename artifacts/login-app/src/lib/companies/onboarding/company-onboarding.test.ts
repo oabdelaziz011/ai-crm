@@ -99,6 +99,18 @@ describe("shouldOpenFirstTimeCompanyOnboarding", () => {
       false,
     );
   });
+
+  it("treats blank company ids as missing", () => {
+    assert.equal(
+      shouldOpenFirstTimeCompanyOnboarding({
+        isAuthLoading: false,
+        isAuthenticated: true,
+        companyId: "   ",
+        isSuperAdmin: false,
+      }),
+      true,
+    );
+  });
 });
 
 describe("account vs company phone independence", () => {

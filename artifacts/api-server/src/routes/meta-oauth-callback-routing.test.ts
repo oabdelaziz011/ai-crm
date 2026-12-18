@@ -63,11 +63,11 @@ describe("Meta OAuth callback routing contracts", () => {
     assert.match(messenger, /confineToPathPrefixes\("\/messenger"\)/);
     assert.match(instagram, /confineToPathPrefixes\("\/instagram"\)/);
     const mConfine = messenger.indexOf('confineToPathPrefixes("/messenger")');
-    const mAuth = messenger.indexOf("router.use(requireSupabaseAuth)");
-    assert.ok(mConfine >= 0 && mConfine < mAuth);
+    const mAuth = messenger.indexOf("requireSupabaseAuth(req, res, next)");
+    assert.ok(mConfine >= 0 && mAuth >= 0 && mConfine < mAuth);
     const iConfine = instagram.indexOf('confineToPathPrefixes("/instagram")');
-    const iAuth = instagram.indexOf("router.use(requireSupabaseAuth)");
-    assert.ok(iConfine >= 0 && iConfine < iAuth);
+    const iAuth = instagram.indexOf('wrapInstagramHealthMiddleware("supabase_auth", requireSupabaseAuth)');
+    assert.ok(iConfine >= 0 && iAuth >= 0 && iConfine < iAuth);
   });
 });
 

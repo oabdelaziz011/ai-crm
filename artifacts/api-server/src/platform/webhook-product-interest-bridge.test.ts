@@ -99,7 +99,8 @@ describe("recordVerifiedProductInterestForConversation", () => {
     const { client, updates } = createFakeClient(tables);
     const result = await recordVerifiedProductInterestForConversation(client, input);
     assert.deepEqual(result, { linked: true, reason: "already_recorded" });
-    assert.equal(updates.length, 0);
+    assert.equal(updates.filter((entry) => entry.table === "leads").length, 0);
+    assert.equal(updates.filter((entry) => entry.table === "conversations").length, 1);
     assert.equal(
       ((tables.leads![0]!.metadata as Record<string, unknown>).productInterest as Record<string, unknown>).source,
       "earlier",

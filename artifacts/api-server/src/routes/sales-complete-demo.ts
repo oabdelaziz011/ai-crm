@@ -1,12 +1,13 @@
+import { createServiceDataClient, createUserDataClient } from "../platform/service-data-client.js";
 /**
  * Human-authorized Complete Demo: demo_scheduled → demo_completed.
  * Company identity comes from authenticated Supabase context only.
  * Does not create Opportunities or send outbound messages.
  */
 import { Router, type IRouter, type Request } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { createLeadPlatformServices, LEAD_PERMISSIONS } from "@workspace/lead-platform";
 import { requireSupabaseAuth } from "../middleware/supabase-auth.js";
+import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { HttpError } from "../middleware/error-handler.js";
 import {
   CompanyPermissionDeniedError,
@@ -16,34 +17,18 @@ import { completeSalesDemo } from "../services/sales-demo-crm-lifecycle.js";
 
 const router: IRouter = Router();
 
+router.use(confineToPathPrefixes("/leads"));
 router.use(requireSupabaseAuth);
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new HttpError(503, "Supabase service credentials missing", "auth_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function getUserScopedClient(req: Request) {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const anon =
-    process.env.SUPABASE_ANON_KEY ??
-    process.env.SUPABASE_PUBLISHABLE_KEY ??
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const header = req.header("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
-  if (!url || !anon || !token) {
-    throw new HttpError(401, "Authentication required.", "unauthorized");
-  }
-  return createClient(url, anon, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
+  if (!token) throw new HttpError(401, "Authentication required.", "unauthorized");
+  return createUserDataClient(token);
 }
 
 router.post("/leads/:leadId/complete-demo", async (req, res, next) => {

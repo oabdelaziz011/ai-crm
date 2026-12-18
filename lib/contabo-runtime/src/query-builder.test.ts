@@ -78,6 +78,35 @@ describe("contabo query compiler", () => {
     assert.deepEqual(updated.values, [true, "note-1"]);
   });
 
+  it("compiles multiline profile selects with embedded relations", () => {
+    const parsed = parseSelect(`
+      id,
+      user_id,
+      companies (
+        id,
+        name
+      )
+    `);
+    assert.deepEqual(parsed.columns, ["id", "user_id"]);
+    assert.equal(parsed.embeds[0]?.relation, "companies");
+    assert.equal(parsed.embeds[0]?.columns, "id, name");
+    const compiled = compileDataQuery({
+      table: "profiles",
+      action: "select",
+      columns: `
+        id,
+        full_name,
+        companies (
+          id,
+          name
+        )
+      `,
+      filters: [{ op: "eq", column: "id", value: "user-1" }],
+    });
+    assert.match(compiled.sql, /select "id", "full_name" from public\."profiles"/);
+    assert.equal(compiled.embeds.length, 1);
+  });
+
   it("rejects unsafe identifiers and compiles named RPC arguments", () => {
     assert.throws(() => compileDataQuery({ table: "profiles;drop", action: "select" }), /invalid_identifier/);
     const rpc = compileRpc("load_user_auth_context", { p_user_id: "user-1" });

@@ -1,0 +1,23 @@
+[Unit]
+Description=ValueOR isolated shadow gateway
+After=valueor-shadow-api.service
+Requires=valueor-shadow-api.service
+
+[Service]
+Type=simple
+User=valueor-shadow
+Group=valueor-shadow
+WorkingDirectory=/opt/valueor-shadow/current
+EnvironmentFile=/opt/valueor-shadow/.env
+ExecStart=/usr/bin/node /opt/valueor-shadow/current/deploy/vps/shadow/shadow-gateway.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/valueor-shadow
+SyslogIdentifier=valueor-shadow-gateway
+
+[Install]
+WantedBy=multi-user.target

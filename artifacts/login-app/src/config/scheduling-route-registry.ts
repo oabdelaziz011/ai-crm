@@ -9,7 +9,8 @@ export type SchedulingRouteId =
   | "services"
   | "availability"
   | "booking-rules"
-  | "holidays";
+  | "holidays"
+  | "reminders";
 
 export type SchedulingRouteDefinition = {
   id: SchedulingRouteId;
@@ -68,6 +69,16 @@ export const SCHEDULING_ROUTE_REGISTRY: readonly SchedulingRouteDefinition[] = [
     Page: lazyNamed(
       () => import("@/pages/dashboard/settings/scheduling/scheduling-booking-rules-page"),
       "SchedulingBookingRulesPage",
+    ),
+  },
+  {
+    id: "reminders",
+    nestedPath: "/reminders",
+    titleKey: "scheduling.nav.reminders",
+    permission: "scheduling.view",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/settings/scheduling/scheduling-appointment-reminders-page"),
+      "SchedulingAppointmentRemindersPage",
     ),
   },
   {

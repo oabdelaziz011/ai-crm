@@ -16,6 +16,11 @@ import {
   reorderIndexed,
   reorderWebsiteSections,
   reorderWebsiteServices,
+  reorderWebsiteProducts,
+  visibleWebsiteProducts,
+  parseWebsiteProducts,
+  WEBSITE_PRODUCT_DESCRIPTION_MAX,
+  WEBSITE_PRODUCT_LIMIT,
   planWebsiteSave,
   reservedWebsiteHost,
   resolveWebsiteSlugFromHostname,
@@ -547,5 +552,98 @@ describe("website product images", () => {
     ]);
     assert.deepEqual(websiteProductDisplayImages(catalog, "  "), catalog);
     assert.deepEqual(websiteProductDisplayImages(catalog, null), catalog);
+  });
+});
+
+describe("website products order and description caps", () => {
+  const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const D = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const catalog = [A, B, C, D].map((id) => ({ id }));
+  const withProducts = (products: Record<string, unknown>) => sanitizeWebsiteContent({ products });
+
+  it("returns selected products only, in Studio order, and skips ids that are not in the catalog", () => {
+    const content = withProducts({ mode: "selected", ids: [C, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", A] });
+    assert.deepEqual(visibleWebsiteProducts(catalog, content).map((product) => product.id), [C, A]);
+  });
+
+  it("keeps the catalog order in all mode and puts Studio-ordered products first without duplicates", () => {
+    assert.deepEqual(visibleWebsiteProducts(catalog, withProducts({ mode: "all", ids: [] })).map((product) => product.id), [A, B, C, D]);
+    assert.deepEqual(
+      visibleWebsiteProducts(catalog, withProducts({ mode: "all", ids: [D, B] })).map((product) => product.id),
+      [D, B, A, C],
+    );
+  });
+
+  it("is stable: the same input always gives the same order and does not mutate the input", () => {
+    const content = withProducts({ mode: "selected", ids: [B, D, A] });
+    const first = visibleWebsiteProducts(catalog, content).map((product) => product.id);
+    const second = visibleWebsiteProducts(catalog, content).map((product) => product.id);
+    assert.deepEqual(first, second);
+    assert.deepEqual(catalog.map((product) => product.id), [A, B, C, D]);
+  });
+
+  it("reorders without dropping or duplicating products", () => {
+    const ids = catalog.map((product) => product.id);
+    const all = reorderWebsiteProducts(withProducts({ mode: "all" }), ids, D, A);
+    assert.deepEqual(all.ids, [D, A, B, C]);
+    assert.equal(all.mode, "all");
+    const selected = reorderWebsiteProducts(withProducts({ mode: "selected", ids: [A, C, D] }), ids, D, A);
+    assert.deepEqual(selected.ids, [D, A, C]);
+    assert.equal(selected.mode, "selected");
+    const unknown = withProducts({ mode: "selected", ids: [A, C] });
+    assert.deepEqual(reorderWebsiteProducts(unknown, ids, B, A), unknown.products);
+    assert.deepEqual(reorderWebsiteProducts(unknown, ids, A, A).ids, [A, C]);
+  });
+
+  it("accepts descriptions up to the public cap and clips beyond it", () => {
+    assert.equal(WEBSITE_PRODUCT_DESCRIPTION_MAX, 1000);
+    const long = "س".repeat(WEBSITE_PRODUCT_DESCRIPTION_MAX + 200);
+    assert.equal(withProducts({ descriptions: { [A]: long } }).products.descriptions[A]?.length, WEBSITE_PRODUCT_DESCRIPTION_MAX);
+    const detail = "x".repeat(900);
+    assert.equal(withProducts({ descriptions: { [A]: detail } }).products.descriptions[A], detail);
+    const parsed = parseWebsiteProducts([{ id: A, name: "Item", description: ` ${long} `, price: 5, currency: "EGP" }]);
+    assert.equal(parsed[0]?.description.length, WEBSITE_PRODUCT_DESCRIPTION_MAX);
+    assert.equal(parseWebsiteProducts([{ id: A, name: "Item", description: detail, price: 5 }])[0]?.description, detail);
+  });
+
+  it("parses every product the selected-mode RPC can return and keeps RPC order", () => {
+    const rows = Array.from({ length: WEBSITE_PRODUCT_LIMIT + 5 }, (_, index) => ({
+      id: `p-${String(index).padStart(2, "0")}`,
+      name: `Product ${index}`,
+      price: index,
+    }));
+    const parsed = parseWebsiteProducts(rows);
+    assert.equal(parsed.length, WEBSITE_PRODUCT_LIMIT);
+    assert.deepEqual(parsed.map((product) => product.id), rows.slice(0, WEBSITE_PRODUCT_LIMIT).map((row) => row.id));
+    assert.deepEqual(parseWebsiteProducts([{ id: "x", name: "  " }, { name: "no id" }, null, 4]), []);
+  });
+});
+
+describe("516 website products studio order", () => {
+  const sql = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../supabase/migrations/516_website_public_products_studio_order.sql"),
+    "utf8",
+  );
+
+  it("fetches selected Studio ids in order and keeps the active, not-deleted, same-company filters", () => {
+    assert.match(sql, /function public.website_public_products/);
+    assert.match(sql, /'\{products,mode\}'/);
+    assert.match(sql, /'\{products,ids\}'/);
+    assert.match(sql, /with ordinality/);
+    assert.match(sql, /p.company_id = v_ctx.company_id/);
+    assert.match(sql, /p.is_active/);
+    assert.match(sql, /p.deleted_at is null/);
+    assert.match(sql, /not v_use_selected or sel.id is not null/);
+  });
+
+  it("breaks name ties by id, lifts the cap for selected mode, and publishes longer descriptions", () => {
+    assert.match(sql, /order by p.name, p.id|order by sel.ord nulls last, p.name, p.id/);
+    assert.match(sql, /order by item.sort_ord nulls last, item.name, item.id/);
+    assert.match(sql, /limit case when v_use_selected then 48 else 24 end/);
+    assert.match(sql, /left\(coalesce\(item.description, ''\), 1000\)/);
+    assert.match(sql, /customer_price/);
+    assert.doesNotMatch(sql, /create table/);
   });
 });

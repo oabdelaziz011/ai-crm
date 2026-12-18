@@ -826,3 +826,150 @@ export async function syncWhatsAppBusinessProfile(
 ): Promise<WhatsAppBusinessProfileData> {
   return getWhatsAppBusinessProfile(companyId, deps);
 }
+
+export type WhatsAppGraphProbeResult = {
+  name: "phone" | "waba" | "templates" | "profile";
+  ok: boolean;
+  httpStatus: number;
+  metaErrorCode: number | null;
+  /** Short classification only — never include tokens or raw Graph bodies. */
+  classification:
+    | "ok"
+    | "token_invalid"
+    | "permission_denied"
+    | "not_found"
+    | "rate_limited"
+    | "unsupported"
+    | "error";
+};
+
+export type WhatsAppBusinessProfileDiagnostic = {
+  graphApiVersion: string;
+  phoneNumberIdPresent: boolean;
+  businessAccountIdPresent: boolean;
+  probes: WhatsAppGraphProbeResult[];
+  /**
+   * Human Meta Business Admin checklist. Disconnect/reconnect alone does not fix #10.
+   * Never paste tokens into chat; save a new System User token only through WhatsApp Settings.
+   */
+  metaAdminSteps: string[];
+  profileAccessDenied: boolean;
+  allRequiredOk: boolean;
+};
+
+function classifyProbe(status: number, metaCode: number | null): WhatsAppGraphProbeResult["classification"] {
+  if (status >= 200 && status < 300) return "ok";
+  if (status === 401 || metaCode === 190) return "token_invalid";
+  if (metaCode === 10 || metaCode === 200) return "permission_denied";
+  if (status === 404 || metaCode === 100) return "not_found";
+  if (status === 429 || metaCode === 4 || metaCode === 80007 || metaCode === 130429) return "rate_limited";
+  return "error";
+}
+
+async function probeGraphGet(
+  name: WhatsAppGraphProbeResult["name"],
+  url: string,
+  accessToken: string,
+  fetchFn: typeof fetch,
+): Promise<WhatsAppGraphProbeResult> {
+  const response = await graphFetch(fetchFn, url, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const parsed = await readGraphJson(response);
+  const err = (parsed.body.error ?? {}) as Record<string, unknown>;
+  const metaErrorCode = typeof err.code === "number" ? err.code : null;
+  return {
+    name,
+    ok: parsed.ok,
+    httpStatus: parsed.status,
+    metaErrorCode,
+    classification: classifyProbe(parsed.status, metaErrorCode),
+  };
+}
+
+/**
+ * Tokenless Graph diagnostics: phone, WABA, message templates, and business profile.
+ * Returns status/code classifications only — never access tokens or Graph payloads.
+ */
+export async function diagnoseWhatsAppBusinessProfileAccess(
+  companyId: string,
+  deps: WhatsAppBusinessProfileDeps,
+): Promise<WhatsAppBusinessProfileDiagnostic> {
+  const credentials = await loadConnectedCredentials(companyId, deps);
+  const fetchFn = deps.fetchFn ?? globalThis.fetch.bind(globalThis);
+  const version = graphVersion(credentials);
+  const base = whatsAppGraphBaseUrl(version);
+  const token = credentials.accessToken;
+  const phoneId = credentials.phoneNumberId;
+  const wabaId = String(credentials.businessAccountId ?? "").trim();
+
+  const probes: WhatsAppGraphProbeResult[] = [];
+  probes.push(
+    await probeGraphGet(
+      "phone",
+      `${base}/${phoneId}?fields=display_phone_number,verified_name,name_status`,
+      token,
+      fetchFn,
+    ),
+  );
+
+  if (wabaId) {
+    probes.push(
+      await probeGraphGet("waba", `${base}/${wabaId}?fields=id,name,currency,timezone_id`, token, fetchFn),
+    );
+    probes.push(
+      await probeGraphGet(
+        "templates",
+        `${base}/${wabaId}/message_templates?limit=1`,
+        token,
+        fetchFn,
+      ),
+    );
+  } else {
+    probes.push({
+      name: "waba",
+      ok: false,
+      httpStatus: 0,
+      metaErrorCode: null,
+      classification: "not_found",
+    });
+    probes.push({
+      name: "templates",
+      ok: false,
+      httpStatus: 0,
+      metaErrorCode: null,
+      classification: "not_found",
+    });
+  }
+
+  probes.push(
+    await probeGraphGet(
+      "profile",
+      `${base}/${phoneId}/whatsapp_business_profile?fields=${WHATSAPP_BUSINESS_PROFILE_FIELDS}`,
+      token,
+      fetchFn,
+    ),
+  );
+
+  const profileProbe = probes.find((p) => p.name === "profile");
+  const profileAccessDenied = profileProbe?.classification === "permission_denied";
+  const allRequiredOk = probes.every((p) => p.ok);
+
+  return {
+    graphApiVersion: version,
+    phoneNumberIdPresent: Boolean(phoneId),
+    businessAccountIdPresent: Boolean(wabaId),
+    probes,
+    profileAccessDenied,
+    allRequiredOk,
+    metaAdminSteps: [
+      "Meta Business Suite → Business Settings → Users → System Users → Employee system user for ValueOR.",
+      "Assign assets: WhatsApp account and Messaging account with Full control; assign the ValueOR app.",
+      "App Dashboard → App Review / Permissions: whatsapp_business_management + whatsapp_business_messaging Advanced Access; app Live.",
+      "Generate a new System User token (never a human user token) inside Meta; save it only through ValueOR WhatsApp Settings.",
+      "Keep the old token until the new token passes phone GET, WABA GET, templates GET, profile GET, profile UPDATE, and read-back.",
+      "Do not disconnect WhatsApp — reconnect alone does not fix Graph #10 / BP_PERMISSION_DENIED.",
+    ],
+  };
+}

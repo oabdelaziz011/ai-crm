@@ -789,6 +789,14 @@ export function isDashboardRoutePermitted(
     } else if (route.id === "settings") {
       // Settings shell is always reachable so self-service Profile remains available.
       // Individual settings pages enforce their own permissions.
+    } else if (route.id === "omnichannel") {
+      // Agents pack view_assigned only (migration 372). View All also opens the inbox.
+      if (
+        !hasPermission("ai.conversations.view")
+        && !hasPermission("ai.conversations.view_assigned")
+      ) {
+        return false;
+      }
     } else if (!hasPermission(route.permission)) {
       return false;
     }

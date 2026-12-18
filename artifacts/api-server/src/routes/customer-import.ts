@@ -1,15 +1,16 @@
+import { createServiceDataClient, createUserDataClient } from "../platform/service-data-client.js";
 /**
  * CRM customer import API — CSV/XLSX template, upload, map, validate, confirm, progress, error report.
  */
 import { Router, type IRouter, type Request, json as expressJson } from "express";
 import { CUSTOMER_IMPORT_JSON_LIMIT } from "../http/body-limits.js";
-import { createClient } from "@supabase/supabase-js";
 import {
   CUSTOMER_IMPORT_CONNECTORS,
   CUSTOMER_IMPORT_LIMITS,
   resolveCustomerImportLocale,
 } from "@workspace/customer-import";
 import { requireSupabaseAuth } from "../middleware/supabase-auth.js";
+import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { HttpError } from "../middleware/error-handler.js";
 import {
   CompanyPermissionDeniedError,
@@ -18,35 +19,19 @@ import {
 import { CustomerImportService } from "../services/customer-import/customer-import-service.js";
 
 const router: IRouter = Router();
+router.use(confineToPathPrefixes("/customers/import"));
 router.use(expressJson({ limit: CUSTOMER_IMPORT_JSON_LIMIT }));
 router.use(requireSupabaseAuth);
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new HttpError(503, "Supabase service credentials missing", "auth_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function getUserScopedClient(req: Request) {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const anon =
-    process.env.SUPABASE_ANON_KEY ??
-    process.env.SUPABASE_PUBLISHABLE_KEY ??
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const header = req.header("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
-  if (!url || !anon || !token) {
-    throw new HttpError(401, "Authentication required.", "unauthorized");
-  }
-  return createClient(url, anon, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
+  if (!token) throw new HttpError(401, "Authentication required.", "unauthorized");
+  return createUserDataClient(token);
 }
 
 function requireCompany(req: Request): { companyId: string; userId: string } {

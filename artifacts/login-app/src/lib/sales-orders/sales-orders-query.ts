@@ -767,7 +767,7 @@ async function assertCanAssignDelivery(client: SupabaseClient): Promise<void> {
 
 export async function approveSalesOrder(
   client: SupabaseClient,
-  input: { companyId: string; orderId: string; userId: string; note?: string },
+  input: { companyId: string; orderId: string; userId: string; note?: string; language?: string | null },
 ): Promise<AutoAssignDeliveryResult> {
   const detail = await getSalesOrderDetail(client, input.companyId, input.orderId);
   if (!detail) throw new Error("Order not found.");
@@ -806,6 +806,7 @@ export async function approveSalesOrder(
     orderId: input.orderId,
     userId: input.userId,
     deliveryZoneId: detail.deliveryZoneId,
+    language: input.language,
   });
 }
 
@@ -1026,6 +1027,7 @@ export async function assignSalesOrderDelivery(
     reassign?: boolean;
     reassignmentReason?: string;
     skipPermissionCheck?: boolean;
+    language?: string | null;
   },
 ): Promise<AssignDeliveryResult> {
   if (!input.skipPermissionCheck) {
@@ -1142,6 +1144,7 @@ export async function assignSalesOrderDelivery(
   const notifyMessage = buildDeliveryWorkerDispatchMessage(
     { ...detail, assignedDeliveryWorkerName: workerName, assignedDeliveryWorkerPhone: workerPhone },
     workerName,
+    input.language || detail.preferredLanguage || "ar",
   );
 
   const { error: auditError } = await client.from("sales_order_delivery_assignments").insert({
@@ -1285,7 +1288,7 @@ export async function recordDeliveryNotifyResult(
  */
 export async function prepareDeliveryNotifyRetry(
   client: SupabaseClient,
-  input: { companyId: string; orderId: string; userId: string },
+  input: { companyId: string; orderId: string; userId: string; language?: string | null },
 ): Promise<{
   skipped: boolean;
   reason?: string;
@@ -1337,7 +1340,11 @@ export async function prepareDeliveryNotifyRetry(
 
   const now = new Date().toISOString();
   const workerName = detail.assignedDeliveryWorkerName || "worker";
-  const notifyMessage = buildDeliveryWorkerDispatchMessage(detail, workerName);
+  const notifyMessage = buildDeliveryWorkerDispatchMessage(
+    detail,
+    workerName,
+    input.language || detail.preferredLanguage || "ar",
+  );
 
   const { error } = await client
     .from("sales_orders")
@@ -1433,6 +1440,7 @@ export async function tryAutoAssignDeliveryAfterConfirm(
     orderId: string;
     userId: string;
     deliveryZoneId: string | null;
+    language?: string | null;
   },
 ): Promise<AutoAssignDeliveryResult> {
   const { data: settings } = await client
@@ -1480,6 +1488,7 @@ export async function tryAutoAssignDeliveryAfterConfirm(
       mode: "ai",
       // Approver already authorized the confirmation path; avoid double-blocking auto path.
       skipPermissionCheck: true,
+      language: input.language,
     });
     return { autoAssigned: true, assignResult };
   } catch (error) {

@@ -1,5 +1,5 @@
+import { createServiceDataClient, createUserDataClient } from "../platform/service-data-client.js";
 import type { Request } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { HttpError } from "../middleware/error-handler.js";
 import {
   CompanyPermissionDeniedError,
@@ -7,20 +7,10 @@ import {
 } from "./has-company-permission.js";
 
 export function createUserScopedSupabaseClient(req: Request) {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const anon =
-    process.env.SUPABASE_ANON_KEY ??
-    process.env.SUPABASE_PUBLISHABLE_KEY ??
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const header = req.header("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
-  if (!url || !anon || !token) {
-    throw new HttpError(401, "Authentication required.", "unauthorized");
-  }
-  return createClient(url, anon, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
+  if (!token) throw new HttpError(401, "Authentication required.", "unauthorized");
+  return createUserDataClient(token);
 }
 
 /**

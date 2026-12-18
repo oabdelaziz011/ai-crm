@@ -314,7 +314,7 @@
     },
     "ai.conversations.view_assigned": {
       "name": "Zugewiesene Gespräche anzeigen",
-      "description": "Nur Konversationen anzeigen, die dem angemeldeten Benutzer zugewiesen sind.",
+      "description": "Konversationen anzeigen, die dem angemeldeten Benutzer zugewiesen sind, nicht zugewiesene Konversationen in der Abteilungs-Warteschlange sowie Konversationen in verwalteten Abteilungen. Kein unternehmensweites View All.",
       "group": "Gespräche"
     },
     "ai.email.manage": {

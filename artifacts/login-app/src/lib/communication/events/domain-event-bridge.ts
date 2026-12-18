@@ -38,12 +38,21 @@ function formatAppointmentVars(booking: {
   start_at: string;
   timezone: string;
   notes: string | null;
-}, customerName: string, serviceName: string, resourceName: string): Record<string, string> {
+}, customerName: string, serviceName: string, resourceName: string, extras?: {
+  companyName?: string;
+  location?: string;
+  bookingReference?: string;
+  language?: string;
+}): Record<string, string> {
   const start = new Date(booking.start_at);
   return {
     customerName,
     service: serviceName,
     resource: resourceName,
+    companyName: extras?.companyName ?? "",
+    location: extras?.location || resourceName,
+    bookingReference: extras?.bookingReference ?? "",
+    language: extras?.language ?? "",
     date: start.toLocaleDateString("en-CA", { timeZone: booking.timezone }),
     time: start.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: booking.timezone }),
     notes: booking.notes ?? "",
@@ -97,6 +106,10 @@ export class CommunicationDomainEventBridge {
       customerPhone: string | null;
       serviceName: string;
       resourceName: string;
+      companyName?: string;
+      location?: string;
+      bookingReference?: string;
+      language?: string;
       metadata?: Record<string, unknown>;
     },
   ): Promise<CommunicationSendResult | null> {
@@ -111,6 +124,12 @@ export class CommunicationDomainEventBridge {
       context.customerName,
       context.serviceName,
       context.resourceName,
+      {
+        companyName: context.companyName,
+        location: context.location,
+        bookingReference: context.bookingReference,
+        language: context.language,
+      },
     );
 
     if (event.type === "BookingCancelled") {
@@ -137,6 +156,7 @@ export class CommunicationDomainEventBridge {
         email: context.customerEmail,
         phone: context.customerPhone,
         name: context.customerName,
+        language: context.language ?? null,
       },
       variables,
       idempotencyKey: `${event.type}:${booking.id}:${booking.updated_at}`,

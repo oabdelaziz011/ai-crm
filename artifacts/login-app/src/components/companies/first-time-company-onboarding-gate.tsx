@@ -27,11 +27,10 @@ import {
   loadPendingOnboardingBranches,
 } from "@/lib/companies/onboarding/branch-draft-storage";
 import { saveOnboardingBranches } from "@/lib/companies/onboarding/save-onboarding-branches";
-import {
-  companyLoginOrigin,
-  navigateToCompanyWorkspace,
-} from "@/lib/platform/platform-admin-context";
+import { navigateToCompanyWorkspace } from "@/lib/platform/platform-admin-context";
+import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { CompanyWorkspaceReady } from "@/components/companies/company-workspace-ready";
+import { readFirstPartyAccessClaims } from "@/lib/auth/first-party-access-claims";
 
 /**
  * Only for users who signed up but never got a company (e.g. email-confirm path).
@@ -49,6 +48,8 @@ export function FirstTimeCompanyOnboardingGate({
   const {
     user,
     profile,
+    company,
+    session,
     isLoading,
     isRefreshing,
     isSuperAdmin,
@@ -61,6 +62,7 @@ export function FirstTimeCompanyOnboardingGate({
   const [wizardOpen, setWizardOpen] = useState(false);
   const [readyUrl, setReadyUrl] = useState("");
   const [readySubdomain, setReadySubdomain] = useState("");
+  const [readyCompanyName, setReadyCompanyName] = useState("");
   const [pendingBusy, setPendingBusy] = useState(false);
   const [wizardPrefill, setWizardPrefill] = useState<Partial<CompanyOnboardingValues> | null>(
     null,
@@ -68,19 +70,39 @@ export function FirstTimeCompanyOnboardingGate({
   const pendingTriedRef = useRef(false);
   const identityRecheckRef = useRef(false);
 
-  const isSuperAdminUser = Boolean(isSuperAdmin || profile?.is_super_admin);
+  const sessionUser = user as
+    | (typeof user & { companyId?: string | null; isSuperAdmin?: boolean })
+    | null;
+  const accessClaims = readFirstPartyAccessClaims(
+    typeof session?.access_token === "string" ? session.access_token : null,
+  );
+  const sessionCompanyId =
+    (typeof sessionUser?.companyId === "string" && sessionUser.companyId.trim()
+      ? sessionUser.companyId.trim()
+      : null) || accessClaims.companyId;
+
+  const settledCompanyId =
+    (typeof profile?.company_id === "string" && profile.company_id.trim()
+      ? profile.company_id.trim()
+      : null) ||
+    (typeof company?.id === "string" && company.id.trim() ? company.id.trim() : null) ||
+    sessionCompanyId;
+
+  const isSuperAdminUser = Boolean(
+    isSuperAdmin || profile?.is_super_admin || sessionUser?.isSuperAdmin === true,
+  );
   const isIdentityPending = Boolean(user) && (isLoading || isRefreshing);
 
   const needsOnboarding = shouldOpenFirstTimeCompanyOnboarding({
     isAuthLoading: isLoading,
     isIdentityPending,
     isAuthenticated: Boolean(user),
-    companyId: profile?.company_id ?? null,
+    companyId: settledCompanyId,
     isSuperAdmin: isSuperAdminUser,
   });
 
   useEffect(() => {
-    if (!profile?.company_id) return;
+    if (!settledCompanyId) return;
     clearPendingCompanyOnboarding();
     clearAwaitingCompanyMembership();
     clearCompanyOnboardingCompleted();
@@ -89,7 +111,7 @@ export function FirstTimeCompanyOnboardingGate({
     setWizardOpen(false);
     setPendingBusy(false);
     setWizardPrefill(null);
-  }, [profile?.company_id]);
+  }, [settledCompanyId]);
 
   useEffect(() => {
     if (!needsOnboarding) {
@@ -161,7 +183,7 @@ export function FirstTimeCompanyOnboardingGate({
           markCompanyOnboardingCompleted();
           await refreshAuthContext();
           const subdomain = result.company?.subdomain?.trim() ?? "";
-          const loginOrigin = subdomain ? companyLoginOrigin(subdomain) : "";
+          const loginOrigin = registrationSuccessLoginUrl(result.company?.subdomain) ?? "";
           toast({
             title: t("auth.register.successTitle"),
             description: loginOrigin
@@ -174,6 +196,7 @@ export function FirstTimeCompanyOnboardingGate({
                 }),
           });
           if (subdomain && loginOrigin) {
+            setReadyCompanyName(result.company?.name ?? pending.name);
             setReadySubdomain(subdomain);
             setReadyUrl(loginOrigin);
             return;
@@ -253,7 +276,7 @@ export function FirstTimeCompanyOnboardingGate({
     i18n,
   ]);
 
-  if (Boolean(user) && (isLoading || isRefreshing) && !profile?.company_id && !isSuperAdminUser) {
+  if (Boolean(user) && (isLoading || isRefreshing) && !settledCompanyId && !isSuperAdminUser) {
     if (isPublicUnauthenticatedPath(location) || location === RESET_PASSWORD_PATH) {
       return <>{children}</>;
     }
@@ -268,7 +291,8 @@ export function FirstTimeCompanyOnboardingGate({
     return (
       <div className="mx-auto flex min-h-screen max-w-lg items-center px-6">
         <CompanyWorkspaceReady
-          loginUrl={readyUrl}
+          companyName={readyCompanyName}
+          subdomain={readySubdomain}
           onContinue={() => {
             void navigateToCompanyWorkspace(readySubdomain);
           }}
@@ -316,9 +340,12 @@ export function FirstTimeCompanyOnboardingGate({
           clearAwaitingCompanyMembership();
           markCompanyOnboardingCompleted();
           await refreshAuthContext();
-          setWizardOpen(false);
-          if (!location.startsWith("/dashboard")) {
-            setLocation("/dashboard");
+          const subdomain = company.subdomain?.trim() ?? "";
+          const loginOrigin = registrationSuccessLoginUrl(company.subdomain) ?? "";
+          if (subdomain && loginOrigin) {
+            setReadyCompanyName(company.name ?? "");
+            setReadySubdomain(subdomain);
+            setReadyUrl(loginOrigin);
           }
         }}
       />

@@ -60,17 +60,24 @@ function resolveBuildSha(): string {
 
 function buildIdentityPlugin() {
   const sha = resolveBuildSha();
+  const fullSha = /^[0-9a-f]{40}$/i.test(sha) ? sha.toLowerCase() : sha;
+  const releaseId = process.env.VALUEOR_RELEASE_ID?.trim() || fullSha;
   return {
     name: 'valueor-build-identity',
     apply: 'build' as const,
     transformIndexHtml(html: string) {
-      return html.replace('</head>', `    <meta name="valueor-build" content="${sha}" />\n  </head>`);
+      return html.replace('</head>', `    <meta name="valueor-build" content="${fullSha}" />\n  </head>`);
     },
     generateBundle() {
       this.emitFile({
         type: 'asset' as const,
         fileName: 'version.json',
-        source: `${JSON.stringify({ service: 'login-app', sha })}\n`,
+        source: `${JSON.stringify({
+          service: 'login-app',
+          sha: fullSha,
+          commit: fullSha,
+          release_id: releaseId,
+        })}\n`,
       });
     },
   };

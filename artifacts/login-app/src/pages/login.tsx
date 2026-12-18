@@ -39,6 +39,11 @@ export default function Login() {
   const authErrorMessage = useAuthErrorMessage();
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [verificationHint, setVerificationHint] = useState<string | null>(
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("verified") === "1"
+      ? "verified"
+      : null,
+  );
 
   const loginSchema = z.object({
     email: z.string().email(t("auth.validation.email")),
@@ -72,6 +77,11 @@ export default function Login() {
 
     const { error } = await signIn(values.email, values.password);
     if (error) {
+      if (error.message === "email_not_confirmed") {
+        form.setError("root", { message: authErrorMessage(error) });
+        setVerificationHint("required");
+        return;
+      }
       const afterFail = recordLoginFailure(values.email);
       if (!afterFail.allowed) {
         form.setError("root", {
@@ -104,11 +114,37 @@ export default function Login() {
     <LoginExperienceLayout subtitle={t("auth.login.subtitle")}>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+          {verificationHint === "verified" ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-center text-sm text-emerald-900">
+              {t("auth.verifyEmail.verified")}
+            </div>
+          ) : null}
           {form.formState.errors.root && (
             <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-2.5 text-center text-sm font-medium text-destructive">
               {form.formState.errors.root.message}
             </div>
           )}
+          {verificationHint === "required" ? (
+            <button
+              type="button"
+              className="w-full text-sm font-medium text-[#0D9488]"
+              onClick={() => {
+                const email = form.getValues("email").trim();
+                if (!email) return;
+                const origin = String(import.meta.env.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
+                void fetch(`${origin}/api/first-party/resend-verification`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ email }),
+                }).then(() => setVerificationHint("resent"));
+              }}
+            >
+              {t("auth.verifyEmail.resend")}
+            </button>
+          ) : null}
+          {verificationHint === "resent" ? (
+            <p className="text-center text-sm text-slate-600">{t("auth.verifyEmail.resent")}</p>
+          ) : null}
           <FormField
             control={form.control}
             name="email"

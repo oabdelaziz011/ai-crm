@@ -245,4 +245,81 @@ export class EvolutionApiClient {
       );
     }
   }
+
+  async fetchProfile(instanceName: string, number: string): Promise<Record<string, unknown>> {
+    const query = number ? `?number=${encodeURIComponent(number)}` : "";
+    const { status, data } = await this.request<Record<string, unknown>>(
+      "GET",
+      `/chat/fetchProfile/${encodeURIComponent(instanceName)}${query}`,
+    );
+    if (status >= 400) {
+      throw new Error(
+        typeof asRecord(data).message === "string"
+          ? String(asRecord(data).message)
+          : `Evolution fetchProfile failed (${status})`,
+      );
+    }
+    return asRecord(data);
+  }
+
+  async fetchBusinessProfile(instanceName: string, number: string): Promise<Record<string, unknown>> {
+    const { status, data } = await this.request<Record<string, unknown>>(
+      "POST",
+      `/chat/fetchBusinessProfile/${encodeURIComponent(instanceName)}`,
+      { number },
+    );
+    if (status >= 400) {
+      throw new Error(
+        typeof asRecord(data).message === "string"
+          ? String(asRecord(data).message)
+          : `Evolution fetchBusinessProfile failed (${status})`,
+      );
+    }
+    return asRecord(data);
+  }
+
+  async updateProfileName(instanceName: string, name: string): Promise<void> {
+    const { status, data } = await this.request<Record<string, unknown>>(
+      "POST",
+      `/chat/updateProfileName/${encodeURIComponent(instanceName)}`,
+      { name },
+    );
+    if (status >= 400) {
+      throw new Error(
+        typeof asRecord(data).message === "string"
+          ? String(asRecord(data).message)
+          : `Evolution updateProfileName failed (${status})`,
+      );
+    }
+  }
+
+  async updateProfileStatus(instanceName: string, statusText: string): Promise<void> {
+    const { status, data } = await this.request<Record<string, unknown>>(
+      "POST",
+      `/chat/updateProfileStatus/${encodeURIComponent(instanceName)}`,
+      { status: statusText },
+    );
+    if (status >= 400) {
+      throw new Error(
+        typeof asRecord(data).message === "string"
+          ? String(asRecord(data).message)
+          : `Evolution updateProfileStatus failed (${status})`,
+      );
+    }
+  }
+
+  async updateProfilePicture(instanceName: string, picture: string): Promise<void> {
+    const { status, data } = await this.request<Record<string, unknown>>(
+      "POST",
+      `/chat/updateProfilePicture/${encodeURIComponent(instanceName)}`,
+      { picture },
+    );
+    if (status >= 400) {
+      throw new Error(
+        typeof asRecord(data).message === "string"
+          ? String(asRecord(data).message)
+          : `Evolution updateProfilePicture failed (${status})`,
+      );
+    }
+  }
 }

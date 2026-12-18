@@ -141,12 +141,14 @@ export function sendWhatsAppPurposeMessage(
   recipientPhone: string,
   purpose: string,
   params: Record<string, string>,
+  languageCode?: string,
 ) {
   return postWhatsAppApi("/whatsapp/send-purpose", {
     companyId,
     recipientPhone,
     purpose,
     params,
+    ...(languageCode ? { languageCode } : {}),
   });
 }
 

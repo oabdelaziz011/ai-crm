@@ -60,7 +60,7 @@ export function parseSelect(columns: string | undefined): {
   columns: string[];
   embeds: CompiledQuery["embeds"];
 } {
-  const source = (columns ?? "*").trim() || "*";
+  const source = (columns ?? "*").replace(/\s+/g, " ").trim() || "*";
   const parts: string[] = [];
   let current = "";
   let depth = 0;
@@ -79,7 +79,7 @@ export function parseSelect(columns: string | undefined): {
   const selected: string[] = [];
   const embeds: CompiledQuery["embeds"] = [];
   for (const part of parts) {
-    const embed = part.match(/^(?:([a-z_][a-z0-9_]*)\s*:\s*)?([a-z_][a-z0-9_]*)(?:!([a-z_][a-z0-9_]*))?\((.*)\)$/i);
+    const embed = part.match(/^(?:([a-z_][a-z0-9_]*)\s*:\s*)?([a-z_][a-z0-9_]*)(?:!([a-z_][a-z0-9_]*))?\s*\((.*)\)$/i);
     if (embed) {
       const relation = embed[2] ?? "";
       const hint = embed[3] ?? null;

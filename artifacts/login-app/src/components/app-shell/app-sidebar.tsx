@@ -306,7 +306,8 @@ export const AppSidebar = memo(function AppSidebar({ className }: AppSidebarProp
           className={cn(
             "shell-sidebar-gradient fixed inset-y-0 z-50 flex shrink-0 flex-col border-sidebar-border text-sidebar-foreground transition-[width,transform] duration-200 ease-out lg:static lg:z-auto",
             shellRtl ? "border-s end-0" : "border-e start-0",
-            sidebarCollapsed ? "w-[4.5rem]" : "w-[17rem]",
+            // Spec target ~240px expanded so main content uses the remaining viewport width.
+            sidebarCollapsed ? "w-[4.5rem]" : "w-[15rem]",
             mobileSidebarOpen
               ? "translate-x-0"
               : shellRtl

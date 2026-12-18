@@ -42,7 +42,7 @@ export default function AuthCallback() {
         return;
       }
 
-      const { session, event, error: sessionError, nextPath } = await completeAuthCallbackRoute();
+      const { session, event, error: sessionError, nextPath, verifiedEmail } = await completeAuthCallbackRoute();
 
       if (cancelled) {
         return;
@@ -53,13 +53,17 @@ export default function AuthCallback() {
         return;
       }
 
-      if (!session) {
-        setError(authErrorMessage({ message: "invalid authentication link expired" }));
+      if (shouldRouteToPasswordSetup(event, nextPath)) {
+        if (!session) {
+          setError(authErrorMessage({ message: "invalid recovery link expired" }));
+          return;
+        }
+        setLocation(RESET_PASSWORD_PATH);
         return;
       }
 
-      if (shouldRouteToPasswordSetup(event, nextPath)) {
-        setLocation(RESET_PASSWORD_PATH);
+      if (!session) {
+        setLocation(verifiedEmail ? "/login?verified=1" : "/login");
         return;
       }
 

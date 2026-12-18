@@ -328,7 +328,7 @@ export function EmailTemplatesPage() {
                       {t("emailModule.templates.recommended.hint")}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
-                      {recommendedTemplatesForCategory(category.id).map((rec) => (
+                      {recommendedTemplatesForCategory(category.id, i18n.language).map((rec) => (
                         <Button
                           key={rec.code}
                           type="button"

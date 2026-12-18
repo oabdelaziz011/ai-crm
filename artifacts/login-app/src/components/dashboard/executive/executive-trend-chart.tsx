@@ -41,23 +41,31 @@ export function ExecutiveTrendChart({
   const gradientId = `exec-fill-${chartId}`;
   const hasData = data.some((point) => point.value > 0);
   const maxValue = Math.max(...data.map((d) => d.value), 1);
+  const yMax = Math.max(1, Math.ceil(maxValue));
+  const integerAxis = data.every((point) => Number.isInteger(point.value));
+
+  const formatTick = (v: number) => {
+    if (v >= 1000) return `${Math.round(v / 1000)}k`;
+    if (integerAxis) return String(Math.round(v));
+    return Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 });
+  };
 
   return (
-    <DashboardCard className="flex h-full flex-col p-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
+    <DashboardCard className="flex h-full flex-col p-3 md:p-4">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold">
             {icon}
-            {title}
+            <span className="truncate">{title}</span>
           </h3>
           {subtitle && (
-            <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{subtitle}</p>
           )}
         </div>
       </div>
 
       {loading ? (
-        <div className="flex flex-1 items-end gap-2 pb-6">
+        <div className="flex flex-1 items-end gap-2 pb-4">
           {Array.from({ length: 7 }).map((_, i) => (
             <div
               key={i}
@@ -67,15 +75,15 @@ export function ExecutiveTrendChart({
           ))}
         </div>
       ) : !hasData ? (
-        <div className="flex flex-1 items-center justify-center py-12">
+        <div className="flex flex-1 items-center justify-center py-8">
           <p className="text-sm text-muted-foreground">{emptyLabel}</p>
         </div>
       ) : (
-        <ChartContainer config={chartConfig} className="aspect-auto h-[220px] w-full">
-          <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <ChartContainer config={chartConfig} className="aspect-auto h-[160px] w-full">
+          <AreaChart data={data} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.35} />
+                <stop offset="0%" stopColor={color} stopOpacity={0.28} />
                 <stop offset="100%" stopColor={color} stopOpacity={0.02} />
               </linearGradient>
             </defs>
@@ -84,16 +92,17 @@ export function ExecutiveTrendChart({
               dataKey="label"
               tickLine={false}
               axisLine={false}
-              tickMargin={8}
+              tickMargin={6}
               className="text-[11px]"
             />
             <YAxis
               tickLine={false}
               axisLine={false}
-              tickMargin={8}
-              width={40}
-              domain={[0, maxValue * 1.1]}
-              tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))}
+              tickMargin={6}
+              width={36}
+              allowDecimals={!integerAxis}
+              domain={[0, yMax]}
+              tickFormatter={formatTick}
               className="text-[11px]"
             />
             <ChartTooltip
@@ -111,7 +120,7 @@ export function ExecutiveTrendChart({
               strokeWidth={2}
               fill={`url(#${gradientId})`}
               dot={false}
-              activeDot={{ r: 4, strokeWidth: 0 }}
+              activeDot={{ r: 3, strokeWidth: 0 }}
             />
           </AreaChart>
         </ChartContainer>

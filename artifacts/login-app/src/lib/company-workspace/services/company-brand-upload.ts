@@ -1,3 +1,4 @@
+import { storageObjectUploadUrl } from "@/lib/first-party-storage";
 import { supabase } from "@/lib/supabase";
 
 export const COMPANY_BRANDING_BUCKET = "company-branding";
@@ -60,11 +61,7 @@ function resolveMime(file: File): string | null {
 }
 
 function resolveSupabaseUrl(): string {
-  const url = (supabase as unknown as { supabaseUrl?: string }).supabaseUrl;
-  if (url) return url.replace(/\/$/, "");
-  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  if (!envUrl) throw new BrandUploadError("unknown", "Supabase URL unavailable");
-  return envUrl.replace(/\/$/, "");
+  return "";
 }
 
 function maxBytesForMime(mimeType: string): number {
@@ -89,9 +86,13 @@ export function getCompanyBrandPublicUrl(storagePath: string): string {
 /** Extract storage object path from a public company-branding URL. */
 export function extractCompanyBrandStoragePath(publicUrl: string | null | undefined): string | null {
   if (!publicUrl) return null;
-  const marker = `/storage/v1/object/public/${COMPANY_BRANDING_BUCKET}/`;
+  const markers = [
+    `/storage/v1/object/public/${COMPANY_BRANDING_BUCKET}/`,
+    `/api/storage/object/${COMPANY_BRANDING_BUCKET}/`,
+  ];
+  const marker = markers.find((item) => publicUrl.includes(item));
+  if (!marker) return null;
   const idx = publicUrl.indexOf(marker);
-  if (idx === -1) return null;
   const path = decodeURIComponent(publicUrl.slice(idx + marker.length).split("?")[0] ?? "");
   return path.trim() || null;
 }
@@ -134,17 +135,13 @@ export async function uploadCompanyBrandAsset(input: {
   const token = sessionData.session?.access_token;
   if (!token) throw new BrandUploadError("unauthenticated");
 
-  const apikey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
-  if (!apikey) throw new BrandUploadError("missing_key");
-
-  const endpoint = `${resolveSupabaseUrl()}/storage/v1/object/${COMPANY_BRANDING_BUCKET}/${storagePath}`;
+  const endpoint = storageObjectUploadUrl(COMPANY_BRANDING_BUCKET, storagePath, resolveSupabaseUrl());
 
   try {
     await new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint);
       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-      xhr.setRequestHeader("apikey", apikey);
       xhr.setRequestHeader("Content-Type", mimeType);
       xhr.setRequestHeader("x-upsert", "false");
       xhr.upload.onprogress = (event) => {

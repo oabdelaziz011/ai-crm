@@ -2,7 +2,10 @@ import type { NotificationQueueItem } from "@/lib/notifications/types";
 import type { EmailRenderer } from "@/lib/notifications/providers/email/renderer/email-renderer";
 import { EmailDeliveryLogRepository } from "@/lib/notifications/providers/email/services/email-delivery-log-repository";
 import { EmailQueueConsumer } from "@/lib/notifications/providers/email/services/email-queue-consumer";
-import { resolveRecipientEmail } from "@/lib/notifications/providers/email/services/email-recipient-resolver";
+import {
+  resolveRecipientEmail,
+  resolveRecipientLanguage,
+} from "@/lib/notifications/providers/email/services/email-recipient-resolver";
 import { EmailRetryPolicy } from "@/lib/notifications/providers/email/services/email-retry-policy";
 import { EmailSettingsRepository } from "@/lib/notifications/providers/email/services/email-settings-repository";
 import type {
@@ -80,9 +83,20 @@ export class EmailProvider {
     return { ...result, enabled: true };
   }
 
-  async testConnection(companyId: string, recipientEmail: string): Promise<EmailDeliveryResult> {
+  async testConnection(
+    companyId: string,
+    recipientEmail: string,
+    language?: string | null,
+  ): Promise<EmailDeliveryResult> {
+    const lang = String(language ?? "").trim().toLowerCase();
+    const detail = lang.startsWith("ar")
+      ? "تؤكد هذه الرسالة التجريبية أن ValueOR يستطيع إرسال البريد بإعدادات البريد الحالية للشركة."
+      : lang.startsWith("de")
+        ? "Diese Testnachricht bestätigt, dass ValueOR mit den aktuellen E-Mail-Einstellungen des Unternehmens senden kann."
+        : "This test message confirms that ValueOR can send email with the current company mail settings.";
     const rendered = this.renderer.renderEvent("generic_system", {
-      detail: "SMTP connection test",
+      language: lang.startsWith("ar") ? "ar" : lang.startsWith("de") ? "de" : "en",
+      detail,
     });
     return this.sendDirect(companyId, {
       to: recipientEmail,
@@ -218,7 +232,12 @@ export class EmailProvider {
         throw new Error("No recipient email resolved");
       }
 
-      const rendered = applyCampaignEmailRender(this.renderer.renderEvent(event, params), params);
+      const language = await resolveRecipientLanguage(this.client, item.notificationId, params);
+      const localizedParams = language ? { ...params, language } : params;
+      const rendered = applyCampaignEmailRender(
+        this.renderer.renderEvent(event, localizedParams),
+        localizedParams,
+      );
 
       try {
         await this.assertCommercialAccess(item.companyId);

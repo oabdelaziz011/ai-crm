@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { resolveAuthErrorKey } from "./auth-errors.ts";
+
+describe("auth error mapping", () => {
+  it("maps the first-party unverified login code to the confirmation message", () => {
+    assert.equal(resolveAuthErrorKey({ message: "email_not_confirmed" }), "emailNotConfirmed");
+    assert.equal(resolveAuthErrorKey({ code: "email_not_confirmed", message: "denied" }), "emailNotConfirmed");
+  });
+
+  it("maps invitation, verification, and short-password failures to specific messages", () => {
+    assert.equal(resolveAuthErrorKey({ message: "invalid_invitation_token" }), "invalidInvitation");
+    assert.equal(resolveAuthErrorKey({ message: "invalid_verification_token" }), "invalidVerificationLink");
+    assert.equal(resolveAuthErrorKey({ message: "password_too_short" }), "weakPassword");
+  });
+
+  it("maps first-party invalid_credentials machine codes from message or code", () => {
+    assert.equal(resolveAuthErrorKey({ message: "invalid_credentials" }), "invalidCredentials");
+    assert.equal(resolveAuthErrorKey({ code: "invalid_credentials", message: "invalid_credentials" }), "invalidCredentials");
+    assert.equal(resolveAuthErrorKey("invalid_credentials"), "invalidCredentials");
+  });
+});

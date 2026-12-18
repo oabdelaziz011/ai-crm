@@ -39,8 +39,21 @@ async function fetchPendingBookingsCount(companyId: string | null, userId: strin
   return (legacy.count ?? 0) + (scheduling.count ?? 0);
 }
 
-async function fetchUnpaidInvoicesCount() {
-  return countExact("invoices", [["status", "in", ["Unpaid", "Overdue"]]]);
+/**
+ * Open receivables (not paid/cancelled/refunded).
+ * Matches dashboard outstanding logic — legacy Title Case Unpaid/Overdue never match DB statuses.
+ */
+async function fetchUnpaidInvoicesCount(companyId: string | null) {
+  let query = supabase
+    .from("invoices")
+    .select("id", { count: "exact", head: true })
+    .in("status", ["draft", "pending", "issued", "partially_paid"]);
+  if (companyId) {
+    query = query.eq("company_id", companyId).eq("invoice_type", "customer");
+  }
+  const { count, error } = await query;
+  if (error) throw new Error(error.message);
+  return count ?? 0;
 }
 
 export interface SidebarBadgeCounts {
@@ -77,7 +90,7 @@ export function useSidebarBadgeCounts(options: {
     queryKey: [...SIDEBAR_BADGES_KEY, "invoices", companyId],
     enabled: enabled && options.invoices,
     staleTime: BADGE_STALE_MS,
-    queryFn: fetchUnpaidInvoicesCount,
+    queryFn: () => fetchUnpaidInvoicesCount(companyId),
   });
 
   const badgeCounts: SidebarBadgeCounts = {};

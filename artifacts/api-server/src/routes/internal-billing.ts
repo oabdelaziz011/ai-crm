@@ -1,5 +1,5 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { loadPlatformEnv } from "../config/env.js";
 import { HttpError } from "../middleware/error-handler.js";
 import { logger } from "../lib/logger.js";
@@ -33,21 +33,13 @@ function requireInternalApiKey(req: Request, _res: Response, next: NextFunction)
  */
 router.post("/lifecycle-enforce", requireInternalApiKey, async (req, res, next) => {
   try {
-    const url = env.supabaseUrl;
-    const key = env.supabaseServiceRoleKey;
-    if (!url || !key) {
-      throw new HttpError(503, "Supabase service credentials unavailable.", "supabase_unavailable");
-    }
-
     if (hasClientSuppliedCompanyId(req.body, req.query)) {
       logger.warn("Lifecycle enforce ignored client-supplied company_id");
     }
 
     const limit = clampLifecycleEnforceLimit(req.body?.limit ?? req.query.limit);
 
-    const client = createClient(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const client = createServiceDataClient();
 
     const { data, error } = await client.rpc("run_subscription_lifecycle_enforcement_v1", {
       p_limit: limit,

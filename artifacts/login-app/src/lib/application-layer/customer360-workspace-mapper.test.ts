@@ -75,7 +75,11 @@ describe("mapCustomer360AggregateToWorkspace avatar mapping", () => {
     const url =
       "https://proj.supabase.co/storage/v1/object/public/customer-avatars/co_1/customers/cust_1/avatar-1.jpg";
     const workspace = mapCustomer360AggregateToWorkspace(baseAggregate(url));
-    assert.equal(workspace.summary.photoUrl, url);
+    assert.equal(
+      workspace.summary.photoUrl,
+      "/api/storage/object/customer-avatars/co_1/customers/cust_1/avatar-1.jpg",
+    );
+    assert.equal(String(workspace.summary.photoUrl).includes("supabase.co"), false);
   });
 
   it("keeps photoUrl null when customer has no avatar", () => {

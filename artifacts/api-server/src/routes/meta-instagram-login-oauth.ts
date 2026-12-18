@@ -1,5 +1,5 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase-auth.js";
@@ -24,14 +24,7 @@ const router: IRouter = Router();
 router.use(confineToPathPrefixes("/oauth/instagram", "/meta/instagram-login"));
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new HttpError(503, "Supabase service credentials missing", "supabase_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 function mapError(error: unknown): never {

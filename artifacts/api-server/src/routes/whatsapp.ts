@@ -38,6 +38,7 @@ import { readMetaEmbeddedSignupEnvConfig } from "../services/whatsapp-embedded-s
 import {
   WhatsAppBusinessProfileError,
   createWhatsAppBusinessProfileDeps,
+  diagnoseWhatsAppBusinessProfileAccess,
   getWhatsAppBusinessProfile,
   getWhatsAppPhoneVerificationStatus,
   syncWhatsAppBusinessProfile,
@@ -833,6 +834,31 @@ router.post("/whatsapp/business-profile/status", async (req, res, next) => {
       createWhatsAppBusinessProfileDeps(client),
     );
     res.json({ status });
+  } catch (error) {
+    try {
+      mapBusinessProfileError(error);
+    } catch (mapped) {
+      next(mapped);
+    }
+  }
+});
+
+/**
+ * Tokenless Graph diagnostics (phone / WABA / templates / profile).
+ * Returns status/meta codes + Meta admin checklist only — never tokens or Graph bodies.
+ * Distinguishes #10 (asset/app permission) from #190 (bad token) without disconnecting WhatsApp.
+ */
+router.post("/whatsapp/business-profile/diagnose", async (req, res, next) => {
+  try {
+    const companyId = String(req.body?.companyId ?? "").trim();
+    if (!companyId) throw new HttpError(400, "companyId required", "bad_request");
+    await assertWhatsAppBusinessProfileAccess(req, companyId);
+    const client = getServiceClient();
+    const diagnostic = await diagnoseWhatsAppBusinessProfileAccess(
+      companyId,
+      createWhatsAppBusinessProfileDeps(client),
+    );
+    res.json({ diagnostic });
   } catch (error) {
     try {
       mapBusinessProfileError(error);

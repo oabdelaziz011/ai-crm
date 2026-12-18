@@ -35,21 +35,37 @@ export type OmnichannelAccess = {
 
 export function canViewOmnichannelConsole(access: OmnichannelAccess | null | undefined): boolean {
   if (!access) return false;
-  return access.isSuperAdmin || access.hasPermission(OMNICHANNEL_PERMISSIONS.view);
+  if (access.isSuperAdmin) return true;
+  // Agents pack view_assigned only (migration 372). View All also opens the console.
+  return (
+    access.hasPermission(OMNICHANNEL_PERMISSIONS.view)
+    || access.hasPermission(CONVERSATION_PERMISSIONS.viewAssigned)
+  );
 }
 
 /**
- * Full-tenant inbox (all owners). Super Admin / Company Admin only.
- * Desk agents (e.g. human_handoff_agent) must only see conversations they own.
+ * Full-tenant inbox (company-wide). Aligns with RLS + @workspace/ai-conversation
+ * conversation-visibility: only `ai.conversations.view` (or Super Admin).
+ * Do NOT treat users.view / handoff.manage as conversation View All — that leaked
+ * company-wide lists to non-inbox admins and blocked true View All without those codes.
  */
 export function canViewAllOmnichannelConversations(
   access: OmnichannelAccess | null | undefined,
 ): boolean {
   if (!access) return false;
   if (access.isSuperAdmin) return true;
+  return access.hasPermission(OMNICHANNEL_PERMISSIONS.view);
+}
+
+/** True when the actor may read at least some conversations (View All or View Assigned). */
+export function canReadAnyOmnichannelConversations(
+  access: OmnichannelAccess | null | undefined,
+): boolean {
+  if (!access) return false;
+  if (access.isSuperAdmin) return true;
   return (
-    access.hasPermission(OMNICHANNEL_PERMISSIONS.handoffManage)
-    || access.hasPermission(OMNICHANNEL_PERMISSIONS.usersView)
+    access.hasPermission(OMNICHANNEL_PERMISSIONS.view)
+    || access.hasPermission(CONVERSATION_PERMISSIONS.viewAssigned)
   );
 }
 

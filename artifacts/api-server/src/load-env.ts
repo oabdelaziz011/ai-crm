@@ -98,18 +98,9 @@ function applyEnvAliases(): void {
         delete process.env[key];
       }
     }
-  } else if (
-    !process.env.DATABASE_URL?.trim() &&
-    process.env.SUPABASE_DB_PASSWORD?.trim()
-  ) {
-    const projectRef =
-      extractSupabaseProjectRef(process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL) ??
-      process.env.SUPABASE_PROJECT_REF;
-    const region = process.env.SUPABASE_REGION ?? "eu-north-1";
-    if (projectRef) {
-      const password = encodeURIComponent(process.env.SUPABASE_DB_PASSWORD.trim());
-      process.env.DATABASE_URL = `postgresql://postgres.${projectRef}:${password}@aws-0-${region}.pooler.supabase.com:5432/postgres`;
-    }
+  } else if (!process.env.DATABASE_URL?.trim()) {
+    // First-party startup requires an explicit DATABASE_URL.
+    // Do not rebuild a hosted Supabase pooler URL from SUPABASE_DB_PASSWORD.
   }
 
   const nodeEnv =
@@ -162,6 +153,21 @@ if (mode === VALUEOR_ENV_LOCAL) {
 }
 
 applyEnvAliases();
+if (process.env.VALUEOR_STRIP_SUPABASE_ENV === "true") {
+  for (const key of [
+    "SUPABASE_URL",
+    "VITE_SUPABASE_URL",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_ANON_KEY",
+    "SUPABASE_PUBLISHABLE_KEY",
+    "VITE_SUPABASE_PUBLISHABLE_KEY",
+    "SUPABASE_SECRET_KEY",
+    "SUPABASE_DB_PASSWORD",
+    "SUPABASE_PROJECT_REF",
+  ]) {
+    delete process.env[key];
+  }
+}
 assertLocalEnvironmentSafety(process.env as Record<string, string | undefined>);
 assertStagingEnvironmentSafety(process.env as Record<string, string | undefined>);
 assertProductionEnvironmentSafety(process.env as Record<string, string | undefined>);

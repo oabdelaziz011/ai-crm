@@ -6,11 +6,13 @@ import {
   rememberPasswordSetupIntent,
 } from "@/lib/auth-redirect";
 import { supabase } from "@/lib/supabase";
+import { rememberFirstPartyAuthCallback } from "@/lib/contabo-client";
 
 type AuthSessionResult = {
   session: Session | null;
   event: AuthChangeEvent | null;
   error: Error | null;
+  verifiedEmail?: boolean;
 };
 
 function clearAuthParamsFromUrl(): void {
@@ -29,6 +31,37 @@ async function establishSessionFromUrl(): Promise<AuthSessionResult> {
   const code = params.get("code");
   const accessToken = hashParams.get("access_token");
   const refreshToken = hashParams.get("refresh_token");
+  const firstPartyType = params.get("type");
+  const firstPartyToken = params.get("token");
+
+  if (firstPartyType && firstPartyToken) {
+    if (firstPartyType === "verification") {
+      const response = await fetch(`${String(import.meta.env.VITE_API_SERVER_URL ?? "").replace(/\/$/, "")}/api/first-party/verify-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: firstPartyToken }),
+      });
+      if (!response.ok) {
+        return { session: null, event: null, error: new Error("invalid_verification_token") };
+      }
+      clearAuthParamsFromUrl();
+      const { data, error } = await supabase.auth.getSession();
+      return {
+        session: data.session,
+        event: "SIGNED_IN",
+        error: error ?? null,
+        verifiedEmail: true,
+      };
+    }
+    rememberFirstPartyAuthCallback(firstPartyType, firstPartyToken);
+    clearAuthParamsFromUrl();
+    const { data, error } = await supabase.auth.getSession();
+    return {
+      session: data.session,
+      event: firstPartyType === "password_reset" || firstPartyType === "invitation" ? "PASSWORD_RECOVERY" : "SIGNED_IN",
+      error: error ?? null,
+    };
+  }
 
   if (code) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
@@ -64,6 +97,7 @@ export async function completeAuthCallbackRoute(): Promise<{
   event: AuthChangeEvent | null;
   error: Error | null;
   nextPath: string;
+  verifiedEmail?: boolean;
 }> {
   const params = new URLSearchParams(window.location.search);
   const queryNext = params.get("next");

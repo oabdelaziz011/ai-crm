@@ -1,0 +1,22 @@
+[Unit]
+Description=ValueOR isolated shadow frontend
+After=valueor-shadow-gateway.service
+
+[Service]
+Type=simple
+User=valueor-shadow
+Group=valueor-shadow
+WorkingDirectory=/opt/valueor-shadow/current
+EnvironmentFile=/opt/valueor-shadow/.env
+ExecStart=/usr/bin/node /opt/valueor-shadow/current/deploy/vps/shadow/shadow-frontend.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/valueor-shadow
+SyslogIdentifier=valueor-shadow-frontend
+
+[Install]
+WantedBy=multi-user.target

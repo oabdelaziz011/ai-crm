@@ -31,7 +31,8 @@ describe("quotes send-requests routes", () => {
   it("wires local Fake Provider only through QuoteSendService ports (gated)", () => {
     assert.match(routeSource, /isLocalFakeQuoteSendProviderEnabled/);
     assert.match(routeSource, /withLocalFakeQuoteSendPorts/);
-    assert.match(routeSource, /new QuoteSendService\(ports\)/);
+    assert.match(routeSource, /new QuoteSendService\(\s*ports\s*,/);
+    assert.match(routeSource, /withLocalFakeQuoteSendPorts/);
   });
 
   it("list/reject skip full QuoteSendService construction; fake control requires quotes.send", () => {

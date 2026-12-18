@@ -38,7 +38,7 @@ function withMessengerEnv(run: () => Promise<void> | void) {
   };
   process.env.META_MESSENGER_OAUTH_ENABLED = "true";
   process.env.META_MESSENGER_OAUTH_ALLOWED_COMPANY_IDS = `${DEMO},${OTHER}`;
-  process.env.META_MESSENGER_OAUTH_APP_ID = "fb-app-id";
+  process.env.META_MESSENGER_OAUTH_APP_ID = "123456789012345";
   process.env.META_MESSENGER_OAUTH_APP_SECRET = "fb-app-secret";
   process.env.META_OAUTH_PUBLIC_API_BASE_URL = "http://127.0.0.1:3010";
   process.env.META_MESSENGER_OAUTH_STATE_SECRET = "unit-msl-state";

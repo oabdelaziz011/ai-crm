@@ -103,8 +103,16 @@ export function computeWhatsAppTemplateSetupReadiness(
         blockedReason = `Template "${spec.recommendedMetaName}" is waiting for Meta approval.`;
       } else if (metaStatus === "REJECTED") {
         blockedReason = `Template "${spec.recommendedMetaName}" was rejected by Meta.`;
-      } else if (metaStatus === "PAUSED" || metaStatus === "DISABLED") {
-        blockedReason = `Template "${spec.recommendedMetaName}" is ${metaStatus} on Meta.`;
+      } else if (
+        metaStatus === "PAUSED" ||
+        metaStatus === "DISABLED" ||
+        metaStatus === "ARCHIVED" ||
+        metaStatus === "DELETED" ||
+        metaStatus === "PENDING_DELETION" ||
+        metaStatus === "LIMIT_EXCEEDED" ||
+        metaStatus === "LOCKED"
+      ) {
+        blockedReason = `Template "${spec.recommendedMetaName}" is ${metaStatus} on Meta and cannot be sent.`;
       } else {
         blockedReason = `Template "${spec.recommendedMetaName}" is not created or synced yet. Use Provision standard templates.`;
       }

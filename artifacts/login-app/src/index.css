@@ -209,6 +209,14 @@
   }
 }
 
+@layer base {
+  /* Keep every table column under its header in Arabic, English, and German. */
+  table th,
+  table td {
+    text-align: start;
+  }
+}
+
 @layer utilities {
   /* Force form captions to follow document / ancestor direction. */
   [dir="rtl"] label,

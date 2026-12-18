@@ -112,7 +112,7 @@ function resolveStateSecret(explicit?: string): string {
   const fromEnv =
     String(process.env.META_EMBEDDED_SIGNUP_STATE_SECRET ?? "").trim() ||
     String(process.env.META_EMBEDDED_SIGNUP_APP_SECRET ?? "").trim() ||
-    String(process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+    String(process.env.FIRST_PARTY_AUTH_SECRET ?? "").trim();
   const secret = (explicit ?? fromEnv).trim();
   if (!secret) {
     throw new WhatsAppEmbeddedSignupError(

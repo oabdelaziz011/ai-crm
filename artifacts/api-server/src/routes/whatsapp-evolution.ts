@@ -1,5 +1,5 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
 import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase-auth.js";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
@@ -16,6 +16,14 @@ import {
   activateWhatsAppProvider,
   getCompanyWhatsAppProviderSnapshot,
 } from "../services/whatsapp-provider-manager/whatsapp-provider-manager.js";
+import {
+  getEvolutionBusinessProfile,
+  updateEvolutionBusinessProfile,
+} from "../services/evolution-whatsapp/evolution-business-profile.js";
+import {
+  saveWhatsAppProfileSnapshot,
+  writeWhatsAppProfileAudit,
+} from "../services/whatsapp-profile-snapshot.js";
 
 const router: IRouter = Router();
 
@@ -31,14 +39,7 @@ async function requireEvolutionManage(req: Parameters<typeof requireRequestCompa
 }
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new HttpError(503, "Supabase service credentials missing", "supabase_unavailable");
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 router.get("/whatsapp/evolution/status", async (req, res, next) => {
@@ -94,6 +95,11 @@ router.post("/whatsapp/evolution/connect", async (req, res, next) => {
     }
     const client = getServiceClient();
     const result = await connectEvolutionWhatsApp({ client, companyId });
+    void import("../services/whatsapp-templates/whatsapp-onboarding-templates.js")
+      .then(({ provisionCompanyTemplatesAfterConnect }) =>
+        provisionCompanyTemplatesAfterConnect(client, companyId, "evolution"),
+      )
+      .catch(() => undefined);
     res.json(result);
   } catch (error) {
     next(error);
@@ -167,6 +173,68 @@ router.post("/whatsapp/evolution/deactivate", async (req, res, next) => {
       snapshot,
     });
   } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/whatsapp/evolution/business-profile/get", async (req, res, next) => {
+  try {
+    const companyId = String(req.body?.companyId ?? "").trim();
+    if (!companyId) throw new HttpError(400, "companyId required", "bad_request");
+    await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    await requireEvolutionManage(req, companyId);
+    const client = getServiceClient();
+    const profile = await getEvolutionBusinessProfile({ client, companyId });
+    await saveWhatsAppProfileSnapshot(client, {
+      companyId,
+      provider: "evolution_api",
+      profile: profile as unknown as Record<string, unknown>,
+      providerConfirmed: profile.providerConfirmed,
+      lastError: profile.lastError,
+    });
+    res.json({ profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/whatsapp/evolution/business-profile/update", async (req, res, next) => {
+  try {
+    const companyId = String(req.body?.companyId ?? "").trim();
+    if (!companyId) throw new HttpError(400, "companyId required", "bad_request");
+    await assertRouteCommercialFeature(companyId, "whatsapp_channel");
+    await requireEvolutionManage(req, companyId);
+    const client = getServiceClient();
+    const profile = await updateEvolutionBusinessProfile({
+      client,
+      companyId,
+      displayName: req.body?.displayName,
+      about: req.body?.about,
+      pictureBase64: req.body?.pictureBase64,
+    });
+    await saveWhatsAppProfileSnapshot(client, {
+      companyId,
+      provider: "evolution_api",
+      profile: profile as unknown as Record<string, unknown>,
+      providerConfirmed: profile.providerConfirmed,
+      lastError: profile.lastError,
+    });
+    await writeWhatsAppProfileAudit(client, {
+      companyId,
+      provider: "evolution_api",
+      action: "update",
+      ok: profile.providerConfirmed,
+    });
+    if (!profile.providerConfirmed) {
+      throw new HttpError(502, "Evolution did not confirm the profile update.", "EVOLUTION_PROFILE_UNCONFIRMED");
+    }
+    res.json({ profile });
+  } catch (error) {
+    const err = error as Error & { statusCode?: number; code?: string };
+    if (err.statusCode) {
+      next(new HttpError(err.statusCode, err.message, err.code ?? "bad_request"));
+      return;
+    }
     next(error);
   }
 });

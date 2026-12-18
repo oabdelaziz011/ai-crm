@@ -45,8 +45,8 @@ export function ProfileChangePasswordDialog({
   const schema = z
     .object({
       currentPassword: z.string().min(1, t("profiles.changePassword.currentRequired")),
-      newPassword: z.string().min(6, t("auth.validation.passwordMin")),
-      confirmPassword: z.string().min(6, t("auth.validation.passwordMin")),
+      newPassword: z.string().min(8, t("auth.validation.passwordMinNew")),
+      confirmPassword: z.string().min(8, t("auth.validation.passwordMinNew")),
     })
     .refine((values) => values.newPassword === values.confirmPassword, {
       message: t("auth.resetPassword.passwordMismatch"),

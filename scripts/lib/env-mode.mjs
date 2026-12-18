@@ -56,6 +56,14 @@ export const LOCAL_OPTIONAL_MERGE_KEYS = [
   "EMBEDDING_E2E_LIVE",
   "SESSION_SECRET",
   "INTERNAL_API_KEY",
+  // Contabo first-party local secret (also written into .env.localstack by ensure-localstack-env).
+  "FIRST_PARTY_AUTH_SECRET",
+  "VALUEOR_FILE_STORAGE_ROOT",
+  "VALUEOR_AUTH_HOST_ROOT",
+  "VALUEOR_TOPOLOGY",
+  "APPOINTMENT_REMINDER_ALLOW_SEND",
+  "APPOINTMENT_REMINDER_WORKER_ENABLED",
+  "VALUEOR_EMAIL_SEND_ENABLED",
   // Local sales follow-up worker (also written into .env.localstack by ensure-localstack-env).
   "SALES_FOLLOW_UP_WORKER_ENABLED",
   "SALES_FOLLOW_UP_WORKER_ALLOW_SEND",

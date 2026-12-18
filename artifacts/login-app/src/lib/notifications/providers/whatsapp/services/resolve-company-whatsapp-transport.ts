@@ -69,26 +69,37 @@ export async function resolveCompanyWhatsAppTransport(
     );
   }
 
-  const { data, error } = await client.rpc("get_company_whatsapp_active_provider", {
-    p_company_id: companyId,
-  });
+  const { data, error } = await client
+    .from("company_whatsapp_connections")
+    .select("provider_type, enabled, is_default, connection_status")
+    .eq("company_id", companyId)
+    .eq("is_default", true)
+    .maybeSingle();
   if (error) {
     throw new CompanyWhatsAppProviderResolutionError(
-      `Unable to resolve active WhatsApp provider for company (${error.message}). Outbound was not dispatched; retry after provider resolution recovers.`,
+      `Unable to resolve the default WhatsApp connection for this company (${error.message}). Outbound was not dispatched; retry after connection resolution recovers.`,
       "WHATSAPP_ACTIVE_PROVIDER_RESOLUTION_FAILED",
     );
   }
 
+  const connection = data as {
+    provider_type?: string;
+    enabled?: boolean;
+    is_default?: boolean;
+    connection_status?: string;
+  } | null;
   const active: ActiveWhatsAppProvider =
-    data === "evolution_api"
-      ? "evolution_api"
-      : data === "meta_cloud"
-        ? "meta_cloud"
-        : "none";
+    connection?.enabled === true && connection.connection_status === "connected"
+      ? connection.provider_type === "evolution"
+        ? "evolution_api"
+        : connection.provider_type === "meta_cloud"
+          ? "meta_cloud"
+          : "none"
+      : "none";
 
   if (active === "none") {
     throw new CompanyWhatsAppProviderResolutionError(
-      "No active WhatsApp provider is selected for this company. Activate Evolution or Meta before sending. Message was not dispatched.",
+      "No connected default WhatsApp connection is configured for this company. Message was not dispatched.",
       "WHATSAPP_ACTIVE_PROVIDER_RESOLUTION_FAILED",
     );
   }

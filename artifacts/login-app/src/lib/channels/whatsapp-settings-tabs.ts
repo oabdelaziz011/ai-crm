@@ -1,8 +1,8 @@
 /**
- * WhatsApp Settings internal tabs — Meta Cloud vs Evolution API.
+ * WhatsApp Settings internal tabs — overview, business profile, Meta Cloud, Evolution.
  */
 
-export const WHATSAPP_SETTINGS_TAB_IDS = ["meta", "evolution"] as const;
+export const WHATSAPP_SETTINGS_TAB_IDS = ["overview", "profile", "meta", "evolution"] as const;
 
 export type WhatsAppSettingsTabId = (typeof WHATSAPP_SETTINGS_TAB_IDS)[number];
 
@@ -13,9 +13,9 @@ export function isWhatsAppSettingsTab(tab: string): tab is WhatsAppSettingsTabId
 }
 
 export function parseWhatsAppSettingsTab(raw: string | null | undefined): WhatsAppSettingsTabId {
-  if (!raw) return "meta";
+  if (!raw) return "overview";
   if (isWhatsAppSettingsTab(raw)) return raw;
-  return "meta";
+  return "overview";
 }
 
 export function resolveWhatsAppSettingsTab(input: {
@@ -29,7 +29,9 @@ export function resolveWhatsAppSettingsTab(input: {
   const hash = (input.hash ?? "").replace(/^#/, "");
   if (hash === "evolution") return "evolution";
   if (hash === "meta") return "meta";
-  return "meta";
+  if (hash === "profile") return "profile";
+  if (hash === "overview") return "overview";
+  return "overview";
 }
 
 /** Nest-safe href for WhatsApp Settings local tabs (wouter `~` absolute). */

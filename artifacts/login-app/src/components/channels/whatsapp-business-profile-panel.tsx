@@ -398,7 +398,7 @@ export function WhatsAppBusinessProfilePanel({
               WA
             </div>
             <div className="min-w-0 flex-1 space-y-1 text-sm">
-              <p className="font-semibold text-foreground">WhatsApp Business</p>
+              <p className="font-semibold text-foreground">{t("notifications.whatsapp.settings.businessProfile.previewFallbackName")}</p>
               <p className="text-xs text-muted-foreground">—</p>
             </div>
           </div>
@@ -581,6 +581,22 @@ export function WhatsAppBusinessProfilePanel({
           data-testid="wa-bp-access-denied"
         >
           {t("notifications.whatsapp.settings.businessProfile.errors.accessDeniedBanner")}
+          <ol className="mt-2 list-decimal space-y-1 ps-5">
+            <li>{t("notifications.whatsapp.settings.businessProfile.errors.accessDeniedStep1")}</li>
+            <li>{t("notifications.whatsapp.settings.businessProfile.errors.accessDeniedStep2")}</li>
+            <li>{t("notifications.whatsapp.settings.businessProfile.errors.accessDeniedStep3")}</li>
+          </ol>
+          {profile?.graphError ? (
+            <p className="mt-2" dir="ltr" data-testid="wa-bp-graph-error">
+              Meta Graph #{profile.graphError.code ?? "10"}: {profile.graphError.message}
+            </p>
+          ) : null}
+          <p className="mt-2">{t("notifications.whatsapp.settings.businessProfile.errors.providerFieldsUnavailable")}</p>
+          {profile?.localSnapshot ? (
+            <p className="mt-2" data-testid="wa-bp-local-snapshot">
+              {t("notifications.whatsapp.settings.businessProfile.errors.localSnapshotNote")}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -620,7 +636,7 @@ export function WhatsAppBusinessProfilePanel({
                 <p className="truncate font-semibold text-foreground">
                   {profile.verifiedName?.trim() ||
                     profile.displayPhoneNumber?.trim() ||
-                    "WhatsApp Business"}
+                    t("notifications.whatsapp.settings.businessProfile.previewFallbackName")}
                 </p>
                 <p className="line-clamp-2 text-xs text-muted-foreground">
                   {draft.about.trim() || "—"}

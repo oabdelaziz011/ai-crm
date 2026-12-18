@@ -598,12 +598,12 @@ export async function completeMetaMessengerLogin(input: {
     );
   }
 
-  // Completing a valid OAuth pending session is explicit reconnect intent.
-  // startMetaMessengerLogin already required confirmReplace when credentials existed.
+  // A pending Facebook token proves the callback completed. It does not authorize
+  // replacing an existing connection. Confirmation must already be on the OAuth
+  // state or supplied by the complete request.
   const confirmReplace =
     Boolean(input.confirmReplaceExisting) ||
-    Boolean(statePayload.confirmReplaceExisting) ||
-    Boolean(pending.longLivedUserToken);
+    Boolean(statePayload.confirmReplaceExisting);
   try {
     assertCanReplaceExistingMetaConnection({
       existing,

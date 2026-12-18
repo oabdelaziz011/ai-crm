@@ -20,6 +20,8 @@ import {
   WHATSAPP_TEMPLATE_SETUP_PENDING,
   isMissingCompanyWhatsAppTemplatesRelation,
 } from "@/lib/notifications/providers/whatsapp/services/whatsapp-template-setup-error";
+import { describeWhatsAppTemplateLifecycle, isWhatsAppTemplateStatusEventOnly } from "@/lib/notifications/providers/whatsapp/services/whatsapp-template-lifecycle";
+import { recordCompanyWhatsAppTemplateStatusChange } from "@/lib/notifications/providers/whatsapp/services/whatsapp-template-status-history";
 
 export type CompanyWhatsAppTemplateRecord = {
   id: string;
@@ -142,10 +144,9 @@ export async function resolveCompanyWhatsAppTemplateForPurpose(
   const rows = ((data ?? []) as TemplateRow[]).map(mapRow);
   if (rows.length === 0) return null;
   if (input.languageCode) {
-    const match = rows.find((r) =>
+    return rows.find((r) =>
       whatsappTemplateLanguagesMatch(r.languageCode, input.languageCode!),
-    );
-    if (match) return match;
+    ) ?? null;
   }
   const approved = rows.find((r) => isMetaApprovedTemplateStatus(r.metaStatus));
   return approved ?? rows[0] ?? null;
@@ -225,13 +226,22 @@ export async function upsertCompanyWhatsAppTemplate(
   const companyId = input.companyId.trim();
   if (!companyId) throw new Error("companyId required");
   const syncedAt = input.lastSyncedAt ?? new Date().toISOString();
+  const nextStatus = mapMetaWhatsAppTemplateStatus(input.metaStatus);
+  const existing = (await listCompanyWhatsAppTemplates(client, companyId)).find(
+    (row) =>
+      String(row.purposeKey) === String(input.purposeKey) &&
+      normalizeWhatsAppTemplateLanguage(row.languageCode) === normalizeWhatsAppTemplateLanguage(input.languageCode),
+  );
   const payload = {
     company_id: companyId,
     purpose_key: input.purposeKey,
     language_code: normalizeWhatsAppTemplateLanguage(input.languageCode),
     meta_template_name: input.metaTemplateName,
     meta_template_id: input.metaTemplateId ?? null,
-    meta_status: mapMetaWhatsAppTemplateStatus(input.metaStatus),
+    meta_status: nextStatus,
+    previous_meta_status: existing && existing.metaStatus !== nextStatus ? existing.metaStatus : existing?.metaStatus ?? null,
+    status_changed_at: !existing || existing.metaStatus !== nextStatus ? syncedAt : undefined,
+    status_reason: describeWhatsAppTemplateLifecycle(nextStatus, String(input.purposeKey)).reason,
     category: input.category ?? null,
     recipient: input.recipient ?? null,
     last_synced_at: syncedAt,
@@ -242,9 +252,31 @@ export async function upsertCompanyWhatsAppTemplate(
   const { error } = await client.from("company_whatsapp_templates").upsert(payload, {
     onConflict: "company_id,purpose_key,language_code",
   });
-  if (error) {
+  if (error && /previous_meta_status|status_changed_at|status_reason|schema cache/i.test(error.message)) {
+    const { previous_meta_status: _previous, status_changed_at: _changed, status_reason: _reason, ...legacy } = payload;
+    const retry = await client.from("company_whatsapp_templates").upsert(legacy, {
+      onConflict: "company_id,purpose_key,language_code",
+    });
+    if (retry.error) {
+      throwIfMissingTable(retry.error);
+      throw new Error(retry.error.message);
+    }
+  } else if (error) {
     throwIfMissingTable(error);
     throw new Error(error.message);
+  }
+  if (!existing || existing.metaStatus !== nextStatus) {
+    await recordCompanyWhatsAppTemplateStatusChange(client, {
+      companyId,
+      purposeKey: String(input.purposeKey),
+      languageCode: normalizeWhatsAppTemplateLanguage(input.languageCode),
+      metaTemplateName: input.metaTemplateName,
+      metaTemplateId: input.metaTemplateId ?? null,
+      fromStatus: existing?.metaStatus ?? null,
+      toStatus: nextStatus,
+      reason: input.lastError ?? describeWhatsAppTemplateLifecycle(nextStatus, String(input.purposeKey)).reason,
+      source: "sync",
+    });
   }
 }
 
@@ -380,11 +412,16 @@ export async function applyMetaTemplateStatusUpdateForCompany(
 ): Promise<{ updated: number }> {
   const companyId = input.companyId.trim();
   if (!companyId) return { updated: 0 };
+  if (isWhatsAppTemplateStatusEventOnly(input.eventOrStatus)) {
+    return { updated: 0 };
+  }
   const status = mapMetaWhatsAppTemplateStatus(input.eventOrStatus);
   const syncedAt = new Date().toISOString();
 
   const patch = {
     meta_status: status,
+    status_reason: describeWhatsAppTemplateLifecycle(status, input.metaTemplateName ?? "whatsapp_template").reason,
+    status_changed_at: syncedAt,
     last_synced_at: syncedAt,
     last_error: null,
     last_error_code: null,
@@ -399,6 +436,26 @@ export async function applyMetaTemplateStatusUpdateForCompany(
       .eq("company_id", companyId)
       .eq("meta_template_id", String(input.metaTemplateId))
       .select("id");
+    if (error && /status_reason|status_changed_at|schema cache/i.test(error.message)) {
+      const retry = await client
+        .from("company_whatsapp_templates")
+        .update({
+          meta_status: status,
+          last_synced_at: syncedAt,
+          last_error: null,
+          last_error_code: null,
+          updated_at: syncedAt,
+          ...(input.metaTemplateId ? { meta_template_id: String(input.metaTemplateId) } : {}),
+        })
+        .eq("company_id", companyId)
+        .eq("meta_template_id", String(input.metaTemplateId))
+        .select("id");
+      if (retry.error) {
+        throwIfMissingTable(retry.error);
+        throw new Error(retry.error.message);
+      }
+      return { updated: (retry.data ?? []).length };
+    }
     if (error) {
       throwIfMissingTable(error);
       throw new Error(error.message);

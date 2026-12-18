@@ -10,7 +10,7 @@ describe("buildCustomerOrderStatusMessage", () => {
       customerName: "Omar",
       language: "en",
     });
-    assert.match(pending, /Order update/);
+    assert.match(pending, /Order status update/);
     assert.match(pending, /Order: SO-1/);
     assert.match(pending, /Pending approval/);
 
@@ -46,7 +46,7 @@ describe("buildCustomerOrderStatusMessage", () => {
       customerName: "أحمد",
       language: "ar",
     });
-    assert.match(msg, /تحديث الطلب/);
+    assert.match(msg, /تحديث حالة الطلب/);
     assert.match(msg, /تم الاستلام وجاري التجهيز/);
   });
 });

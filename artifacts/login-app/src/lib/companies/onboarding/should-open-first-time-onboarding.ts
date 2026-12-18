@@ -4,6 +4,10 @@
  *
  * Wait until auth + identity (profile/company) are settled so a normal login
  * does not flash the onboarding wizard while company_id is still loading.
+ *
+ * Prefer any settled membership signal: profile.company_id, loaded company
+ * record, or first-party session/JWT companyId. Established tenants must never
+ * be trapped behind a blank company-setup wizard because profile RPC lagged.
  */
 export function shouldOpenFirstTimeCompanyOnboarding(input: {
   isAuthLoading: boolean;
@@ -17,5 +21,6 @@ export function shouldOpenFirstTimeCompanyOnboarding(input: {
   if (input.isIdentityPending) return false;
   if (!input.isAuthenticated) return false;
   if (input.isSuperAdmin) return false;
-  return !input.companyId;
+  const companyId = typeof input.companyId === "string" ? input.companyId.trim() : "";
+  return !companyId;
 }

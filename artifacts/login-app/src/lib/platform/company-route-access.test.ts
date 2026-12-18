@@ -12,4 +12,14 @@ describe("platform company route", () => {
     assert.equal(isDashboardRoutePermitted(route, true, () => false), true);
     assert.equal(isDashboardRoutePermitted(route, false, () => true), false);
   });
+
+  it("opens Unified Inbox for view_assigned without view", () => {
+    const route = getDashboardRouteById("omnichannel");
+    const has = (code: string) => code === "ai.conversations.view_assigned";
+    assert.equal(isDashboardRoutePermitted(route, false, has, () => true, () => true), true);
+    assert.equal(
+      isDashboardRoutePermitted(route, false, () => false, () => true, () => true),
+      false,
+    );
+  });
 });

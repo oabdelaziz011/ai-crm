@@ -20,6 +20,7 @@ describe("company order settings", () => {
     assert.equal(form.aiOrderCollectionEnabled, false);
     assert.equal(form.requireHumanApproval, true);
     assert.equal(form.notifyOnPendingApproval, true);
+    assert.equal(form.statusNotifyAudience, "customer_and_delivery");
     assert.deepEqual(form.paymentMethods, ["cash_on_delivery"]);
     assert.equal(form.requiredFields.customerName, true);
     assert.equal(form.requiredFields.deliveryNotes, false);

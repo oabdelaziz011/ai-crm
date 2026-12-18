@@ -1,10 +1,11 @@
+import { createServiceDataClient } from "../platform/service-data-client.js";
 /**
  * Phase 7.8 — in-process subscription lifecycle worker for api-server.
  * Calls run_subscription_lifecycle_enforcement_v1 via service-role Supabase client.
  * Disabled unless BILLING_LIFECYCLE_WORKER_ENABLED=true.
  * Does NOT fabricate payments or renewals.
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { isBillingLifecycleWorkerEnabled } from "../billing/lifecycle-http.js";
 import { logger } from "../lib/logger.js";
 
@@ -13,16 +14,7 @@ export type SubscriptionLifecycleWorkerHandle = {
 };
 
 function createServiceClient(): SupabaseClient | null {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
-  if (!url?.trim() || !key?.trim()) {
-    logger.warn("Billing lifecycle worker: missing SUPABASE_URL or service role key");
-    return null;
-  }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 export { isBillingLifecycleWorkerEnabled };

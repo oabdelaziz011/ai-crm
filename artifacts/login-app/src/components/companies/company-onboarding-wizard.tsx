@@ -21,6 +21,7 @@ import {
   companyLoginOrigin,
   navigateToCompanyWorkspace,
 } from "@/lib/platform/platform-admin-context";
+import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { CompanyWorkspaceReady } from "@/components/companies/company-workspace-ready";
 import { fetchAssignableRolesForCompany } from "@/lib/users/fetch-assignable-roles";
 import { PROFILE_TIMEZONE_OPTIONS } from "@/lib/profile-timezones";
@@ -280,8 +281,8 @@ export function CompanyOnboardingWizard({
         await refreshAuthContext();
         await onCompleted?.(result.company);
         const subdomain = result.company?.subdomain?.trim() ?? "";
-        if (subdomain) {
-          const loginUrl = companyLoginOrigin(subdomain);
+        const loginUrl = registrationSuccessLoginUrl(result.company?.subdomain);
+        if (subdomain && loginUrl) {
           toast({
             title: t("auth.register.successTitle"),
             description: t("auth.register.successOnboardingWithHost", {

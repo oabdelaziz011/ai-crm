@@ -23,6 +23,7 @@ import {
   resolveCompanyWhatsAppTemplateByMetaName,
   resolveCompanyWhatsAppTemplateForPurpose,
 } from "@/lib/notifications/providers/whatsapp/services/whatsapp-company-templates";
+import { bookingTemplateParametersResolved } from "@/lib/notifications/providers/whatsapp/templates/whatsapp-template-registry";
 import {
   loadWhatsAppLastInboundAtForRecipient,
   resolveTrustedWhatsAppSessionWindowOpen,
@@ -218,6 +219,7 @@ export class WhatsAppProvider {
     options?: {
       approvedTemplates?: MetaApprovedTemplateRecord[] | null;
       freeformText?: string;
+      languageCode?: string;
     },
   ): Promise<WhatsAppDeliveryResult> {
     await this.assertCommercialAccess(companyId);
@@ -273,7 +275,7 @@ export class WhatsAppProvider {
     const companyTemplate = await resolveCompanyWhatsAppTemplateForPurpose(this.client, {
       companyId,
       purpose,
-      languageCode: settings!.defaultLanguage,
+      languageCode: options?.languageCode ?? settings!.defaultLanguage,
     });
 
     const plan = planPurposeTemplate({
@@ -547,6 +549,16 @@ export class WhatsAppProvider {
 
       const languageCode = params.language ?? params.locale ?? settings.defaultLanguage;
       const rendered = this.renderer.renderEvent(event, params, languageCode);
+      if (
+        (event === "appointment_created" || event === "appointment_updated" || event === "appointment_cancelled") &&
+        !bookingTemplateParametersResolved(rendered.bodyParameters)
+      ) {
+        throw new WhatsAppTemplateConfigurationError(
+          "template_params_invalid",
+          `Refusing to send ${event} because a WhatsApp template variable is empty or unresolved.`,
+          { purpose: event, metaName: rendered.templateId ?? undefined, language: rendered.languageCode ?? undefined },
+        );
+      }
 
       let companyTemplate: {
         purposeKey: string;

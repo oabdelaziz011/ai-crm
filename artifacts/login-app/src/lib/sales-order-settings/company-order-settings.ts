@@ -22,6 +22,21 @@ export type OrderRequiredFields = {
 export const DELIVERY_ASSIGNMENT_MODES = ["manual", "ai"] as const;
 export type DeliveryAssignmentMode = (typeof DELIVERY_ASSIGNMENT_MODES)[number];
 
+export const STATUS_NOTIFY_AUDIENCES = ["customer_and_delivery", "customer", "delivery"] as const;
+export type StatusNotifyAudience = (typeof STATUS_NOTIFY_AUDIENCES)[number];
+
+export function normalizeStatusNotifyAudience(raw: unknown): StatusNotifyAudience {
+  return raw === "customer" || raw === "delivery" ? raw : "customer_and_delivery";
+}
+
+export function statusNotifyAllowsCustomer(audience: StatusNotifyAudience): boolean {
+  return audience !== "delivery";
+}
+
+export function statusNotifyAllowsDelivery(audience: StatusNotifyAudience): boolean {
+  return audience !== "customer";
+}
+
 export type CompanyOrderSettingsFormValues = {
   aiOrderCollectionEnabled: boolean;
   paymentMethods: OrderPaymentMethod[];
@@ -29,6 +44,8 @@ export type CompanyOrderSettingsFormValues = {
   requireHumanApproval: boolean;
   defaultReviewerProfileId: string | null;
   notifyOnPendingApproval: boolean;
+  /** Who receives order-status WhatsApp updates. */
+  statusNotifyAudience: StatusNotifyAudience;
   /** manual = human assigns on sales order details; ai = auto-assign after confirm. */
   deliveryAssignmentMode: DeliveryAssignmentMode;
 };
@@ -51,6 +68,7 @@ export const DEFAULT_COMPANY_ORDER_SETTINGS: CompanyOrderSettingsFormValues = {
   requireHumanApproval: true,
   defaultReviewerProfileId: null,
   notifyOnPendingApproval: true,
+  statusNotifyAudience: "customer_and_delivery",
   deliveryAssignmentMode: "manual",
 };
 
@@ -100,6 +118,7 @@ export function normalizeCompanyOrderSettings(
     require_human_approval: boolean | null;
     default_reviewer_profile_id: string | null;
     notify_on_pending_approval: boolean | null;
+    status_notify_audience: string | null;
     delivery_assignment_mode: string | null;
   }> | null,
 ): CompanyOrderSettingsFormValues {
@@ -114,6 +133,7 @@ export function normalizeCompanyOrderSettings(
         ? row.default_reviewer_profile_id.trim()
         : null,
     notifyOnPendingApproval: row.notify_on_pending_approval !== false,
+    statusNotifyAudience: normalizeStatusNotifyAudience(row.status_notify_audience),
     deliveryAssignmentMode: normalizeDeliveryAssignmentMode(row.delivery_assignment_mode),
   };
 }
@@ -141,6 +161,7 @@ export function companyOrderSettingsToRow(companyId: string, values: CompanyOrde
     require_human_approval: values.requireHumanApproval !== false,
     default_reviewer_profile_id: values.defaultReviewerProfileId?.trim() || null,
     notify_on_pending_approval: values.notifyOnPendingApproval !== false,
+    status_notify_audience: normalizeStatusNotifyAudience(values.statusNotifyAudience),
     delivery_assignment_mode: values.deliveryAssignmentMode === "ai" ? "ai" : "manual",
     updated_at: new Date().toISOString(),
   };

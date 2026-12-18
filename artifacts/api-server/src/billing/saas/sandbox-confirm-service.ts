@@ -1,18 +1,12 @@
+import { createServiceDataClient } from "../../platform/service-data-client.js";
 import { createHmac } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { loadPlatformEnv } from "../../config/env.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { loadSaasProviderEnv } from "./provider-credentials.js";
 import { processSaasPaymentWebhook } from "./webhook-service.js";
 
 function serviceClient(): SupabaseClient {
-  const env = loadPlatformEnv();
-  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
-    throw new HttpError(503, "Supabase service credentials unavailable.", "supabase_unavailable");
-  }
-  return createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createServiceDataClient();
 }
 
 /**

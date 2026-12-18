@@ -1,0 +1,7 @@
+{
+  "commit": "c2245db2541b258f5931add0f75fb71275169455",
+  "release_id": "c2245db2541b258f5931add0f75fb71275169455",
+  "base_release": "3e08f82dfd017481-fp-wa-remind-enable1",
+  "overlay": "scoped",
+  "stamped_at": "20261218T022850Z"
+}

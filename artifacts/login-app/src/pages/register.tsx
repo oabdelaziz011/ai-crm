@@ -10,10 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/auth-context";
 import { useAuthErrorMessage } from "@/hooks/use-auth-error-message";
 import { useOnboardOwnCompany } from "@/hooks/companies/use-company-onboarding";
-import {
-  companyLoginOrigin,
-  navigateToCompanyWorkspace,
-} from "@/lib/platform/platform-admin-context";
+import { navigateToCompanyWorkspace } from "@/lib/platform/platform-admin-context";
+import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { CompanyWorkspaceReady } from "@/components/companies/company-workspace-ready";
 import { usePlans } from "@/hooks/use-plans";
 import { useToast } from "@/hooks/use-toast";
@@ -150,7 +148,7 @@ function scrollToFirstError(fieldKey: string | undefined) {
   });
 }
 
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 8;
 
 function validateAccountStep(account: AccountDraft): AccountFieldErrors {
   const errors: AccountFieldErrors = {
@@ -188,10 +186,10 @@ function accountErrorMessage(
     if (code === "weakPassword") return translate("auth.errors.weakPassword");
     if (code === "required") {
       return translate("companyOnboarding.validation.required", {
-        defaultValue: translate("auth.validation.passwordMin"),
+        defaultValue: translate("auth.validation.passwordMinNew"),
       });
     }
-    return translate("auth.validation.passwordMin");
+    return translate("auth.validation.passwordMinNew");
   }
   if (field === "email") {
     if (code === "emailAlreadyExists") return translate("auth.errors.emailAlreadyExists");
@@ -496,7 +494,7 @@ export default function Register() {
               "Confirm your email, then sign in — we will finish creating your company automatically.",
           }),
         });
-        setLocation("/login");
+        setLocation(`/verify-email?email=${encodeURIComponent(accountRef.current.email.trim())}`);
         return;
       }
 
@@ -545,7 +543,7 @@ export default function Register() {
         clearAwaitingCompanyMembership();
         markCompanyOnboardingCompleted();
         const subdomain = onboardResult.company?.subdomain?.trim() ?? "";
-        const loginOrigin = subdomain ? companyLoginOrigin(subdomain) : "";
+        const loginOrigin = registrationSuccessLoginUrl(onboardResult.company?.subdomain) ?? "";
         toast({
           title: t("auth.register.successTitle"),
           description: loginOrigin
@@ -886,7 +884,7 @@ export default function Register() {
               <PasswordStrengthMeter password={account.password} />
               {!accountErrors.password && !account.password ? (
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {t("auth.validation.passwordMin")}
+                  {t("auth.validation.passwordMinNew")}
                 </p>
               ) : null}
               <FieldError

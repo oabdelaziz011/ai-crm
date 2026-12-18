@@ -10,6 +10,7 @@ import {
 const LABELS: Record<string, string> = {
   "documentTitle.login": "Login",
   "documentTitle.register": "Register",
+  "documentTitle.verifyEmail": "Confirm Email",
   "documentTitle.forgotPassword": "Forgot Password",
   "documentTitle.resetPassword": "Reset Password",
   "documentTitle.authCallback": "Signing In",
@@ -61,6 +62,7 @@ describe("resolveDocumentTitle", () => {
   it("resolves auth routes", () => {
     assert.equal(resolveDocumentTitle("/login", t), "Login | ValueOR");
     assert.equal(resolveDocumentTitle("/register", t), "Register | ValueOR");
+    assert.equal(resolveDocumentTitle("/verify-email", t), "Confirm Email | ValueOR");
     assert.equal(resolveDocumentTitle("/forgot-password", t), "Forgot Password | ValueOR");
     assert.equal(resolveDocumentTitle("/reset-password", t), "Reset Password | ValueOR");
   });

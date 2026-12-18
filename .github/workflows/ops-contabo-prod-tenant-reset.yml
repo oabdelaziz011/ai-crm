@@ -21,10 +21,10 @@ on:
         type: string
         default: ""
       keep_email_substrings:
-        description: Comma-separated email substrings to KEEP (default oabdelaziz011)
+        description: Comma-separated email substrings to KEEP
         required: false
         type: string
-        default: "oabdelaziz011"
+        default: "oabdelaziz011,demo-beta-admin"
       confirm:
         description: inventory → readonly-tenant-inventory | wipe → wipe-prod-tenants-keep-omar-meta
         required: true
@@ -308,21 +308,26 @@ jobs:
           print(f"keep_company_ids={keep_ids}")
           print(f"keep_email_substrings={email_parts}")
 
-          # Users to keep: in keep companies OR email match OR (super admin with keep email)
+          # Users to keep: email substring match only (do NOT keep every member of kept companies).
+          # Default substrings cover Omar + Meta App Review demo admin.
           keep_user_ids = set()
           for p in profiles:
               email = (p["email"] or "").lower()
-              cid = (p["company_id"] or "").lower() if p["company_id"] else ""
-              if cid in keep_ids:
-                  keep_user_ids.add(p["id"].lower())
-                  continue
               if email and any(s in email for s in email_parts):
                   keep_user_ids.add(p["id"].lower())
-                  continue
+          # Also keep auth users with matching email even if profile row is thin
+          cur.execute("SELECT id::text AS id, email FROM auth.users")
+          for r in cur.fetchall():
+              email = (r["email"] or "").lower()
+              if email and any(s in email for s in email_parts):
+                  keep_user_ids.add(r["id"].lower())
           print(f"keep_user_count={len(keep_user_ids)}")
           for uid in sorted(keep_user_ids):
-              p = next(x for x in profiles if x["id"].lower() == uid)
-              print(f"keep_user id={uid} email={p['email']!r} company={p['company_name']!r}")
+              p = next((x for x in profiles if x["id"].lower() == uid), None)
+              if p:
+                  print(f"keep_user id={uid} email={p['email']!r} company={p['company_name']!r}")
+              else:
+                  print(f"keep_user id={uid} email=(auth-only)")
 
           delete_company_ids = [r["id"] for r in companies if r["id"].lower() not in keep_ids]
           print(f"delete_company_count={len(delete_company_ids)}")

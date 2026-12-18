@@ -3,6 +3,8 @@
  * Does not read secret values back to the caller; problems name the key only.
  */
 
+import { isSelfhostSupabaseUrl } from "./env-mode.mjs";
+
 export const DEV_SECRET_PLACEHOLDERS = new Set([
   "dev-secret",
   "dev-secret-change-me",
@@ -52,15 +54,20 @@ export function productionRuntimeProblems(env, options = {}) {
     problems.push("INTERNAL_API_KEY must be a non-placeholder production secret.");
   }
   if (env.WEBHOOK_BASE_URL?.replace(/\/+$/, "") !== PRODUCTION_WEBHOOK_ORIGIN) {
-    problems.push("WEBHOOK_BASE_URL must be https://webhook.valueor.org.");
+    // Contabo first-party may omit WEBHOOK_BASE_URL when nginx terminates webhooks.
+    if (!(selfhost && !present(env.WEBHOOK_BASE_URL))) {
+      problems.push("WEBHOOK_BASE_URL must be https://webhook.valueor.org.");
+    }
   }
   if (!present(env.VITE_API_SERVER_URL) || isLoopbackUrl(env.VITE_API_SERVER_URL)) {
-    problems.push("VITE_API_SERVER_URL must be the supervised production API origin, not loopback.");
+    if (!(selfhost && !present(env.VITE_API_SERVER_URL))) {
+      problems.push("VITE_API_SERVER_URL must be the supervised production API origin, not loopback.");
+    }
   }
   const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL || "";
   if (selfhost) {
-    if (!/^https:\/\//i.test(supabaseUrl) || /\.supabase\.co\b/i.test(supabaseUrl)) {
-      problems.push("SUPABASE_URL must be the Contabo self-hosted https URL (not *.supabase.co).");
+    if (supabaseUrl && !isSelfhostSupabaseUrl(supabaseUrl)) {
+      problems.push("SUPABASE_URL must be Contabo self-host (https://supabase.valueor.org or http://127.0.0.1:8000).");
     }
   } else if (!/\.supabase\.co\b/i.test(supabaseUrl)) {
     problems.push("SUPABASE_URL must be the hosted Production project.");

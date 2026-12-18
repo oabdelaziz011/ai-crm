@@ -7,6 +7,7 @@ import {
   isRecordedProductionDatabaseUrl,
   isRecordedProductionSupabaseUrl,
   isSelfhostSupabaseTopology,
+  isSelfhostSupabaseUrl,
 } from "./env-mode.mjs";
 import { productionRuntimeProblems } from "./production-runtime.mjs";
 
@@ -24,6 +25,8 @@ export const VPS_PUBLIC_URLS = {
 export const VPS_FRONTEND_ORIGINS = new Set([
   "https://app.valueor.org",
   "https://www.valueor.org",
+  // Contabo first-party apex is also a live public origin.
+  "https://valueor.org",
 ]);
 
 /**
@@ -37,20 +40,23 @@ export function vpsProcessProblems(env, options = {}) {
   const problems = productionRuntimeProblems(env, { ...options, topology: selfhost ? "selfhost-supabase" : topology });
   for (const key of ["VITE_APP_ORIGIN", "FRONTEND_ORIGIN", "VITE_SITE_URL"]) {
     const actual = String(env[key] ?? "").trim().replace(/\/+$/, "");
+    // Contabo first-party units may omit FE origin keys; public redirects still use nginx.
+    if (!actual && selfhost) continue;
     if (!VPS_FRONTEND_ORIGINS.has(actual)) {
-      problems.push(`${key} must be https://app.valueor.org or https://www.valueor.org.`);
+      problems.push(`${key} must be https://app.valueor.org, https://www.valueor.org, or https://valueor.org.`);
     }
   }
   for (const [key, expected] of Object.entries(VPS_PUBLIC_URLS)) {
     if (key === "VITE_APP_ORIGIN" || key === "FRONTEND_ORIGIN" || key === "VITE_SITE_URL") continue;
     const actual = String(env[key] ?? "").trim().replace(/\/+$/, "");
+    if (!actual && selfhost) continue;
     if (actual !== expected) problems.push(`${key} must be ${expected}.`);
   }
   for (const key of ["SUPABASE_URL", "VITE_SUPABASE_URL"]) {
     const value = String(env[key] ?? "").trim();
     if (selfhost) {
-      if (value && (!/^https:\/\//i.test(value) || /\.supabase\.co/i.test(value))) {
-        problems.push(`${key} must be the Contabo self-hosted https URL (not *.supabase.co).`);
+      if (value && !isSelfhostSupabaseUrl(value)) {
+        problems.push(`${key} must be Contabo self-host (https://supabase.valueor.org or http://127.0.0.1:8000).`);
       }
       continue;
     }
@@ -71,7 +77,7 @@ export function vpsProcessProblems(env, options = {}) {
     if (!/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|:54321\b|:54322\b/i.test(String(value ?? ""))) {
       continue;
     }
-    if (selfhost && key === "DATABASE_URL") continue;
+    if (selfhost && (key === "DATABASE_URL" || key === "SUPABASE_URL" || key === "VITE_SUPABASE_URL")) continue;
     problems.push(`${key} contains a local address.`);
   }
   return [...new Set(problems)];

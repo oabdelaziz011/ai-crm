@@ -1,7 +1,7 @@
 # ValueOR reconcile final report — 2026-12-18
 
 PR: https://github.com/oabdelaziz011/ai-crm/pull/108  
-Branch: `release/prod-hotfix-reconcile-2026-12-18` @ `7ea1ede9df05c4781487cf457f65a93b86f5b5e5`  
+Branch: `release/prod-hotfix-reconcile-2026-12-18` @ `c1f4100d` (tip; overlay build SHA may be `c1f4100d…` before this docs commit)  
 Clean worktree: `D:\ValueOR\_recon_prs\ci-fix-hotfix-reconcile`  
 Dirty local tree `feat/evolution-manage-rbac` was **not** reset or bulk-merged.
 
@@ -76,7 +76,7 @@ scp -i $env:USERPROFILE\.ssh\valueor_contabo `
   deploy/vps/scoped-reconcile-rc-deploy.sh `
   root@45.94.66.210:/tmp/
 ssh -i $env:USERPROFILE\.ssh\valueor_contabo -o IdentitiesOnly=yes root@45.94.66.210 `
-  "sed -i 's/\r$//' /tmp/scoped-reconcile-rc-deploy.sh; mv /tmp/.tmp-reconcile-rc-overlay.tgz /tmp/reconcile-rc-overlay.tgz; VALUEOR_RC_COMMIT=7ea1ede9df05c4781487cf457f65a93b86f5b5e5 VALUEOR_RC_LABEL=fp-reconcile1 VALUEOR_RC_OVERLAY_TGZ=/tmp/reconcile-rc-overlay.tgz bash /tmp/scoped-reconcile-rc-deploy.sh"
+  "sed -i 's/\r$//' /tmp/scoped-reconcile-rc-deploy.sh; mv /tmp/.tmp-reconcile-rc-overlay.tgz /tmp/reconcile-rc-overlay.tgz; VALUEOR_RC_COMMIT=c1f4100d7db1d6daa6172d819c18912f5c752642 VALUEOR_RC_LABEL=fp-reconcile1 VALUEOR_RC_OVERLAY_TGZ=/tmp/reconcile-rc-overlay.tgz bash /tmp/scoped-reconcile-rc-deploy.sh"
 ```
 
-Abort if health fails. After flip, confirm `https://valueor.org/version.json` has full SHA `7ea1ede9…` and apply migration 516 on Contabo DB.
+Abort if health fails. After flip, confirm `https://valueor.org/version.json` has full SHA `c1f4100d…` and apply migration 516 on Contabo DB.

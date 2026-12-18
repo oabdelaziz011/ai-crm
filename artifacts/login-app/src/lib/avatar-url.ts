@@ -24,7 +24,7 @@ function defaultPublicStorageUrl(storagePath: string): string {
   const objectPath = storagePath.startsWith(AVATAR_STORAGE_PATH_PREFIX)
     ? storagePath.slice(AVATAR_STORAGE_PATH_PREFIX.length)
     : storagePath;
-  const api = String(import.meta.env.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
+  const api = String(import.meta.env?.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
   if (!api) return storagePath;
   return `${api}/api/storage/object/${AVATAR_STORAGE_BUCKET}/${objectPath.split("/").map(encodeURIComponent).join("/")}`;
 }

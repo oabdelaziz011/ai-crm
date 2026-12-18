@@ -48,7 +48,7 @@ function useWorkerStatus() {
 
   useEffect(() => {
     let cancelled = false;
-    const apiBase = (import.meta.env.VITE_API_SERVER_URL as string | undefined)?.replace(/\/$/, "") || "";
+    const apiBase = (import.meta.env?.VITE_API_SERVER_URL as string | undefined)?.replace(/\/$/, "") || "";
     if (!apiBase) return;
     void fetch(`${apiBase}/api/sales-follow-up/status`)
       .then(async (res) => {

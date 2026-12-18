@@ -61,7 +61,7 @@ export function PublicCompanyWebsitePage() {
   }
 
   const site = query.data;
-  const apiBaseUrl = String(import.meta.env.VITE_API_SERVER_URL ?? "").trim();
+  const apiBaseUrl = String(import.meta.env?.VITE_API_SERVER_URL ?? "").trim();
 
   return (
     <div className="min-h-screen bg-background text-foreground">

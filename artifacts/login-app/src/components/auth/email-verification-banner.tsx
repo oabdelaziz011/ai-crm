@@ -20,7 +20,7 @@ export function EmailVerificationBanner() {
   const resend = async () => {
     const email = session.user?.email?.trim();
     if (!email) return;
-    const origin = String(import.meta.env.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
+    const origin = String(import.meta.env?.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
     await fetch(`${origin}/api/first-party/resend-verification`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -29,7 +29,10 @@ const SESSION_KEY = "valueor.first-party.session";
 const RECOVERY_KEY = "valueor.first-party.recovery";
 
 function apiOrigin(): string {
-  return String(import.meta.env.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
+  const fromVite = import.meta.env?.VITE_API_SERVER_URL;
+  const fromProcess =
+    typeof process !== "undefined" ? process.env?.VITE_API_SERVER_URL : undefined;
+  return String(fromVite ?? fromProcess ?? "").replace(/\/$/, "");
 }
 
 function companyIdFromAccessToken(token: string | null | undefined): string {

@@ -36,7 +36,7 @@ async function establishSessionFromUrl(): Promise<AuthSessionResult> {
 
   if (firstPartyType && firstPartyToken) {
     if (firstPartyType === "verification") {
-      const response = await fetch(`${String(import.meta.env.VITE_API_SERVER_URL ?? "").replace(/\/$/, "")}/api/first-party/verify-email`, {
+      const response = await fetch(`${String(import.meta.env?.VITE_API_SERVER_URL ?? "").replace(/\/$/, "")}/api/first-party/verify-email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: firstPartyToken }),

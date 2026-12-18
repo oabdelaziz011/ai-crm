@@ -224,6 +224,10 @@ jobs:
           export VITE_SUPABASE_URL="http://127.0.0.1:54321"
           export VITE_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-${ANON_KEY}}"
           export SUPABASE_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_ROLE_KEY}}"
+          # Node/tsx has no Vite-injected import.meta.env; channel E2E must set process env
+          # and callers must tolerate missing import.meta.env via optional chaining.
+          export VITE_API_SERVER_URL="${VITE_API_SERVER_URL:-http://127.0.0.1:3001}"
+          export VITE_WEBHOOK_BASE_URL="${VITE_WEBHOOK_BASE_URL:-http://127.0.0.1:3001}"
           if [ -z "${VITE_SUPABASE_PUBLISHABLE_KEY}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY}" ]; then
             echo "::error::Local Supabase key missing after supabase status"
             exit 1

@@ -10,7 +10,7 @@ export type FirstPartySession = {
 };
 
 function apiOrigin(): string {
-  return String(import.meta.env.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
+  return String(import.meta.env?.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
 }
 
 export function firstPartyAuthEnabled(): boolean {

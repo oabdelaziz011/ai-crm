@@ -296,14 +296,19 @@ export type Booking = {
 };
 
 export type InvoiceStatus =
+  | "draft"
+  | "pending"
+  | "issued"
+  | "partially_paid"
+  | "paid"
+  | "cancelled"
+  | "refunded"
+  /** @deprecated Legacy Title Case — normalize before compare */
   | "Unpaid"
   | "Paid"
   | "Overdue"
-  | "issued"
   | "Issued"
-  | "pending"
   | "Pending"
-  | "draft"
   | "Draft";
 export type Invoice = {
   id: string;

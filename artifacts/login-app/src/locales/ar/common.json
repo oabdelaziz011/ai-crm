@@ -2712,6 +2712,259 @@
         "knowledge": "إدارة مصادر المعرفة والمستندات والاستيراد.",
         "reports": "عرض تقارير أداء الأعمال.",
         "settings": "إدارة ملفك الشخصي وحسابك وتفضيلاتك."
+      },
+      "smart": {
+        "subtitle": "إليك ملخص أعمال اليوم وأبرز ما يحتاج إلى متابعتك{{companySuffix}}.",
+        "subtitlePlain": "لمحة عن أعمال اليوم وما يحتاج متابعة.",
+        "companySuffix": " · {{company}}",
+        "errors": {
+          "sessionRequired": "انتهت جلستك أو ما زالت تُحمَّل. سجّل الدخول مجددًا لتحديث بيانات لوحة التحكم.",
+          "signInAgain": "تسجيل الدخول مجددًا"
+        },
+        "welcome": {
+          "cta": "فتح مساحة العمل"
+        },
+        "filter": {
+          "liveNote": "فلتر الفترة يؤثر على مؤشرات الفترة والتحليلات. عناصر تركيزك تبقى لحظية."
+        },
+        "focus": {
+          "eyebrow": "عملي",
+          "title": "ينتظرك الآن",
+          "subtitle": "المهام المعيّنة لك وما يحتاج تدخلك فورًا.",
+          "railTitle": "التركيز الآن",
+          "railSub": "لحظي · ضمن صلاحياتك",
+          "clear": "لا يوجد شيء ينتظرك الآن.",
+          "waitingOnMe": "بانتظاري",
+          "waitingOnMeHint": "غير مقروء · معيّن لك",
+          "assignedToMe": "معيّن لي",
+          "assignedToMeHint": "في قائمتك"
+        },
+        "services": {
+          "eyebrow": "الخدمات",
+          "title": "وحداتك",
+          "subtitle": "الكتالوج والاختصارات لما يمكنك تشغيله اليوم.",
+          "pulseTitle": "نبض الخدمات",
+          "emptyCatalog": "لا توجد منتجات في الكتالوج بعد — أضف أول عرض.",
+          "tiles": {
+            "inbox": "صندوق غير مقروء",
+            "bookings": "حجوزات معلقة",
+            "leads": "عملاء محتملون مفتوحون",
+            "products": "المنتجات"
+          }
+        },
+        "aiVision": {
+          "title": "رؤية الذكاء الاصطناعي",
+          "subtitle": "اقتراحات للخطوة التالية من إشارات مساحة عملك اللحظية.",
+          "askAi": "اسأل المساعد الذكي",
+          "waitingTitle": "محادثات بانتظارك",
+          "waitingBody": "{{count}} محادثة معيّنة لك ما زالت تحتاج ردًا.",
+          "leadsTitle": "عملاء محتملون يحتاجون متابعة",
+          "leadsBody": "{{count}} عميل محتمل مفتوح بانتظار الخطوة التالية.",
+          "ctaInbox": "فتح الصندوق",
+          "ctaInvoices": "مراجعة الفواتير",
+          "ctaBookings": "مراجعة الحجوزات",
+          "ctaLeads": "فتح العملاء المحتملين",
+          "ctaCustomers": "عرض العملاء"
+        },
+        "attention": {
+          "title": "يحتاج إلى إجراء",
+          "clear": "لا يوجد ما يحتاج متابعتك الآن.",
+          "pendingBookings": "حجوزات معلقة",
+          "unreadConversations": "محادثات غير مقروءة",
+          "unassignedConversations": "محادثات غير معيّنة",
+          "outstandingInvoices": "فواتير مستحقة",
+          "overdueInvoices": "فواتير متأخرة",
+          "leadsFollowUp": "بانتظار متابعة",
+          "openTickets": "تذاكر مفتوحة"
+        },
+        "kpi": {
+          "eyebrow": "نبض الأعمال",
+          "title": "مؤشرات الأداء الرئيسية",
+          "customersTotal": "إجمالي العملاء",
+          "customersNew": "عملاء جدد",
+          "collectedRevenue": "الإيرادات المحصلة",
+          "outstanding": "الرصيد المستحق",
+          "bookings": "الحجوزات",
+          "opportunities": "الفرص البيعية",
+          "conversionRate": "معدل التحويل",
+          "leadsOpen": "العملاء المحتملون المفتوحون",
+          "products": "المنتجات",
+          "ticketsOpen": "التذاكر المفتوحة",
+          "info": {
+            "customersTotal": "جميع العملاء التابعين للشركة المحددة.",
+            "customersNew": "العملاء الذين أُنشئوا خلال الفترة المحددة.",
+            "collectedRevenue": "المدفوعات المكتملة المحصّلة خلال الفترة المحددة (وليست إجمالي الفواتير الصادرة).",
+            "outstanding": "رصيد الفواتير المفتوحة المستحق (لحظي).",
+            "bookings": "الحجوزات المجدولة ضمن نطاق التاريخ المحدد.",
+            "opportunities": "الفرص البيعية المفتوحة في المسار الحالي.",
+            "conversionRate": "الفرص الرابحة ÷ (الرابحة + الخاسرة) المحدّثة خلال الفترة المحددة.",
+            "ticketsOpen": "تذاكر الدعم المفتوحة أو المعلّقة أو قيد المعالجة أو بالانتظار.",
+            "leadsOpen": "العملاء المحتملون المفتوحون بانتظار المتابعة (لحظي)."
+          }
+        },
+        "charts": {
+          "eyebrow": "رؤى",
+          "title": "تحليلات الأعمال",
+          "subtitle": "اتجاهات من المدفوعات المكتملة والحجوزات والمسار والمحادثات.",
+          "channelMix": "توزيع المحادثات حسب القناة",
+          "channelTotal": "الإجمالي",
+          "revenueTrend": "تحليلات الإيرادات",
+          "revenueTrendSub": "مدفوعات مكتملة · الأشهر الأخيرة",
+          "bookingsTrend": "اتجاه الحجوزات",
+          "bookingsTrendSub": "المواعيد المجدولة",
+          "bookingsWeekly": "تحليلات الحجوزات",
+          "bookingsCompletion": "معدل الإتمام {{rate}}% · المواعيد المجدولة",
+          "bookingStatus": "الحجوزات حسب الحالة",
+          "customerGrowth": "نمو العملاء",
+          "customerGrowthSub": "العملاء الجدد حسب الشهر",
+          "conversationStatus": "المحادثات حسب الحالة",
+          "pipelineStages": "مسار المبيعات",
+          "pipelineStagesSub": "الفرص المفتوحة حسب المرحلة · الإيراد المتوقع",
+          "invoiceStatus": "الفواتير حسب الحالة",
+          "invoiceStatusSub": "المبالغ حسب الحالة المالية",
+          "ticketStatus": "تحليلات الدعم",
+          "ticketStatusSub": "التذاكر حسب الحالة"
+        },
+        "ops": {
+          "sectionTitle": "مساحة العمل والعمليات اليومية",
+          "todayBookings": "مواعيد اليوم",
+          "pendingBookings": "بانتظار الموافقة",
+          "missedBookings": "عدم حضور اليوم",
+          "viewSchedule": "عرض جدول الحجوزات",
+          "appointment": "موعد",
+          "followUps": "المهام والمتابعات المعلقة",
+          "followUpsEmpty": "لا توجد متابعات معلقة الآن.",
+          "followUpCount": "{{count}} عنصر",
+          "priorityHigh": "مرتفعة",
+          "priorityMedium": "متوسطة"
+        },
+        "inbox": {
+          "summary": "الشات الموحد",
+          "assignedTo": "المسؤول: {{name}}",
+          "state": {
+            "open": "مفتوحة",
+            "pending": "معلّقة",
+            "active": "نشطة",
+            "waiting": "بالانتظار",
+            "closed": "مغلقة",
+            "resolved": "محلولة",
+            "unread": "غير مقروءة",
+            "read": "مقروءة",
+            "assigned": "معيّنة",
+            "unassigned": "غير معيّنة"
+          }
+        },
+        "bookingStatus": {
+          "pending": "معلق",
+          "confirmed": "مؤكد",
+          "completed": "مكتمل",
+          "cancelled": "ملغى",
+          "canceled": "ملغى",
+          "no_show": "عدم حضور"
+        },
+        "invoiceStatus": {
+          "paid": "مدفوع",
+          "outstanding": "مستحق",
+          "overdue": "متأخر"
+        },
+        "ticketStatus": {
+          "open": "مفتوحة",
+          "pending": "معلّقة",
+          "in_progress": "قيد المعالجة",
+          "waiting": "بالانتظار",
+          "resolved": "محلولة",
+          "closed": "مغلقة"
+        },
+        "comms": {
+          "sectionTitle": "الشات الموحد والنشاط"
+        },
+        "overview": {
+          "sectionTitle": "نظرة عامة على المبيعات والمنتجات",
+          "products": "نظرة عامة على المنتجات",
+          "pipeline": "مسار المبيعات",
+          "leads": "نظرة عامة على العملاء المحتملين",
+          "invoices": "نظرة عامة على الفواتير",
+          "finance": "نظرة عامة مالية",
+          "support": "نظرة عامة على الدعم",
+          "total": "الإجمالي",
+          "viewProducts": "عرض المنتجات",
+          "active": "نشط",
+          "inactive": "غير نشط",
+          "openOpps": "فرص مفتوحة",
+          "wonOpps": "رابحة",
+          "lostOpps": "خاسرة",
+          "pipelineValue": "قيمة المسار",
+          "openLeads": "عملاء محتملون مفتوحون",
+          "paid": "مدفوع",
+          "overdue": "متأخر"
+        },
+        "activity": {
+          "title": "آخر النشاطات",
+          "viewAll": "عرض جميع النشاطات"
+        },
+        "actions": {
+          "title": "إجراءات سريعة",
+          "addCustomer": "إضافة عميل",
+          "newBooking": "حجز جديد",
+          "newInvoice": "فاتورة جديدة",
+          "addProduct": "إضافة منتج",
+          "createLead": "إنشاء عميل محتمل",
+          "createOpportunity": "إنشاء فرصة",
+          "createTicket": "إنشاء تذكرة",
+          "openInbox": "فتح الشات الموحد",
+          "sendMessage": "إرسال رسالة",
+          "createCampaign": "إنشاء حملة"
+        },
+        "channels": {
+          "whatsapp": "واتساب",
+          "web": "الموقع / الدردشة",
+          "email": "البريد",
+          "other": "أخرى"
+        },
+        "platform": {
+          "companies": "شركات المنصة",
+          "total": "إجمالي الشركات",
+          "new7d": "جديدة (7 أيام)",
+          "pending": "بانتظار الموافقة",
+          "active": "شركات نشطة",
+          "suspended": "موقوفة / منتهية",
+          "trial": "تجريبية"
+        },
+        "fallbackName": "بك",
+        "empty": {
+          "noChannelData": "لا توجد محادثات حسب القناة بعد.",
+          "noInboxPreview": "لا توجد محادثات متاحة لك حاليًا.",
+          "noPipeline": "لا توجد مراحل مفتوحة في المسار بعد.",
+          "noConversationStatus": "لا توجد بيانات حالة للمحادثات بعد.",
+          "noBookingStatus": "لا توجد بيانات حالة للحجوزات في هذه الفترة.",
+          "noInvoiceStatus": "لا توجد إجماليات حالة للفواتير بعد.",
+          "noTicketStatus": "لا توجد تذاكر دعم بعد.",
+          "noProducts": "إحصاءات المنتجات غير متاحة."
+        },
+        "dateRange": {
+          "label": "الفترة",
+          "today": "اليوم",
+          "yesterday": "أمس",
+          "7d": "آخر 7 أيام",
+          "30d": "آخر 30 يوماً",
+          "90d": "آخر 90 يوماً",
+          "this_month": "هذا الشهر",
+          "last_month": "الشهر الماضي",
+          "this_quarter": "هذا الربع",
+          "this_year": "هذه السنة"
+        },
+        "workspace": {
+          "title": "مساحة عملي",
+          "inbox": "صندوق الوارد الموحد",
+          "customers": "العملاء",
+          "products": "المنتجات",
+          "bookings": "الحجوزات",
+          "invoices": "الفواتير",
+          "leads": "العملاء المحتملون",
+          "opportunities": "الفرص",
+          "tickets": "تذاكر الدعم",
+          "companies": "الشركات"
+        }
       }
     },
     "customers": {
@@ -9037,8 +9290,8 @@
       "emptyNoWhatsAppHint": "لا توجد قناة واتساب مهيأة لهذه الشركة. رسائل واتساب الواردة على الأرجح موجهة إلى شركة أخرى. انتقل إلى الشركة الصحيحة أو اطلب من المسؤول تحديث شركة ملفك.",
       "emptyNoRowsTitle": "لا محادثات في {{company}}",
       "emptyNoRowsHint": "لا توجد محادثات لهذه الشركة بعد.",
-      "emptyQueueMineTitle": "لا شيء مُسند إليك",
-      "emptyQueueMineHint": "توجد {{count}} محادثة في هذه الشركة لكن لا شيء مُسند إليك. افتح البريد الوارد لعرض كل المحادثات المفتوحة.",
+      "emptyQueueMineTitle": "لا توجد محادثات مسندة إليك حاليًا",
+      "emptyQueueMineHint": "لا توجد محادثات مسندة إليك في الوقت الحالي. المحادثات غير المسندة ومحادثات الموظفين الآخرين تبقى مخفية ما لم تمتلك صلاحية مشاهدة جميع المحادثات.",
       "emptyQueueAiTitle": "لا محادثات يديرها الذكاء الاصطناعي",
       "emptyQueueAiHint": "توجد {{count}} محادثة في هذه الشركة لكن لا شيء يطابق قائمة الذكاء الاصطناعي. جرّب البريد الوارد أو محادثاتي.",
       "emptyQueueAssignedTitle": "لا محادثات مُسندة",

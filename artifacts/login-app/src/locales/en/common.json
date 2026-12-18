@@ -3018,6 +3018,259 @@
         "knowledge": "Manage knowledge sources, documents, and imports.",
         "reports": "View business performance reports.",
         "settings": "Manage your profile, account, and preferences."
+      },
+      "smart": {
+        "subtitle": "Here is a summary of today's business and the highlights that need your follow-up{{companySuffix}}.",
+        "subtitlePlain": "Today's business snapshot and what needs follow-up.",
+        "companySuffix": " · {{company}}",
+        "errors": {
+          "sessionRequired": "Your session expired or is still loading. Sign in again to refresh dashboard data.",
+          "signInAgain": "Sign in again"
+        },
+        "welcome": {
+          "cta": "Open workspace"
+        },
+        "filter": {
+          "liveNote": "Date filter applies to period KPIs and analytics. Your focus items stay live."
+        },
+        "focus": {
+          "eyebrow": "My work",
+          "title": "Waiting on you",
+          "subtitle": "Assigned work and items that need your action right now.",
+          "railTitle": "Focus now",
+          "railSub": "Live · scoped to your permissions",
+          "clear": "Nothing is waiting on you right now.",
+          "waitingOnMe": "Waiting on me",
+          "waitingOnMeHint": "Unread · assigned to you",
+          "assignedToMe": "Assigned to me",
+          "assignedToMeHint": "In your queue"
+        },
+        "services": {
+          "eyebrow": "Services",
+          "title": "Your modules",
+          "subtitle": "Catalog and shortcuts for what you can run today.",
+          "pulseTitle": "Service pulse",
+          "emptyCatalog": "No products in the catalog yet — add your first offering.",
+          "tiles": {
+            "inbox": "Unread inbox",
+            "bookings": "Pending bookings",
+            "leads": "Open leads",
+            "products": "Products"
+          }
+        },
+        "aiVision": {
+          "title": "AI Vision",
+          "subtitle": "Suggested next steps from your live workspace signals.",
+          "askAi": "Ask the AI assistant",
+          "waitingTitle": "Conversations waiting on you",
+          "waitingBody": "{{count}} assigned conversations still need a reply.",
+          "leadsTitle": "Leads need follow-up",
+          "leadsBody": "{{count}} open leads are waiting for the next touch.",
+          "ctaInbox": "Open inbox",
+          "ctaInvoices": "Review invoices",
+          "ctaBookings": "Review bookings",
+          "ctaLeads": "Open leads",
+          "ctaCustomers": "View customers"
+        },
+        "attention": {
+          "title": "Needs action",
+          "clear": "Nothing needs your attention right now.",
+          "pendingBookings": "Pending bookings",
+          "unreadConversations": "Unread chats",
+          "unassignedConversations": "Unassigned chats",
+          "outstandingInvoices": "Due invoices",
+          "overdueInvoices": "Overdue invoices",
+          "leadsFollowUp": "Awaiting follow-up",
+          "openTickets": "Open tickets"
+        },
+        "kpi": {
+          "eyebrow": "Business pulse",
+          "title": "Key performance indicators",
+          "customersTotal": "Total customers",
+          "customersNew": "New customers",
+          "collectedRevenue": "Collected revenue",
+          "outstanding": "Outstanding balance",
+          "bookings": "Bookings",
+          "opportunities": "Sales opportunities",
+          "conversionRate": "Conversion rate",
+          "leadsOpen": "Open leads",
+          "products": "Products",
+          "ticketsOpen": "Open tickets",
+          "info": {
+            "customersTotal": "All customers belonging to the selected company.",
+            "customersNew": "Customers created in the selected date range.",
+            "collectedRevenue": "Completed customer payments collected in the selected period (not issued invoice totals).",
+            "outstanding": "Open invoice balance still receivable (live).",
+            "bookings": "Bookings scheduled within the selected date range.",
+            "opportunities": "Open sales opportunities in the current pipeline.",
+            "conversionRate": "Closed-won ÷ (closed-won + closed-lost) opportunities updated in the selected period.",
+            "ticketsOpen": "Support tickets currently open, pending, in progress, or waiting.",
+            "leadsOpen": "Open leads awaiting follow-up (live)."
+          }
+        },
+        "charts": {
+          "eyebrow": "Insights",
+          "title": "Business analytics",
+          "subtitle": "Trends from completed payments, bookings, pipeline, and conversations.",
+          "channelMix": "Conversations by channel",
+          "channelTotal": "Total",
+          "revenueTrend": "Revenue analytics",
+          "revenueTrendSub": "Completed payments · recent months",
+          "bookingsTrend": "Bookings trend",
+          "bookingsTrendSub": "Scheduled appointments",
+          "bookingsWeekly": "Bookings analytics",
+          "bookingsCompletion": "Completion {{rate}}% · scheduled appointments",
+          "bookingStatus": "Bookings by status",
+          "customerGrowth": "Customer growth",
+          "customerGrowthSub": "New customers by month",
+          "conversationStatus": "Conversations by status",
+          "pipelineStages": "Sales pipeline",
+          "pipelineStagesSub": "Open opportunities by stage · expected revenue",
+          "invoiceStatus": "Invoices by status",
+          "invoiceStatusSub": "Amounts by financial status",
+          "ticketStatus": "Support analytics",
+          "ticketStatusSub": "Tickets by status"
+        },
+        "ops": {
+          "sectionTitle": "Workspace & daily operations",
+          "todayBookings": "Today's appointments",
+          "pendingBookings": "Pending approvals",
+          "missedBookings": "No-shows today",
+          "viewSchedule": "View booking schedule",
+          "appointment": "Appointment",
+          "followUps": "Pending tasks & follow-ups",
+          "followUpsEmpty": "No pending follow-ups right now.",
+          "followUpCount": "{{count}} items",
+          "priorityHigh": "High",
+          "priorityMedium": "Medium"
+        },
+        "inbox": {
+          "summary": "Unified inbox",
+          "assignedTo": "Assigned: {{name}}",
+          "state": {
+            "open": "Open",
+            "pending": "Pending",
+            "active": "Active",
+            "waiting": "Waiting",
+            "closed": "Closed",
+            "resolved": "Resolved",
+            "unread": "Unread",
+            "read": "Read",
+            "assigned": "Assigned",
+            "unassigned": "Unassigned"
+          }
+        },
+        "bookingStatus": {
+          "pending": "Pending",
+          "confirmed": "Confirmed",
+          "completed": "Completed",
+          "cancelled": "Cancelled",
+          "canceled": "Cancelled",
+          "no_show": "No-show"
+        },
+        "invoiceStatus": {
+          "paid": "Paid",
+          "outstanding": "Outstanding",
+          "overdue": "Overdue"
+        },
+        "ticketStatus": {
+          "open": "Open",
+          "pending": "Pending",
+          "in_progress": "In progress",
+          "waiting": "Waiting",
+          "resolved": "Resolved",
+          "closed": "Closed"
+        },
+        "comms": {
+          "sectionTitle": "Unified inbox & activity"
+        },
+        "overview": {
+          "sectionTitle": "Sales & products overview",
+          "products": "Products overview",
+          "pipeline": "Sales pipeline",
+          "leads": "Leads overview",
+          "invoices": "Invoices overview",
+          "finance": "Finance overview",
+          "support": "Support overview",
+          "total": "Total",
+          "viewProducts": "View products",
+          "active": "Active",
+          "inactive": "Inactive",
+          "openOpps": "Open opportunities",
+          "wonOpps": "Won",
+          "lostOpps": "Lost",
+          "pipelineValue": "Pipeline value",
+          "openLeads": "Open leads",
+          "paid": "Paid",
+          "overdue": "Overdue"
+        },
+        "empty": {
+          "noChannelData": "No conversations by channel yet.",
+          "noInboxPreview": "No conversations available for you right now.",
+          "noPipeline": "No open pipeline stages yet.",
+          "noConversationStatus": "No conversation status data yet.",
+          "noBookingStatus": "No booking status data in this period.",
+          "noInvoiceStatus": "No invoice status totals yet.",
+          "noTicketStatus": "No support tickets yet.",
+          "noProducts": "Product counts unavailable."
+        },
+        "activity": {
+          "title": "Latest activity",
+          "viewAll": "View all activity"
+        },
+        "actions": {
+          "title": "Quick actions",
+          "addCustomer": "Add customer",
+          "newBooking": "New booking",
+          "newInvoice": "New invoice",
+          "addProduct": "Add product",
+          "createLead": "Create lead",
+          "createOpportunity": "Create opportunity",
+          "createTicket": "Create ticket",
+          "openInbox": "Open unified inbox",
+          "sendMessage": "Send message",
+          "createCampaign": "Create campaign"
+        },
+        "channels": {
+          "whatsapp": "WhatsApp",
+          "web": "Website / Chat",
+          "email": "Email",
+          "other": "Other"
+        },
+        "platform": {
+          "companies": "Platform companies",
+          "total": "Total companies",
+          "new7d": "New (7 days)",
+          "pending": "Awaiting approval",
+          "active": "Active companies",
+          "suspended": "Suspended / expired",
+          "trial": "On trial"
+        },
+        "fallbackName": "there",
+        "dateRange": {
+          "label": "Date range",
+          "today": "Today",
+          "yesterday": "Yesterday",
+          "7d": "Last 7 days",
+          "30d": "Last 30 days",
+          "90d": "Last 90 days",
+          "this_month": "This month",
+          "last_month": "Last month",
+          "this_quarter": "This quarter",
+          "this_year": "This year"
+        },
+        "workspace": {
+          "title": "My workspace",
+          "inbox": "Unified Inbox",
+          "customers": "Customers",
+          "products": "Products",
+          "bookings": "Bookings",
+          "invoices": "Invoices",
+          "leads": "Leads",
+          "opportunities": "Opportunities",
+          "tickets": "Support tickets",
+          "companies": "Companies"
+        }
       }
     },
     "customers": {
@@ -9472,8 +9725,8 @@
       "emptyNoWhatsAppHint": "This company has no WhatsApp channel configured. Inbound WhatsApp messages are likely routed to a different company account. Switch to the correct company or ask an admin to update your profile company.",
       "emptyNoRowsTitle": "No conversations in {{company}}",
       "emptyNoRowsHint": "There are no conversations for this company yet.",
-      "emptyQueueMineTitle": "Nothing assigned to you",
-      "emptyQueueMineHint": "{{count}} conversation(s) exist in this company but none are assigned to you. Open Inbox to see all open conversations.",
+      "emptyQueueMineTitle": "No conversations assigned to you",
+      "emptyQueueMineHint": "There are currently no conversations assigned to you. Unassigned chats and other agents' conversations stay hidden unless you have View All permission.",
       "emptyQueueAiTitle": "No AI-handled conversations",
       "emptyQueueAiHint": "{{count}} conversation(s) exist in this company but none match the AI queue. Try Inbox or Mine.",
       "emptyQueueAssignedTitle": "No assigned conversations",

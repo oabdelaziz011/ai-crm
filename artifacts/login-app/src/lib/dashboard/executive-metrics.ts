@@ -13,6 +13,10 @@ import {
 import type { Booking, Customer, Invoice } from "@/lib/types";
 import { getCompanyCurrency, getCompanyIntlLocale } from "@/lib/company-locale/runtime";
 import { formatCompanyMoney } from "@/lib/currency/format-money";
+import {
+  isInvoiceOutstandingStatus,
+  isInvoicePaidStatus,
+} from "@/lib/dashboard/home/invoice-financial-status";
 
 export const EXECUTIVE_MONTHS = 7;
 
@@ -99,7 +103,7 @@ export function monthlyRevenue(invoices: Invoice[], months: Date[]): MonthlyPoin
     const start = startOfMonth(month);
     const end = endOfMonth(month);
     const value = invoices
-      .filter((inv) => inv.status === "Paid")
+      .filter((inv) => isInvoicePaidStatus(inv.status))
       .filter((inv) => {
         const d = parseDate(inv.invoice_date);
         return isWithinInterval(d, { start, end });
@@ -133,7 +137,11 @@ export function monthlyCustomerGrowth(customers: Customer[], months: Date[]): Mo
       return isWithinInterval(d, { start, end });
     }).length;
     cumulative += added;
-    return { month: format(month, "yyyy-MM"), label: format(month, "MMM"), value: cumulative };
+    return {
+      month: format(month, "yyyy-MM"),
+      label: format(month, "MMM"),
+      value: Math.round(cumulative),
+    };
   });
 }
 
@@ -146,7 +154,7 @@ export function monthlyCollections(invoices: Invoice[], months: Date[]): Monthly
       return isWithinInterval(d, { start, end });
     });
     const collected = inRange
-      .filter((inv) => inv.status === "Paid")
+      .filter((inv) => isInvoicePaidStatus(inv.status))
       .reduce((sum, inv) => sum + Number(inv.amount), 0);
     const total = inRange.reduce((sum, inv) => sum + Number(inv.amount), 0);
     const value = total > 0 ? Math.round((collected / total) * 100) : 0;
@@ -157,14 +165,14 @@ export function monthlyCollections(invoices: Invoice[], months: Date[]): Monthly
 
 export function revenueThisMonth(invoices: Invoice[], now = new Date()): number {
   return invoices
-    .filter((inv) => inv.status === "Paid")
+    .filter((inv) => isInvoicePaidStatus(inv.status))
     .filter((inv) => inMonth(parseDate(inv.invoice_date), now))
     .reduce((sum, inv) => sum + Number(inv.amount), 0);
 }
 
 export function revenuePreviousMonth(invoices: Invoice[], now = new Date()): number {
   return invoices
-    .filter((inv) => inv.status === "Paid")
+    .filter((inv) => isInvoicePaidStatus(inv.status))
     .filter((inv) => inPreviousMonth(parseDate(inv.invoice_date), now))
     .reduce((sum, inv) => sum + Number(inv.amount), 0);
 }
@@ -186,12 +194,12 @@ export function newCustomersPreviousMonth(customers: Customer[], now = new Date(
 }
 
 export function outstandingCount(invoices: Invoice[]): number {
-  return invoices.filter((inv) => inv.status === "Unpaid" || inv.status === "Overdue").length;
+  return invoices.filter((inv) => isInvoiceOutstandingStatus(inv.status)).length;
 }
 
 export function outstandingAmount(invoices: Invoice[]): number {
   return invoices
-    .filter((inv) => inv.status === "Unpaid" || inv.status === "Overdue")
+    .filter((inv) => isInvoiceOutstandingStatus(inv.status))
     .reduce((sum, inv) => sum + Number(inv.amount), 0);
 }
 
@@ -237,12 +245,12 @@ export function utilizationWeekTrend(bookings: Booking[], now = new Date()): Per
 }
 
 export function outstandingInvoiceTrend(invoices: Invoice[], now = new Date()): PeriodTrend {
-  const isOutstanding = (inv: Invoice) => inv.status === "Unpaid" || inv.status === "Overdue";
   const current = invoices.filter(
-    (inv) => isOutstanding(inv) && inMonth(parseDate(inv.invoice_date), now),
+    (inv) => isInvoiceOutstandingStatus(inv.status) && inMonth(parseDate(inv.invoice_date), now),
   ).length;
   const previous = invoices.filter(
-    (inv) => isOutstanding(inv) && inPreviousMonth(parseDate(inv.invoice_date), now),
+    (inv) =>
+      isInvoiceOutstandingStatus(inv.status) && inPreviousMonth(parseDate(inv.invoice_date), now),
   ).length;
   return comparePeriods(current, previous);
 }
@@ -318,19 +326,19 @@ export function deriveAiInsight(
   customers: Customer[],
   now = new Date(),
 ): AiInsightResult {
-  const overdue = invoices.filter((inv) => inv.status === "Overdue").length;
+  const outstanding = invoices.filter((inv) => isInvoiceOutstandingStatus(inv.status)).length;
   const pending = bookings.filter((b) => b.status === "Pending").length;
   const conversion = conversionRate(bookings, now);
   const prevConversion = conversionRatePrevious(bookings, now);
   const newThisMonth = newCustomersThisMonth(customers, now);
   const newPrev = newCustomersPreviousMonth(customers, now);
 
-  if (overdue > 0) {
+  if (outstanding > 0) {
     return {
       severity: "warning",
       titleKey: "dashboard.home.executive.aiInsight.overdueTitle",
       bodyKey: "dashboard.home.executive.aiInsight.overdueBody",
-      bodyParams: { count: overdue },
+      bodyParams: { count: outstanding },
     };
   }
 
@@ -382,8 +390,10 @@ export function derivePrimaryAction(
 
 /** Formats company operational money (never hardcodes USD / subscription currency). */
 export function fmtCurrency(amount: number, currency?: string): string {
+  // preferCode avoids ambiguous `$US` / bare `$` in ar/en Intl for USD and similar.
   return formatCompanyMoney(amount, currency || getCompanyCurrency(), getCompanyIntlLocale(), {
     maximumFractionDigits: 0,
     minimumFractionDigits: 0,
+    preferCode: true,
   });
 }

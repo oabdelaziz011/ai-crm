@@ -2821,6 +2821,259 @@
         "knowledge": "Verwalten Sie Wissensquellen, Dokumente und Importe.",
         "reports": "Sehen Sie sich Geschäftsleistungsberichte an.",
         "settings": "Verwalten Sie Ihr Profil, Ihr Konto und Ihre Einstellungen."
+      },
+      "smart": {
+        "subtitle": "Hier ist eine Zusammenfassung des heutigen Geschäfts und der Punkte, die Ihre Aufmerksamkeit brauchen{{companySuffix}}.",
+        "subtitlePlain": "Kurzer Überblick über das heutige Geschäft und offene Follow-ups.",
+        "companySuffix": " · {{company}}",
+        "errors": {
+          "sessionRequired": "Ihre Sitzung ist abgelaufen oder wird noch geladen. Melden Sie sich erneut an, um die Dashboard-Daten zu aktualisieren.",
+          "signInAgain": "Erneut anmelden"
+        },
+        "welcome": {
+          "cta": "Arbeitsbereich öffnen"
+        },
+        "filter": {
+          "liveNote": "Der Zeitraumfilter gilt für Perioden-KPIs und Analysen. Ihre Fokus-Elemente bleiben live."
+        },
+        "focus": {
+          "eyebrow": "Meine Arbeit",
+          "title": "Wartet auf Sie",
+          "subtitle": "Ihnen zugewiesene Arbeit und offene Aktionen.",
+          "railTitle": "Jetzt fokussieren",
+          "railSub": "Live · nach Ihren Berechtigungen",
+          "clear": "Derzeit wartet nichts auf Sie.",
+          "waitingOnMe": "Wartet auf mich",
+          "waitingOnMeHint": "Ungelesen · Ihnen zugewiesen",
+          "assignedToMe": "Mir zugewiesen",
+          "assignedToMeHint": "In Ihrer Warteschlange"
+        },
+        "services": {
+          "eyebrow": "Dienste",
+          "title": "Ihre Module",
+          "subtitle": "Katalog und Shortcuts für das, was Sie heute ausführen können.",
+          "pulseTitle": "Service-Puls",
+          "emptyCatalog": "Noch keine Produkte im Katalog — fügen Sie Ihr erstes Angebot hinzu.",
+          "tiles": {
+            "inbox": "Ungelesener Posteingang",
+            "bookings": "Offene Buchungen",
+            "leads": "Offene Leads",
+            "products": "Produkte"
+          }
+        },
+        "aiVision": {
+          "title": "KI-Vision",
+          "subtitle": "Empfohlene nächste Schritte aus Ihren Live-Workspace-Signalen.",
+          "askAi": "KI-Assistent fragen",
+          "waitingTitle": "Unterhaltungen warten auf Sie",
+          "waitingBody": "{{count}} zugewiesene Unterhaltungen brauchen noch eine Antwort.",
+          "leadsTitle": "Leads brauchen Follow-up",
+          "leadsBody": "{{count}} offene Leads warten auf den nächsten Kontakt.",
+          "ctaInbox": "Posteingang öffnen",
+          "ctaInvoices": "Rechnungen prüfen",
+          "ctaBookings": "Buchungen prüfen",
+          "ctaLeads": "Leads öffnen",
+          "ctaCustomers": "Kunden anzeigen"
+        },
+        "attention": {
+          "title": "Handlungsbedarf",
+          "clear": "Derzeit ist nichts zu erledigen.",
+          "pendingBookings": "Offene Buchungen",
+          "unreadConversations": "Ungelesene Chats",
+          "unassignedConversations": "Nicht zugewiesen",
+          "outstandingInvoices": "Offene Rechnungen",
+          "overdueInvoices": "Überfällige Rechnungen",
+          "leadsFollowUp": "Follow-up offen",
+          "openTickets": "Offene Tickets"
+        },
+        "kpi": {
+          "eyebrow": "Geschäftsimpuls",
+          "title": "Wichtige Leistungskennzahlen",
+          "customersTotal": "Kunden gesamt",
+          "customersNew": "Neue Kunden",
+          "collectedRevenue": "Eingenommener Umsatz",
+          "outstanding": "Offener Saldo",
+          "bookings": "Buchungen",
+          "opportunities": "Verkaufschancen",
+          "conversionRate": "Konversionsrate",
+          "leadsOpen": "Offene Leads",
+          "products": "Produkte",
+          "ticketsOpen": "Offene Tickets",
+          "info": {
+            "customersTotal": "Alle Kunden des ausgewählten Unternehmens.",
+            "customersNew": "Kunden, die im gewählten Zeitraum erstellt wurden.",
+            "collectedRevenue": "Abgeschlossene Kundenzahlungen im gewählten Zeitraum (keine ausgestellten Rechnungssummen).",
+            "outstanding": "Offener Rechnungsbetrag (live).",
+            "bookings": "Buchungen im gewählten Zeitraum.",
+            "opportunities": "Offene Verkaufschancen in der aktuellen Pipeline.",
+            "conversionRate": "Gewonnen ÷ (gewonnen + verloren) Chancen, aktualisiert im gewählten Zeitraum.",
+            "ticketsOpen": "Support-Tickets mit Status offen, ausstehend, in Bearbeitung oder wartend.",
+            "leadsOpen": "Offene Leads mit ausstehendem Follow-up (live)."
+          }
+        },
+        "charts": {
+          "eyebrow": "Einblicke",
+          "title": "Business-Analysen",
+          "subtitle": "Trends aus abgeschlossenen Zahlungen, Buchungen, Pipeline und Unterhaltungen.",
+          "channelMix": "Unterhaltungen nach Kanal",
+          "channelTotal": "Gesamt",
+          "revenueTrend": "Umsatzanalysen",
+          "revenueTrendSub": "Abgeschlossene Zahlungen · letzte Monate",
+          "bookingsTrend": "Buchungstrend",
+          "bookingsTrendSub": "Geplante Termine",
+          "bookingsWeekly": "Buchungsanalysen",
+          "bookingsCompletion": "Abschlussquote {{rate}}% · geplante Termine",
+          "bookingStatus": "Buchungen nach Status",
+          "customerGrowth": "Kundenwachstum",
+          "customerGrowthSub": "Neue Kunden je Monat",
+          "conversationStatus": "Unterhaltungen nach Status",
+          "pipelineStages": "Verkaufspipeline",
+          "pipelineStagesSub": "Offene Chancen nach Phase · erwarteter Umsatz",
+          "invoiceStatus": "Rechnungen nach Status",
+          "invoiceStatusSub": "Beträge nach Finanzstatus",
+          "ticketStatus": "Support-Analysen",
+          "ticketStatusSub": "Tickets nach Status"
+        },
+        "ops": {
+          "sectionTitle": "Arbeitsbereich & Tagesbetrieb",
+          "todayBookings": "Heutige Termine",
+          "pendingBookings": "Ausstehende Freigaben",
+          "missedBookings": "Nicht erschienen heute",
+          "viewSchedule": "Buchungsplan anzeigen",
+          "appointment": "Termin",
+          "followUps": "Offene Aufgaben & Follow-ups",
+          "followUpsEmpty": "Derzeit keine offenen Follow-ups.",
+          "followUpCount": "{{count}} Einträge",
+          "priorityHigh": "Hoch",
+          "priorityMedium": "Mittel"
+        },
+        "inbox": {
+          "summary": "Unified Inbox",
+          "assignedTo": "Zugewiesen: {{name}}",
+          "state": {
+            "open": "Offen",
+            "pending": "Ausstehend",
+            "active": "Aktiv",
+            "waiting": "Wartend",
+            "closed": "Geschlossen",
+            "resolved": "Gelöst",
+            "unread": "Ungelesen",
+            "read": "Gelesen",
+            "assigned": "Zugewiesen",
+            "unassigned": "Nicht zugewiesen"
+          }
+        },
+        "bookingStatus": {
+          "pending": "Ausstehend",
+          "confirmed": "Bestätigt",
+          "completed": "Abgeschlossen",
+          "cancelled": "Storniert",
+          "canceled": "Storniert",
+          "no_show": "Nicht erschienen"
+        },
+        "invoiceStatus": {
+          "paid": "Bezahlt",
+          "outstanding": "Offen",
+          "overdue": "Überfällig"
+        },
+        "ticketStatus": {
+          "open": "Offen",
+          "pending": "Ausstehend",
+          "in_progress": "In Bearbeitung",
+          "waiting": "Wartend",
+          "resolved": "Gelöst",
+          "closed": "Geschlossen"
+        },
+        "comms": {
+          "sectionTitle": "Unified Inbox & Aktivität"
+        },
+        "overview": {
+          "sectionTitle": "Verkaufs- & Produktübersicht",
+          "products": "Produktübersicht",
+          "pipeline": "Verkaufspipeline",
+          "leads": "Lead-Übersicht",
+          "invoices": "Rechnungsübersicht",
+          "finance": "Finanzübersicht",
+          "support": "Support-Übersicht",
+          "total": "Gesamt",
+          "viewProducts": "Produkte anzeigen",
+          "active": "Aktiv",
+          "inactive": "Inaktiv",
+          "openOpps": "Offene Chancen",
+          "wonOpps": "Gewonnen",
+          "lostOpps": "Verloren",
+          "pipelineValue": "Pipeline-Wert",
+          "openLeads": "Offene Leads",
+          "paid": "Bezahlt",
+          "overdue": "Überfällig"
+        },
+        "activity": {
+          "title": "Neueste Aktivitäten",
+          "viewAll": "Alle Aktivitäten anzeigen"
+        },
+        "actions": {
+          "title": "Schnellaktionen",
+          "addCustomer": "Kunde hinzufügen",
+          "newBooking": "Neue Buchung",
+          "newInvoice": "Neue Rechnung",
+          "addProduct": "Produkt hinzufügen",
+          "createLead": "Lead erstellen",
+          "createOpportunity": "Chance erstellen",
+          "createTicket": "Ticket erstellen",
+          "openInbox": "Unified Inbox öffnen",
+          "sendMessage": "Nachricht senden",
+          "createCampaign": "Kampagne erstellen"
+        },
+        "channels": {
+          "whatsapp": "WhatsApp",
+          "web": "Website / Chat",
+          "email": "E-Mail",
+          "other": "Sonstiges"
+        },
+        "platform": {
+          "companies": "Plattform-Unternehmen",
+          "total": "Unternehmen gesamt",
+          "new7d": "Neu (7 Tage)",
+          "pending": "Zur Freigabe",
+          "active": "Aktive Unternehmen",
+          "suspended": "Gesperrt / abgelaufen",
+          "trial": "Testphase"
+        },
+        "fallbackName": "dort",
+        "empty": {
+          "noChannelData": "Noch keine Unterhaltungen nach Kanal.",
+          "noInboxPreview": "Derzeit sind keine Unterhaltungen für Sie verfügbar.",
+          "noPipeline": "Noch keine offenen Pipeline-Phasen.",
+          "noConversationStatus": "Noch keine Statusdaten zu Unterhaltungen.",
+          "noBookingStatus": "Keine Buchungsstatusdaten in diesem Zeitraum.",
+          "noInvoiceStatus": "Noch keine Rechnungsstatus-Summen.",
+          "noTicketStatus": "Noch keine Support-Tickets.",
+          "noProducts": "Produktzahlen nicht verfügbar."
+        },
+        "dateRange": {
+          "label": "Zeitraum",
+          "today": "Heute",
+          "yesterday": "Gestern",
+          "7d": "Letzte 7 Tage",
+          "30d": "Letzte 30 Tage",
+          "90d": "Letzte 90 Tage",
+          "this_month": "Dieser Monat",
+          "last_month": "Letzter Monat",
+          "this_quarter": "Dieses Quartal",
+          "this_year": "Dieses Jahr"
+        },
+        "workspace": {
+          "title": "Mein Arbeitsbereich",
+          "inbox": "Einheitlicher Posteingang",
+          "customers": "Kunden",
+          "products": "Produkte",
+          "bookings": "Buchungen",
+          "invoices": "Rechnungen",
+          "leads": "Leads",
+          "opportunities": "Chancen",
+          "tickets": "Support-Tickets",
+          "companies": "Unternehmen"
+        }
       }
     },
     "customers": {
@@ -9270,8 +9523,8 @@
       "emptyNoWhatsAppHint": "Für dieses Unternehmen ist kein WhatsApp-Kanal konfiguriert. Eingehende WhatsApp-Nachrichten werden wahrscheinlich an ein anderes Firmenkonto weitergeleitet. Wechseln Sie zum richtigen Unternehmen oder bitten Sie einen Administrator, Ihr Profilunternehmen zu aktualisieren.",
       "emptyNoRowsTitle": "Keine Gespräche in {{company}}",
       "emptyNoRowsHint": "Für dieses Unternehmen gibt es noch keine Gespräche.",
-      "emptyQueueMineTitle": "Dir ist nichts zugewiesen",
-      "emptyQueueMineHint": "{{count}} Konversationen sind in diesem Unternehmen vorhanden, aber Ihnen ist keine Konversation zugeordnet. Öffnen Sie den Posteingang, um alle offenen Konversationen anzuzeigen.",
+      "emptyQueueMineTitle": "Keine Ihnen zugewiesenen Unterhaltungen",
+      "emptyQueueMineHint": "Ihnen sind derzeit keine Unterhaltungen zugewiesen. Nicht zugewiesene Chats und Unterhaltungen anderer Agenten bleiben ausgeblendet, sofern Sie keine Berechtigung „Alle anzeigen“ haben.",
       "emptyQueueAiTitle": "Keine KI-gesteuerten Gespräche",
       "emptyQueueAiHint": "{{count}}-Konversationen sind in diesem Unternehmen vorhanden, aber keine entspricht der KI-Warteschlange. Versuchen Sie es mit „Posteingang“ oder „Mein“.",
       "emptyQueueAssignedTitle": "Keine zugewiesenen Gespräche",

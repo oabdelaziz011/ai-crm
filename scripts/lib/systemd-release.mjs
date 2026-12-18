@@ -208,6 +208,7 @@ const APPROVED_PRODUCTION_WORKFLOW = "vps-deploy.yml";
 const APPROVED_FRONTEND_REPLACE_WORKFLOW = "contabo-fe-replace.yml";
 const APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW = "ops-apply-sales-followup-via-deploy.yml";
 const APPROVED_CONTABO_FULL_REPLACE_WORKFLOW = "ops-contabo-full-replace.yml";
+const APPROVED_CONTABO_API_HEAL_WORKFLOW = "ops-contabo-api-heal.yml";
 
 /**
  * Constraints for Contabo full API+FE replace via valueor-prod-deploy.
@@ -377,12 +378,23 @@ export function githubWorkflowProductionEntryProblems(workflows) {
   if (byName.has(APPROVED_CONTABO_FULL_REPLACE_WORKFLOW)) {
     problems.push(...contaboFullReplaceWorkflowProblems(byName.get(APPROVED_CONTABO_FULL_REPLACE_WORKFLOW)));
   }
+  if (byName.has(APPROVED_CONTABO_API_HEAL_WORKFLOW)) {
+    const body = byName.get(APPROVED_CONTABO_API_HEAL_WORKFLOW);
+    if (!body.includes("valueor-production")) {
+      problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must run on the valueor-production self-hosted runner.`);
+    }
+    if (!/confirm\s*==\s*'inspect'\s*\|\|\s*github\.event\.inputs\.confirm\s*==\s*'restore-previous'/.test(body)
+      && !body.includes("restore-previous")) {
+      problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must gate on inspect|restore-previous confirm.`);
+    }
+  }
 
   for (const [name, text] of byName) {
     if (name === APPROVED_PRODUCTION_WORKFLOW) continue;
     if (name === APPROVED_FRONTEND_REPLACE_WORKFLOW) continue;
     if (name === APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW) continue;
     if (name === APPROVED_CONTABO_FULL_REPLACE_WORKFLOW) continue;
+    if (name === APPROVED_CONTABO_API_HEAL_WORKFLOW) continue;
     for (const marker of PRODUCTION_PUBLISH_MARKERS) {
       if (marker.test(text)) {
         problems.push(`${name} must not contain production publish marker ${marker}. Use ${APPROVED_PRODUCTION_WORKFLOW} only.`);

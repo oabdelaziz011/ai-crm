@@ -9,6 +9,8 @@ export type AuthErrorKey =
   | "emailNotConfirmed"
   | "expiredLink"
   | "invalidResetLink"
+  | "invalidVerificationLink"
+  | "invalidInvitation"
   | "networkError"
   | "rateLimitExceeded"
   | "unknownServerError";
@@ -47,10 +49,21 @@ export function resolveAuthErrorKey(
 
   if (
     normalizedCode === "invalid_credentials" ||
+    normalizedMessage === "invalid_credentials" ||
+    normalizedMessage.includes("invalid_credentials") ||
     normalizedMessage.includes("invalid login credentials") ||
     normalizedMessage.includes("invalid credentials")
   ) {
     return "invalidCredentials";
+  }
+
+  if (
+    normalizedCode === "first_party_auth_unavailable" ||
+    normalizedMessage === "first_party_auth_unavailable" ||
+    normalizedMessage === "auth_failed" ||
+    normalizedMessage === "first_party_auth_failed"
+  ) {
+    return "unknownServerError";
   }
 
   if (
@@ -74,6 +87,8 @@ export function resolveAuthErrorKey(
 
   if (
     normalizedCode === "email_not_confirmed" ||
+    normalizedMessage === "email_not_confirmed" ||
+    normalizedMessage.includes("email_not_confirmed") ||
     normalizedMessage.includes("email not confirmed")
   ) {
     return "emailNotConfirmed";
@@ -81,6 +96,8 @@ export function resolveAuthErrorKey(
 
   if (
     normalizedCode === "weak_password" ||
+    normalizedCode === "password_too_short" ||
+    normalizedMessage === "password_too_short" ||
     (normalizedMessage.includes("password") &&
       (normalizedMessage.includes("weak") ||
         normalizedMessage.includes("at least") ||
@@ -88,6 +105,22 @@ export function resolveAuthErrorKey(
         normalizedMessage.includes("should be")))
   ) {
     return "weakPassword";
+  }
+
+  if (
+    normalizedCode === "invalid_invitation_token" ||
+    normalizedMessage === "invalid_invitation_token" ||
+    normalizedMessage.includes("invalid_invitation_token")
+  ) {
+    return "invalidInvitation";
+  }
+
+  if (
+    normalizedCode === "invalid_verification_token" ||
+    normalizedMessage === "invalid_verification_token" ||
+    normalizedMessage.includes("invalid_verification_token")
+  ) {
+    return "invalidVerificationLink";
   }
 
   if (

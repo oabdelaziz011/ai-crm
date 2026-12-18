@@ -117,8 +117,18 @@ export function deploymentFileProblems() {
   problems.push(...workflowProductionPathProblems(workflow));
   problems.push(...githubWorkflowProductionEntryProblems(workflowFiles));
 
-  if (!systemdDeploy.includes("--topology nginx-systemd")) {
-    problems.push("systemd-release-deploy.sh must validate env with --topology nginx-systemd.");
+  if (
+    !systemdDeploy.includes("--topology nginx-systemd") &&
+    !systemdDeploy.includes('DEPLOY_TOPOLOGY=nginx-systemd')
+  ) {
+    problems.push(
+      "systemd-release-deploy.sh must validate env with nginx-systemd (or DEPLOY_TOPOLOGY defaulting to it).",
+    );
+  }
+  if (!systemdDeploy.includes("selfhost-supabase")) {
+    problems.push(
+      "systemd-release-deploy.sh must support selfhost-supabase topology when VALUEOR_TOPOLOGY requests it.",
+    );
   }
   if (!systemd.includes("deploy/vps/start-api.mjs") || !systemd.includes("EnvironmentFile=/opt/valueor/.env")) {
     problems.push("systemd/valueor-api.service must start start-api.mjs with the server EnvironmentFile.");

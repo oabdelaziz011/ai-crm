@@ -115,6 +115,8 @@ else
   if grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?selfhost-supabase["'\'']?' \
     "$ENV_FILE" \
     || grep -Eiq '^[[:space:]]*(SUPABASE_URL|VITE_SUPABASE_URL)[[:space:]]*=[[:space:]]*["'\'']?https://supabase\.valueor\.org' \
+      "$ENV_FILE" \
+    || grep -Eiq '^[[:space:]]*DATABASE_URL[[:space:]]*=.*(127\.0\.0\.1|localhost)' \
       "$ENV_FILE"; then
     DEPLOY_TOPOLOGY=selfhost-supabase
   fi

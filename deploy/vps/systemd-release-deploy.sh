@@ -100,15 +100,27 @@ if [[ -n "$ARTIFACTS_DIR" && -f "$WHATSAPP_OVERLAY" ]]; then
 fi
 
 # Validate env for the real production topology (no ACME_EMAIL required).
-# Contabo cutover uses VALUEOR_TOPOLOGY=selfhost-supabase (loopback DATABASE_URL +
+# Contabo cutover uses self-hosted Supabase (loopback DATABASE_URL +
 # https://supabase.valueor.org). Default remains nginx-systemd for hosted Supabase.
-DEPLOY_TOPOLOGY=nginx-systemd
-if grep -E '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?selfhost-supabase["'\'']?[[:space:]]*$' \
-  "$ENV_FILE" >/dev/null 2>&1; then
-  DEPLOY_TOPOLOGY=selfhost-supabase
+# Frontend-only replaces do not restart API / migrate DB — skip full env validate so
+# corrective FE installs are not blocked by .env drift unrelated to the FE artifact.
+REPLACE_MARKER_EARLY=""
+if [[ -n "${ARTIFACTS_DIR:-}" ]]; then
+  REPLACE_MARKER_EARLY="${ARTIFACTS_DIR}/.replace-frontend-only"
 fi
-echo "[deploy] validate topology=${DEPLOY_TOPOLOGY}"
-/usr/bin/node "${APP_DIR}/scripts/validate-vps-config.mjs" --env "$ENV_FILE" --topology "$DEPLOY_TOPOLOGY"
+if [[ -n "$REPLACE_MARKER_EARLY" && -f "$REPLACE_MARKER_EARLY" ]]; then
+  echo "[deploy] skip full env validate for replace-frontend-only"
+else
+  DEPLOY_TOPOLOGY=nginx-systemd
+  if grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?selfhost-supabase["'\'']?' \
+    "$ENV_FILE" \
+    || grep -Eiq '^[[:space:]]*(SUPABASE_URL|VITE_SUPABASE_URL)[[:space:]]*=[[:space:]]*["'\'']?https://supabase\.valueor\.org' \
+      "$ENV_FILE"; then
+    DEPLOY_TOPOLOGY=selfhost-supabase
+  fi
+  echo "[deploy] validate topology=${DEPLOY_TOPOLOGY}"
+  /usr/bin/node "${APP_DIR}/scripts/validate-vps-config.mjs" --env "$ENV_FILE" --topology "$DEPLOY_TOPOLOGY"
+fi
 
 # Migrations-only corrective path (no API/FE switch). Marker staged by Contabo Actions.
 # Tooling SHA is checked out above so migration SQL + apply helper come from that SHA.

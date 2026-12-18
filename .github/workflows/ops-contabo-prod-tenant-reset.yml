@@ -1,0 +1,340 @@
+name: Ops Contabo prod tenant reset
+
+# Destructive Contabo DB reset for clean testing.
+# inventory = list companies/users/conversations only
+# wipe = delete non-kept companies + orphan users + clear unified inbox chats
+# Never prints secrets. Requires explicit confirm + keep company UUIDs on wipe.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inventory (safe) or wipe (destructive)
+        required: true
+        type: choice
+        options:
+          - inventory
+          - wipe
+        default: inventory
+      keep_company_ids:
+        description: Comma-separated company UUIDs to KEEP (required for wipe; Omar + Meta review)
+        required: false
+        type: string
+        default: ""
+      keep_email_substrings:
+        description: Comma-separated email substrings to KEEP (default oabdelaziz011)
+        required: false
+        type: string
+        default: "oabdelaziz011"
+      confirm:
+        description: inventory → readonly-tenant-inventory | wipe → wipe-prod-tenants-keep-omar-meta
+        required: true
+        type: string
+
+jobs:
+  reset:
+    if: >-
+      (github.event.inputs.mode == 'inventory' && github.event.inputs.confirm == 'readonly-tenant-inventory')
+      || (github.event.inputs.mode == 'wipe' && github.event.inputs.confirm == 'wipe-prod-tenants-keep-omar-meta')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Contabo tenant inventory or wipe
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+          KEEP_COMPANY_IDS: ${{ github.event.inputs.keep_company_ids }}
+          KEEP_EMAIL_SUBSTRINGS: ${{ github.event.inputs.keep_email_substrings }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "mode=${MODE}"
+
+          resolve_database_url() {
+            local candidates=(
+              /opt/valueor/.env
+              /opt/valueor/deploy/vps/production.env
+              /home/github-runner/.valueor-db-url
+              /home/runner/.valueor-db-url
+            )
+            local f
+            for f in "${candidates[@]}"; do
+              if [[ -r "$f" ]]; then
+                echo "env_source=$f" >&2
+                awk -F= '
+                  /^[[:space:]]*#/ {next}
+                  $1=="DATABASE_URL" {
+                    v=substr($0, index($0,"=")+1)
+                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+                    gsub(/^"/, "", v); gsub(/"$/, "", v)
+                    gsub(/^'\''/, "", v); gsub(/'\''$/, "", v)
+                    print v
+                    exit
+                  }' "$f"
+                return 0
+              fi
+            done
+            if command -v systemctl >/dev/null 2>&1; then
+              local pid
+              pid="$(systemctl show -p MainPID --value valueor-api 2>/dev/null || true)"
+              if [[ -n "${pid:-}" && "${pid}" != "0" && -r "/proc/${pid}/environ" ]]; then
+                echo "env_source=proc:${pid}" >&2
+                tr '\0' '\n' <"/proc/${pid}/environ" | awk -F= '
+                  $1=="DATABASE_URL" { print substr($0, index($0,"=")+1); exit }'
+                return 0
+              fi
+            fi
+            if command -v docker >/dev/null 2>&1; then
+              local cid
+              cid="$(docker ps --format '{{.ID}} {{.Names}}' | awk '/api|valueor/ {print $1; exit}')"
+              if [[ -n "${cid:-}" ]]; then
+                echo "env_source=docker:${cid}" >&2
+                docker exec "$cid" printenv DATABASE_URL 2>/dev/null || true
+                return 0
+              fi
+            fi
+            return 1
+          }
+
+          DATABASE_URL="$(resolve_database_url || true)"
+          if [[ -z "${DATABASE_URL}" ]]; then
+            echo "database_url=missing"
+            exit 4
+          fi
+          echo "database_url=present len=${#DATABASE_URL}"
+          export DATABASE_URL
+
+          python3 - <<'PY'
+          import os, re, sys
+          import psycopg2
+          import psycopg2.extras
+
+          mode = (os.environ.get("MODE") or "").strip().lower()
+          keep_raw = (os.environ.get("KEEP_COMPANY_IDS") or "").strip()
+          email_raw = (os.environ.get("KEEP_EMAIL_SUBSTRINGS") or "oabdelaziz011").strip()
+          email_parts = [p.strip().lower() for p in email_raw.split(",") if p.strip()]
+
+          uuid_re = re.compile(r"^[0-9a-fA-F-]{36}$")
+
+          conn = psycopg2.connect(os.environ["DATABASE_URL"])
+          conn.autocommit = False
+          cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+
+          def q(sql, params=None):
+              cur.execute(sql, params or ())
+              return cur.fetchall()
+
+          def q1(sql, params=None):
+              cur.execute(sql, params or ())
+              row = cur.fetchone()
+              return row
+
+          print("=== companies ===")
+          companies = q(
+              """
+              select c.id::text as id,
+                     c.name,
+                     c.status,
+                     c.subscription_status,
+                     c.created_at,
+                     (select count(*) from public.profiles p where p.company_id = c.id) as profile_count
+              from public.companies c
+              order by c.created_at nulls last, c.name
+              """
+          )
+          print(f"company_count={len(companies)}")
+          for r in companies:
+              print(
+                  f"company id={r['id']} name={r['name']!r} status={r['status']} "
+                  f"sub={r['subscription_status']} profiles={r['profile_count']} created={r['created_at']}"
+              )
+
+          print("=== profiles (sample all) ===")
+          profiles = q(
+              """
+              select p.id::text as id,
+                     coalesce(p.email, u.email) as email,
+                     p.full_name,
+                     p.company_id::text as company_id,
+                     c.name as company_name,
+                     coalesce(p.is_super_admin, false) as is_super_admin,
+                     coalesce(p.is_active, true) as is_active
+              from public.profiles p
+              left join auth.users u on u.id = p.id
+              left join public.companies c on c.id = p.company_id
+              order by coalesce(p.email, u.email), p.id
+              """
+          )
+          print(f"profile_count={len(profiles)}")
+          for r in profiles:
+              print(
+                  f"user id={r['id']} email={r['email']!r} name={r['full_name']!r} "
+                  f"company={r['company_name']!r} ({r['company_id']}) "
+                  f"super={r['is_super_admin']} active={r['is_active']}"
+              )
+
+          auth_count = q1("select count(*)::int as n from auth.users")["n"]
+          print(f"auth_users_count={auth_count}")
+
+          conv = q1(
+              """
+              select count(*)::int as total,
+                     count(*) filter (where deleted_at is null)::int as live
+              from public.conversations
+              """
+          )
+          msg = q1("select count(*)::int as n from public.conversation_messages")
+          print(f"conversations_total={conv['total']} conversations_live={conv['live']}")
+          print(f"conversation_messages={msg['n']}")
+
+          if mode == "inventory":
+              # Heuristic hints for Omar / Meta review (read-only suggestions)
+              print("=== keep_candidates_heuristic ===")
+              for r in companies:
+                  name = (r["name"] or "").lower()
+                  hint = []
+                  if "meta" in name and ("review" in name or "app" in name):
+                      hint.append("meta-review?")
+                  if "omar" in name or "عمر" in name or "oabdelaziz" in name:
+                      hint.append("omar?")
+                  linked = [
+                      p for p in profiles
+                      if p["company_id"] == r["id"]
+                      and p["email"]
+                      and any(s in p["email"].lower() for s in email_parts)
+                  ]
+                  if linked:
+                      hint.append("linked-oabdelaziz011")
+                  if hint:
+                      print(f"candidate id={r['id']} name={r['name']!r} hints={','.join(hint)}")
+              conn.rollback()
+              print("inventory_done=ok")
+              sys.exit(0)
+
+          # ── wipe ─────────────────────────────────────────────
+          keep_ids = []
+          for part in keep_raw.split(","):
+              part = part.strip().lower()
+              if not part:
+                  continue
+              if not uuid_re.match(part):
+                  print(f"invalid_keep_company_id={part}")
+                  sys.exit(2)
+              keep_ids.append(part)
+          keep_ids = sorted(set(keep_ids))
+          if len(keep_ids) < 2:
+              print("wipe requires at least 2 keep_company_ids (Omar + Meta review)")
+              sys.exit(2)
+
+          existing = {r["id"].lower() for r in companies}
+          missing = [i for i in keep_ids if i not in existing]
+          if missing:
+              print(f"keep_company_missing={missing}")
+              sys.exit(2)
+
+          print(f"keep_company_ids={keep_ids}")
+          print(f"keep_email_substrings={email_parts}")
+
+          # Users to keep: in keep companies OR email match OR (super admin with keep email)
+          keep_user_ids = set()
+          for p in profiles:
+              email = (p["email"] or "").lower()
+              cid = (p["company_id"] or "").lower() if p["company_id"] else ""
+              if cid in keep_ids:
+                  keep_user_ids.add(p["id"].lower())
+                  continue
+              if email and any(s in email for s in email_parts):
+                  keep_user_ids.add(p["id"].lower())
+                  continue
+          print(f"keep_user_count={len(keep_user_ids)}")
+          for uid in sorted(keep_user_ids):
+              p = next(x for x in profiles if x["id"].lower() == uid)
+              print(f"keep_user id={uid} email={p['email']!r} company={p['company_name']!r}")
+
+          delete_company_ids = [r["id"] for r in companies if r["id"].lower() not in keep_ids]
+          print(f"delete_company_count={len(delete_company_ids)}")
+          for r in companies:
+              if r["id"].lower() not in keep_ids:
+                  print(f"will_delete_company id={r['id']} name={r['name']!r}")
+
+          # Bypass append-only / soft-delete protectors for admin wipe
+          cur.execute("SET LOCAL session_replication_role = replica")
+
+          # 1) Clear unified inbox (all companies) for a clean slate
+          def safe_delete(label, sql):
+              try:
+                  cur.execute(sql)
+                  print(f"{label}={cur.rowcount}")
+              except Exception as e:
+                  print(f"{label}_error={type(e).__name__}:{e}")
+                  raise
+
+          safe_delete("deleted_conversation_messages", "DELETE FROM public.conversation_messages")
+          safe_delete(
+              "deleted_conversation_participants",
+              "DELETE FROM public.conversation_participants",
+          )
+          safe_delete("deleted_conversations", "DELETE FROM public.conversations")
+
+          # 2) Null profile FKs for companies about to be removed (avoid user wipe races)
+          if delete_company_ids:
+              cur.execute(
+                  """
+                  UPDATE public.profiles
+                  SET company_id = NULL
+                  WHERE company_id = ANY(%s::uuid[])
+                  """,
+                  (delete_company_ids,),
+              )
+              print(f"nulled_profiles_on_deleted_companies={cur.rowcount}")
+
+          # 3) Delete non-kept companies
+          if delete_company_ids:
+              cur.execute(
+                  "DELETE FROM public.companies WHERE id = ANY(%s::uuid[])",
+                  (delete_company_ids,),
+              )
+              print(f"deleted_companies={cur.rowcount}")
+          else:
+              print("deleted_companies=0")
+
+          # 4) Delete auth users not kept (profiles cascade from auth.users)
+          cur.execute("SELECT id::text AS id, email FROM auth.users")
+          auth_users = cur.fetchall()
+          delete_user_ids = [
+              r["id"] for r in auth_users if r["id"].lower() not in keep_user_ids
+          ]
+          print(f"delete_user_count={len(delete_user_ids)}")
+          for r in auth_users:
+              if r["id"].lower() not in keep_user_ids:
+                  print(f"will_delete_user id={r['id']} email={r['email']!r}")
+          if delete_user_ids:
+              cur.execute(
+                  "DELETE FROM auth.users WHERE id = ANY(%s::uuid[])",
+                  (delete_user_ids,),
+              )
+              print(f"deleted_auth_users={cur.rowcount}")
+          else:
+              print("deleted_auth_users=0")
+
+          cur.execute("SET LOCAL session_replication_role = DEFAULT")
+          conn.commit()
+
+          cur2 = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+          cur2.execute("SELECT count(*)::int AS n FROM public.companies")
+          left_companies = cur2.fetchone()["n"]
+          cur2.execute("SELECT count(*)::int AS n FROM auth.users")
+          left_users = cur2.fetchone()["n"]
+          cur2.execute(
+              "SELECT count(*)::int AS n FROM public.conversations WHERE deleted_at IS NULL"
+          )
+          left_live_conv = cur2.fetchone()["n"]
+          cur2.execute("SELECT id::text AS id, name FROM public.companies ORDER BY name")
+          left_list = cur2.fetchall()
+          print(f"remaining_companies={left_companies}")
+          for r in left_list:
+              print(f"remaining_company id={r['id']} name={r['name']!r}")
+          print(f"remaining_auth_users={left_users}")
+          print(f"remaining_live_conversations={left_live_conv}")
+          print("wipe_done=ok")
+          PY

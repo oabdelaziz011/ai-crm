@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRoute } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ import { WebsiteServiceBooking } from "@/components/website/website-service-book
 import { usePortalProfile } from "@/lib/customer-portal/hooks";
 import { orderedPreviewHours, WebsiteVisitorBody } from "@/components/website/website-visitor-body";
 import { supabase } from "@/lib/supabase";
-import { parsePublicWebsite, parseWebsiteProducts, type PublicWebsite } from "@/lib/website/website-model";
+import { parsePublicWebsite, parseWebsiteProducts, type PublicWebsite, type WebsitePreviewProduct } from "@/lib/website/website-model";
 import { loadWebsiteBookingCatalog } from "@/lib/website/website-booking-catalog";
 
 async function loadPublicWebsite(slug: string): Promise<PublicWebsite | null> {
@@ -27,6 +27,7 @@ export function PublicCompanyWebsitePage() {
   const profile = usePortalProfile(slug);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingServiceId, setBookingServiceId] = useState<string | null>(null);
+  const [contactPrefill, setContactPrefill] = useState<{ text: string; nonce: number } | null>(null);
   const query = useQuery({
     queryKey: ["public-website", slug],
     enabled: Boolean(slug),
@@ -89,7 +90,13 @@ export function PublicCompanyWebsitePage() {
           content: site.content,
         }}
         onBook={(serviceId) => { setBookingServiceId(serviceId); setBookingOpen(true); }}
-        contact={<ContactForm slug={site.slug} />}
+        productsState={productsQuery.isError ? "error" : productsQuery.isLoading ? "loading" : "ready"}
+        onProductContact={(product: WebsitePreviewProduct) =>
+          setContactPrefill((current) => ({
+            text: t("websiteBuilder.visitor.productInquiry", { name: product.name }),
+            nonce: (current?.nonce ?? 0) + 1,
+          }))}
+        contact={<ContactForm slug={site.slug} prefill={contactPrefill} />}
       />
       <WebsiteServiceBooking
         companyId={profile.data?.companyId ?? null}
@@ -119,7 +126,7 @@ export function PublicCompanyWebsitePage() {
   );
 }
 
-function ContactForm({ slug }: { slug: string }) {
+function ContactForm({ slug, prefill }: { slug: string; prefill?: { text: string; nonce: number } | null }) {
   const { t } = useTranslation("common");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -127,6 +134,16 @@ function ContactForm({ slug }: { slug: string }) {
   const [message, setMessage] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [errorKey, setErrorKey] = useState("invalid");
+
+  // A product question replaces the text the visitor has not typed yet and never discards typed text.
+  useEffect(() => {
+    if (!prefill) return;
+    setMessage((current) => {
+      if (!current.trim()) return prefill.text;
+      return current.includes(prefill.text) ? current : `${current.trimEnd()}\n${prefill.text}`;
+    });
+    setState((current) => (current === "sent" ? "idle" : current));
+  }, [prefill]);
 
   const submit = async () => {
     setState("sending");

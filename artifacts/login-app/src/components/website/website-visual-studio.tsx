@@ -46,6 +46,7 @@ import {
   WEBSITE_HEADER_NAV,
   WEBSITE_HEADER_STYLES,
   WEBSITE_HOURS_FRAMES,
+  WEBSITE_PRODUCT_DESCRIPTION_MAX,
   WEBSITE_SOCIAL_PLACEMENTS,
   WEBSITE_TEMPLATE_PRESETS,
   WEBSITE_TEMPLATES,
@@ -916,7 +917,7 @@ function SelectedInspector({
                 <Textarea
                   value={catalog.descriptions?.[row.id] ?? ""}
                   disabled={locked}
-                  maxLength={280}
+                  maxLength={WEBSITE_PRODUCT_DESCRIPTION_MAX}
                   placeholder={t("websiteBuilder.builder.productDescriptionPlaceholder")}
                   onChange={(event) => {
                     const descriptions = { ...(catalog.descriptions ?? {}) };

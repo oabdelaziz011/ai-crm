@@ -41,6 +41,9 @@ export const WEBSITE_SOCIAL_PLACEMENTS = ["header", "hero", "services", "hours",
 export const WEBSITE_CTA_ACTIONS = ["booking", "services", "contact", "about", "gallery", "none"] as const;
 
 export const WEBSITE_GALLERY_LIMIT = 8;
+/** Matches website_public_products (516): description clip and the selected-mode row cap. */
+export const WEBSITE_PRODUCT_DESCRIPTION_MAX = 1000;
+export const WEBSITE_PRODUCT_LIMIT = 48;
 
 export type WebsiteGalleryDirection = "left" | "right";
 export type WebsiteImagePosition = "left" | "center" | "right";
@@ -344,8 +347,8 @@ function readProductDescriptions(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const descriptions: Record<string, string> = {};
   for (const [key, text] of Object.entries(value as Record<string, unknown>)) {
-    if (Object.keys(descriptions).length >= 24 || !UUID.test(key)) continue;
-    const description = clip(text, 280);
+    if (Object.keys(descriptions).length >= WEBSITE_PRODUCT_LIMIT || !UUID.test(key)) continue;
+    const description = clip(text, WEBSITE_PRODUCT_DESCRIPTION_MAX);
     if (description) descriptions[key] = description;
   }
   return descriptions;
@@ -872,13 +875,13 @@ export function parseWebsiteProducts(value: unknown): WebsitePreviewProduct[] {
     return [{
       id,
       name: name.slice(0, 120),
-      description: typeof row.description === "string" ? row.description.trim().slice(0, 280) : "",
+      description: typeof row.description === "string" ? row.description.trim().slice(0, WEBSITE_PRODUCT_DESCRIPTION_MAX) : "",
       price: Number.isFinite(price) ? price : 0,
       currency: typeof row.currency === "string" && row.currency.trim() ? row.currency.trim().slice(0, 8) : "USD",
       imageUrl,
       imageUrls: imageUrls.length ? imageUrls : imageUrl ? [imageUrl] : [],
     }];
-  }).slice(0, 24);
+  }).slice(0, WEBSITE_PRODUCT_LIMIT);
 }
 
 export function visibleWebsiteServices<T extends { id: string }>(services: T[], content: WebsiteContent): T[] {

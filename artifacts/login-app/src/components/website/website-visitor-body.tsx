@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { BrandIcon } from "@/components/website/website-brand-icon";
+import { WebsiteProductDetail } from "@/components/website/website-product-detail";
 import { WebsiteProductShowcase } from "@/components/website/website-product-showcase";
 import { WebsiteGalleryReel } from "@/components/website/website-gallery-reel";
 import {
@@ -160,6 +161,8 @@ export function WebsiteVisitorBody({
   booking,
   contact,
   onBook,
+  onProductContact,
+  productsState,
   onReorder,
   editor,
 }: {
@@ -168,6 +171,10 @@ export function WebsiteVisitorBody({
   booking?: ReactNode;
   contact?: ReactNode;
   onBook?: (serviceId: string | null) => void;
+  /** Called when a visitor asks about a product from the detail sheet. The page prefills its contact form. */
+  onProductContact?: (product: WebsitePreviewProduct) => void;
+  /** Public page only: shown in place of the empty message while the product list loads or fails. */
+  productsState?: "loading" | "error" | "ready";
   onReorder?: (from: WebsiteBodySectionKey, to: WebsiteBodySectionKey) => void;
   editor?: {
     selected: string | null;
@@ -186,6 +193,7 @@ export function WebsiteVisitorBody({
 }) {
   const { t, i18n } = useTranslation("common");
   const [dropHint, setDropHint] = useState<string | null>(null);
+  const [detailProductId, setDetailProductId] = useState<string | null>(null);
   const accent = safeAccent(model.content.appearance.primary) ?? safeAccent(model.primaryColor);
   const secondary = safeAccent(model.content.appearance.secondary);
   const headingColor = safeAccent(model.content.appearance.heading) ?? safeAccent(model.content.appearance.text);
@@ -217,6 +225,7 @@ export function WebsiteVisitorBody({
       description: model.content.products?.descriptions?.[product.id]?.trim() || product.description,
     };
   });
+  const detailProduct = detailProductId ? products.find((product) => product.id === detailProductId) ?? null : null;
   const initial = (model.companyName || model.headline || "?").trim().charAt(0).toUpperCase();
   const title = model.headline.trim() || model.companyName;
   const filled = (key: WebsiteVisitorModel["content"]["order"][number]) => {
@@ -227,7 +236,7 @@ export function WebsiteVisitorBody({
     if (key === "hours") return model.hours.length > 0;
     if (key === "location") return Boolean(model.locationLine || model.branchLines?.length || model.content.place?.label.trim() || model.content.place?.pins.some((pin) => pin.label.trim()));
     if (key === "video") return Boolean(model.content.video?.url);
-    if (key === "products") return products.length > 0;
+    if (key === "products") return products.length > 0 || productsState === "loading" || productsState === "error";
     return true;
   };
   const show = (key: WebsiteVisitorModel["content"]["order"][number]) =>
@@ -597,9 +606,9 @@ export function WebsiteVisitorBody({
                   accent={accent}
                   language={i18n.language}
                   title={t("websiteBuilder.section.products")}
-                  empty={t("websiteBuilder.builder.emptyProducts")}
+                  empty={products.length > 0 ? "" : productsState === "error" ? t("websiteBuilder.visitor.productsError") : productsState === "loading" ? t("websiteBuilder.visitor.productsLoading") : t("websiteBuilder.builder.emptyProducts")}
                   selectedId={editor?.selected?.startsWith("product:") ? editor.selected.slice("product:".length) : null}
-                  onSelect={editor ? (id) => editor.onSelect(`product:${id}`) : undefined}
+                  onSelect={editor ? (id) => editor.onSelect(`product:${id}`) : setDetailProductId}
                 />
               </div>
             ) : null}
@@ -762,6 +771,24 @@ export function WebsiteVisitorBody({
           <PreviewChatCard greeting={model.greeting} side={model.content.chat.side} />
         </div>
       ) : null}
+      {editor ? null : (
+        <WebsiteProductDetail
+          product={detailProduct}
+          showPrice={model.content.products?.showPrice !== false}
+          accent={accent}
+          language={i18n.language}
+          bookingOn={Boolean(model.sections.booking)}
+          bookLabel={bookLabel}
+          contactOn={Boolean(model.sections.contact)}
+          onClose={() => setDetailProductId(null)}
+          onBook={onBook ? () => { setDetailProductId(null); onBook(null); } : undefined}
+          onContact={(product) => {
+            setDetailProductId(null);
+            onProductContact?.(product);
+            window.setTimeout(() => document.getElementById("website-contact")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+          }}
+        />
+      )}
     </div>
   );
 }

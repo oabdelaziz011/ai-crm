@@ -156,6 +156,8 @@ const platformAiCryptoSecret = cryptoResolved.secret;
 
 /** Preserve Development Meta / WhatsApp ES secrets across ensure rewrites (never Production). */
 const priorLocalstack = parseEnvFile(localstackPath);
+const firstPartyAuthSecret =
+  String(priorLocalstack.FIRST_PARTY_AUTH_SECRET ?? "").trim() || randomBytes(32).toString("hex");
 const PRESERVED_META_KEYS = [
   "META_EMBEDDED_SIGNUP_APP_ID",
   "META_EMBEDDED_SIGNUP_APP_SECRET",
@@ -294,6 +296,30 @@ lines.push("VALUEOR_QUOTE_SEND_FAKE_MODE=success");
 lines.push("");
 lines.push("SESSION_SECRET=dev-secret-change-me");
 lines.push("INTERNAL_API_KEY=dev-internal-api-key");
+lines.push("");
+lines.push("# Contabo first-party auth is always enabled in this baseline. Local-only secret.");
+lines.push("# Preserved across ensure rewrites. Never copy Production FIRST_PARTY_AUTH_SECRET.");
+lines.push(`FIRST_PARTY_AUTH_SECRET=${firstPartyAuthSecret}`);
+lines.push("VALUEOR_AUTH_HOST_ROOT=localhost");
+lines.push("VALUEOR_TOPOLOGY=local");
+lines.push(`VALUEOR_FILE_STORAGE_ROOT=${resolve(projectRoot, ".local-storage")}`);
+lines.push("");
+lines.push("# Keep outbound / live gates off for Local unless intentionally testing.");
+lines.push("APPOINTMENT_REMINDER_ALLOW_SEND=false");
+lines.push("APPOINTMENT_REMINDER_WORKER_ENABLED=false");
+lines.push("VALUEOR_EMAIL_SEND_ENABLED=false");
+lines.push("EMBEDDING_WORKER_ENABLED=false");
+lines.push("EMAIL_POLL_WORKER_ENABLED=false");
+lines.push("BILLING_LIFECYCLE_WORKER_ENABLED=false");
+lines.push("BILLING_LIFECYCLE_WORKER_CONFIRMED=false");
+lines.push("WEBHOOK_EXECUTE_AI=false");
+lines.push("ALLOW_LOCAL_EXTERNAL_OUTBOUND=0");
+if (!integrationWebhookBase) {
+  // No developer tunnel: bind webhook bases to Local API only (never production).
+  lines.push(`WEBHOOK_BASE_URL=${apiServerUrl}`);
+  lines.push(`VITE_WEBHOOK_BASE_URL=${apiServerUrl}`);
+  lines.push(`PUBLIC_WEBHOOK_BASE_URL=${apiServerUrl}`);
+}
 lines.push("");
 lines.push("# LOCAL-ONLY crypto secret for platform_ai_settings / WhatsApp pgp_sym_encrypt.");
 lines.push("# Never copy production values. Synced into local DB by this script.");

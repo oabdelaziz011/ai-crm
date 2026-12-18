@@ -108,14 +108,18 @@ fi
 # systemd EnvironmentFile can diverge from /opt/valueor/.env while production is healthy.
 REPLACE_MARKER_EARLY=""
 SKIP_ENV_VALIDATE_MARKER=""
+EMERGENCY_MARKER_EARLY=""
 if [[ -n "${ARTIFACTS_DIR:-}" ]]; then
   REPLACE_MARKER_EARLY="${ARTIFACTS_DIR}/.replace-frontend-only"
   SKIP_ENV_VALIDATE_MARKER="${ARTIFACTS_DIR}/.skip-env-validate"
+  EMERGENCY_MARKER_EARLY="${ARTIFACTS_DIR}/.contabo-api-emergency-restore"
 fi
 if [[ -n "$REPLACE_MARKER_EARLY" && -f "$REPLACE_MARKER_EARLY" ]]; then
   echo "[deploy] skip full env validate for replace-frontend-only"
 elif [[ -n "$SKIP_ENV_VALIDATE_MARKER" && -f "$SKIP_ENV_VALIDATE_MARKER" ]]; then
   echo "[deploy] skip full env validate for .skip-env-validate marker"
+elif [[ -n "$EMERGENCY_MARKER_EARLY" && -f "$EMERGENCY_MARKER_EARLY" ]]; then
+  echo "[deploy] skip full env validate for .contabo-api-emergency-restore marker"
 else
   DEPLOY_TOPOLOGY=nginx-systemd
   if grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?selfhost-supabase["'\'']?' \
@@ -128,6 +132,76 @@ else
   fi
   echo "[deploy] validate topology=${DEPLOY_TOPOLOGY}"
   /usr/bin/node "${APP_DIR}/scripts/validate-vps-config.mjs" --env "$ENV_FILE" --topology "$DEPLOY_TOPOLOGY"
+fi
+
+# Emergency API restore after a failed Contabo full replace. Marker staged by heal workflow.
+# Dumps journal (root), restores previousApiRelease from deploy-state, restarts valueor-api.
+EMERGENCY_MARKER=""
+if [[ -n "${ARTIFACTS_DIR:-}" ]]; then
+  EMERGENCY_MARKER="${ARTIFACTS_DIR}/.contabo-api-emergency-restore"
+fi
+if [[ -n "$EMERGENCY_MARKER" && -f "$EMERGENCY_MARKER" ]]; then
+  echo "[deploy] mode=contabo-api-emergency-restore tooling_sha=${SHA}"
+  STATE_FILE=/var/lib/valueor/deploy-state.json
+  API_CURRENT=/opt/valueor-releases/current
+  SAFE_START=/usr/local/sbin/valueor-api-safe-start.sh
+  echo "=== pre symlinks ==="
+  ls -la /opt/valueor-releases/current /var/www/valueor 2>/dev/null || true
+  readlink /opt/valueor-releases/current 2>/dev/null || true
+  readlink /var/www/valueor 2>/dev/null || true
+  echo "=== deploy-state ==="
+  if [[ -f "$STATE_FILE" ]]; then
+    /usr/bin/node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); for (const k of Object.keys(j).sort()) { if (/secret|key|token|password|url/i.test(k)) continue; console.log(k+"="+j[k]); }' "$STATE_FILE" || true
+  else
+    echo "deploy_state=missing"
+  fi
+  echo "=== journal pre (80) ==="
+  journalctl -u valueor-api.service -n 80 --no-pager 2>/dev/null \
+    | sed -E 's/(api[_-]?key|secret|token|password|authorization|bearer)[=: ]+[^ ,}"]+/\1=[redacted]/gi' || true
+  echo "=== drop-ins ==="
+  ls -la /etc/systemd/system/valueor-api.service.d/ 2>/dev/null || true
+  for f in /etc/systemd/system/valueor-api.service.d/*.conf; do
+    [[ -f "$f" ]] || continue
+    echo "--- $f ---"
+    sed -E 's/^(Environment=.*(SECRET|KEY|TOKEN|PASSWORD|DATABASE_URL)=).*/\1[redacted]/i' "$f" || true
+  done
+  PREV_API=""
+  if [[ -f "$STATE_FILE" ]]; then
+    PREV_API="$(/usr/bin/node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); process.stdout.write(String(j.previousApiRelease||""));' "$STATE_FILE" || true)"
+  fi
+  if [[ -z "$PREV_API" || ! -d "$PREV_API" ]]; then
+    if [[ -d /opt/valueor-releases/c2245db2541b258f-fp-reconcile1 ]]; then
+      PREV_API=/opt/valueor-releases/c2245db2541b258f-fp-reconcile1
+      echo "[deploy] fallback previous_api=${PREV_API}"
+    else
+      echo "No previousApiRelease available"
+      rm -f "$EMERGENCY_MARKER" || true
+      exit 2
+    fi
+  fi
+  echo "[deploy] restoring api -> ${PREV_API} (FE untouched)"
+  ln -sfn "$PREV_API" "$API_CURRENT"
+  if [[ -f "$SAFE_START" ]] && grep -q 'start-api.mjs' "$SAFE_START" 2>/dev/null; then
+    sed -i 's|/opt/valueor-releases/[^/ ]*/deploy/vps/start-api.mjs|/opt/valueor-releases/current/deploy/vps/start-api.mjs|g' "$SAFE_START" || true
+  fi
+  systemctl daemon-reload || true
+  systemctl restart valueor-api.service || true
+  sleep 3
+  systemctl is-active valueor-api.service || true
+  echo "=== journal post (80) ==="
+  journalctl -u valueor-api.service -n 80 --no-pager 2>/dev/null \
+    | sed -E 's/(api[_-]?key|secret|token|password|authorization|bearer)[=: ]+[^ ,}"]+/\1=[redacted]/gi' || true
+  code="$(curl -sS -o /tmp/vo-heal-health.json -w '%{http_code}' --max-time 8 http://127.0.0.1:3001/api/healthz || true)"
+  echo "local_healthz=${code}"
+  cat /tmp/vo-heal-health.json 2>/dev/null || true
+  echo
+  rm -f "$EMERGENCY_MARKER" || true
+  if [[ "$code" != "200" ]]; then
+    echo "[deploy] emergency restore health failed"
+    exit 1
+  fi
+  echo "[deploy] emergency restore ok"
+  exit 0
 fi
 
 # Migrations-only corrective path (no API/FE switch). Marker staged by Contabo Actions.

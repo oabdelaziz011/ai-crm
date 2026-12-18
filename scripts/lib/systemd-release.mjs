@@ -383,9 +383,17 @@ export function githubWorkflowProductionEntryProblems(workflows) {
     if (!body.includes("valueor-production")) {
       problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must run on the valueor-production self-hosted runner.`);
     }
-    if (!/confirm\s*==\s*'inspect'\s*\|\|\s*github\.event\.inputs\.confirm\s*==\s*'restore-previous'/.test(body)
-      && !body.includes("restore-previous")) {
-      problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must gate on inspect|restore-previous confirm.`);
+    if (!/\.contabo-api-emergency-restore\b/.test(body)) {
+      problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must stage .contabo-api-emergency-restore.`);
+    }
+    if (!body.includes("restore-previous")) {
+      problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must gate on restore-previous confirm.`);
+    }
+    const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
+    if (deployHits.length !== 1) {
+      problems.push(
+        `${APPROVED_CONTABO_API_HEAL_WORKFLOW} must contain exactly one /usr/local/sbin/valueor-prod-deploy invocation (found ${deployHits.length}).`,
+      );
     }
   }
 

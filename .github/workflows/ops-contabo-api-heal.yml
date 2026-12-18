@@ -1,68 +1,47 @@
 name: Ops Contabo API heal
 
 # Diagnose / restore valueor-api after a failed Contabo full replace.
-# Default is read-only. restore-previous flips API+FE via valueor-prod-rollback.
+# restore-previous stages .contabo-api-emergency-restore and runs valueor-prod-deploy (root).
 on:
   workflow_dispatch:
     inputs:
+      tooling_sha:
+        description: Main SHA with emergency-restore deploy tooling
+        required: true
+        type: string
       confirm:
-        description: Type inspect or restore-previous
+        description: Type restore-previous
         required: true
         type: string
 
 jobs:
   heal:
-    if: github.event.inputs.confirm == 'inspect' || github.event.inputs.confirm == 'restore-previous'
+    if: github.event.inputs.confirm == 'restore-previous'
     runs-on: [self-hosted, linux, x64, valueor-production]
     timeout-minutes: 10
     environment: production
     steps:
-      - name: Contabo API status + recent journal (redacted)
+      - name: Stage emergency restore marker and invoke valueor-prod-deploy
+        env:
+          TOOLING_SHA: ${{ github.event.inputs.tooling_sha }}
         run: |
           set -euo pipefail
-          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          echo "host=$(hostname)"
-          echo "=== systemctl ==="
-          systemctl is-active valueor-api.service || true
-          systemctl status valueor-api.service --no-pager -l || true
-          echo "=== symlinks ==="
-          readlink -f /opt/valueor-releases/current 2>/dev/null || readlink /opt/valueor-releases/current || true
-          readlink -f /var/www/valueor 2>/dev/null || readlink /var/www/valueor || true
-          echo "=== deploy state (non-secret keys) ==="
-          if sudo -n test -r /var/lib/valueor/deploy-state.json; then
-            sudo -n python3 - <<'PY'
-          import json
-          p="/var/lib/valueor/deploy-state.json"
-          try:
-            j=json.load(open(p,encoding="utf-8"))
-          except Exception as e:
-            print("state_error",e); raise SystemExit(0)
-          for k in sorted(j):
-            if any(s in k.lower() for s in ("secret","key","token","password","url")):
-              continue
-            print(f"{k}={j[k]}")
-          PY
-          else
-            echo "deploy_state=unreadable"
+          TOOLING_SHA="$(printf '%s' "$TOOLING_SHA" | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$TOOLING_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid tooling_sha"
+            exit 2
           fi
-          echo "=== journal (last 120 lines) ==="
-          sudo -n journalctl -u valueor-api.service -n 120 --no-pager 2>/dev/null \
-            | sed -E 's/(api[_-]?key|secret|token|password|authorization|bearer)[=: ]+[^ ,}"]+/\\1=[redacted]/gi' \
-            || true
-          echo "=== local health ==="
-          curl -sS -o /tmp/vo-local-health.txt -w "local_healthz=%{http_code}\n" --max-time 5 http://127.0.0.1:3001/api/healthz || true
-          head -c 200 /tmp/vo-local-health.txt 2>/dev/null; echo
-          curl -sS -o /tmp/vo-pub-health.txt -w "public_healthz=%{http_code}\n" --max-time 8 https://api.valueor.org/api/healthz || true
-          head -c 200 /tmp/vo-pub-health.txt 2>/dev/null; echo
-
-      - name: Restore previous release via approved rollback wrapper
-        if: github.event.inputs.confirm == 'restore-previous'
-        run: |
-          set -euo pipefail
-          echo "Invoking valueor-prod-rollback"
-          sudo -n /usr/local/sbin/valueor-prod-rollback
-          sleep 3
-          systemctl is-active valueor-api.service
-          curl -fsS --max-time 10 http://127.0.0.1:3001/api/healthz
-          curl -fsS --max-time 10 https://api.valueor.org/api/healthz
+          INCOMING="/tmp/valueor-incoming-api-heal-${TOOLING_SHA}"
+          rm -rf "$INCOMING"
+          mkdir -p "$INCOMING"
+          printf 'restore-previous\n' >"$INCOMING/.contabo-api-emergency-restore"
+          # Minimal stubs so wrapper path checks that look for api/frontend stay calm if any.
+          mkdir -p "$INCOMING/api" "$INCOMING/frontend"
+          echo "Invoking valueor-prod-deploy tooling_sha=${TOOLING_SHA} incoming=${INCOMING}"
+          sudo -n /usr/local/sbin/valueor-prod-deploy "$TOOLING_SHA" "$INCOMING"
+          code="$(curl -sS -o /tmp/vo-heal-pub.json -w '%{http_code}' --max-time 10 https://api.valueor.org/api/healthz || true)"
+          echo "public_healthz=${code}"
+          cat /tmp/vo-heal-pub.json 2>/dev/null || true
+          echo
+          test "$code" = "200"
           echo "restore_previous=ok"

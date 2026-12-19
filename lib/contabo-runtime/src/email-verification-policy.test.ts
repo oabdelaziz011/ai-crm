@@ -61,10 +61,14 @@ describe("email verification policy", () => {
   it("lets a verified user sign in and rejects a superseded verification token", async () => {
     const store = new MemoryAuthStore();
     const issued: string[] = [];
+    let now = Date.now();
     const auth = new FirstPartyAuthService(store, secret, {}, "http://localhost:5180", (_purpose, token) => {
       issued.push(token);
-    }, policy);
+    }, policy, () => now);
     await auth.register("verified@example.com", "RegisterPass1");
+    const cooled = await auth.resendVerification("verified@example.com");
+    assert.equal(cooled.status, "cooldown");
+    now += 61_000;
     await auth.resendVerification("verified@example.com");
     await assert.rejects(() => auth.confirmEmail(issued[0] ?? ""), /invalid_verification_token/);
     await auth.confirmEmail(issued[1] ?? "");

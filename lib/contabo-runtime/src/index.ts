@@ -29,10 +29,12 @@ export { CompanyRealtimeHub, realtimeNotifyPayload, type RealtimeEvent } from ".
 export { assertCompanyAccess, tenantContextSql, type TenantQueryContext } from "./tenant-context.js";
 export {
   FirstPartyAuthService,
+  VERIFICATION_RESEND_COOLDOWN_MS,
   type AuthTokens,
   type AuthUserRecord,
   type FirstPartyAuthStore,
   type InvitationProfileContext,
+  type ResendVerificationResult,
 } from "./auth-service.js";
 export { MemoryAuthStore } from "./memory-auth-store.js";
 export { PostgresAuthStore, type SqlClient } from "./postgres-auth-store.js";

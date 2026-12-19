@@ -1,9 +1,16 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Mail } from "lucide-react";
 import { AuthLayout } from "@/components/layout/auth-layout";
 import { Button } from "@/components/ui/button";
+import {
+  remainingVerificationResendSeconds,
+  readRememberedVerificationDelivery,
+  startVerificationResendCooldown,
+  verificationDeliverySucceeded,
+  VERIFY_EMAIL_RESEND_COOLDOWN_SECONDS,
+} from "@/lib/verify-email-resend";
 
 type ResendState = "idle" | "sent" | "failed";
 
@@ -14,9 +21,26 @@ export default function VerifyEmail() {
   const [resendState, setResendState] = useState<ResendState>("idle");
   const [deliveryNote, setDeliveryNote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (!email) return;
+    const remembered = readRememberedVerificationDelivery(email);
+    if (remembered && !verificationDeliverySucceeded(remembered)) {
+      setResendState("failed");
+      setDeliveryNote(t("auth.verifyEmail.resendFailed"));
+    }
+    if (remainingVerificationResendSeconds(email) <= 0) {
+      startVerificationResendCooldown(email, VERIFY_EMAIL_RESEND_COOLDOWN_SECONDS);
+    }
+    const tick = () => setCooldown(remainingVerificationResendSeconds(email));
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [email, t]);
 
   const resend = async () => {
-    if (!email || sending) return;
+    if (!email || sending || cooldown > 0) return;
     setSending(true);
     setResendState("idle");
     setDeliveryNote(null);
@@ -31,22 +55,31 @@ export default function VerifyEmail() {
         accepted?: boolean;
         emailDelivery?: string;
         emailDeliveryReason?: string | null;
+        retryAfterSeconds?: number;
+        error?: string;
       };
-      if (!response.ok) {
+      const wait = Number(payload.retryAfterSeconds);
+      startVerificationResendCooldown(
+        email,
+        Number.isFinite(wait) && wait > 0 ? wait : VERIFY_EMAIL_RESEND_COOLDOWN_SECONDS,
+      );
+      setCooldown(remainingVerificationResendSeconds(email));
+      if (response.status === 429 || payload.error === "resend_cooldown") {
+        setResendState("idle");
+        setDeliveryNote(
+          t("auth.verifyEmail.resendWait", {
+            seconds: remainingVerificationResendSeconds(email),
+          }),
+        );
+        return;
+      }
+      if (!response.ok || !verificationDeliverySucceeded(payload.emailDelivery)) {
         setResendState("failed");
         setDeliveryNote(t("auth.verifyEmail.resendFailed"));
         return;
       }
       setResendState("sent");
       setDeliveryNote(t("auth.verifyEmail.resent"));
-      if (payload.emailDelivery === "blocked" && payload.emailDeliveryReason) {
-        setDeliveryNote(
-          t("auth.verifyEmail.resendFailed", {
-            defaultValue: "Could not send the confirmation email. Try again in a moment.",
-          }),
-        );
-        setResendState("failed");
-      }
     } catch {
       setResendState("failed");
       setDeliveryNote(t("auth.errors.networkError"));
@@ -54,6 +87,13 @@ export default function VerifyEmail() {
       setSending(false);
     }
   };
+
+  const resendLabel =
+    cooldown > 0
+      ? t("auth.verifyEmail.resendIn", { seconds: cooldown })
+      : sending
+        ? t("common.loading", { defaultValue: "Loading…" })
+        : t("auth.verifyEmail.resend");
 
   return (
     <AuthLayout title={t("auth.verifyEmail.title")} subtitle={t("auth.verifyEmail.subtitle")}>
@@ -75,8 +115,13 @@ export default function VerifyEmail() {
           </div>
         </div>
 
-        <Button className="w-full" type="button" onClick={() => void resend()} disabled={!email || sending}>
-          {sending ? t("common.loading", { defaultValue: "Loading…" }) : t("auth.verifyEmail.resend")}
+        <Button
+          className="w-full"
+          type="button"
+          onClick={() => void resend()}
+          disabled={!email || sending || cooldown > 0}
+        >
+          {resendLabel}
         </Button>
 
         {deliveryNote ? (
@@ -89,6 +134,10 @@ export default function VerifyEmail() {
             role="status"
           >
             {deliveryNote}
+          </p>
+        ) : cooldown > 0 ? (
+          <p className="text-center text-sm text-muted-foreground" role="status">
+            {t("auth.verifyEmail.resendWait", { seconds: cooldown })}
           </p>
         ) : null}
 

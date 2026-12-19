@@ -66,6 +66,8 @@
       "description": "We sent a confirmation link to:",
       "nextStep": "Open the link in that email, then sign in with the login URL included in the message.",
       "resend": "Resend confirmation email",
+      "resendIn": "Resend available in {{seconds}}s",
+      "resendWait": "You can resend the confirmation email in {{seconds}} seconds.",
       "resent": "If an account exists for this email, a new confirmation message was sent.",
       "resendFailed": "Could not send the confirmation email. Try again in a moment.",
       "backToLogin": "Back to sign in",

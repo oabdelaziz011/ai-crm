@@ -78,7 +78,19 @@ export class MemoryAuthStore implements FirstPartyAuthStore {
   }
 
   async insertEmailToken(token: AuthEmailTokenRecord): Promise<void> {
-    this.emailTokens.push(token);
+    this.emailTokens.push({
+      ...token,
+      createdAt: token.createdAt ?? new Date().toISOString(),
+    });
+  }
+
+  async findLatestEmailTokenCreatedAt(
+    userId: string,
+    purpose: AuthEmailTokenRecord["purpose"],
+  ): Promise<string | null> {
+    const matches = this.emailTokens.filter((item) => item.userId === userId && item.purpose === purpose);
+    const latest = matches.at(-1);
+    return latest?.createdAt ?? null;
   }
 
   async invalidateOutstandingEmailTokens(userId: string, purpose: AuthEmailTokenRecord["purpose"]): Promise<void> {

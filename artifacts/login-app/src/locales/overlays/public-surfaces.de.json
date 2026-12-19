@@ -139,6 +139,8 @@
       "description": "Wir haben einen Bestätigungslink gesendet an:",
       "nextStep": "Öffnen Sie den Link in der E-Mail und melden Sie sich danach über die Login-URL in derselben Nachricht an.",
       "resend": "Bestätigungs-E-Mail erneut senden",
+      "resendIn": "Erneut senden in {{seconds}}s",
+      "resendWait": "Sie können die Bestätigungs-E-Mail in {{seconds}} Sekunden erneut senden.",
       "resent": "Falls ein Konto mit dieser E-Mail existiert, wurde eine neue Bestätigung gesendet.",
       "resendFailed": "Die Bestätigungs-E-Mail konnte nicht gesendet werden. Bitte versuchen Sie es gleich erneut.",
       "backToLogin": "Zurück zur Anmeldung",

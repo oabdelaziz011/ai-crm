@@ -29,6 +29,8 @@ describe("first-party auth route gate", () => {
     assert.match(source, /email_not_confirmed/);
     assert.match(source, /resend-verification/);
     assert.match(source, /accepted: true/);
+    assert.match(source, /resend_cooldown/);
+    assert.match(source, /allowDryRunLinks/);
     assert.match(sessionSource, /VALUEOR_EMAIL_VERIFICATION_POLICY/);
   });
 

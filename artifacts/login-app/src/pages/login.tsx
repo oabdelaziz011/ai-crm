@@ -10,6 +10,11 @@ import { Link, useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  remainingVerificationResendSeconds,
+  startVerificationResendCooldown,
+  verificationDeliverySucceeded,
+} from "@/lib/verify-email-resend";
 import { useAuth } from "@/context/auth-context";
 import { useAuthErrorMessage } from "@/hooks/use-auth-error-message";
 import { hasPendingPasswordSetupIntent, RESET_PASSWORD_PATH } from "@/lib/auth-redirect";
@@ -44,6 +49,7 @@ export default function Login() {
       ? "verified"
       : null,
   );
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   const loginSchema = z.object({
     email: z.string().email(t("auth.validation.email")),
@@ -63,6 +69,15 @@ export default function Login() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
   });
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      const email = form.getValues("email").trim();
+      setResendCooldown(email ? remainingVerificationResendSeconds(email) : 0);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [form, resendCooldown]);
 
   const onSubmit = async (values: LoginFormValues) => {
     const gate = getLoginRateLimitStatus(values.email);
@@ -127,23 +142,44 @@ export default function Login() {
           {verificationHint === "required" ? (
             <button
               type="button"
-              className="w-full text-sm font-medium text-[#0D9488]"
+              className="w-full text-sm font-medium text-[#0D9488] disabled:opacity-60"
+              disabled={resendCooldown > 0}
               onClick={() => {
                 const email = form.getValues("email").trim();
-                if (!email) return;
+                if (!email || remainingVerificationResendSeconds(email) > 0) return;
                 const origin = String(import.meta.env?.VITE_API_SERVER_URL ?? "").replace(/\/$/, "");
                 void fetch(`${origin}/api/first-party/resend-verification`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ email }),
-                }).then(() => setVerificationHint("resent"));
+                })
+                  .then(async (response) => {
+                    const payload = (await response.json().catch(() => ({}))) as {
+                      emailDelivery?: string;
+                      retryAfterSeconds?: number;
+                    };
+                    const wait = Number(payload.retryAfterSeconds);
+                    startVerificationResendCooldown(email, Number.isFinite(wait) && wait > 0 ? wait : 60);
+                    setResendCooldown(remainingVerificationResendSeconds(email));
+                    if (!response.ok || !verificationDeliverySucceeded(payload.emailDelivery)) {
+                      setVerificationHint("resend_failed");
+                      return;
+                    }
+                    setVerificationHint("resent");
+                  })
+                  .catch(() => setVerificationHint("resend_failed"));
               }}
             >
-              {t("auth.verifyEmail.resend")}
+              {resendCooldown > 0
+                ? t("auth.verifyEmail.resendIn", { seconds: resendCooldown })
+                : t("auth.verifyEmail.resend")}
             </button>
           ) : null}
           {verificationHint === "resent" ? (
             <p className="text-center text-sm text-slate-600">{t("auth.verifyEmail.resent")}</p>
+          ) : null}
+          {verificationHint === "resend_failed" ? (
+            <p className="text-center text-sm text-destructive">{t("auth.verifyEmail.resendFailed")}</p>
           ) : null}
           <FormField
             control={form.control}

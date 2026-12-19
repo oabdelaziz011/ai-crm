@@ -22,6 +22,10 @@ import { CompanyAcquisitionSourceField } from "@/components/companies/company-ac
 import { OnboardingBranchesStep } from "@/components/companies/onboarding-branches-step";
 import { OnboardingPhoneField } from "@/components/companies/onboarding-phone-field";
 import { persistPreferredLanguage } from "@/lib/i18n/persist-preferred-language";
+import {
+  rememberVerificationDelivery,
+  startVerificationResendCooldown,
+} from "@/lib/verify-email-resend";
 import { isAppLanguage } from "@/lib/i18n/resolve-app-language";
 import {
   clearAwaitingCompanyMembership,
@@ -445,7 +449,7 @@ export default function Register() {
           accountRef.current.phoneRegion,
         ) ?? undefined;
 
-      const { error, needsEmailConfirmation, session: signedInSession } = await signUp(
+      const { error, needsEmailConfirmation, session: signedInSession, emailDelivery } = await signUp(
         accountRef.current.email.trim(),
         accountRef.current.password,
         {
@@ -490,6 +494,8 @@ export default function Register() {
               "Confirm your email, then sign in — we will finish creating your company automatically.",
           }),
         });
+        rememberVerificationDelivery(accountRef.current.email.trim(), emailDelivery);
+        startVerificationResendCooldown(accountRef.current.email.trim());
         setLocation(`/verify-email?email=${encodeURIComponent(accountRef.current.email.trim())}`);
         return;
       }

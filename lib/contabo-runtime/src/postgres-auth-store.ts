@@ -185,6 +185,23 @@ export class PostgresAuthStore implements FirstPartyAuthStore {
     );
   }
 
+  async findLatestEmailTokenCreatedAt(
+    userId: string,
+    purpose: AuthEmailTokenRecord["purpose"],
+  ): Promise<string | null> {
+    const result = await this.client.query(
+      `select created_at
+         from app_runtime.auth_email_tokens
+        where user_id = $1
+          and purpose = $2
+        order by created_at desc
+        limit 1`,
+      [userId, purpose],
+    );
+    const createdAt = result.rows[0]?.created_at;
+    return createdAt ? String(createdAt) : null;
+  }
+
   async findOutstandingEmailToken(
     purpose: AuthEmailTokenRecord["purpose"],
     tokenHash: string,

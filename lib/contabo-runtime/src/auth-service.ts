@@ -41,7 +41,15 @@ export type AuthEmailTokenRecord = {
   expiresAt: string;
   consumedAt: string | null;
   companyId?: string | null;
+  createdAt?: string | null;
 };
+
+export const VERIFICATION_RESEND_COOLDOWN_MS = 60_000;
+
+export type ResendVerificationResult =
+  | MailSendResult
+  | { status: "accepted" }
+  | { status: "cooldown"; retryAfterSeconds: number };
 
 export interface FirstPartyAuthStore {
   findUserByEmail(email: string): Promise<AuthUserRecord | null>;
@@ -58,6 +66,7 @@ export interface FirstPartyAuthStore {
   invalidateOutstandingEmailTokens(userId: string, purpose: AuthEmailTokenRecord["purpose"]): Promise<void>;
   consumeEmailToken(purpose: AuthEmailTokenRecord["purpose"], tokenHash: string): Promise<AuthEmailTokenRecord | null>;
   findOutstandingEmailToken?(purpose: AuthEmailTokenRecord["purpose"], tokenHash: string): Promise<AuthEmailTokenRecord | null>;
+  findLatestEmailTokenCreatedAt?(userId: string, purpose: AuthEmailTokenRecord["purpose"]): Promise<string | null>;
   getEmailVerificationPolicy?(): Promise<EmailVerificationPolicy | null>;
   findCompanyName?(companyId: string): Promise<string | null>;
 }
@@ -100,6 +109,7 @@ export class FirstPartyAuthService {
       enforcementState: "inactive",
     },
     private readonly now: () => number = () => Date.now(),
+    private readonly resendCooldownMs: number = VERIFICATION_RESEND_COOLDOWN_MS,
   ) {}
 
   async login(email: string, password: string): Promise<AuthTokens> {
@@ -124,12 +134,25 @@ export class FirstPartyAuthService {
     return { accepted: true, verification };
   }
 
-  async resendVerification(email: string): Promise<MailSendResult | { status: "accepted" }> {
+  async resendVerification(email: string): Promise<ResendVerificationResult> {
     const user = await this.store.findUserByEmail(normalizeEmail(email));
     if (!accountUsable(user, this.now()) || user.emailConfirmedAt) {
       return { status: "accepted" };
     }
+    const retryAfterSeconds = await this.verificationCooldownRemainingSeconds(user.id);
+    if (retryAfterSeconds > 0) {
+      return { status: "cooldown", retryAfterSeconds };
+    }
     return this.issueEmailToken(user, "verification");
+  }
+
+  private async verificationCooldownRemainingSeconds(userId: string): Promise<number> {
+    if (!this.store.findLatestEmailTokenCreatedAt || this.resendCooldownMs <= 0) return 0;
+    const createdAt = await this.store.findLatestEmailTokenCreatedAt(userId, "verification");
+    if (!createdAt) return 0;
+    const elapsed = this.now() - Date.parse(createdAt);
+    if (!Number.isFinite(elapsed) || elapsed >= this.resendCooldownMs) return 0;
+    return Math.max(1, Math.ceil((this.resendCooldownMs - elapsed) / 1000));
   }
 
   async refresh(refreshToken: string): Promise<AuthTokens> {
@@ -374,9 +397,10 @@ export class FirstPartyAuthService {
       tokenHash: token.hash,
       userId: user.id,
       email: user.email,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      expiresAt: new Date(this.now() + 60 * 60 * 1000).toISOString(),
       consumedAt: null,
       companyId: companyId ?? user.companyId ?? null,
+      createdAt: new Date(this.now()).toISOString(),
     });
     const link = `${this.appOrigin.replace(/\/$/, "")}/auth/callback?type=${purpose}&token=${encodeURIComponent(token.token)}`;
     const loginUrl = this.loginUrl();

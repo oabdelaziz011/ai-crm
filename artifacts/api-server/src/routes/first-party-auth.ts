@@ -11,14 +11,16 @@ function logEmailResult(result: {
   actionUrl?: string;
   loginUrl?: string;
 }): void {
+  const allowDryRunLinks =
+    process.env.VALUEOR_ENV !== "production" && process.env.NODE_ENV !== "production";
   logger.info({
     event: "first_party_email",
     status: result.status,
     kind: result.kind ?? null,
     reason: result.status === "blocked" ? result.reason ?? null : null,
     // Local/dev dry_run: surface confirm + login URLs so register can be tested without Resend.
-    actionUrl: result.status === "dry_run" ? result.actionUrl ?? null : null,
-    loginUrl: result.status === "dry_run" ? result.loginUrl ?? null : null,
+    actionUrl: allowDryRunLinks && result.status === "dry_run" ? result.actionUrl ?? null : null,
+    loginUrl: allowDryRunLinks && result.status === "dry_run" ? result.loginUrl ?? null : null,
   });
 }
 
@@ -105,7 +107,7 @@ router.post("/first-party/register", async (req, res): Promise<void> => {
     const verification =
       result.verification && "status" in result.verification ? result.verification : null;
     if (verification && "kind" in verification) logEmailResult(verification);
-    res.status(201).json({ accepted: true, ...emailDeliveryPayload(verification) });
+    res.status(201).json({ accepted: true, retryAfterSeconds: 60, ...emailDeliveryPayload(verification) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "register_failed";
     res.status(400).json({ error: message === "password_too_short" || message === "invalid_email" ? message : "register_failed" });
@@ -119,9 +121,19 @@ router.post("/first-party/resend-verification", async (req, res): Promise<void> 
     return;
   }
   const result = await auth.resendVerification(String(req.body?.email ?? ""));
+  if (result.status === "cooldown") {
+    res.status(429).json({
+      accepted: false,
+      error: "resend_cooldown",
+      retryAfterSeconds: result.retryAfterSeconds,
+      emailDelivery: "cooldown",
+      emailDeliveryReason: null,
+    });
+    return;
+  }
   if ("kind" in result) logEmailResult(result);
   const delivery = "status" in result ? emailDeliveryPayload(result) : emailDeliveryPayload(null);
-  res.json({ accepted: true, ...delivery });
+  res.json({ accepted: true, retryAfterSeconds: 60, ...delivery });
 });
 
 router.post("/first-party/password-reset", async (req, res): Promise<void> => {

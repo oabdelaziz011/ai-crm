@@ -153,8 +153,8 @@ const lazyNamed = <T extends ComponentType>(
 export const DASHBOARD_ROUTE_REGISTRY: readonly DashboardRouteDefinition[] = [
   {
     id: "company",
-    path: "/dashboard/company",
-    nestedPath: "/company",
+    path: "/dashboard/workspace",
+    nestedPath: "/workspace",
     titleKey: "navigation.companyWorkspace",
     icon: Building2,
     permission: "company.view",
@@ -515,8 +515,8 @@ export const DASHBOARD_ROUTE_REGISTRY: readonly DashboardRouteDefinition[] = [
   },
   {
     id: "workspace",
-    path: "/dashboard/workspace",
-    nestedPath: "/workspace",
+    path: "/dashboard/workspace-legacy",
+    nestedPath: "/workspace-legacy",
     titleKey: "navigation.workspace",
     icon: LayoutGrid,
     permission: "workspace.view",

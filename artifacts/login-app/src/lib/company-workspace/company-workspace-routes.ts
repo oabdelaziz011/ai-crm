@@ -5,15 +5,15 @@ import { toDashboardAbsolutePath } from "@/lib/routing";
  * Nest-relative Company Workspace paths (under wouter `/dashboard` nest).
  * Never put `/dashboard` in these values.
  */
-export const COMPANY_WORKSPACE_BASE = "/company";
+export const COMPANY_WORKSPACE_BASE = "/workspace";
 
 export const COMPANY_ROUTES = {
-  overview: "/company",
-  employees: "/company?tab=employees",
-  branches: "/company?tab=branches",
-  departments: "/company?tab=departments",
-  branding: "/company?tab=branding",
-  subscription: "/company?tab=subscription",
+  overview: "/workspace",
+  employees: "/workspace?tab=employees",
+  branches: "/workspace?tab=branches",
+  departments: "/workspace?tab=departments",
+  branding: "/workspace?tab=branding",
+  subscription: "/workspace?tab=subscription",
 } as const satisfies Record<CompanyWorkspaceTabId, string>;
 
 /** Strip accidental dashboard absolute prefixes from a nest path. */
@@ -27,11 +27,14 @@ function asNestRelative(path: string): string {
     next = `/${next.slice("/dashboard".length)}`;
   }
   if (!next.startsWith("/")) next = `/${next}`;
+  if (next === "/company" || next.startsWith("/company?")) {
+    next = `${COMPANY_WORKSPACE_BASE}${next.slice("/company".length)}`;
+  }
   return next;
 }
 
 /**
- * Nest-relative path only (`/company` or `/company?tab=…`).
+ * Nest-relative path only (`/workspace` or `/workspace?tab=…`).
  * Safe to pass to setLocation/Link inside the `/dashboard` nest.
  */
 export function companyWorkspaceNestPath(
@@ -52,7 +55,7 @@ export function companyWorkspaceNestPath(
 /**
  * Preferred navigate/href target from inside the dashboard nest.
  * Uses wouter `~` root escape so `/dashboard` is never double-prefixed
- * (`/dashboard` + `/dashboard/company` → `/dashboard/dashboard/company`).
+ * (`/dashboard` + `/dashboard/workspace` → `/dashboard/dashboard/workspace`).
  */
 export function companyWorkspaceHref(
   tab: CompanyWorkspaceTabId = "overview",

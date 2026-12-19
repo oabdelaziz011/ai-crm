@@ -67,8 +67,12 @@ router.post("/functions/:name", async (req, res): Promise<void> => {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
-    const { data: existing } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
-    if (existing?.id) {
+    const { data: existing } = await admin
+      .from("profiles")
+      .select("id, company_id, is_super_admin")
+      .eq("email", email)
+      .maybeSingle();
+    if (existing?.id && (existing.is_super_admin === true || existing.company_id)) {
       res.status(409).json({ error: "User already exists", code: "email_exists" });
       return;
     }

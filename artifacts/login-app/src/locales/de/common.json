@@ -1976,6 +1976,16 @@
       "errorSubtitle": "Die Wiederherstellungssitzung konnte nicht eingerichtet werden.",
       "requestNewLink": "Fordern Sie einen neuen Link zum Zurücksetzen an"
     },
+    "invitation": {
+      "title": "Einladung annehmen und Passwort festlegen",
+      "subtitle": "Legen Sie ein Passwort fest, um Ihre E-Mail zu bestätigen und Ihr Konto zu aktivieren.",
+      "submit": "Einladung annehmen",
+      "successTitle": "Konto aktiviert",
+      "successDescription": "Sie können sich jetzt mit dem festgelegten Passwort anmelden.",
+      "errorTitle": "Einladung konnte nicht angenommen werden",
+      "errorSubtitle": "Dieser Einladungslink ist ungültig oder abgelaufen.",
+      "requestNewInvite": "Bitten Sie Ihren Firmenadministrator, die Einladung erneut zu senden."
+    },
     "callback": {
       "invalidSession": "Der Authentifizierungslink ist ungültig oder abgelaufen.",
       "errorTitle": "Die Authentifizierung ist fehlgeschlagen",
@@ -2003,6 +2013,8 @@
       "emailNotConfirmed": "Bitte bestätigen Sie Ihre E-Mail-Adresse, bevor Sie sich anmelden.",
       "expiredLink": "Dieser Link ist abgelaufen. Fordern Sie ein neues an und versuchen Sie es erneut.",
       "invalidResetLink": "Dieser Reset-Link ist ungültig oder abgelaufen.",
+      "invalidInvitation": "Dieser Einladungslink ist ungültig oder abgelaufen. Bitten Sie Ihren Firmenadministrator um eine neue Einladung.",
+      "invalidVerificationLink": "Dieser Link zur E-Mail-Bestätigung ist ungültig oder abgelaufen.",
       "networkError": "Netzwerkfehler. Überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
       "rateLimitExceeded": "Zu viele Anfragen. Bitte warten Sie ein paar Minuten, bevor Sie es erneut versuchen.",
       "loginRateLimited": "Zu viele fehlgeschlagene Anmeldeversuche. Bitte warten Sie {{minutes}} Minute(n) und versuchen Sie es erneut.",

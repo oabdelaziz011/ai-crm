@@ -2173,6 +2173,16 @@
       "errorSubtitle": "The recovery session could not be established.",
       "requestNewLink": "Request a new reset link"
     },
+    "invitation": {
+      "title": "Accept the invitation and set a password",
+      "subtitle": "Set a password to confirm your email and activate your account.",
+      "submit": "Accept invitation",
+      "successTitle": "Account activated",
+      "successDescription": "You can now sign in with the password you set.",
+      "errorTitle": "Unable to accept the invitation",
+      "errorSubtitle": "This invitation link is invalid or has expired.",
+      "requestNewInvite": "Ask your company admin to resend the invitation."
+    },
     "callback": {
       "invalidSession": "The authentication link is invalid or has expired.",
       "errorTitle": "Authentication failed",
@@ -2200,6 +2210,8 @@
       "emailNotConfirmed": "Please confirm your email before signing in.",
       "expiredLink": "This link has expired. Request a new one and try again.",
       "invalidResetLink": "This reset link is invalid or has expired.",
+      "invalidInvitation": "This invitation link is invalid or has expired. Ask your company admin for a new invitation.",
+      "invalidVerificationLink": "This email confirmation link is invalid or has expired.",
       "networkError": "Network error. Check your connection and try again.",
       "rateLimitExceeded": "Too many requests. Please wait a few minutes before trying again.",
       "loginRateLimited": "Too many failed sign-in attempts. Please wait {{minutes}} minute(s) and try again.",

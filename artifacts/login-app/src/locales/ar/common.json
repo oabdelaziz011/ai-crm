@@ -12374,6 +12374,8 @@
       "email": "البريد الإلكتروني",
       "emailPlaceholder": "user@company.com",
       "emailRequired": "البريد الإلكتروني مطلوب",
+      "invalidEmail": "أدخل بريداً إلكترونياً صالحاً.",
+      "emailTaken": "هذا البريد مستخدم لحساب آخر.",
       "phone": "الهاتف",
       "phonePlaceholder": "+966…",
       "jobTitle": "المسمى الوظيفي",

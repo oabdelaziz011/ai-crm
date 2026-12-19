@@ -12,6 +12,7 @@ import {
   employeePhoneRegionFromStored,
   resolveEmployeePhoneForSave,
 } from "@/lib/users/employee-phone";
+import { validateEmployeeEmail } from "@/lib/users/employee-email";
 import { BranchAssignmentMultiSelect, BranchFormDialog } from "@/lib/company/branches/components";
 import { useBranches, useCreateBranch, formatBranchError } from "@/lib/company/branches/hooks";
 import type { BranchFormValues } from "@/lib/company/branches/types";
@@ -169,6 +170,15 @@ export function EditManagedUserDialog({
       setError(t("users.form.nameRequired"));
       return;
     }
+    const emailCheck = validateEmployeeEmail(form.email);
+    if (emailCheck === "email_required") {
+      setError(t("users.form.emailRequired"));
+      return;
+    }
+    if (emailCheck === "invalid_email") {
+      setError(t("users.form.invalidEmail"));
+      return;
+    }
     if (companyHasNoRoles) {
       setError(t("users.errors.company_has_no_roles"));
       return;
@@ -196,6 +206,7 @@ export function EditManagedUserDialog({
     updateUser.mutate(
       {
         id: form.id,
+        email: form.email,
         full_name: form.fullName,
         company_id: companyId,
         is_active: form.isActive,
@@ -248,7 +259,11 @@ export function EditManagedUserDialog({
 
               <div className="space-y-2">
                 <label className="text-sm text-muted-foreground">{t("users.form.email")}</label>
-                <Input type="email" value={form.email} readOnly className="opacity-70" />
+                <Input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm((c) => (c ? { ...c, email: e.target.value } : c))}
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

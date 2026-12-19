@@ -12789,6 +12789,8 @@
       "email": "Email",
       "emailPlaceholder": "user@company.com",
       "emailRequired": "Email is required",
+      "invalidEmail": "Enter a valid email address.",
+      "emailTaken": "This email is already used by another account.",
       "phone": "Phone",
       "phonePlaceholder": "+966…",
       "jobTitle": "Job Title",

@@ -12586,6 +12586,8 @@
       "email": "E-Mail",
       "emailPlaceholder": "user@company.com",
       "emailRequired": "E-Mail ist erforderlich",
+      "invalidEmail": "Geben Sie eine gültige E-Mail-Adresse ein.",
+      "emailTaken": "Diese E-Mail wird bereits von einem anderen Konto verwendet.",
       "phone": "Telefon",
       "phonePlaceholder": "+966…",
       "jobTitle": "Berufsbezeichnung",

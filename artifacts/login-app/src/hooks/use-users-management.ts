@@ -17,6 +17,7 @@ import {
   validateUserRoleAssignment,
 } from "@/lib/users/role-company-validation";
 import { replaceUserRole } from "@/lib/users/replace-user-role";
+import { normalizeEmployeeEmail, validateEmployeeEmail } from "@/lib/users/employee-email";
 import { syncUserBranchAssignments } from "@/lib/company/branches/hooks";
 import { invalidateBranchQueries } from "@/lib/company/branches/cache";
 import { USERS_LIST_PAGE_SIZE } from "@/lib/crm/crm-list-config";
@@ -344,6 +345,7 @@ export function useCreateManagedUser() {
 
 type UpdateUserInput = {
   id: string;
+  email?: string;
   full_name?: string;
   company_id?: string | null;
   is_active?: boolean;
@@ -367,7 +369,40 @@ export function useUpdateManagedUser() {
   return useMutation({
     mutationFn: async (input: UpdateUserInput) => {
       // branchIds / roleId are NOT profile columns — never send them to profiles.update.
-      const { id, roleId, branchIds, ...profileValues } = input;
+      const { id, roleId, branchIds, email, ...profileValues } = input;
+
+      if (email !== undefined) {
+        const emailCheck = validateEmployeeEmail(email);
+        if (emailCheck === "email_required") throw new Error(i18n.t("users.form.emailRequired"));
+        if (emailCheck === "invalid_email") throw new Error(i18n.t("users.form.invalidEmail"));
+        const normalizedEmail = normalizeEmployeeEmail(email);
+        const { data: current } = await supabase.from("profiles").select("email, company_id").eq("id", id).maybeSingle();
+        const currentEmail = normalizeEmployeeEmail(typeof current?.email === "string" ? current.email : "");
+        if (normalizedEmail !== currentEmail) {
+          const { data, error } = await supabase.rpc("update_company_employee_email", {
+            p_user_id: id,
+            p_email: normalizedEmail,
+          });
+          if (error) {
+            if (/email_exists/i.test(error.message)) throw new Error(i18n.t("users.form.emailTaken"));
+            if (/invalid_email/i.test(error.message)) throw new Error(i18n.t("users.form.invalidEmail"));
+            throw new Error(error.message);
+          }
+          const confirmed = Boolean((data as { email_confirmed?: boolean } | null)?.email_confirmed);
+          const companyId =
+            typeof profileValues.company_id === "string"
+              ? profileValues.company_id
+              : typeof current?.company_id === "string"
+                ? current.company_id
+                : "";
+          if (!confirmed && companyId) {
+            const invited = await supabase.functions.invoke("resend-invitation", {
+              body: { email: normalizedEmail, companyId },
+            });
+            if (invited.error) throw new Error(translateAuthErrorMessage(invited.error));
+          }
+        }
+      }
 
       if (Object.keys(profileValues).length > 0) {
         // Canonical department_id is authoritative; mirror organization_departments.name into text.

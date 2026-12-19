@@ -29,6 +29,7 @@ import {
   employeePhoneRegionFromStored,
   resolveEmployeePhoneForSave,
 } from "@/lib/users/employee-phone";
+import { validateEmployeeEmail } from "@/lib/users/employee-email";
 import {
   useCreateManagedUser,
   useManagedUserRoleMap,
@@ -387,6 +388,15 @@ export function UsersPage() {
       setEditError(t("users.form.nameRequired"));
       return;
     }
+    const emailCheck = validateEmployeeEmail(editForm.email);
+    if (emailCheck === "email_required") {
+      setEditError(t("users.form.emailRequired"));
+      return;
+    }
+    if (emailCheck === "invalid_email") {
+      setEditError(t("users.form.invalidEmail"));
+      return;
+    }
 
     const companyId = resolveCompanyId(editForm.companyId);
     if (!companyId) {
@@ -415,6 +425,7 @@ export function UsersPage() {
     updateUser.mutate(
       {
         id: editForm.id,
+        email: editForm.email,
         full_name: editForm.fullName,
         company_id: companyId,
         is_active: editForm.isActive,
@@ -945,8 +956,12 @@ export function UsersPage() {
                 <Input
                   type="email"
                   value={editForm.email}
-                  disabled
-                  className="bg-background/50 border-white/10 opacity-70"
+                  onChange={(event) =>
+                    setEditForm((current) =>
+                      current ? { ...current, email: event.target.value } : current,
+                    )
+                  }
+                  className="bg-background/50 border-white/10"
                 />
               </div>
 

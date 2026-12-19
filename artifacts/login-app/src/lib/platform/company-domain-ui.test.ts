@@ -8,11 +8,11 @@ import { allocateCompanySubdomain, normalizeCompanySubdomain } from "./company-s
 const here = dirname(fileURLToPath(import.meta.url));
 
 describe("company domain assignment and admin display", () => {
-  it("gives duplicate names unique slugs and Arabic-only names a safe fallback", () => {
+  it("gives duplicate names unique slugs and Arabic names a Latin form of the company name", () => {
     assert.equal(normalizeCompanySubdomain("Nile Clinic"), "nile-clinic");
     assert.equal(allocateCompanySubdomain("Nile Clinic", new Set(["nile-clinic"])), "nile-clinic-2");
-    assert.equal(allocateCompanySubdomain("شركة النور", new Set()), "company");
-    assert.equal(allocateCompanySubdomain("شركة النور", new Set(["company"])), "company-2");
+    assert.equal(allocateCompanySubdomain("شركة النور", new Set()), "shrkt-alnwr");
+    assert.equal(allocateCompanySubdomain("شركة النور", new Set(["shrkt-alnwr"])), "shrkt-alnwr-2");
     assert.equal(normalizeCompanySubdomain("supabase"), null);
     assert.equal(normalizeCompanySubdomain("app"), null);
   });

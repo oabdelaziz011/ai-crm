@@ -62,6 +62,15 @@ export function companyLoginOrigin(subdomain: string): string {
  * Carry the current auth session to the company tenant host (same-tab handoff).
  * Used after self-serve onboarding so the owner lands on their company URL, not app/www.
  */
+/** Move an old fallback host such as company-3 onto the company-name host, keeping the session and path. */
+export async function redirectLegacyCompanyHost(subdomain: string): Promise<void> {
+  const label = String(subdomain ?? "").trim().toLowerCase();
+  if (!label || typeof window === "undefined") return;
+  await prepareAdminHostHandoff(null);
+  const next = `${companyLoginOrigin(label)}${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.location.replace(next);
+}
+
 export async function navigateToCompanyWorkspace(subdomain: string): Promise<void> {
   const label = String(subdomain ?? "").trim().toLowerCase();
   if (!label) return;

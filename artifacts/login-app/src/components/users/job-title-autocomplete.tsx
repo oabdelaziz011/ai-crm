@@ -11,6 +11,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { mergeEmployeeJobTitleSuggestions } from "@/lib/users/employee-job-titles";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -33,19 +34,23 @@ export function JobTitleAutocomplete({
   disabled,
   className,
 }: Props) {
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const [open, setOpen] = useState(false);
+  const catalogSuggestions = useMemo(
+    () => mergeEmployeeJobTitleSuggestions(suggestions, i18n.resolvedLanguage ?? i18n.language),
+    [suggestions, i18n.language, i18n.resolvedLanguage],
+  );
 
   const sorted = useMemo(() => {
     const unique = new Map<string, string>();
-    for (const raw of suggestions) {
+    for (const raw of catalogSuggestions) {
       const trimmed = raw.trim();
       if (!trimmed) continue;
       const key = trimmed.toLowerCase();
       if (!unique.has(key)) unique.set(key, trimmed);
     }
     return [...unique.values()].sort((a, b) => a.localeCompare(b));
-  }, [suggestions]);
+  }, [catalogSuggestions]);
 
   const filtered = useMemo(() => {
     const q = value.trim().toLowerCase();

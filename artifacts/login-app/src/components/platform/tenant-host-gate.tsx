@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { parseCompanyHost } from "@/lib/platform/company-subdomain";
+import { redirectLegacyCompanyHost } from "@/lib/platform/platform-admin-context";
 
 type GateState = "checking" | "ok" | "denied";
 
@@ -27,6 +28,10 @@ export function TenantHostGate({ children }: { children: ReactNode }) {
       const value = error ? "forbidden" : String(data ?? "forbidden");
       if (value === "ok" || value === "platform" || value === "ignore") {
         setState("ok");
+        return;
+      }
+      if (value.startsWith("redirect:")) {
+        void redirectLegacyCompanyHost(value.slice("redirect:".length));
         return;
       }
       setReason(value);

@@ -20,12 +20,16 @@ describe("company subdomain", () => {
     assert.equal(normalizeCompanySubdomain("a"), null);
     assert.equal(normalizeCompanySubdomain("bad label!"), "bad-label");
     assert.equal(normalizeCompanySubdomain("-admin-"), null);
+    assert.equal(normalizeCompanySubdomain("سوفتوير"), "swftwyr");
+    assert.equal(normalizeCompanySubdomain("شركة عمر"), "shrkt-amr");
   });
 
   it("adds a suffix when the subdomain is already taken", () => {
     const taken = new Set(["acme", "acme-2"]);
     assert.equal(allocateCompanySubdomain("Acme", taken), "acme-3");
     assert.equal(allocateCompanySubdomain("Admin", new Set()), "company");
+    assert.equal(allocateCompanySubdomain("سوفتوير", new Set()), "swftwyr");
+    assert.equal(allocateCompanySubdomain("شركة النور", new Set()), "shrkt-alnwr");
   });
 
   it("resolves tenant hosts and leaves platform, reserved, and foreign hosts alone", () => {

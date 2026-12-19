@@ -27,12 +27,12 @@ describe("migration 498 company subdomain safety", () => {
     assert.match(sql, /and \(subdomain is null or length\(trim\(subdomain\)\) = 0\)/);
   });
 
-  it("reserves infrastructure hostnames and falls back for Arabic-only names", () => {
+  it("reserves infrastructure hostnames in the original migration", () => {
     for (const reserved of ["www", "app", "api", "admin", "auth", "supabase", "mail", "support", "status"]) {
       assert.match(sql, new RegExp(`'${reserved}'`));
       assert.equal(normalizeCompanySubdomain(reserved), null);
     }
-    assert.equal(allocateCompanySubdomain("عيادة النيل", new Set()), "company");
+    assert.equal(allocateCompanySubdomain("عيادة النيل", new Set()), "ayadt-alnyl");
     assert.equal(allocateCompanySubdomain("Nile Clinic", new Set(["nile-clinic"])), "nile-clinic-2");
   });
 

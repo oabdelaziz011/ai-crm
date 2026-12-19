@@ -153,11 +153,18 @@ export async function requireSupabaseAuth(
       throw new HttpError(403, "Company host does not match this request.", "tenant_host_mismatch");
     }
     if (host.kind === "tenant") {
-      const { data: company } = await client
+      const { data: companyByHost } = await client
         .from("companies")
         .select("id, status, approval_status, subdomain_status")
         .eq("subdomain", host.subdomain)
         .maybeSingle();
+      const company = companyByHost ?? (
+        await client
+          .from("companies")
+          .select("id, status, approval_status, subdomain_status")
+          .eq("previous_subdomain", host.subdomain)
+          .maybeSingle()
+      ).data;
       let hasAdminContext = false;
       if (req.supabaseIsSuperAdmin && company?.id) {
         const { data: adminContext } = await client

@@ -48,8 +48,73 @@ export const RESERVED_COMPANY_SUBDOMAINS = [
 const RESERVED = new Set<string>(RESERVED_COMPANY_SUBDOMAINS);
 const SUBDOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 
+/** Latin letters for Arabic company names. Host labels cannot contain Arabic script. */
+const ARABIC_SUBDOMAIN_LETTERS: Record<string, string> = {
+  ا: "a",
+  أ: "a",
+  إ: "i",
+  آ: "a",
+  ٱ: "a",
+  ى: "a",
+  ب: "b",
+  ت: "t",
+  ة: "t",
+  ث: "th",
+  ج: "j",
+  ح: "h",
+  خ: "kh",
+  د: "d",
+  ذ: "dh",
+  ر: "r",
+  ز: "z",
+  س: "s",
+  ش: "sh",
+  ص: "s",
+  ض: "d",
+  ط: "t",
+  ظ: "z",
+  ع: "a",
+  غ: "gh",
+  ف: "f",
+  ق: "q",
+  ك: "k",
+  ل: "l",
+  م: "m",
+  ن: "n",
+  ه: "h",
+  و: "w",
+  ي: "y",
+  ئ: "",
+  ؤ: "",
+  ء: "",
+  "ـ": "",
+  "\u064B": "",
+  "\u064C": "",
+  "\u064D": "",
+  "\u064E": "",
+  "\u064F": "",
+  "\u0650": "",
+  "\u0651": "",
+  "\u0652": "",
+  "\u0670": "",
+  "٠": "0",
+  "١": "1",
+  "٢": "2",
+  "٣": "3",
+  "٤": "4",
+  "٥": "5",
+  "٦": "6",
+  "٧": "7",
+  "٨": "8",
+  "٩": "9",
+};
+
+export function transliterateCompanyName(value: string | null | undefined): string {
+  return [...(value ?? "")].map((char) => ARABIC_SUBDOMAIN_LETTERS[char] ?? char).join("");
+}
+
 export function normalizeCompanySubdomain(value: string | null | undefined): string | null {
-  const normalized = (value ?? "")
+  const normalized = transliterateCompanyName(value)
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

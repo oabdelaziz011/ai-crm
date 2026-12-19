@@ -22,7 +22,13 @@ import { canViewCompanies } from "@/lib/companies/company-permissions";
 import { canManageUsers, canViewUsers } from "@/lib/users/user-permissions";
 import { useCompanies } from "@/hooks/use-companies";
 import { ResetEmployeePasswordDialog } from "@/components/company-workspace/employees/reset-employee-password-dialog";
+import { OnboardingPhoneField } from "@/components/companies/onboarding-phone-field";
 import { DepartmentSearchableSelect } from "@/components/users/department-searchable-select";
+import {
+  EMPLOYEE_PHONE_DEFAULT_REGION,
+  employeePhoneRegionFromStored,
+  resolveEmployeePhoneForSave,
+} from "@/lib/users/employee-phone";
 import {
   useCreateManagedUser,
   useManagedUserRoleMap,
@@ -74,6 +80,7 @@ type CreateUserForm = {
   jobTitle: string;
   departmentId: string;
   phone: string;
+  phoneRegion: string;
   preferredLanguage: string;
   timezone: string;
 };
@@ -89,6 +96,7 @@ type EditUserForm = {
   jobTitle: string;
   departmentId: string;
   phone: string;
+  phoneRegion: string;
   preferredLanguage: string;
   timezone: string;
 };
@@ -97,6 +105,7 @@ const emptyIdentityFields = {
   jobTitle: "",
   departmentId: "",
   phone: "",
+  phoneRegion: EMPLOYEE_PHONE_DEFAULT_REGION,
   preferredLanguage: "en",
   timezone: "UTC",
 };
@@ -290,6 +299,7 @@ export function UsersPage() {
       jobTitle: user.job_title ?? "",
       departmentId: user.department_id ?? "",
       phone: user.phone ?? "",
+      phoneRegion: employeePhoneRegionFromStored(user.phone),
       preferredLanguage: user.preferred_language ?? "en",
       timezone: user.timezone ?? "UTC",
     });
@@ -322,6 +332,16 @@ export function UsersPage() {
       return;
     }
 
+    const createPhone = resolveEmployeePhoneForSave(createForm.phone, createForm.phoneRegion);
+    if (!createPhone.ok) {
+      setCreateError(
+        createPhone.code === "phone_region_required"
+          ? t("forms.customer.phoneRegionRequired")
+          : t("forms.customer.invalidPhone"),
+      );
+      return;
+    }
+
     createUser.mutate(
       {
         email: createForm.email,
@@ -333,7 +353,7 @@ export function UsersPage() {
         jobTitle: createForm.jobTitle.trim() || null,
         departmentId: createForm.departmentId.trim() || null,
         department: null,
-        phone: createForm.phone.trim() || null,
+        phone: createPhone.phone,
         preferredLanguage: createForm.preferredLanguage || "en",
         timezone: createForm.timezone || "UTC",
       },
@@ -382,6 +402,16 @@ export function UsersPage() {
       return;
     }
 
+    const editPhone = resolveEmployeePhoneForSave(editForm.phone, editForm.phoneRegion);
+    if (!editPhone.ok) {
+      setEditError(
+        editPhone.code === "phone_region_required"
+          ? t("forms.customer.phoneRegionRequired")
+          : t("forms.customer.invalidPhone"),
+      );
+      return;
+    }
+
     updateUser.mutate(
       {
         id: editForm.id,
@@ -393,7 +423,7 @@ export function UsersPage() {
         job_title: editForm.jobTitle.trim() || null,
         department_id: editForm.departmentId.trim() || null,
         department: null,
-        phone: editForm.phone.trim() || null,
+        phone: editPhone.phone,
         preferred_language: editForm.preferredLanguage || "en",
         timezone: editForm.timezone || "UTC",
       },
@@ -738,17 +768,16 @@ export function UsersPage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-sm text-muted-foreground">{t("users.form.phone")}</label>
-              <Input
-                value={createForm.phone}
-                onChange={(event) =>
-                  setCreateForm((current) => ({ ...current, phone: event.target.value }))
-                }
-                placeholder={t("users.form.phonePlaceholder")}
-                className="bg-background/50 border-white/10"
-              />
-            </div>
+            <OnboardingPhoneField
+              id="create-user-phone"
+              label={t("users.form.phone")}
+              phone={createForm.phone}
+              region={createForm.phoneRegion}
+              onPhoneChange={(phone) => setCreateForm((current) => ({ ...current, phone }))}
+              onRegionChange={(phoneRegion) =>
+                setCreateForm((current) => ({ ...current, phoneRegion }))
+              }
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-2">
@@ -953,19 +982,18 @@ export function UsersPage() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm text-muted-foreground">{t("users.form.phone")}</label>
-                <Input
-                  value={editForm.phone}
-                  onChange={(event) =>
-                    setEditForm((current) =>
-                      current ? { ...current, phone: event.target.value } : current,
-                    )
-                  }
-                  placeholder={t("users.form.phonePlaceholder")}
-                  className="bg-background/50 border-white/10"
-                />
-              </div>
+              <OnboardingPhoneField
+                id="edit-user-phone"
+                label={t("users.form.phone")}
+                phone={editForm.phone}
+                region={editForm.phoneRegion}
+                onPhoneChange={(phone) =>
+                  setEditForm((current) => (current ? { ...current, phone } : current))
+                }
+                onRegionChange={(phoneRegion) =>
+                  setEditForm((current) => (current ? { ...current, phoneRegion } : current))
+                }
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-2">

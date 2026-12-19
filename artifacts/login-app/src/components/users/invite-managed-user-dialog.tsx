@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { OnboardingPhoneField } from "@/components/companies/onboarding-phone-field";
 import {
   DepartmentSearchableSelect,
   type DepartmentOption,
@@ -11,7 +13,15 @@ import { BranchAssignmentMultiSelect, BranchFormDialog } from "@/lib/company/bra
 import { useBranches, useCreateBranch, formatBranchError } from "@/lib/company/branches/hooks";
 import type { BranchFormValues } from "@/lib/company/branches/types";
 import type { BranchFormSchema } from "@/lib/company/branches/validators";
-import { useOrganizationDepartments } from "@/hooks/organization/use-organization-departments";
+import {
+  organizationDepartmentsKey,
+  useOrganizationDepartments,
+} from "@/hooks/organization/use-organization-departments";
+import { branchesListKey } from "@/lib/company/branches/cache/branch-query-keys";
+import {
+  EMPLOYEE_PHONE_DEFAULT_REGION,
+  resolveEmployeePhoneForSave,
+} from "@/lib/users/employee-phone";
 import { useCompanyAssignableRoles } from "@/hooks/use-company-assignable-roles";
 import { buildEmployeeRoleOptions } from "@/lib/rbac/employee-role-options";
 import { useCreateManagedUser } from "@/hooks/use-users-management";
@@ -49,6 +59,7 @@ const emptyForm = {
   jobTitle: "",
   departmentId: "",
   phone: "",
+  phoneRegion: EMPLOYEE_PHONE_DEFAULT_REGION,
   preferredLanguage: "en",
   timezone: "UTC",
 };
@@ -65,6 +76,7 @@ export function InviteManagedUserDialog({
 }: Props) {
   const { t } = useTranslation("common");
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const createUser = useCreateManagedUser();
   const createBranch = useCreateBranch(companyId);
   const [form, setForm] = useState(emptyForm);
@@ -72,19 +84,25 @@ export function InviteManagedUserDialog({
   const [branchCreateOpen, setBranchCreateOpen] = useState(false);
 
   const { data: branches = [], isLoading: branchesLoading } = useBranches(companyId);
-  const shouldFetchDepartments = providedDepartments === undefined;
-  const { data: fetchedDepartments = [], isLoading: departmentsLoading } =
-    useOrganizationDepartments(shouldFetchDepartments && open ? companyId : null, false);
+  // Always reload departments when the dialog opens. The employees tab can pass a
+  // cached list from before the department was created.
+  const {
+    data: fetchedDepartments,
+    isLoading: departmentsLoading,
+    isFetching: departmentsFetching,
+  } = useOrganizationDepartments(open ? companyId : null, false);
 
   const departmentOptions = useMemo<DepartmentOption[]>(() => {
-    if (providedDepartments) return providedDepartments;
-    return fetchedDepartments
-      .filter((d) => d.isActive !== false)
-      .map((d) => ({
-        id: d.id,
-        name: d.name,
-        branchId: d.branchId,
-      }));
+    const source = fetchedDepartments
+      ? fetchedDepartments
+          .filter((d) => d.isActive !== false)
+          .map((d) => ({
+            id: d.id,
+            name: d.name,
+            branchId: d.branchId,
+          }))
+      : (providedDepartments ?? []);
+    return source;
   }, [fetchedDepartments, providedDepartments]);
 
   const {
@@ -109,19 +127,20 @@ export function InviteManagedUserDialog({
   );
 
   const structureLoading =
-    branchesLoading || (shouldFetchDepartments && departmentsLoading && open);
+    branchesLoading || ((departmentsLoading || departmentsFetching) && departmentOptions.length === 0);
   const hasBranch = branches.length > 0;
   const hasDepartment = departmentOptions.length > 0;
   const setupBlocked = !structureLoading && (!hasBranch || !hasDepartment);
 
   useEffect(() => {
-    if (open) {
-      setForm(emptyForm);
-      setError(null);
-      setBranchCreateOpen(false);
-      void refetchRoles();
-    }
-  }, [open, refetchRoles]);
+    if (!open || !companyId) return;
+    setForm(emptyForm);
+    setError(null);
+    setBranchCreateOpen(false);
+    void refetchRoles();
+    void queryClient.refetchQueries({ queryKey: organizationDepartmentsKey(companyId) });
+    void queryClient.refetchQueries({ queryKey: branchesListKey(companyId) });
+  }, [open, companyId, queryClient, refetchRoles]);
 
   const handleCreateBranchSubmit = async (values: BranchFormSchema) => {
     try {
@@ -185,6 +204,16 @@ export function InviteManagedUserDialog({
       departmentOptions,
     );
 
+    const phoneResult = resolveEmployeePhoneForSave(form.phone, form.phoneRegion);
+    if (!phoneResult.ok) {
+      setError(
+        phoneResult.code === "phone_region_required"
+          ? t("forms.customer.phoneRegionRequired")
+          : t("forms.customer.invalidPhone"),
+      );
+      return;
+    }
+
     createUser.mutate(
       {
         email: form.email,
@@ -196,7 +225,7 @@ export function InviteManagedUserDialog({
         jobTitle: form.jobTitle.trim() || null,
         departmentId: membership.department_id,
         department: membership.department,
-        phone: form.phone.trim() || null,
+        phone: phoneResult.phone,
         preferredLanguage: form.preferredLanguage || "en",
         timezone: form.timezone || "UTC",
       },
@@ -286,6 +315,7 @@ export function InviteManagedUserDialog({
                   value={form.departmentId}
                   departments={departmentOptions}
                   onChange={(departmentId) => setForm((c) => ({ ...c, departmentId }))}
+                  loading={departmentsLoading || departmentsFetching}
                   onCreateDepartment={
                     onNavigateToDepartments
                       ? () => {
@@ -298,14 +328,14 @@ export function InviteManagedUserDialog({
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-sm text-muted-foreground">{t("users.form.phone")}</label>
-              <Input
-                value={form.phone}
-                onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))}
-                placeholder={t("users.form.phonePlaceholder")}
-              />
-            </div>
+            <OnboardingPhoneField
+              id="invite-employee-phone"
+              label={t("users.form.phone")}
+              phone={form.phone}
+              region={form.phoneRegion}
+              onPhoneChange={(phone) => setForm((c) => ({ ...c, phone }))}
+              onRegionChange={(phoneRegion) => setForm((c) => ({ ...c, phoneRegion }))}
+            />
 
             <div className="space-y-2">
               <label className="text-sm text-muted-foreground">{t("users.form.role")}</label>

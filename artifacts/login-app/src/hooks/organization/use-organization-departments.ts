@@ -18,6 +18,9 @@ export function useOrganizationDepartments(companyId: string | null, includeInac
     queryKey: [...organizationDepartmentsKey(companyId), includeInactive ? "all" : "active"],
     enabled: Boolean(companyId),
     staleTime: APP_QUERY_STALE_MS,
+    // Global queries do not refetch on mount. A department created on another tab
+    // must appear when Employees mounts again, including the invite form.
+    refetchOnMount: "always",
     queryFn: async (): Promise<OrganizationDepartmentWithStats[]> => {
       const departments = await repo.listDepartments(companyId!, undefined, { includeInactive });
       return repo.attachDepartmentStats(companyId!, departments);

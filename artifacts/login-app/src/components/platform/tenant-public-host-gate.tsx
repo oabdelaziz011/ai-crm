@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { parseCompanyHost } from "@/lib/platform/company-subdomain";
+import { redirectLegacyCompanyHost } from "@/lib/platform/platform-admin-context";
 
 export function TenantPublicHostGate({ children }: { children: ReactNode }) {
   const { t } = useTranslation("common");
@@ -19,6 +20,10 @@ export function TenantPublicHostGate({ children }: { children: ReactNode }) {
       const value = error ? "unknown_host" : String(data ?? "unknown_host");
       if (value === "ok") {
         setState("ok");
+        return;
+      }
+      if (value.startsWith("redirect:")) {
+        void redirectLegacyCompanyHost(value.slice("redirect:".length));
         return;
       }
       setReason(value === "inactive" ? "inactive" : "unknownHost");

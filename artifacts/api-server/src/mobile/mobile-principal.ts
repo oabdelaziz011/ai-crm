@@ -66,11 +66,19 @@ export async function resolveMobilePrincipal(input: {
   const service = serviceClient();
   let company: MobileCompanyRecord | null = null;
   if (subdomain) {
-    const { data, error } = await service
+    const current = await service
       .from("companies")
       .select("id, name, status, approval_status, subdomain")
       .eq("subdomain", subdomain)
       .maybeSingle();
+    const previous = current.data
+      ? current
+      : await service
+          .from("companies")
+          .select("id, name, status, approval_status, subdomain")
+          .eq("previous_subdomain", subdomain)
+          .maybeSingle();
+    const { data, error } = previous;
     if (error) {
       if (isTenantSchemaMissingError(error)) {
         throw new HttpError(

@@ -28,6 +28,8 @@ type Props = {
   departments?: DepartmentOption[];
   disabled?: boolean;
   className?: string;
+  /** Parent is still loading departments; keep the picker instead of the empty state. */
+  loading?: boolean;
   /** Shown when there are no departments — e.g. navigate to create or open a form. */
   onCreateDepartment?: () => void;
 };
@@ -41,6 +43,7 @@ export function DepartmentSearchableSelect({
   departments: provided,
   disabled,
   className,
+  loading: loadingProp = false,
   onCreateDepartment,
 }: Props) {
   const { t } = useTranslation("common");
@@ -106,7 +109,7 @@ export function DepartmentSearchableSelect({
   }, [departments, value]);
 
   const loading =
-    (departmentsLoading && shouldFetch) || (branchesLoading && needsBranchNames);
+    loadingProp || (departmentsLoading && shouldFetch) || (branchesLoading && needsBranchNames);
 
   if (!loading && departments.length === 0) {
     return (

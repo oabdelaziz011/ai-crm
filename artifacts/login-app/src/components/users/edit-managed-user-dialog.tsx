@@ -6,7 +6,12 @@ import {
   type DepartmentOption,
 } from "@/components/users/department-searchable-select";
 import { buildDepartmentMembershipWrite } from "@/lib/organization/department-membership";
+import { OnboardingPhoneField } from "@/components/companies/onboarding-phone-field";
 import { JobTitleAutocomplete } from "@/components/users/job-title-autocomplete";
+import {
+  employeePhoneRegionFromStored,
+  resolveEmployeePhoneForSave,
+} from "@/lib/users/employee-phone";
 import { BranchAssignmentMultiSelect, BranchFormDialog } from "@/lib/company/branches/components";
 import { useBranches, useCreateBranch, formatBranchError } from "@/lib/company/branches/hooks";
 import type { BranchFormValues } from "@/lib/company/branches/types";
@@ -54,6 +59,7 @@ type EditForm = {
   /** Canonical organization_departments.id */
   departmentId: string;
   phone: string;
+  phoneRegion: string;
   preferredLanguage: string;
   timezone: string;
 };
@@ -118,6 +124,7 @@ export function EditManagedUserDialog({
       jobTitle: user.job_title ?? "",
       departmentId: user.department_id ?? "",
       phone: user.phone ?? "",
+      phoneRegion: employeePhoneRegionFromStored(user.phone),
       preferredLanguage: user.preferred_language ?? "en",
       timezone: user.timezone ?? "UTC",
     });
@@ -176,6 +183,16 @@ export function EditManagedUserDialog({
       departments ?? [],
     );
 
+    const phoneResult = resolveEmployeePhoneForSave(form.phone, form.phoneRegion);
+    if (!phoneResult.ok) {
+      setError(
+        phoneResult.code === "phone_region_required"
+          ? t("forms.customer.phoneRegionRequired")
+          : t("forms.customer.invalidPhone"),
+      );
+      return;
+    }
+
     updateUser.mutate(
       {
         id: form.id,
@@ -187,7 +204,7 @@ export function EditManagedUserDialog({
         job_title: form.jobTitle.trim() || null,
         department_id: membership.department_id,
         department: membership.department,
-        phone: form.phone.trim() || null,
+        phone: phoneResult.phone,
         preferred_language: form.preferredLanguage || "en",
         timezone: form.timezone || "UTC",
       },
@@ -256,14 +273,16 @@ export function EditManagedUserDialog({
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm text-muted-foreground">{t("users.form.phone")}</label>
-                <Input
-                  value={form.phone}
-                  onChange={(e) => setForm((c) => (c ? { ...c, phone: e.target.value } : c))}
-                  placeholder={t("users.form.phonePlaceholder")}
-                />
-              </div>
+              <OnboardingPhoneField
+                id="edit-employee-phone"
+                label={t("users.form.phone")}
+                phone={form.phone}
+                region={form.phoneRegion}
+                onPhoneChange={(phone) => setForm((c) => (c ? { ...c, phone } : c))}
+                onRegionChange={(phoneRegion) =>
+                  setForm((c) => (c ? { ...c, phoneRegion } : c))
+                }
+              />
 
               <div className="space-y-2">
                 <label className="text-sm text-muted-foreground">{t("users.form.role")}</label>

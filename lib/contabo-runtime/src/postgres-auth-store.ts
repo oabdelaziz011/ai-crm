@@ -256,6 +256,46 @@ export class PostgresAuthStore implements FirstPartyAuthStore {
     };
   }
 
+  async savePendingCompanyOnboarding(
+    userId: string,
+    draft: { payload: Record<string, unknown>; branches: unknown[] | null },
+  ): Promise<void> {
+    await this.client.query(
+      `insert into app_runtime.pending_company_onboardings (user_id, payload, branches, updated_at)
+       values ($1, $2::jsonb, $3::jsonb, now())
+       on conflict (user_id) do update
+         set payload = excluded.payload,
+             branches = excluded.branches,
+             updated_at = now()`,
+      [userId, JSON.stringify(draft.payload), draft.branches ? JSON.stringify(draft.branches) : null],
+    );
+  }
+
+  async loadPendingCompanyOnboarding(
+    userId: string,
+  ): Promise<{ payload: Record<string, unknown>; branches: unknown[] | null } | null> {
+    const result = await this.client.query(
+      `select payload, branches
+         from app_runtime.pending_company_onboardings
+        where user_id = $1
+        limit 1`,
+      [userId],
+    );
+    const row = result.rows[0];
+    if (!row || !row.payload || typeof row.payload !== "object") return null;
+    return {
+      payload: row.payload as Record<string, unknown>,
+      branches: Array.isArray(row.branches) ? row.branches : null,
+    };
+  }
+
+  async clearPendingCompanyOnboarding(userId: string): Promise<void> {
+    await this.client.query(
+      `delete from app_runtime.pending_company_onboardings where user_id = $1`,
+      [userId],
+    );
+  }
+
   async getEmailVerificationPolicy(): Promise<EmailVerificationPolicy | null> {
     try {
       const result = await this.client.query(

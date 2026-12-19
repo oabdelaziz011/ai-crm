@@ -14,6 +14,7 @@ import {
   isAwaitingCompanyMembership,
   loadPendingCompanyOnboarding,
   markCompanyOnboardingCompleted,
+  savePendingCompanyOnboarding,
   shouldOpenFirstTimeCompanyOnboarding,
   wasCompanyOnboardingJustCompleted,
   type CompanyOnboardingValues,
@@ -25,8 +26,13 @@ import { isPublicUnauthenticatedPath, RESET_PASSWORD_PATH } from "@/lib/auth-red
 import {
   clearPendingOnboardingBranches,
   loadPendingOnboardingBranches,
+  savePendingOnboardingBranches,
 } from "@/lib/companies/onboarding/branch-draft-storage";
 import { saveOnboardingBranches } from "@/lib/companies/onboarding/save-onboarding-branches";
+import {
+  clearServerPendingCompanyOnboarding,
+  loadServerPendingCompanyOnboarding,
+} from "@/lib/companies/onboarding/pending-onboarding-server";
 import { navigateToCompanyWorkspace } from "@/lib/platform/platform-admin-context";
 import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { CompanyWorkspaceReady } from "@/components/companies/company-workspace-ready";
@@ -136,17 +142,34 @@ export function FirstTimeCompanyOnboardingGate({
       return;
     }
 
-    const pending = loadPendingCompanyOnboarding();
-    if (pending) {
-      setWizardPrefill(companyOnboardingValuesFromPayload(pending));
-    }
-
-    // Auto-finish from registration / email-confirm draft — never flash empty form first.
-    if (pending && !pendingTriedRef.current) {
+    // Auto-finish from the registration draft on this browser or the server copy.
+    // Email confirmation on another device has no local draft.
+    if (!pendingTriedRef.current) {
       pendingTriedRef.current = true;
       setPendingBusy(true);
       setWizardOpen(false);
       void (async () => {
+        let pending = loadPendingCompanyOnboarding();
+        if (!pending) {
+          const remote = await loadServerPendingCompanyOnboarding();
+          if (remote?.payload) {
+            pending = remote.payload;
+            savePendingCompanyOnboarding(remote.payload);
+            if (remote.branches?.length) savePendingOnboardingBranches(remote.branches);
+          }
+        }
+        if (!pending) {
+          if (!identityRecheckRef.current) {
+            identityRecheckRef.current = true;
+            void refreshAuthContext().finally(() => {
+              setPendingBusy(false);
+            });
+            return;
+          }
+          setPendingBusy(false);
+          return;
+        }
+        setWizardPrefill(companyOnboardingValuesFromPayload(pending));
         try {
           const lang = resolveBootstrapAppLanguage();
           await persistPreferredLanguage(lang);
@@ -180,6 +203,8 @@ export function FirstTimeCompanyOnboardingGate({
           clearPendingCompanyOnboarding();
           clearAwaitingCompanyMembership();
           markCompanyOnboardingCompleted();
+          await clearServerPendingCompanyOnboarding();
+          await supabase.auth.refreshSession();
           await refreshAuthContext();
           const subdomain = result.company?.subdomain?.trim() ?? "";
           const loginOrigin = registrationSuccessLoginUrl(result.company?.subdomain) ?? "";
@@ -232,6 +257,8 @@ export function FirstTimeCompanyOnboardingGate({
             clearPendingCompanyOnboarding();
             clearAwaitingCompanyMembership();
             markCompanyOnboardingCompleted();
+            await clearServerPendingCompanyOnboarding();
+            await supabase.auth.refreshSession();
             await refreshAuthContext();
             return;
           }
@@ -245,27 +272,19 @@ export function FirstTimeCompanyOnboardingGate({
       return;
     }
 
-    if (pending) {
+    if (pendingTriedRef.current && !pendingBusy) {
+      const pending = loadPendingCompanyOnboarding();
+      if (pending) {
+        setWizardPrefill(companyOnboardingValuesFromPayload(pending));
+        setWizardOpen(true);
+        return;
+      }
+      if (isAwaitingCompanyMembership()) {
+        clearAwaitingCompanyMembership();
+      }
+      setWizardPrefill(null);
       setWizardOpen(true);
-      return;
     }
-
-    // No draft yet — re-check membership once before opening a blank wizard.
-    if (!identityRecheckRef.current) {
-      identityRecheckRef.current = true;
-      setPendingBusy(true);
-      setWizardOpen(false);
-      void refreshAuthContext().finally(() => {
-        setPendingBusy(false);
-      });
-      return;
-    }
-
-    if (isAwaitingCompanyMembership()) {
-      clearAwaitingCompanyMembership();
-    }
-    setWizardPrefill(null);
-    setWizardOpen(true);
   }, [
     needsOnboarding,
     location,
@@ -338,6 +357,8 @@ export function FirstTimeCompanyOnboardingGate({
           clearPendingCompanyOnboarding();
           clearAwaitingCompanyMembership();
           markCompanyOnboardingCompleted();
+          await clearServerPendingCompanyOnboarding();
+          await supabase.auth.refreshSession();
           await refreshAuthContext();
           const subdomain = company.subdomain?.trim() ?? "";
           const loginOrigin = registrationSuccessLoginUrl(company.subdomain) ?? "";

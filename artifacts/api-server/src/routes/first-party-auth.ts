@@ -103,7 +103,11 @@ router.post("/first-party/register", async (req, res): Promise<void> => {
     return;
   }
   try {
-    const result = await auth.register(String(req.body?.email ?? ""), String(req.body?.password ?? ""));
+    const result = await auth.register(
+      String(req.body?.email ?? ""),
+      String(req.body?.password ?? ""),
+      req.body?.onboarding,
+    );
     const verification =
       result.verification && "status" in result.verification ? result.verification : null;
     if (verification && "kind" in verification) logEmailResult(verification);
@@ -226,10 +230,49 @@ router.get("/first-party/session", async (req, res): Promise<void> => {
   res.json({
     userId: claims.sub,
     email: claims.email,
-    companyId: claims.companyId,
+    // Prefer the live profile membership. The access token can still say null
+    // when login happened before company onboarding finished.
+    companyId: access?.companyId ?? claims.companyId,
     verificationRequired: access?.verificationRequired === true,
     graceEndsAt: access?.graceEndsAt ?? null,
   });
+});
+
+router.get("/first-party/pending-onboarding", async (req, res): Promise<void> => {
+  const auth = service();
+  if (!auth) {
+    unavailable(res);
+    return;
+  }
+  const header = req.header("authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
+  const claims = token ? await resolveActiveFirstPartyClaims(token) : null;
+  if (!claims) {
+    res.status(401).json({ error: "invalid_session" });
+    return;
+  }
+  const pending = await auth.pendingCompanyOnboarding(claims.sub);
+  res.json({
+    payload: pending?.payload ?? null,
+    branches: pending?.branches ?? null,
+  });
+});
+
+router.delete("/first-party/pending-onboarding", async (req, res): Promise<void> => {
+  const auth = service();
+  if (!auth) {
+    unavailable(res);
+    return;
+  }
+  const header = req.header("authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
+  const claims = token ? await resolveActiveFirstPartyClaims(token) : null;
+  if (!claims) {
+    res.status(401).json({ error: "invalid_session" });
+    return;
+  }
+  await auth.clearPendingCompanyOnboarding(claims.sub);
+  res.json({ success: true });
 });
 
 export default router;

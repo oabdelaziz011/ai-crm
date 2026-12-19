@@ -1,3 +1,5 @@
+import { hydrateFirstPartySessionUser } from "./auth/first-party-session-user";
+
 type AuthListener = (event: string, session: ContaboSession | null) => void;
 
 export type ContaboUser = {
@@ -48,20 +50,16 @@ function companyIdFromAccessToken(token: string | null | undefined): string {
 }
 
 function hydrateSessionMembership(session: ContaboSession): ContaboSession {
-  const companyIdFromToken = companyIdFromAccessToken(session.access_token);
-  const companyId =
-    (typeof session.user?.companyId === "string" && session.user.companyId.trim()
-      ? session.user.companyId.trim()
-      : null) || companyIdFromToken || null;
-  if (companyId === (session.user?.companyId ?? null)) return session;
-  return {
-    ...session,
-    user: {
-      ...session.user,
-      companyId,
-      isSuperAdmin: session.user?.isSuperAdmin === true,
-    },
-  };
+  const user = hydrateFirstPartySessionUser(session.access_token, session.user);
+  if (
+    user.id === session.user?.id
+    && user.email === session.user?.email
+    && user.companyId === (session.user?.companyId ?? null)
+    && user.isSuperAdmin === (session.user?.isSuperAdmin === true)
+  ) {
+    return session;
+  }
+  return { ...session, user };
 }
 
 function readStoredSession(): ContaboSession | null {
@@ -290,13 +288,34 @@ export function createContaboBrowserClient() {
           });
           if (response.status === 401) {
             persist(null, "SIGNED_OUT");
-          } else if (response.ok && session) {
-            const payload = await response.json() as { verificationRequired?: boolean; graceEndsAt?: string | null };
+          } else if ((response.ok || response.status === 304) && session) {
+            const payload = response.ok
+              ? await response.json() as {
+                  userId?: string;
+                  email?: string;
+                  companyId?: string | null;
+                  verificationRequired?: boolean;
+                  graceEndsAt?: string | null;
+                }
+              : null;
+            const hydrated = hydrateFirstPartySessionUser(session.access_token, {
+              ...session.user,
+              id: payload?.userId?.trim() || session.user?.id,
+              email: payload?.email?.trim() || session.user?.email,
+              companyId:
+                (typeof payload?.companyId === "string" && payload.companyId.trim()
+                  ? payload.companyId.trim()
+                  : null) || session.user?.companyId || null,
+            });
             session = {
               ...session,
-              verificationRequired: payload.verificationRequired === true,
-              graceEndsAt: payload.graceEndsAt ?? null,
+              user: hydrated,
+              verificationRequired: payload ? payload.verificationRequired === true : session.verificationRequired,
+              graceEndsAt: payload ? payload.graceEndsAt ?? null : session.graceEndsAt,
             };
+            writeStoredSession(session);
+          } else if (session && !session.user?.id) {
+            session = { ...session, user: hydrateFirstPartySessionUser(session.access_token, session.user) };
             writeStoredSession(session);
           }
         } catch {
@@ -358,7 +377,11 @@ export function createContaboBrowserClient() {
         };
       }
     },
-    async signUp(input: { email: string; password: string; options?: { data?: Record<string, unknown> } }) {
+    async signUp(input: {
+      email: string;
+      password: string;
+      options?: { data?: Record<string, unknown> };
+    }) {
       try {
         const payload = await postAuth<{
           accepted: true;
@@ -368,6 +391,7 @@ export function createContaboBrowserClient() {
         }>("register", {
           email: input.email,
           password: input.password,
+          onboarding: input.options?.data?.company_onboarding ?? null,
         });
         return {
           data: {
@@ -452,14 +476,7 @@ export function createContaboBrowserClient() {
         expires_in: 900,
         expires_at: Math.floor(Date.now() / 1000) + 900,
         token_type: "bearer",
-        user: session?.user ?? {
-          id: "",
-          email: "",
-          app_metadata: {},
-          user_metadata: {},
-          aud: "authenticated",
-          created_at: new Date().toISOString(),
-        },
+        user: hydrateFirstPartySessionUser(input.access_token, session?.user),
       };
       persist(next, "SIGNED_IN");
       return { data: { session: next }, error: null };

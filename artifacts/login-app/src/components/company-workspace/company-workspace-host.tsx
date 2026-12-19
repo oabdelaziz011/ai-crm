@@ -73,7 +73,7 @@ function CompanyWorkspaceContent() {
     if (params.get("invite") === "1" && permissions.canManageEmployees) {
       setInviteOpen(true);
       const tab = parseTab(params.get("tab")) ?? "overview";
-      // Strip invite via ~escaped helper — never nest-prefix /dashboard/company.
+      // Strip invite via ~escaped helper — never nest-prefix /dashboard/workspace.
       setLocation(companyWorkspaceHref(tab));
     }
   }, [

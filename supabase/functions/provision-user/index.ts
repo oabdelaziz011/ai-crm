@@ -286,7 +286,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Invite redirect does not match the company login host." }, 400);
     }
 
-    if (existingTargetProfile) {
+    if (existingTargetProfile?.company_id || existingTargetProfile?.is_super_admin) {
       return jsonResponse({ error: "User already exists", code: "email_exists" }, 409);
     }
 
@@ -348,27 +348,55 @@ Deno.serve(async (req) => {
           : null;
     }
 
-    const inviteResult = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
-      redirectTo,
-      data: {
-        full_name: fullName,
-        ...(jobTitle ? { job_title: jobTitle } : {}),
-      },
-    });
+    let userId = existingTargetProfile?.id ?? null;
+    if (userId) {
+      const linkResult = await supabaseAdmin.auth.admin.generateLink({
+        type: "invite",
+        email,
+        options: { redirectTo },
+      });
+      if (linkResult.error) {
+        if (reservationId) {
+          await supabaseAdmin.rpc("release_company_user_seat_v1", {
+            p_reservation_id: reservationId,
+          });
+        }
+        return jsonResponse(
+          { error: linkResult.error.message ?? "Unable to invite user." },
+          400,
+        );
+      }
+    } else {
+      const inviteResult = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
+        redirectTo,
+        data: {
+          full_name: fullName,
+          ...(jobTitle ? { job_title: jobTitle } : {}),
+        },
+      });
 
-    if (inviteResult.error || !inviteResult.data.user) {
+      if (inviteResult.error || !inviteResult.data.user) {
+        if (reservationId) {
+          await supabaseAdmin.rpc("release_company_user_seat_v1", {
+            p_reservation_id: reservationId,
+          });
+        }
+        return jsonResponse(
+          { error: inviteResult.error?.message ?? "Unable to invite user." },
+          400,
+        );
+      }
+      userId = inviteResult.data.user.id;
+    }
+
+    if (!userId) {
       if (reservationId) {
         await supabaseAdmin.rpc("release_company_user_seat_v1", {
           p_reservation_id: reservationId,
         });
       }
-      return jsonResponse(
-        { error: inviteResult.error?.message ?? "Unable to invite user." },
-        400,
-      );
+      return jsonResponse({ error: "Unable to invite user." }, 500);
     }
-
-    const userId = inviteResult.data.user.id;
 
     const { error: profileError } = await supabaseAdmin
       .from("profiles")

@@ -1,6 +1,6 @@
 import { Suspense, lazy } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Redirect, Route, Switch, useLocation } from "wouter";
+import { Redirect, Route, Switch, useLocation, useSearch } from "wouter";
 import NotFound from "@/pages/not-found";
 import {
   DASHBOARD_ROUTE_REGISTRY,
@@ -22,6 +22,15 @@ const CALENDAR_PATH = /^\/calendar(?:\/|$)/i;
 const EMAIL_MODULE_PATH = /^\/email(?:\/|$)/i;
 const SMS_MODULE_PATH = /^\/sms(?:\/|$)/i;
 const WEBSITE_BUILDER_PATH = /^\/website(?:\/|$)/i;
+
+function LegacyCompanyWorkspaceRedirect() {
+  const search = useSearch();
+  return <Redirect to={search ? `/workspace?${search}` : "/workspace"} />;
+}
+
+function LegacyWorkspaceBillingRedirect() {
+  return <Redirect to="/workspace?tab=subscription" />;
+}
 
 export function DashboardOutlet() {
   const [location] = useLocation();
@@ -71,6 +80,15 @@ export function DashboardOutlet() {
               </Route>
               <Route path="/ai-runtime">
                 <Redirect to="/ai-analytics" />
+              </Route>
+              <Route path="/company">
+                <LegacyCompanyWorkspaceRedirect />
+              </Route>
+              <Route path="/workspace/billing">
+                <LegacyWorkspaceBillingRedirect />
+              </Route>
+              <Route path="/workspace/usage">
+                <Redirect to="/workspace" />
               </Route>
               <Route path="/notifications/:notificationId">
                 <Suspense fallback={<DashboardPageFallback />}>

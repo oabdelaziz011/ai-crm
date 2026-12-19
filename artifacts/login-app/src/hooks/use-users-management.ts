@@ -281,11 +281,11 @@ export function useCreateManagedUser() {
 
       const { data: existingProfile } = await supabase
         .from("profiles")
-        .select("id")
+        .select("id, company_id")
         .eq("email", normalizedEmail)
         .maybeSingle();
 
-      if (existingProfile?.id) {
+      if (existingProfile?.id && existingProfile.company_id) {
         throw new Error(translateAuthErrorMessage("User already exists"));
       }
 

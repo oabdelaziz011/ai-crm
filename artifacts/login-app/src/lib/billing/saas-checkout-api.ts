@@ -178,7 +178,7 @@ export function derivePortalPaymentReturnState(
 
 /** Absolute return URL for provider hosted checkout (no amount/status trust params). */
 export function buildSaasPaymentReturnUrl(origin: string): string {
-  const url = new URL("/dashboard/company", origin);
+  const url = new URL("/dashboard/workspace", origin);
   url.searchParams.set("tab", "subscription");
   url.searchParams.set("payment_return", "1");
   return url.toString();

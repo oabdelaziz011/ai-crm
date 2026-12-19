@@ -127,6 +127,7 @@ export type AuthActionsContextValue = {
       jobTitle?: string;
       phone?: string;
       preferredLanguage?: string;
+      companyOnboarding?: Record<string, unknown>;
     },
   ) => Promise<{
     error: AuthErrorLike | null;
@@ -507,6 +508,7 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
         jobTitle?: string;
         phone?: string;
         preferredLanguage?: string;
+        companyOnboarding?: Record<string, unknown>;
       },
     ) => {
       const firstName = options?.firstName?.trim() || undefined;
@@ -532,6 +534,7 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
             job_title: jobTitle,
             ...(phone ? { phone } : {}),
             ...(preferredLanguage ? { preferred_language: preferredLanguage } : {}),
+            ...(options?.companyOnboarding ? { company_onboarding: options.companyOnboarding } : {}),
           },
         },
       });

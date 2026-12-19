@@ -10,6 +10,24 @@ export class MemoryAuthStore implements FirstPartyAuthStore {
   readonly sessions = new Map<string, AuthSessionRecord>();
   readonly emailTokens: AuthEmailTokenRecord[] = [];
   readonly companies = new Map<string, string>();
+  readonly pendingOnboarding = new Map<string, { payload: Record<string, unknown>; branches: unknown[] | null }>();
+
+  async savePendingCompanyOnboarding(
+    userId: string,
+    draft: { payload: Record<string, unknown>; branches: unknown[] | null },
+  ): Promise<void> {
+    this.pendingOnboarding.set(userId, draft);
+  }
+
+  async loadPendingCompanyOnboarding(
+    userId: string,
+  ): Promise<{ payload: Record<string, unknown>; branches: unknown[] | null } | null> {
+    return this.pendingOnboarding.get(userId) ?? null;
+  }
+
+  async clearPendingCompanyOnboarding(userId: string): Promise<void> {
+    this.pendingOnboarding.delete(userId);
+  }
 
   async findCompanyName(companyId: string): Promise<string | null> {
     const name = this.companies.get(companyId)?.trim();

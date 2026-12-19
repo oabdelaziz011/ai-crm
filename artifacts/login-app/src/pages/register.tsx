@@ -460,6 +460,10 @@ export default function Register() {
           jobTitle: accountRef.current.jobTitle.trim() || "Owner",
           phone: accountPhoneE164 || synced.ownerPhone.trim() || undefined,
           preferredLanguage: i18n.language,
+          companyOnboarding: {
+            payload,
+            branches: branchDrafts,
+          },
         },
       );
 

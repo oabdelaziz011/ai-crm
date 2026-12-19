@@ -7,6 +7,10 @@ import {
   type EmailVerificationAccess,
   type EmailVerificationPolicy,
 } from "./email-verification-policy.js";
+import {
+  normalizePendingCompanyOnboarding,
+  type PendingCompanyOnboardingRecord,
+} from "./pending-company-onboarding.js";
 
 export type AuthUserRecord = {
   id: string;
@@ -69,6 +73,14 @@ export interface FirstPartyAuthStore {
   findLatestEmailTokenCreatedAt?(userId: string, purpose: AuthEmailTokenRecord["purpose"]): Promise<string | null>;
   getEmailVerificationPolicy?(): Promise<EmailVerificationPolicy | null>;
   findCompanyName?(companyId: string): Promise<string | null>;
+  savePendingCompanyOnboarding?(
+    userId: string,
+    draft: { payload: Record<string, unknown>; branches: unknown[] | null },
+  ): Promise<void>;
+  loadPendingCompanyOnboarding?(
+    userId: string,
+  ): Promise<{ payload: Record<string, unknown>; branches: unknown[] | null } | null>;
+  clearPendingCompanyOnboarding?(userId: string): Promise<void>;
 }
 
 export type InvitationProfileContext = {
@@ -122,7 +134,11 @@ export class FirstPartyAuthService {
     return this.issueSession(user, access);
   }
 
-  async register(email: string, password: string): Promise<{ accepted: true; verification: MailSendResult | { status: "accepted" } }> {
+  async register(
+    email: string,
+    password: string,
+    onboarding?: unknown,
+  ): Promise<{ accepted: true; verification: MailSendResult | { status: "accepted" } }> {
     const normalized = normalizeEmail(email);
     if (password.length < 8) throw new Error("password_too_short");
     if (!normalized.includes("@")) throw new Error("invalid_email");
@@ -130,8 +146,39 @@ export class FirstPartyAuthService {
       return { accepted: true, verification: { status: "accepted" } };
     }
     const user = await this.store.createUser({ email: normalized, passwordHash: await hashPassword(password) });
+    const draft = normalizePendingCompanyOnboarding(onboarding);
+    if (draft && this.store.savePendingCompanyOnboarding) {
+      try {
+        await this.store.savePendingCompanyOnboarding(user.id, draft);
+      } catch {
+        // Registration still succeeds if the draft table is not migrated yet.
+      }
+    }
     const verification = await this.issueEmailToken(user, "verification");
     return { accepted: true, verification };
+  }
+
+  async pendingCompanyOnboarding(userId: string): Promise<PendingCompanyOnboardingRecord | null> {
+    const user = await this.store.findUserById(userId);
+    if (!user || user.companyId) {
+      if (user?.companyId) await this.clearPendingCompanyOnboarding(userId);
+      return null;
+    }
+    if (!this.store.loadPendingCompanyOnboarding) return null;
+    try {
+      return await this.store.loadPendingCompanyOnboarding(userId);
+    } catch {
+      return null;
+    }
+  }
+
+  async clearPendingCompanyOnboarding(userId: string): Promise<void> {
+    if (!this.store.clearPendingCompanyOnboarding) return;
+    try {
+      await this.store.clearPendingCompanyOnboarding(userId);
+    } catch {
+      /* table may be absent before migration */
+    }
   }
 
   async resendVerification(email: string): Promise<ResendVerificationResult> {
@@ -299,10 +346,11 @@ export class FirstPartyAuthService {
     return claims;
   }
 
-  async sessionAccess(userId: string): Promise<EmailVerificationAccess | null> {
+  async sessionAccess(userId: string): Promise<(EmailVerificationAccess & { companyId: string | null }) | null> {
     const user = await this.store.findUserById(userId);
     if (!accountUsable(user, this.now())) return null;
-    return this.evaluateAccess(user);
+    const access = await this.evaluateAccess(user);
+    return { ...access, companyId: user.companyId };
   }
 
   private async currentPolicy(): Promise<EmailVerificationPolicy> {

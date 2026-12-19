@@ -37,6 +37,10 @@ export {
   type ResendVerificationResult,
 } from "./auth-service.js";
 export { MemoryAuthStore } from "./memory-auth-store.js";
+export {
+  normalizePendingCompanyOnboarding,
+  type PendingCompanyOnboardingRecord,
+} from "./pending-company-onboarding.js";
 export { PostgresAuthStore, type SqlClient } from "./postgres-auth-store.js";
 export { renderAuthEmail, escapeEmailHtml, normalizeAuthEmailLanguage } from "./auth-email-templates.js";
 export {

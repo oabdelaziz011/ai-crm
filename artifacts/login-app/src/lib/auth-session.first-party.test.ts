@@ -42,4 +42,13 @@ describe("first-party auth callback recovery", () => {
     assert.match(clientSource, /resend-verification/);
     assert.doesNotMatch(clientSource, /async resend\(\) \{\s*return \{ data: \{\}, error: null \};/);
   });
+
+  it("refreshes an expiring access token before data and feature RPCs", () => {
+    assert.match(clientSource, /accessTokenNeedsRefresh\(session\.expires_at\)/);
+    assert.match(clientSource, /async function authorizedFetch/);
+    assert.match(clientSource, /response\.status === 401 && !forceRefresh && session\?\.refresh_token/);
+    assert.match(clientSource, /new ContaboQuery\(table, authorizedFetch\)/);
+    assert.match(clientSource, /authorizedFetch\(`\$\{apiOrigin\(\)\}\/api\/data\/rpc`/);
+    assert.doesNotMatch(clientSource, /const token = session\?\.access_token;\s*const response = await fetch\(`\$\{apiOrigin\(\)\}\/api\/data\/rpc`/);
+  });
 });

@@ -263,6 +263,12 @@ export type Company = {
   plan?: Plan | null;
   billing_profile?: CompanyBillingProfileSummary | CompanyBillingProfileSummary[] | null;
   primary_branch?: CompanyPrimaryBranchSummary | CompanyPrimaryBranchSummary[] | null;
+  branding?: {
+    general?: {
+      website?: string | null;
+      description?: string | null;
+    } | null;
+  } | null;
 };
 
 export type BookingStatus = "Pending" | "Confirmed" | "Cancelled";

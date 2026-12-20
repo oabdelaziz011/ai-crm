@@ -214,6 +214,59 @@ jobs:
           esac
           pnpm --dir artifacts/login-app production:gate
 
+      - name: Start local API for channel E2E
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          . "${RUNNER_TEMP}/supabase-local.clean.env"
+          set +a
+          export VALUEOR_ENV=local
+          export NODE_ENV=development
+          export PORT=3001
+          export SUPABASE_URL="http://127.0.0.1:54321"
+          export VITE_SUPABASE_URL="http://127.0.0.1:54321"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-${ANON_KEY}}"
+          export SUPABASE_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_ROLE_KEY}}"
+          export DATABASE_URL="${DATABASE_URL:-${DB_URL}}"
+          export FIRST_PARTY_AUTH_SECRET="${FIRST_PARTY_AUTH_SECRET:-ci-local-first-party-auth-secret}"
+          export SESSION_SECRET="${SESSION_SECRET:-ci-local-session-secret}"
+          export INTERNAL_API_KEY="${INTERNAL_API_KEY:-ci-local-internal-api-key}"
+          export VALUEOR_FILE_STORAGE_ROOT="${RUNNER_TEMP}/valueor-ci-storage"
+          mkdir -p "${VALUEOR_FILE_STORAGE_ROOT}"
+          if [ -z "${DATABASE_URL}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY}" ]; then
+            echo "::error::Local API env missing DATABASE_URL or service role key"
+            exit 1
+          fi
+          case "${DATABASE_URL}" in
+            *127.0.0.1*|*localhost*) ;;
+            *)
+              echo "::error::Refusing non-local DATABASE_URL for channel E2E API"
+              exit 1
+              ;;
+          esac
+          nohup pnpm --dir artifacts/api-server start > "${RUNNER_TEMP}/api-server-ci.log" 2>&1 &
+          echo $! > "${RUNNER_TEMP}/api-server-ci.pid"
+          for _ in $(seq 1 45); do
+            if curl -fsS "http://127.0.0.1:3001/api/healthz" >/dev/null; then
+              echo "Local API ready on 127.0.0.1:3001"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Local API did not become ready on 127.0.0.1:3001"
+          python3 - << 'PY'
+          import os, re
+          path = os.path.join(os.environ["RUNNER_TEMP"], "api-server-ci.log")
+          text = open(path, errors="replace").read() if os.path.exists(path) else ""
+          text = re.sub(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "[redacted]", text)
+          text = re.sub(r"sb_[A-Za-z0-9_-]+", "[redacted]", text)
+          text = re.sub(r"postgres(?:ql)?://[^\s]+", "[redacted-db]", text)
+          for ln in [ln.strip() for ln in text.splitlines() if ln.strip()][-20:]:
+              print(f"::error::{ln.replace('%', '%25')[:500]}")
+          PY
+          exit 1
+
       - name: Channel platform E2E
         run: |
           set -a
@@ -292,6 +345,9 @@ jobs:
         if: always()
         run: |
           set +e
+          if [ -f "${RUNNER_TEMP}/api-server-ci.pid" ]; then
+            kill "$(cat "${RUNNER_TEMP}/api-server-ci.pid")" 2>/dev/null || true
+          fi
           supabase stop --no-backup > "${RUNNER_TEMP}/supabase-stop-after.log" 2>&1
           code=$?
           set -e

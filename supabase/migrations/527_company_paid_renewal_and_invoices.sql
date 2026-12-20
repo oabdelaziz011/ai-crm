@@ -1,8 +1,9 @@
 -- Paid company renewal: next-package choice, full invoice, unpaid unlock.
 -- Catalog package prices are not changed.
 
+-- No second plans foreign key: existing plan:plans embeds must stay unambiguous.
 alter table public.company_subscriptions
-  add column if not exists scheduled_plan_id uuid references public.plans(id) on delete set null;
+  add column if not exists scheduled_plan_id uuid;
 
 alter table public.company_subscriptions
   add column if not exists scheduled_billing_cycle text;

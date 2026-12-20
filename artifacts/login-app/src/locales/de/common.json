@@ -1713,6 +1713,14 @@
         "title": "Firmenabonnement unbezahlt",
         "message": "{{companyName}} hat sein Zahlungsfenster ausgeschöpft, ohne es zu verlängern."
       },
+      "usageLimitNear": {
+        "title": "Nutzungslimit fast erreicht",
+        "message": "{{companyName}} hat {{percent}}% des Limits {{metric}} erreicht."
+      },
+      "usageLimitReached": {
+        "title": "Nutzungslimit erreicht",
+        "message": "{{companyName}} hat das Limit {{metric}} erreicht."
+      },
       "userCreated": {
         "title": "Benutzer erstellt",
         "message": "Ein neues Benutzerkonto wurde erstellt."
@@ -11500,6 +11508,29 @@
     }
   },
   "billing": {
+    "invoiceDetail": {
+      "title": "Rechnung",
+      "status": "Status",
+      "company": "Unternehmen",
+      "legalName": "Rechtlicher Name",
+      "contact": "Rechnungskontakt",
+      "period": "Zeitraum",
+      "issuedAt": "Ausgestellt",
+      "paidAt": "Bezahlt",
+      "previousPackage": "Vorheriges Paket",
+      "cycle": "Abrechnungszyklus",
+      "quantity": "Menge",
+      "unit": "Einzelpreis",
+      "discount": "Rabatt",
+      "method": "Zahlungsart",
+      "receipt": "Beleg",
+      "subtotal": "Zwischensumme",
+      "tax": "Steuer",
+      "total": "Gesamt",
+      "currency": "Waehrung",
+      "unavailable": "Nicht verfuegbar",
+      "noLines": "Keine Positionen"
+    },
     "title": "Abrechnung und Abonnements",
     "subtitle": "Übersicht über die Unternehmensabrechnung mit Abonnementstatus, Plänen und Lebenszyklustransparenz.",
     "noPermission": "Sie sind nicht berechtigt, die Abrechnung anzuzeigen.",
@@ -12735,6 +12766,7 @@
       "subscription": "Pakete und Abonnements verwalten",
       "extendTrial": "Testversion verlängern",
       "changePackage": "Paket wechseln",
+      "renew": "Verlaengern",
       "convertTrial": "Wandeln Sie die Testversion in ein kostenpflichtiges Abonnement um",
       "retryProvisioning": "Versuchen Sie die Mandantenbereitstellung erneut",
       "resetAdminPassword": "Admin-Passwort zurücksetzen",
@@ -12742,6 +12774,28 @@
       "restore": "Firma wiederherstellen",
       "reject": "Unternehmen ablehnen",
       "delete": "Firma löschen"
+    },
+    "renew": {
+      "title": "{{name}} verlaengern",
+      "currentPackage": "Aktuelles Paket",
+      "periodEnd": "Ende des aktuellen Zeitraums",
+      "status": "Status",
+      "nextPackage": "Paket fuer den naechsten Zeitraum",
+      "choosePackage": "Paket waehlen",
+      "cycle": "Abrechnungszyklus",
+      "agreedAmount": "Vereinbarter Betrag",
+      "salePrice": "Abonnementpreis",
+      "priceMissing": "Kein zahlbarer Preis",
+      "tax": "Steuer",
+      "total": "Gesamt",
+      "paymentMethod": "Zahlungsart",
+      "cancel": "Abbrechen",
+      "confirm": "Zahlung erfassen und Rechnung ausstellen",
+      "success": "Verlaengerung erfasst. Rechnung {{invoice}}",
+      "failed": "Verlaengerung fehlgeschlagen",
+      "nextPeriodNote": "Das aktuelle Paket bleibt bis zum Ende des aktuellen Zeitraums. Das gewaehlte Paket beginnt mit dem bezahlten naechsten Zeitraum.",
+      "immediateNote": "Die Zahlung startet jetzt einen neuen bezahlten Zeitraum und wendet das gewaehlte Paket an.",
+      "adminSuspendNote": "Dieses Unternehmen ist aus einem administrativen Grund gesperrt. Die Zahlung verlaengert das Abonnement, und Wiederherstellen bleibt erforderlich."
     },
     "resetAdminPassword": {
       "title": "Admin-Passwort zurücksetzen",
@@ -12808,7 +12862,34 @@
       "trialEnds": "Testversion endet",
       "yes": "Ja",
       "no": "NEIN",
-      "noCommercialFeatures": "Keine kommerziellen Funktionen aktiviert."
+      "noCommercialFeatures": "Keine kommerziellen Funktionen aktiviert.",
+      "usageTitle": "Nutzung gegenüber Limit",
+      "usagePercent": "Prozent",
+      "usageLoadFailed": "Nutzung konnte nicht geladen werden.",
+      "topUpTitle": "Erreichtes Kontingent erhöhen",
+      "topUpHint": "Erhöhen Sie die enthaltene Menge und erfassen Sie den vereinbarten Zusatzpreis. Die automatische Überschreitungsabrechnung bleibt aus.",
+      "topUpQuantity": "Neue enthaltene Menge",
+      "topUpPrice": "Vereinbarter Monatspreis",
+      "topUpSave": "Kontingent und Preis speichern",
+      "topUpSaved": "Kontingent und Preis gespeichert",
+      "topUpFailed": "Das neue Kontingent konnte nicht gespeichert werden",
+      "topUpQuantityInvalid": "Geben Sie eine gültige enthaltene Menge ein"
+    },
+    "usageMark": {
+      "near": "Die Nutzung ist nahe am Limit",
+      "reached": "Die Nutzung hat das Limit erreicht",
+      "unlimited": "Kein numerisches Nutzungslimit"
+    },
+    "usageMetrics": {
+      "ai_tokens": "KI-Tokens",
+      "storage_bytes": "Speicher",
+      "api_calls": "API-Aufrufe",
+      "users": "Aktive Benutzer",
+      "emails_sent": "Gesendete E-Mails",
+      "ai_email_routing": "KI-E-Mail-Routing",
+      "ai_employee_email": "KI-Mitarbeiter-E-Mail",
+      "whatsapp_messages": "WhatsApp-Nachrichten",
+      "sms_sent": "SMS"
     },
     "lifecycle": {
       "suspendTitle": "Firma suspendieren",
@@ -12937,6 +13018,10 @@
         "apply": "Wenden Sie Unternehmenslimits an"
       },
       "included": "Im Lieferumfang enthalten",
+      "limitCost": "ValueOR-Kosten",
+      "limitCostUnknown": "Kosten unbestätigt",
+      "limitCostZero": "0,00 $",
+      "limitCostCeiling": "Obergrenze für Ausgabe-Tokens, keine Rechnung",
       "unlimited": "Unbegrenzt",
       "overageAllowed": "Überschreitung erlaubt",
       "overageUnit": "Überalterungseinheit",
@@ -17943,6 +18028,7 @@
         "email": "E-Mail",
         "sms": "SMS"
       },
+      "usageChartsTitle": "Nutzung gegenüber Limit",
       "health": {
         "title": "Unternehmen Health",
         "checksPassed": "{{passed}} von {{total}} checks passed",

@@ -1881,6 +1881,14 @@
         "title": "Company subscription unpaid",
         "message": "{{companyName}} exhausted its payment window without renewing."
       },
+      "usageLimitNear": {
+        "title": "Usage limit nearly reached",
+        "message": "{{companyName}} reached {{percent}}% of the {{metric}} limit."
+      },
+      "usageLimitReached": {
+        "title": "Usage limit reached",
+        "message": "{{companyName}} reached the {{metric}} limit."
+      },
       "userCreated": {
         "title": "User created",
         "message": "A new user account was created."
@@ -11703,6 +11711,29 @@
     }
   },
   "billing": {
+    "invoiceDetail": {
+      "title": "Invoice",
+      "status": "Status",
+      "company": "Company",
+      "legalName": "Legal name",
+      "contact": "Billing contact",
+      "period": "Period",
+      "issuedAt": "Issued",
+      "paidAt": "Paid",
+      "previousPackage": "Previous package",
+      "cycle": "Billing cycle",
+      "quantity": "Quantity",
+      "unit": "Unit price",
+      "discount": "Discount",
+      "method": "Payment method",
+      "receipt": "Receipt",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "total": "Total",
+      "currency": "Currency",
+      "unavailable": "Not available",
+      "noLines": "No line items"
+    },
     "title": "Billing & Subscriptions",
     "subtitle": "Enterprise billing overview with subscription health, plans, and lifecycle visibility.",
     "noPermission": "You do not have permission to view billing.",
@@ -12938,6 +12969,7 @@
       "subscription": "Manage packages and subscription",
       "extendTrial": "Extend trial",
       "changePackage": "Change package",
+      "renew": "Renew",
       "convertTrial": "Convert trial to paid subscription",
       "retryProvisioning": "Retry tenant provisioning",
       "resetAdminPassword": "Reset Admin Password",
@@ -12945,6 +12977,28 @@
       "restore": "Restore company",
       "reject": "Reject company",
       "delete": "Delete company"
+    },
+    "renew": {
+      "title": "Renew {{name}}",
+      "currentPackage": "Current package",
+      "periodEnd": "Current period end",
+      "status": "Status",
+      "nextPackage": "Package for the next period",
+      "choosePackage": "Choose a package",
+      "cycle": "Billing cycle",
+      "agreedAmount": "Agreed amount",
+      "salePrice": "Subscription price",
+      "priceMissing": "No payable price",
+      "tax": "Tax",
+      "total": "Total",
+      "paymentMethod": "Payment method",
+      "cancel": "Cancel",
+      "confirm": "Record payment and issue invoice",
+      "success": "Renewal recorded. Invoice {{invoice}}",
+      "failed": "Renewal failed",
+      "nextPeriodNote": "The current package stays until the current period ends. The selected package starts with the paid next period.",
+      "immediateNote": "Payment starts a new paid period now and applies the selected package.",
+      "adminSuspendNote": "This company is suspended for an administrative reason. Payment renews the subscription, and Restore is still required to reopen access."
     },
     "resetAdminPassword": {
       "title": "Reset Admin Password",
@@ -13011,7 +13065,34 @@
       "trialEnds": "Trial ends",
       "yes": "Yes",
       "no": "No",
-      "noCommercialFeatures": "No commercial features enabled."
+      "noCommercialFeatures": "No commercial features enabled.",
+      "usageTitle": "Usage versus limit",
+      "usagePercent": "Percent",
+      "usageLoadFailed": "Could not load usage.",
+      "topUpTitle": "Raise a reached quota",
+      "topUpHint": "Increase the included quantity and record the extra agreed price. This does not turn on automatic overage billing.",
+      "topUpQuantity": "New included quantity",
+      "topUpPrice": "Agreed monthly price",
+      "topUpSave": "Save quota and price",
+      "topUpSaved": "Quota and price saved",
+      "topUpFailed": "Could not save the new quota",
+      "topUpQuantityInvalid": "Enter a valid included quantity"
+    },
+    "usageMark": {
+      "near": "Usage is near the limit",
+      "reached": "Usage reached the limit",
+      "unlimited": "No numeric usage limit"
+    },
+    "usageMetrics": {
+      "ai_tokens": "AI tokens",
+      "storage_bytes": "Storage",
+      "api_calls": "API calls",
+      "users": "Active users",
+      "emails_sent": "Emails sent",
+      "ai_email_routing": "AI email routing",
+      "ai_employee_email": "AI employee email",
+      "whatsapp_messages": "WhatsApp messages",
+      "sms_sent": "SMS"
     },
     "lifecycle": {
       "suspendTitle": "Suspend company",
@@ -13140,6 +13221,10 @@
         "apply": "Apply company limits"
       },
       "included": "Included",
+      "limitCost": "ValueOR cost",
+      "limitCostUnknown": "Cost unconfirmed",
+      "limitCostZero": "$0.00",
+      "limitCostCeiling": "Output-token ceiling, not an invoice",
       "unlimited": "Unlimited",
       "overageAllowed": "Overage allowed",
       "overageUnit": "Overage unit",
@@ -18144,6 +18229,7 @@
         "email": "Email",
         "sms": "SMS"
       },
+      "usageChartsTitle": "Usage versus limit",
       "health": {
         "title": "Company Health",
         "checksPassed": "{{passed}} of {{total}} checks passed",

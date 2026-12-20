@@ -232,7 +232,9 @@ async function applyOpenedCompanyContext(payload: AuthBootstrapPayload): Promise
   if (host.kind !== "tenant") return payload;
   const { loadLivePlatformAdminContext } = await import("@/lib/platform/platform-admin-context");
   const opened = await loadLivePlatformAdminContext();
-  if (!opened || opened.subdomain !== host.subdomain) return payload;
+  if (!opened || opened.subdomain.trim().toLowerCase() !== host.subdomain) {
+    throw new Error("opened_company_context_required");
+  }
   const { data, error } = await supabase
     .from("companies")
     .select(
@@ -240,7 +242,7 @@ async function applyOpenedCompanyContext(payload: AuthBootstrapPayload): Promise
     )
     .eq("id", opened.companyId)
     .maybeSingle();
-  if (error || !data) return payload;
+  if (error || !data) throw new Error("opened_company_context_required");
   return {
     ...payload,
     profile: { ...payload.profile, company_id: opened.companyId },

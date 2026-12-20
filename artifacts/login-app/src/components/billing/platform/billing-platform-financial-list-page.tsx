@@ -23,6 +23,9 @@ import {
 import { canViewBilling } from "@/lib/billing/billing-permissions";
 import { formatBillingCurrency, formatBillingDate } from "@/lib/billing/format";
 import type { PlatformFinancialListType } from "@/lib/billing/platform-financial-list";
+import { BillingInvoiceDetailDialog } from "@/components/billing/dialogs/billing-invoice-detail-dialog";
+import type { BillingInvoice } from "@/lib/billing/types";
+import { supabase } from "@/lib/supabase";
 import { billingDetailHref } from "@/lib/routing";
 
 const PAGE_SIZE = 15;
@@ -44,6 +47,7 @@ export function BillingPlatformFinancialListPage({ config }: { config: ListConfi
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
+  const [selectedInvoice, setSelectedInvoice] = useState<BillingInvoice | null>(null);
 
   const offset = (page - 1) * PAGE_SIZE;
   const showStatusFilter = config.listType === "payments" || config.listType === "invoices";
@@ -128,7 +132,21 @@ export function BillingPlatformFinancialListPage({ config }: { config: ListConfi
                 {rows.map((row, index) => {
                   const company = row.company as { id?: string; name?: string } | undefined;
                   return (
-                    <TableRow key={String(row.id ?? index)}>
+                    <TableRow
+                      key={String(row.id ?? index)}
+                      className={config.listType === "invoices" ? "cursor-pointer" : undefined}
+                      onClick={() => {
+                        if (config.listType !== "invoices" || !row.id) return;
+                        void supabase
+                          .from("billing_invoices")
+                          .select("*")
+                          .eq("id", String(row.id))
+                          .maybeSingle()
+                          .then(({ data }) => {
+                            if (data) setSelectedInvoice(data as BillingInvoice);
+                          });
+                      }}
+                    >
                       {config.columns.map((col) => (
                         <TableCell key={col.key}>
                           {renderCell(col.key, row, company?.name, company?.id)}
@@ -153,6 +171,13 @@ export function BillingPlatformFinancialListPage({ config }: { config: ListConfi
           onNext={() => setPage((p) => Math.min(totalPages, p + 1))}
         />
       </DashboardCard>
+      <BillingInvoiceDetailDialog
+        invoice={selectedInvoice}
+        open={Boolean(selectedInvoice)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedInvoice(null);
+        }}
+      />
     </div>
   );
 

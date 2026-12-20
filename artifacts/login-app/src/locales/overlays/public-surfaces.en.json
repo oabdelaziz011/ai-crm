@@ -141,6 +141,15 @@
     "deniedBody": "The hostname does not match your company, or the company is not active. Platform administration stays on the app host.",
     "unknownHost": "No company uses this hostname.",
     "inactive": "This company is not active.",
-    "forbidden": "This account is not a member of the company for this hostname."
+    "forbidden": "This account is not a member of the company for this hostname.",
+    "pendingNotice": "This company is still pending review. Approval and permissions have not been granted yet.",
+    "openBlocked": {
+      "missing_subdomain": "This company has no subdomain.",
+      "unprovisioned": "This company subdomain is not assigned yet.",
+      "suspended": "This company is suspended and cannot be opened now.",
+      "rejected": "This company is rejected.",
+      "session_missing": "The session ended before the company could be opened.",
+      "forbidden": "Could not open the company."
+    }
   }
 }

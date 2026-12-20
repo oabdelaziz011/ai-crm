@@ -1547,6 +1547,14 @@
         "title": "اشتراك الشركة غير مدفوع",
         "message": "{{companyName}} استنفدت مهلة الدفع دون تجديد الاشتراك."
       },
+      "usageLimitNear": {
+        "title": "اقتراب حد الاستخدام",
+        "message": "{{companyName}} وصلت إلى {{percent}}% من حد {{metric}}."
+      },
+      "usageLimitReached": {
+        "title": "تم بلوغ حد الاستخدام",
+        "message": "{{companyName}} وصلت إلى حد {{metric}}."
+      },
       "userCreated": {
         "title": "تم إنشاء مستخدم",
         "message": "تم إنشاء حساب مستخدم جديد."
@@ -11311,6 +11319,29 @@
     }
   },
   "billing": {
+    "invoiceDetail": {
+      "title": "فاتورة",
+      "status": "الحالة",
+      "company": "الشركة",
+      "legalName": "الاسم القانوني",
+      "contact": "جهة الفوترة",
+      "period": "الفترة",
+      "issuedAt": "تاريخ الإصدار",
+      "paidAt": "تاريخ الدفع",
+      "previousPackage": "الباقة السابقة",
+      "cycle": "دورة الفوترة",
+      "quantity": "الكمية",
+      "unit": "سعر الوحدة",
+      "discount": "الخصم",
+      "method": "طريقة الدفع",
+      "receipt": "الإيصال",
+      "subtotal": "المجموع قبل الضريبة",
+      "tax": "الضريبة",
+      "total": "الإجمالي",
+      "currency": "العملة",
+      "unavailable": "غير متاح",
+      "noLines": "لا توجد بنود"
+    },
     "title": "الفاتورة والاشتراكات",
     "subtitle": "نظرة عامة على الفاتورة المؤسسية مع صحة الاشتراك والخطط ودورة الحياة.",
     "noPermission": "ليس لديك صلاحية عرض الفاتورة.",
@@ -12523,6 +12554,7 @@
       "subscription": "إدارة الباقات والاشتراك",
       "extendTrial": "تمديد التجربة",
       "changePackage": "تغيير الباقة",
+      "renew": "تجديد",
       "convertTrial": "تحويل التجربة إلى اشتراك مدفوع",
       "retryProvisioning": "إعادة محاولة تجهيز المستأجر",
       "resetAdminPassword": "إعادة تعيين كلمة مرور المسؤول",
@@ -12530,6 +12562,28 @@
       "restore": "استعادة الشركة",
       "reject": "رفض الشركة",
       "delete": "حذف الشركة"
+    },
+    "renew": {
+      "title": "تجديد {{name}}",
+      "currentPackage": "الباقة الحالية",
+      "periodEnd": "نهاية الفترة الحالية",
+      "status": "الحالة",
+      "nextPackage": "باقة الفترة الجاية",
+      "choosePackage": "اختر الباقة",
+      "cycle": "دورة الفوترة",
+      "agreedAmount": "المبلغ المتفق عليه",
+      "salePrice": "سعر الاشتراك",
+      "priceMissing": "لا يوجد سعر مستحق",
+      "tax": "الضريبة",
+      "total": "الإجمالي",
+      "paymentMethod": "طريقة الدفع",
+      "cancel": "إلغاء",
+      "confirm": "تسجيل الدفع وإصدار الفاتورة",
+      "success": "تم تسجيل التجديد. الفاتورة {{invoice}}",
+      "failed": "تعذر التجديد",
+      "nextPeriodNote": "الباقة الحالية تبقى حتى نهاية الفترة الحالية. الباقة المختارة تبدأ مع الفترة المدفوعة الجاية.",
+      "immediateNote": "الدفع يبدأ فترة مدفوعة جديدة الآن ويطبق الباقة المختارة.",
+      "adminSuspendNote": "هذه الشركة موقوفة لسبب إداري. الدفع يجدد الاشتراك، والاستعادة ما زالت مطلوبة لإعادة فتح الوصول."
     },
     "resetAdminPassword": {
       "title": "إعادة تعيين كلمة مرور المسؤول",
@@ -12596,7 +12650,34 @@
       "trialEnds": "نهاية الفترة التجريبية",
       "yes": "نعم",
       "no": "لا",
-      "noCommercialFeatures": "لا توجد ميزات تجارية مفعّلة."
+      "noCommercialFeatures": "لا توجد ميزات تجارية مفعّلة.",
+      "usageTitle": "الاستهلاك مقابل الحد",
+      "usagePercent": "النسبة",
+      "usageLoadFailed": "تعذر تحميل الاستهلاك.",
+      "topUpTitle": "زيادة حصة وصلت للحد",
+      "topUpHint": "زِد الكمية المشمولة وسجّل السعر الإضافي المتفق عليه. هذا لا يشغّل فوترة التجاوز التلقائية.",
+      "topUpQuantity": "الكمية المشمولة الجديدة",
+      "topUpPrice": "السعر الشهري المتفق عليه",
+      "topUpSave": "حفظ الحصة والسعر",
+      "topUpSaved": "تم حفظ الحصة والسعر",
+      "topUpFailed": "تعذر حفظ الحصة الجديدة",
+      "topUpQuantityInvalid": "أدخل كمية مشمولة صحيحة"
+    },
+    "usageMark": {
+      "near": "الاستهلاك قريب من الحد",
+      "reached": "الاستهلاك وصل إلى الحد",
+      "unlimited": "لا يوجد حد استخدام رقمي"
+    },
+    "usageMetrics": {
+      "ai_tokens": "توكنات الذكاء الاصطناعي",
+      "storage_bytes": "التخزين",
+      "api_calls": "استدعاءات API",
+      "users": "المستخدمون النشطون",
+      "emails_sent": "الرسائل المرسلة",
+      "ai_email_routing": "توجيه البريد بالذكاء الاصطناعي",
+      "ai_employee_email": "بريد الموظف بالذكاء الاصطناعي",
+      "whatsapp_messages": "رسائل واتساب",
+      "sms_sent": "الرسائل النصية"
     },
     "lifecycle": {
       "suspendTitle": "إيقاف الشركة",
@@ -12725,6 +12806,10 @@
         "apply": "تطبيق حدود الشركة"
       },
       "included": "المشمول",
+      "limitCost": "تكلفة ValueOR",
+      "limitCostUnknown": "التكلفة غير مؤكدة",
+      "limitCostZero": "0.00 دولار",
+      "limitCostCeiling": "سقف توكنات الإخراج، وليس فاتورة",
       "unlimited": "غير محدود",
       "overageAllowed": "السماح بالتجاوز",
       "overageUnit": "وحدة التجاوز",
@@ -17639,6 +17724,7 @@
         "email": "البريد",
         "sms": "الرسائل النصية"
       },
+      "usageChartsTitle": "الاستهلاك مقابل الحد",
       "health": {
         "title": "صحة الشركة",
         "checksPassed": "{{passed}} من {{total}} فحوصات ناجحة",

@@ -21,6 +21,8 @@ import {
 } from "@/hooks/ai-observability/use-ai-analytics";
 import { useAiCostAggregate, useAiCostRecords } from "@/hooks/ai-observability/use-ai-costs";
 import { useCompanyUsageSnapshot } from "@/hooks/billing/use-company-entitlements";
+import { useCompanyUsageStatus } from "@/hooks/billing/use-company-usage-status";
+import { formatUsageQuantity } from "@/lib/billing/package-usage-limits";
 import { useCompanyResourceOccupancy } from "@/hooks/billing/use-company-resource-occupancy";
 import { occupancyDisplayUsed } from "@/lib/billing/company-resource-limits";
 import { useCompanyChannelsAdmin } from "@/hooks/channels/use-company-channels-admin";
@@ -107,6 +109,7 @@ export function CompanyOverviewTab() {
     companyId,
     Boolean(companyId && permissions.canSubscription),
   );
+  const usageStatusQuery = useCompanyUsageStatus(companyId, Boolean(companyId));
   const channels = useCompanyChannelsAdmin(canChannels);
   const brandCenter = useCompanyBrandCenter(companyId, Boolean(companyId));
   const aiProviders = useAiProviderConnectionsAdmin(companyId);
@@ -737,6 +740,25 @@ export function CompanyOverviewTab() {
               ))}
             </div>
           ) : null}
+        </OverviewSection>
+
+        <OverviewSection
+          title={t("companyWorkspace.overview.usageChartsTitle")}
+          empty={!(usageStatusQuery.data?.metrics ?? []).some((row) => !row.unlimited && row.limit != null)}
+        >
+          <div className="grid gap-3">
+            {(usageStatusQuery.data?.metrics ?? [])
+              .filter((row) => !row.unlimited && row.limit != null)
+              .map((row) => (
+                <LicenseMeter
+                  key={row.metric_code}
+                  label={t(`companies.usageMetrics.${row.metric_code}`, { defaultValue: row.metric_code })}
+                  used={Number(row.used) || 0}
+                  limit={Number(row.limit) || 0}
+                  formatValue={(value) => formatUsageQuantity(row.metric_code, value)}
+                />
+              ))}
+          </div>
         </OverviewSection>
 
         {/* SECTION 5 — Business Resources */}

@@ -365,7 +365,7 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
       appPerfReloadError(trigger, mode, message);
       console.warn("Unable to load RBAC context", error);
 
-      if (mode === "bootstrap") {
+      if (mode === "bootstrap" || message === "opened_company_context_required") {
         clearAuthContext();
         loadedUserIdRef.current = null;
       }

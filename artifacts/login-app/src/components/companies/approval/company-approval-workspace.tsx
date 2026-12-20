@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Building2,
@@ -77,6 +77,15 @@ import {
 } from "@/lib/billing/company-payable-amount";
 import { calculateOveragePreview, type UsageLimitOverride } from "@/lib/billing/usage-overage";
 import { metricUsageForPreview } from "@/lib/billing/fetch-current-period-usage";
+import {
+  estimateLimitCostUsd,
+  formatLimitCostUsd,
+  packageUsageLimitRows,
+  resolvePackageLimitCode,
+  storageBytesToGb,
+  storageGbToBytes,
+} from "@/lib/billing/package-usage-limits";
+import { useCompanyUsageStatus } from "@/hooks/billing/use-company-usage-status";
 import {
   rejectCompanyErrorI18nKey,
   type RejectCompanyErrorCode,
@@ -248,6 +257,7 @@ export function CompanyApprovalWorkspace({
   const limitsQuery = useCompanyUsageLimitOverrides(companyId, true);
   const metricsQuery = useUsageMetricDefinitions(true);
   const usageQuery = useCompanyCurrentPeriodUsage(companyId, true);
+  const usageStatusQuery = useCompanyUsageStatus(companyId, true);
   const payableQuery = useCompanyPayablePreview(companyId, true);
   const trialFeatureSetQuery = useBillingSettingValue("trial_feature_set", companyId, true);
   const trialDurationQuery = useBillingSettingValue("trial_duration_days", companyId, true);
@@ -276,6 +286,8 @@ export function CompanyApprovalWorkspace({
   const [customYearly, setCustomYearly] = useState("");
   const [subscriptionBillingCurrency, setSubscriptionBillingCurrency] = useState("USD");
   const [limitDraft, setLimitDraft] = useState<Record<string, UsageLimitOverride>>({});
+  const [limitsEdited, setLimitsEdited] = useState(false);
+  const packageLimitsFilled = useRef(false);
   const [saving, setSaving] = useState(false);
   const [customMaxUsers, setCustomMaxUsers] = useState("");
   const [customMaxBranches, setCustomMaxBranches] = useState("");
@@ -357,12 +369,20 @@ export function CompanyApprovalWorkspace({
   }, [subscriptionQuery.data, termsQuery.data?.subscription_billing_currency]);
 
   useEffect(() => {
+    setLimitDraft({});
+    setLimitsEdited(false);
+    packageLimitsFilled.current = false;
+  }, [companyId]);
+
+  useEffect(() => {
+    const rows = limitsQuery.data ?? [];
+    if (rows.length === 0 || limitsEdited || packageLimitsFilled.current) return;
     const next: Record<string, UsageLimitOverride> = {};
-    for (const row of limitsQuery.data ?? []) {
+    for (const row of rows) {
       next[row.metric_code] = { ...row };
     }
     setLimitDraft(next);
-  }, [limitsQuery.data]);
+  }, [limitsQuery.data, limitsEdited, companyId]);
 
   const trialFeatures = useMemo(
     () => parseTrialFeatureSet(trialFeatureSetQuery.data),
@@ -508,10 +528,24 @@ export function CompanyApprovalWorkspace({
     [packagesQuery.data],
   );
 
+  function applyPackageLimits(packageCode: string | null | undefined, path: CommercialPath | null) {
+    if (limitsEdited) return;
+    const resolved = resolvePackageLimitCode({
+      commercialPath: path,
+      planCode: packageCode,
+    });
+    if (!resolved) return;
+    const next: Record<string, UsageLimitOverride> = {};
+    for (const row of packageUsageLimitRows(resolved)) next[row.metric_code] = row;
+    packageLimitsFilled.current = true;
+    setLimitDraft(next);
+  }
+
   function selectCommercialPath(path: CommercialPath) {
     setCommercialPath(path);
     if (path === "custom") setPricingSource("custom");
     if (path === "package") setPricingSource("list");
+    if (path === "trial") applyPackageLimits(selectedPackage?.code, "trial");
   }
 
   function commercialDecisionError(): string | null {
@@ -592,6 +626,15 @@ export function CompanyApprovalWorkspace({
       const rows = Object.values(limitDraft).filter((row) => row.metric_code);
       if (rows.length > 0) {
         await upsertLimits.mutateAsync({ companyId, rows });
+        const usersLimit = rows.find((row) => row.metric_code === "users");
+        if (usersLimit && !usersLimit.is_unlimited && usersLimit.included_quantity != null) {
+          await setResourceLimits.mutateAsync({
+            companyId,
+            maxUsers: usersLimit.included_quantity,
+            maxBranches: occupancyQuery.data?.branches.max_allowed ?? 1,
+            source: "contract",
+          });
+        }
       }
       toast({ title: t("companies.approval.saveSuccess") });
     } catch (error) {
@@ -627,6 +670,8 @@ export function CompanyApprovalWorkspace({
         });
       }
       await subscriptionQuery.refetch();
+      const assigned = (packagesQuery.data ?? []).find((pkg) => pkg.id === planId);
+      applyPackageLimits(assigned?.code, commercialPath);
       toast({ title: t("companies.approval.packageAssigned") });
     } catch (error) {
       toast({
@@ -1220,6 +1265,7 @@ export function CompanyApprovalWorkspace({
                     <tr>
                       <th className="px-3 py-2 text-start">{t("companies.approval.wizard.metric")}</th>
                       <th className="px-3 py-2 text-start">{t("companies.approval.included")}</th>
+                      <th className="px-3 py-2 text-start">{t("companies.approval.limitCost")}</th>
                       <th className="px-3 py-2 text-start">{t("companies.approval.wizard.limitBehavior")}</th>
                       <th className="px-3 py-2 text-start">{t("companies.approval.overageAllowed")}</th>
                       <th className="px-3 py-2 text-start">{t("companies.approval.overageUnit")}</th>
@@ -1241,6 +1287,12 @@ export function CompanyApprovalWorkspace({
                           ? null
                           : metricUsageForPreview(usageQuery.data, metric.code);
                       const preview = calculateOveragePreview({ metricCode: metric.code, usage, override: draft });
+                      const cost = estimateLimitCostUsd({
+                        metricCode: metric.code,
+                        includedQuantity: draft.included_quantity,
+                        model: usageStatusQuery.data?.model,
+                      });
+                      const storageGb = metric.code === "storage_bytes" ? storageBytesToGb(draft.included_quantity) : null;
                       return (
                         <tr key={metric.code}>
                           <td className="px-3 py-2">
@@ -1253,28 +1305,49 @@ export function CompanyApprovalWorkspace({
                               min={0}
                               className="h-8 w-24"
                               disabled={draft.is_unlimited}
-                              value={draft.included_quantity ?? ""}
-                              onChange={(event) =>
+                              value={metric.code === "storage_bytes" ? (storageGb ?? "") : (draft.included_quantity ?? "")}
+                              onChange={(event) => {
+                                setLimitsEdited(true);
+                                const raw = event.target.value ? Number(event.target.value) : null;
                                 setLimitDraft((prev) => ({
                                   ...prev,
                                   [metric.code]: {
                                     ...draft,
-                                    included_quantity: event.target.value ? Number(event.target.value) : null,
+                                    included_quantity:
+                                      raw == null
+                                        ? null
+                                        : metric.code === "storage_bytes"
+                                          ? storageGbToBytes(raw)
+                                          : raw,
                                   },
-                                }))
-                              }
+                                }));
+                              }}
                             />
+                            {metric.code === "storage_bytes" ? (
+                              <p className="mt-1 text-[10px] text-muted-foreground">GB</p>
+                            ) : null}
+                          </td>
+                          <td className="px-3 py-2 text-xs">
+                            {cost.kind === "amount"
+                              ? formatLimitCostUsd(cost)
+                              : cost.kind === "zero"
+                                ? t("companies.approval.limitCostZero")
+                                : t("companies.approval.limitCostUnknown")}
+                            {cost.kind === "amount" ? (
+                              <p className="text-[10px] text-muted-foreground">{t("companies.approval.limitCostCeiling")}</p>
+                            ) : null}
                           </td>
                           <td className="px-3 py-2">
                             <label className="flex items-center gap-2 text-xs">
                               <Switch
                                 checked={draft.is_unlimited}
-                                onCheckedChange={(checked) =>
+                                onCheckedChange={(checked) => {
+                                  setLimitsEdited(true);
                                   setLimitDraft((prev) => ({
                                     ...prev,
                                     [metric.code]: { ...draft, is_unlimited: checked },
-                                  }))
-                                }
+                                  }));
+                                }}
                               />
                               {t("companies.approval.unlimited")}
                             </label>
@@ -1282,12 +1355,13 @@ export function CompanyApprovalWorkspace({
                           <td className="px-3 py-2">
                             <Switch
                               checked={draft.overage_allowed}
-                              onCheckedChange={(checked) =>
+                              onCheckedChange={(checked) => {
+                                setLimitsEdited(true);
                                 setLimitDraft((prev) => ({
                                   ...prev,
                                   [metric.code]: { ...draft, overage_allowed: checked },
-                                }))
-                              }
+                                }));
+                              }}
                             />
                           </td>
                           <td className="px-3 py-2">

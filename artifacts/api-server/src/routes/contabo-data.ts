@@ -40,7 +40,10 @@ async function contextFromRequest(
       `select c.id
          from public.companies c
          join public.platform_admin_contexts ctx on ctx.company_id = c.id
-        where c.subdomain = $1
+        where (
+            lower(c.subdomain) = $1
+            or lower(coalesce(c.previous_subdomain, '')) = $1
+          )
           and ctx.actor_id = $2
           and ctx.revoked_at is null
           and ctx.expires_at > now()
@@ -48,7 +51,8 @@ async function contextFromRequest(
       [host.subdomain, claims.sub],
     );
     const openedId = (opened.rows[0] as { id?: string } | undefined)?.id;
-    if (openedId) companyId = openedId;
+    if (!openedId) return null;
+    companyId = openedId;
   }
   return {
     userId: claims.sub,

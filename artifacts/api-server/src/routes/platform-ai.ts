@@ -6,8 +6,10 @@ import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
 import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase-auth.js";
 import { HttpError } from "../middleware/error-handler.js";
 import { assertRouteCommercialFeature } from "../lib/route-commercial-auth.js";
+import { createAiTokensCommercialPort } from "../platform/ai-tokens-commercial-adapter.js";
 import { SUGGESTED_REPLIES_FEATURE_CODE } from "../services/suggested-replies-llm.js";
 import { generateSuggestedRepliesWithLlm } from "../services/generate-suggested-replies.js";
+import { randomUUID } from "node:crypto";
 
 /**
  * Browser-safe Platform AI proxy.
@@ -26,6 +28,22 @@ function getServiceClient() {
 
 function readString(value: unknown, fallback = ""): string {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
+}
+
+async function assertAiTokenQuota(companyId: string) {
+  const access = await createAiTokensCommercialPort(getServiceClient()).checkAccess({ companyId });
+  if (!access.allowed && access.reason === "quota_exceeded") {
+    throw new HttpError(429, "AI token quota exceeded", "AI_QUOTA_EXCEEDED");
+  }
+}
+
+async function recordAiTokenUsage(companyId: string, executionId: string, quantity: number) {
+  if (!Number.isFinite(quantity) || quantity <= 0) return;
+  await createAiTokensCommercialPort(getServiceClient()).recordUsage({
+    companyId,
+    executionId,
+    quantity,
+  });
 }
 
 function resolveEffectiveCompanyId(req: {
@@ -86,6 +104,7 @@ router.post("/chat-completion", async (req, res, next) => {
   try {
     const effectiveCompanyId = resolveEffectiveCompanyId(req);
     await assertRouteCommercialFeature(effectiveCompanyId, "ai_assistant");
+    await assertAiTokenQuota(effectiveCompanyId);
 
     const providerKey = readString(req.body?.providerKey, "openai");
     const useCase = readString(req.body?.useCase, "chat") as "chat" | "tool_calling" | "embeddings";
@@ -129,6 +148,14 @@ router.post("/chat-completion", async (req, res, next) => {
       },
     });
 
+    await recordAiTokenUsage(
+      effectiveCompanyId,
+      typeof req.body?.executionId === "string" && req.body.executionId.trim()
+        ? req.body.executionId.trim()
+        : `platform-chat:${randomUUID()}`,
+      Number(response.usage?.totalTokens ?? 0),
+    );
+
     res.json({
       text: response.text,
       model: response.model,
@@ -148,6 +175,8 @@ router.post("/chat-completion", async (req, res, next) => {
 router.post("/embeddings", async (req, res, next) => {
   try {
     const effectiveCompanyId = resolveEffectiveCompanyId(req);
+    await assertRouteCommercialFeature(effectiveCompanyId, "ai_assistant");
+    await assertAiTokenQuota(effectiveCompanyId);
 
     const providerKey = readString(req.body?.providerKey, "openai");
     const model = readString(req.body?.model) || undefined;
@@ -187,6 +216,12 @@ router.post("/embeddings", async (req, res, next) => {
         usesPlatformKey: true,
       },
     });
+
+    await recordAiTokenUsage(
+      effectiveCompanyId,
+      `platform-embeddings:${randomUUID()}`,
+      Number(response.usage?.totalTokens ?? response.usage?.inputTokens ?? 0),
+    );
 
     res.json({
       vectors: response.vectors,

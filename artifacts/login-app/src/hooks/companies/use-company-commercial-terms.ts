@@ -125,7 +125,7 @@ export function useUpsertCompanyUsageLimitOverrides() {
     mutationFn: async (input: { companyId: string; rows: UsageLimitOverride[] }) => {
       const { data, error } = await supabase.rpc("upsert_company_usage_limit_overrides_v1", {
         p_company_id: input.companyId,
-        p_rows: input.rows,
+        p_rows: JSON.stringify(input.rows),
       });
       if (error) throw new Error(error.message);
       return data as Record<string, unknown>;

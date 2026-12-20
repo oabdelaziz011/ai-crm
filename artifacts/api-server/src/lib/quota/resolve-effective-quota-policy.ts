@@ -96,8 +96,48 @@ export async function resolveEffectiveQuotaPolicy(
     planLimitValue = await fetchPlanLimitValue(client, companyId, featureCode);
   }
 
-  return resolveEffectiveQuotaPolicyFromSources({
+  const resolved = resolveEffectiveQuotaPolicyFromSources({
     companyOverride,
     planLimitValue,
   });
+  if (resolved.configured) return resolved;
+
+  const packageQuantity = await fetchPackageDefaultQuantity(client, companyId, usageMetricCode);
+  if (packageQuantity == null) return resolved;
+
+  return resolveEffectiveQuotaPolicyFromSources({
+    companyOverride: null,
+    planLimitValue: packageQuantity,
+  });
+}
+
+async function fetchPackageDefaultQuantity(
+  client: SupabaseClient,
+  companyId: string,
+  metricCode: string,
+): Promise<number | null> {
+  const { packageUsageDefaultQuantity } = await import("./package-usage-defaults.js");
+  const { data, error } = await client
+    .from("company_subscriptions")
+    .select("status, plan:plans(code)")
+    .eq("company_id", companyId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const plan = data?.plan as { code?: string | null } | { code?: string | null }[] | null | undefined;
+  let planCode = Array.isArray(plan) ? plan[0]?.code : plan?.code;
+  let trialing = data?.status === "trialing";
+  if (!planCode) {
+    const company = await client
+      .from("companies")
+      .select("subscription_plan, subscription_status, status")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (company.error) throw new Error(company.error.message);
+    planCode = company.data?.subscription_plan ?? null;
+    trialing =
+      trialing ||
+      company.data?.subscription_status === "trialing" ||
+      company.data?.status === "Trial";
+  }
+  return packageUsageDefaultQuantity(planCode, trialing, metricCode);
 }

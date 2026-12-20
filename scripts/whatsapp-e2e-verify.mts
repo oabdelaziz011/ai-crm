@@ -997,21 +997,19 @@ async function main() {
         : `unexpected route: ${formatWebhookRouteDetail(mediaRoute)}`,
     );
 
-    try {
-      await channelPlatform.router.routeWebhook(ctx as never, {
-        companyId: DEMO_BETA_COMPANY_ID,
-        companyChannelId,
-        channelKey: "whatsapp",
-        rawPayload: { object: "whatsapp_business_account", entry: [] },
-      });
-      record("9. Error handling for empty webhook", false, "expected validation error was not thrown");
-    } catch (error) {
-      record(
-        "9. Error handling for empty webhook",
-        error instanceof Error && /routable events/i.test(error.message),
-        error instanceof Error ? error.message : "unknown error",
-      );
-    }
+    const emptyRoute = await channelPlatform.router.routeWebhook(ctx as never, {
+      companyId: DEMO_BETA_COMPANY_ID,
+      companyChannelId,
+      channelKey: "whatsapp",
+      rawPayload: { object: "whatsapp_business_account", entry: [] },
+    });
+    record(
+      "9. Error handling for empty webhook",
+      emptyRoute.kind === "ignored" && emptyRoute.reason === "no_routable_events",
+      emptyRoute.kind === "ignored"
+        ? `ignored:${emptyRoute.reason}`
+        : `unexpected route: ${formatWebhookRouteDetail(emptyRoute)}`,
+    );
 
     const totalMs = performance.now() - startedAt;
     const passed = results.filter((item) => item.pass).length;

@@ -93,12 +93,49 @@ export function platformAdminUrl(returnOrigin?: string | null): string {
 export async function prepareAdminHostHandoff(context: StoredPlatformAdminContext | null): Promise<void> {
   const { data } = await supabase.auth.getSession();
   const session = data.session;
-  if (!session?.access_token || !session.refresh_token) return;
+  if (!session?.access_token || !session.refresh_token) {
+    if (context) throw new Error("session_missing");
+    return;
+  }
   window.name = encodeAdminHostHandoff({
     accessToken: session.access_token,
     refreshToken: session.refresh_token,
     context,
   });
+}
+
+export function companyOpenBlockReason(input: {
+  subdomain?: string | null;
+  subdomainStatus?: string | null;
+  status?: string | null;
+  approvalStatus?: string | null;
+}): "missing_subdomain" | "unprovisioned" | "suspended" | "rejected" | null {
+  const subdomain = String(input.subdomain ?? "").trim().toLowerCase();
+  if (!subdomain) return "missing_subdomain";
+  if (input.subdomainStatus && input.subdomainStatus !== "assigned") return "unprovisioned";
+  if (input.approvalStatus === "rejected") return "rejected";
+  if (input.status === "Suspended") return "suspended";
+  return null;
+}
+
+export async function enterCompanyWorkspace(input: {
+  companyId: string;
+  companyName: string;
+  subdomain: string;
+  subdomainStatus?: string | null;
+  status?: string | null;
+  approvalStatus?: string | null;
+}): Promise<void> {
+  const blocked = companyOpenBlockReason(input);
+  if (blocked) throw new Error(blocked);
+  const subdomain = input.subdomain.trim().toLowerCase();
+  const stored = await openPlatformCompanyContext({
+    companyId: input.companyId,
+    companyName: input.companyName,
+    subdomain,
+  });
+  await prepareAdminHostHandoff({ ...stored, subdomain });
+  window.location.assign(tenantWorkspaceUrl(subdomain));
 }
 
 export async function consumePlatformAdminHandoff(): Promise<void> {
@@ -128,7 +165,7 @@ export async function openPlatformCompanyContext(input: {
     id: String(data),
     companyId: input.companyId,
     companyName: input.companyName,
-    subdomain: input.subdomain,
+    subdomain: input.subdomain.trim().toLowerCase(),
     returnOrigin: window.location.origin,
   };
   // The company host stores this after handoff. Writing it here shows the banner on the platform host.
@@ -157,7 +194,7 @@ export async function loadLivePlatformAdminContext(): Promise<StoredPlatformAdmi
   if (host.kind !== "tenant") return null;
 
   const stored = readPlatformAdminContext();
-  if (stored && stored.subdomain === host.subdomain) {
+  if (stored && stored.subdomain.trim().toLowerCase() === host.subdomain) {
     const { data, error } = await supabase
       .from("platform_admin_contexts")
       .select("id, company_id, expires_at, revoked_at")
@@ -169,12 +206,22 @@ export async function loadLivePlatformAdminContext(): Promise<StoredPlatformAdmi
     clearPlatformAdminContext();
   }
 
-  const { data: company, error: companyError } = await supabase
+  const { data: companyBySubdomain, error: companyError } = await supabase
     .from("companies")
     .select("id, name, subdomain")
-    .eq("subdomain", host.subdomain)
+    .ilike("subdomain", host.subdomain)
     .maybeSingle();
-  if (companyError || !company?.id || !company.subdomain) return null;
+  let matched = companyBySubdomain;
+  if (!matched?.id) {
+    const previous = await supabase
+      .from("companies")
+      .select("id, name, subdomain")
+      .ilike("previous_subdomain", host.subdomain)
+      .maybeSingle();
+    matched = previous.data;
+  }
+  if (companyError || !matched?.id || !matched.subdomain) return null;
+  const company = matched;
 
   const { data: live, error: liveError } = await supabase
     .from("platform_admin_contexts")

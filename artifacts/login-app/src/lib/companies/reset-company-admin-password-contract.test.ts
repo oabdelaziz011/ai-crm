@@ -46,6 +46,7 @@ const superCaps: CompanyRowActionCapabilities = {
   canCommercial: true,
   canViewBilling: true,
   canEditBilling: true,
+  canRecordPayment: true,
   canResetAdminPassword: true,
 };
 

@@ -202,6 +202,29 @@ export type BillingInvoice = {
   due_at: string | null;
   paid_at: string | null;
   created_at: string;
+  line_items?: BillingInvoiceLineItem[] | null;
+  billing_contact_snapshot?: Record<string, unknown> | null;
+  company_snapshot?: Record<string, unknown> | null;
+};
+
+export type BillingInvoiceLineItem = {
+  description?: string | null;
+  package_code?: string | null;
+  package_name?: string | null;
+  previous_package_name?: string | null;
+  billing_cycle?: string | null;
+  period_start?: string | null;
+  period_end?: string | null;
+  quantity?: number | null;
+  unit_amount?: number | null;
+  list_amount?: number | null;
+  discount_amount?: number | null;
+  total_amount?: number | null;
+  tax_rate?: number | null;
+  tax_amount?: number | null;
+  currency?: string | null;
+  payment_method?: string | null;
+  receipt_number?: string | null;
 };
 
 export type BillingPayment = {

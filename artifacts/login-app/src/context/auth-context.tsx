@@ -66,6 +66,7 @@ export interface CompanyRecord {
   approval_status?: string | null;
   suspension_reason?: string | null;
   approval_rejection_reason?: string | null;
+  subdomain?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -308,6 +309,7 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
           && current?.approval_status === nextCompany?.approval_status
           && current?.suspension_reason === nextCompany?.suspension_reason
           && current?.approval_rejection_reason === nextCompany?.approval_rejection_reason
+          && current?.subdomain === nextCompany?.subdomain
         ) {
           return current;
         }
@@ -365,7 +367,7 @@ export function AuthProvider({ children, queryClient }: AuthProviderProps) {
       appPerfReloadError(trigger, mode, message);
       console.warn("Unable to load RBAC context", error);
 
-      if (mode === "bootstrap") {
+      if (mode === "bootstrap" || message === "opened_company_context_required") {
         clearAuthContext();
         loadedUserIdRef.current = null;
       }

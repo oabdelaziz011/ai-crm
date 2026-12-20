@@ -23,6 +23,12 @@ export function createSupabaseInboundAttachmentStorePort(
       const storagePath = `${companyId}/${conversationId}/${id}-${filename}`;
       const mimeType = input.mimeType.trim() || "application/octet-stream";
 
+      const { error: quotaError } = await client.rpc("assert_company_storage_quota_v1", {
+        p_company_id: companyId,
+        p_additional_bytes: input.content.length,
+      });
+      if (quotaError) throw quotaError;
+
       const { error } = await client.storage.from(CONVERSATION_ATTACHMENTS_BUCKET).upload(storagePath, input.content, {
         cacheControl: "3600",
         upsert: false,

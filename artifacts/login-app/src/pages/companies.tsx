@@ -17,11 +17,7 @@ import { useTranslation } from "react-i18next";
 import { useAuthUser } from "@/hooks/use-rbac";
 import { supabase } from "@/lib/supabase";
 import { companyHostname } from "@/lib/platform/company-subdomain";
-import {
-  openPlatformCompanyContext,
-  prepareAdminHostHandoff,
-  tenantWorkspaceUrl,
-} from "@/lib/platform/platform-admin-context";
+import { enterCompanyWorkspace } from "@/lib/platform/platform-admin-context";
 import {
   canCreateCompanies,
   canDeleteCompanies,
@@ -30,7 +26,7 @@ import {
   canViewCompanies,
 } from "@/lib/companies/company-permissions";
 import { countCompaniesByWorkspaceTab, type CompanyWorkspaceTab } from "@/lib/companies/company-list-filters";
-import { canEditBilling, canViewBilling } from "@/lib/billing/billing-permissions";
+import { canEditBilling, canRecordBillingPayment, canViewBilling } from "@/lib/billing/billing-permissions";
 import {
   applyCompanyTableQuery,
   companyPackageDisplaySource,
@@ -72,6 +68,7 @@ import {
 } from "@/components/companies/company-subscription-manage-dialog";
 import { BillingChangePackageDialog } from "@/components/billing/dialogs/billing-change-package-dialog";
 import { BillingConvertTrialDialog } from "@/components/billing/dialogs/billing-convert-trial-dialog";
+import { CompanyRenewDialog } from "@/components/companies/company-renew-dialog";
 import { BillingSubscriptionStatusDialog } from "@/components/billing/dialogs/billing-subscription-status-dialog";
 import type { CompanySubscription } from "@/lib/billing/types";
 import { DeleteDialog } from "@/components/dashboard/delete-dialog";
@@ -83,6 +80,7 @@ import {
   useDeleteCompany,
   useRetryTenantProvisioning,
 } from "@/hooks/use-companies";
+import { useCompanyUsageAlerts } from "@/hooks/billing/use-company-usage-status";
 import { useRejectCompany } from "@/hooks/companies/use-company-approval";
 import { useSuspendBillingSubscription } from "@/hooks/billing/use-billing-edit";
 import { useToast } from "@/hooks/use-toast";
@@ -166,7 +164,14 @@ export function CompaniesPage() {
   const canCommercial = canManageCompanyCommercialAccess(isSuperAdmin);
   const canViewBillingAccess = canViewBilling(hasPermission, isSuperAdmin);
   const canEditBillingAccess = canEditBilling(hasPermission, isSuperAdmin);
+  const canRecordPaymentAccess = canRecordBillingPayment(hasPermission, isSuperAdmin);
   const { data: companies = [], isLoading, error } = useCompanies();
+  const usageAlertsQuery = useCompanyUsageAlerts(Boolean(isSuperAdmin));
+  const usageAlertByCompany = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of usageAlertsQuery.data ?? []) map.set(row.company_id, row.alert_level);
+    return map;
+  }, [usageAlertsQuery.data]);
   const deleteCompany = useDeleteCompany();
   const retryProvisioning = useRetryTenantProvisioning();
   const rejectCompany = useRejectCompany();
@@ -192,6 +197,7 @@ export function CompaniesPage() {
   const [subscriptionCompany, setSubscriptionCompany] = useState<Company | null>(null);
   const [packageCompany, setPackageCompany] = useState<Company | null>(null);
   const [convertCompany, setConvertCompany] = useState<Company | null>(null);
+  const [renewCompany, setRenewCompany] = useState<Company | null>(null);
   const [packageSubscription, setPackageSubscription] = useState<CompanySubscription | null>(null);
   const [convertSubscription, setConvertSubscription] = useState<CompanySubscription | null>(null);
   const [resetAdminPasswordCompany, setResetAdminPasswordCompany] = useState<Company | null>(null);
@@ -205,6 +211,7 @@ export function CompaniesPage() {
     canCommercial,
     canViewBilling: canViewBillingAccess,
     canEditBilling: canEditBillingAccess,
+    canRecordPayment: canRecordPaymentAccess,
     canResetAdminPassword: Boolean(isSuperAdmin),
   };
 
@@ -331,6 +338,9 @@ export function CompaniesPage() {
         break;
       case "changePackage":
         setPackageCompany(company);
+        break;
+      case "renew":
+        setRenewCompany(company);
         break;
       case "convertTrial":
         setConvertCompany(company);
@@ -681,7 +691,20 @@ export function CompaniesPage() {
                         <div className="flex min-w-0 items-center gap-3">
                           <CompanyAvatar company={company} />
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-foreground">{company.name}</p>
+                            <p className="flex min-w-0 items-center gap-2 truncate font-medium text-foreground">
+                              <span className="truncate">{company.name}</span>
+                              {usageAlertByCompany.has(company.id) ? (
+                                <span
+                                  className="inline-block size-2.5 shrink-0 rounded-full bg-destructive"
+                                  title={t(`companies.usageMark.${usageAlertByCompany.get(company.id)}`, {
+                                    defaultValue: t("companies.usageMark.near"),
+                                  })}
+                                  aria-label={t(`companies.usageMark.${usageAlertByCompany.get(company.id)}`, {
+                                    defaultValue: t("companies.usageMark.near"),
+                                  })}
+                                />
+                              ) : null}
+                            </p>
                             {company.subdomain ? (
                               <div className="space-y-0.5">
                                 <p className="truncate text-xs text-muted-foreground" dir="ltr">
@@ -725,24 +748,23 @@ export function CompaniesPage() {
                                       size="sm"
                                       className="h-auto px-0 text-xs"
                                       onClick={() => {
-                                        void openPlatformCompanyContext({
+                                        void enterCompanyWorkspace({
                                           companyId: company.id,
                                           companyName: company.name,
                                           subdomain: company.subdomain ?? "",
-                                        })
-                                          .then(async (stored) => {
-                                            await prepareAdminHostHandoff(stored);
-                                            window.location.assign(
-                                              tenantWorkspaceUrl(company.subdomain ?? ""),
-                                            );
-                                          })
-                                          .catch(() => {
+                                          subdomainStatus: company.subdomain_status,
+                                          status: company.status,
+                                          approvalStatus: company.approval_status,
+                                        }).catch((error: unknown) => {
+                                            const reason = error instanceof Error ? error.message : "forbidden";
                                             void supabase.rpc("log_platform_access_denied", {
                                               p_event: "open_company_denied",
                                             });
                                             toast({
                                               title: t("platformAdmin.deniedTitle"),
-                                              description: t("platformAdmin.forbidden"),
+                                              description: t(`platformAdmin.openBlocked.${reason}`, {
+                                                defaultValue: t("platformAdmin.forbidden"),
+                                              }),
                                               variant: "destructive",
                                             });
                                           });
@@ -943,6 +965,20 @@ export function CompaniesPage() {
         onConvertTrial={(subscription) => {
           setSubscriptionCompany(null);
           setConvertSubscription(subscription);
+        }}
+      />
+      <CompanyRenewDialog
+        company={renewCompany}
+        open={Boolean(renewCompany)}
+        onOpenChange={(open) => {
+          if (!open) setRenewCompany(null);
+        }}
+        onSuccess={(invoiceNumber) => {
+          setRenewCompany(null);
+          toast({ title: t("companies.renew.success", { invoice: invoiceNumber }) });
+        }}
+        onError={(message) => {
+          toast({ title: t("companies.renew.failed"), description: message, variant: "destructive" });
         }}
       />
       {packageCompany ? (

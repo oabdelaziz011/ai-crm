@@ -17,6 +17,7 @@ import { useBillingInvoices } from "@/hooks/billing/use-billing-invoices";
 import { downloadCsv } from "@/lib/billing/export-csv";
 import { formatBillingCurrency, formatBillingDate } from "@/lib/billing/format";
 import type { BillingInvoice } from "@/lib/billing/types";
+import { BillingInvoiceDetailDialog } from "@/components/billing/dialogs/billing-invoice-detail-dialog";
 
 type SortKey = "invoice_number" | "status" | "total_amount" | "issued_at";
 
@@ -32,6 +33,7 @@ export function InvoiceHistoryPanel({ companyId, enabled = true }: InvoiceHistor
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortKey, setSortKey] = useState<SortKey>("issued_at");
   const [sortAsc, setSortAsc] = useState(false);
+  const [selected, setSelected] = useState<BillingInvoice | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -148,7 +150,7 @@ export function InvoiceHistoryPanel({ companyId, enabled = true }: InvoiceHistor
             </TableHeader>
             <TableBody>
               {filtered.map((row: BillingInvoice) => (
-                <TableRow key={row.id}>
+                <TableRow key={row.id} className="cursor-pointer" onClick={() => setSelected(row)}>
                   <TableCell className="font-medium">{row.invoice_number}</TableCell>
                   <TableCell>
                     <BillingDocumentStatusBadge status={row.status} label={t(`billing.invoiceStatus.${row.status}`)} />
@@ -164,6 +166,13 @@ export function InvoiceHistoryPanel({ companyId, enabled = true }: InvoiceHistor
           </Table>
         </div>
       )}
+      <BillingInvoiceDetailDialog
+        invoice={selected}
+        open={Boolean(selected)}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+      />
     </DashboardCard>
   );
 }

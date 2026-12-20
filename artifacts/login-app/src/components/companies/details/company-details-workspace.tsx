@@ -23,13 +23,10 @@ import { companyPackageDisplaySource } from "@/lib/companies/company-table-query
 import { resolveGeoDisplayLabel } from "@/lib/companies/geo";
 import type { Company } from "@/lib/types";
 import { companyHostname } from "@/lib/platform/company-subdomain";
-import {
-  openPlatformCompanyContext,
-  prepareAdminHostHandoff,
-  tenantWorkspaceUrl,
-} from "@/lib/platform/platform-admin-context";
+import { enterCompanyWorkspace } from "@/lib/platform/platform-admin-context";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { CompanyUsageStatusPanel } from "@/components/companies/company-usage-status-panel";
 
 type CompanyDetailsWorkspaceProps = {
   company: Company;
@@ -204,7 +201,25 @@ export function CompanyDetailsWorkspace({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => window.open(loginUrl, "_blank", "noopener,noreferrer")}
+                  onClick={() => {
+                    void enterCompanyWorkspace({
+                      companyId: company.id,
+                      companyName: company.name,
+                      subdomain,
+                      subdomainStatus: company.subdomain_status,
+                      status: company.status,
+                      approvalStatus: company.approval_status,
+                    }).catch((error: unknown) => {
+                      const reason = error instanceof Error ? error.message : "forbidden";
+                      toast({
+                        title: t("platformAdmin.deniedTitle"),
+                        description: t(`platformAdmin.openBlocked.${reason}`, {
+                          defaultValue: t("platformAdmin.forbidden"),
+                        }),
+                        variant: "destructive",
+                      });
+                    });
+                  }}
                 >
                   {t("platformAdmin.openCompanyUrl", { defaultValue: "Open company" })}
                 </Button>
@@ -212,22 +227,23 @@ export function CompanyDetailsWorkspace({
                   type="button"
                   size="sm"
                   onClick={() => {
-                    void openPlatformCompanyContext({
+                    void enterCompanyWorkspace({
                       companyId: company.id,
                       companyName: company.name,
                       subdomain,
-                    })
-                      .then(async (stored) => {
-                        await prepareAdminHostHandoff(stored);
-                        window.location.assign(tenantWorkspaceUrl(subdomain));
-                      })
-                      .catch(() => {
-                        toast({
-                          title: t("platformAdmin.deniedTitle"),
-                          description: t("platformAdmin.forbidden"),
-                          variant: "destructive",
-                        });
+                      subdomainStatus: company.subdomain_status,
+                      status: company.status,
+                      approvalStatus: company.approval_status,
+                    }).catch((error: unknown) => {
+                      const reason = error instanceof Error ? error.message : "forbidden";
+                      toast({
+                        title: t("platformAdmin.deniedTitle"),
+                        description: t(`platformAdmin.openBlocked.${reason}`, {
+                          defaultValue: t("platformAdmin.forbidden"),
+                        }),
+                        variant: "destructive",
                       });
+                    });
                   }}
                 >
                   {t("platformAdmin.openCompany", { defaultValue: "Open company workspace" })}
@@ -373,6 +389,12 @@ export function CompanyDetailsWorkspace({
             </table>
           </div>
         </section>
+
+        <CompanyUsageStatusPanel
+          companyId={company.id}
+          showCost
+          canTopUp={capabilities.canCommercial}
+        />
 
         <section className="space-y-3">
           <h3 className="text-start text-sm font-semibold">{t("companies.details.commercial")}</h3>

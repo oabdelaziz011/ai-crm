@@ -355,6 +355,15 @@
     "deniedBody": "Der Hostname passt nicht zu Ihrem Unternehmen, oder das Unternehmen ist nicht aktiv. Die Plattformverwaltung bleibt auf dem App-Host.",
     "unknownHost": "Kein Unternehmen verwendet diesen Hostnamen.",
     "inactive": "Dieses Unternehmen ist nicht aktiv.",
-    "forbidden": "Dieses Konto gehört nicht zum Unternehmen dieses Hostnamens."
+    "forbidden": "Dieses Konto gehört nicht zum Unternehmen dieses Hostnamens.",
+    "pendingNotice": "Dieses Unternehmen wartet noch auf die Pruefung. Freigabe und Berechtigungen sind noch nicht erteilt.",
+    "openBlocked": {
+      "missing_subdomain": "Dieses Unternehmen hat keine Subdomain.",
+      "unprovisioned": "Die Subdomain dieses Unternehmens ist noch nicht zugewiesen.",
+      "suspended": "Dieses Unternehmen ist gesperrt und kann jetzt nicht geoeffnet werden.",
+      "rejected": "Dieses Unternehmen ist abgelehnt.",
+      "session_missing": "Die Sitzung endete, bevor das Unternehmen geoeffnet werden konnte.",
+      "forbidden": "Das Unternehmen konnte nicht geoeffnet werden."
+    }
   }
 }

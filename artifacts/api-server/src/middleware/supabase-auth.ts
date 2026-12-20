@@ -156,13 +156,13 @@ export async function requireSupabaseAuth(
       const { data: companyByHost } = await client
         .from("companies")
         .select("id, status, approval_status, subdomain_status")
-        .eq("subdomain", host.subdomain)
+        .ilike("subdomain", host.subdomain)
         .maybeSingle();
       const company = companyByHost ?? (
         await client
           .from("companies")
           .select("id, status, approval_status, subdomain_status")
-          .eq("previous_subdomain", host.subdomain)
+          .ilike("previous_subdomain", host.subdomain)
           .maybeSingle()
       ).data;
       let hasAdminContext = false;

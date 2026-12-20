@@ -144,6 +144,12 @@ export async function uploadConversationAttachment(input: {
     conversationId: input.conversationId,
   });
 
+  const { error: quotaError } = await supabase.rpc("assert_company_storage_quota_v1", {
+    p_company_id: input.companyId,
+    p_additional_bytes: input.file.size,
+  });
+  if (quotaError) throw new Error(quotaError.message);
+
   const attachmentId = crypto.randomUUID();
   const path = `${input.companyId.trim()}/${input.conversationId.trim()}/${attachmentId}-${sanitizeFileName(input.file.name)}`;
 
@@ -224,6 +230,12 @@ export async function copyStoredAttachmentToConversation(input: {
     companyId: input.companyId,
     conversationId: input.targetConversationId,
   });
+
+  const { error: quotaError } = await supabase.rpc("assert_company_storage_quota_v1", {
+    p_company_id: input.companyId,
+    p_additional_bytes: file.size,
+  });
+  if (quotaError) throw new Error(quotaError.message);
 
   const attachmentId = crypto.randomUUID();
   const path = `${input.companyId.trim()}/${input.targetConversationId.trim()}/${attachmentId}-${sanitizeFileName(file.name)}`;

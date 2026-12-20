@@ -25,6 +25,7 @@ export interface AuthBootstrapCompany {
   approval_status?: string | null;
   suspension_reason?: string | null;
   approval_rejection_reason?: string | null;
+  subdomain?: string | null;
 }
 
 export interface AuthBootstrapRole {
@@ -157,7 +158,7 @@ async function loadAuthContextSequential(userId: string): Promise<AuthBootstrapP
       ? supabase
           .from("companies")
           .select(
-            "id, name, logo_url, status, subscription_status, billing_cycle, subscription_expires_at, approval_status, suspension_reason, approval_rejection_reason",
+            "id, name, logo_url, status, subscription_status, billing_cycle, subscription_expires_at, approval_status, suspension_reason, approval_rejection_reason, subdomain",
           )
           .eq("id", profile.company_id)
           .maybeSingle()
@@ -232,15 +233,17 @@ async function applyOpenedCompanyContext(payload: AuthBootstrapPayload): Promise
   if (host.kind !== "tenant") return payload;
   const { loadLivePlatformAdminContext } = await import("@/lib/platform/platform-admin-context");
   const opened = await loadLivePlatformAdminContext();
-  if (!opened || opened.subdomain !== host.subdomain) return payload;
+  if (!opened || opened.subdomain.trim().toLowerCase() !== host.subdomain) {
+    throw new Error("opened_company_context_required");
+  }
   const { data, error } = await supabase
     .from("companies")
     .select(
-      "id, name, logo_url, status, subscription_status, billing_cycle, subscription_expires_at, approval_status, suspension_reason, approval_rejection_reason",
+      "id, name, logo_url, status, subscription_status, billing_cycle, subscription_expires_at, approval_status, suspension_reason, approval_rejection_reason, subdomain",
     )
     .eq("id", opened.companyId)
     .maybeSingle();
-  if (error || !data) return payload;
+  if (error || !data) throw new Error("opened_company_context_required");
   return {
     ...payload,
     profile: { ...payload.profile, company_id: opened.companyId },

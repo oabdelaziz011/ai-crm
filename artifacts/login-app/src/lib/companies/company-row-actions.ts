@@ -9,6 +9,7 @@ export type CompanyRowActionId =
   | "subscription"
   | "extendTrial"
   | "changePackage"
+  | "renew"
   | "convertTrial"
   | "retryProvisioning"
   | "resetAdminPassword"
@@ -24,6 +25,7 @@ export type CompanyRowActionCapabilities = {
   canCommercial: boolean;
   canViewBilling: boolean;
   canEditBilling: boolean;
+  canRecordPayment: boolean;
   /** Platform Super Admin only — never grant to tenant Company Admins. */
   canResetAdminPassword: boolean;
 };
@@ -41,6 +43,7 @@ const ACTION_ORDER: CompanyRowActionId[] = [
   "subscription",
   "extendTrial",
   "changePackage",
+  "renew",
   "convertTrial",
   "retryProvisioning",
   "resetAdminPassword",
@@ -82,6 +85,7 @@ export function visibleCompanyRowActions(
   if (caps.canViewBilling && approved) visible.add("subscription");
   if (caps.canCommercial && trial) visible.add("extendTrial");
   if (caps.canEditBilling && approved && !trial && !suspended) visible.add("changePackage");
+  if (caps.canRecordPayment && approved) visible.add("renew");
   if (caps.canEditBilling && trial) visible.add("convertTrial");
   if (caps.canEdit && failedProvisioning) visible.add("retryProvisioning");
   if (caps.canResetAdminPassword) visible.add("resetAdminPassword");

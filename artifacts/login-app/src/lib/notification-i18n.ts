@@ -430,6 +430,11 @@ function formatNotificationParams(
       resolved.detail = "";
     }
   }
+  if (resolved.metric) {
+    const metricKey = `companies.usageMetrics.${resolved.metric}`;
+    if (i18n.exists(metricKey)) resolved.metric = t(metricKey);
+  }
+
   if (resolved.expiresOn) {
     const parsed = new Date(resolved.expiresOn);
     if (!Number.isNaN(parsed.getTime())) {

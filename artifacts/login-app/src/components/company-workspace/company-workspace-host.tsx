@@ -10,7 +10,9 @@ import { CompanyBranchesTab } from "@/components/company-workspace/tabs/company-
 import { CompanyDepartmentsTab } from "@/components/company-workspace/tabs/company-departments-tab";
 import { CompanyEmployeesTab } from "@/components/company-workspace/tabs/company-employees-tab";
 import { CompanyOverviewTab } from "@/components/company-workspace/tabs/company-overview-tab";
+import { CompanyInvoicesTab } from "@/components/company-workspace/tabs/company-invoices-tab";
 import { CompanySubscriptionTab } from "@/components/company-workspace/tabs/company-subscription-tab";
+import { CompanyRequestsTab } from "@/components/company-workspace/tabs/company-requests-tab";
 import { InviteManagedUserDialog } from "@/components/users/invite-managed-user-dialog";
 import { DashboardErrorBanner } from "@/components/dashboard/ui";
 import { DashboardPageFallback } from "@/components/dashboard/dashboard-page-fallback";
@@ -19,6 +21,8 @@ import {
   useCompanyWorkspace,
 } from "@/context/company-workspace-context";
 import { useCompanyIdentity } from "@/hooks/company-workspace/use-company-identity";
+import { useCompanyResourceOccupancy } from "@/hooks/billing/use-company-resource-occupancy";
+import { occupancyAllowsCreate } from "@/lib/billing/company-resource-limits";
 import { useToast } from "@/hooks/use-toast";
 import { companyWorkspaceHref } from "@/lib/company-workspace/company-workspace-routes";
 import type { CompanyWorkspaceTabId } from "@/lib/company-workspace/types";
@@ -30,6 +34,8 @@ const TAB_IDS: CompanyWorkspaceTabId[] = [
   "departments",
   "branding",
   "subscription",
+  "invoices",
+  "requests",
 ];
 
 function parseTab(raw: string | null): CompanyWorkspaceTabId | null {
@@ -46,6 +52,11 @@ function CompanyWorkspaceContent() {
   const [, setLocation] = useLocation();
   const { bundle, isLoading, isError, error, permissions, refetch } = useCompanyWorkspace();
   const { identity, displayName } = useCompanyIdentity(Boolean(bundle?.companyId));
+  const occupancyQuery = useCompanyResourceOccupancy(bundle?.companyId ?? null, Boolean(bundle?.companyId));
+  const canInviteEmployee =
+    permissions.canManageEmployees &&
+    !occupancyQuery.isLoading &&
+    occupancyAllowsCreate(occupancyQuery.data?.users);
   const [activeTab, setActiveTab] = useState<CompanyWorkspaceTabId>(() => {
     const fromUrl = parseTab(new URLSearchParams(search).get("tab"));
     return fromUrl ?? "overview";
@@ -64,13 +75,13 @@ function CompanyWorkspaceContent() {
       fromUrl = "employees";
     }
     if (subscriptionOnly) {
-      fromUrl = "subscription";
-    } else if (fromUrl === "subscription" && !permissions.canSubscription) {
+      fromUrl = fromUrl === "invoices" || fromUrl === "requests" ? fromUrl : "subscription";
+    } else if ((fromUrl === "subscription" || fromUrl === "invoices" || fromUrl === "requests") && !permissions.canSubscription) {
       fromUrl = "overview";
     }
     setActiveTab(fromUrl);
 
-    if (params.get("invite") === "1" && permissions.canManageEmployees) {
+    if (params.get("invite") === "1" && canInviteEmployee) {
       setInviteOpen(true);
       const tab = parseTab(params.get("tab")) ?? "overview";
       // Strip invite via ~escaped helper — never nest-prefix /dashboard/workspace.
@@ -80,12 +91,13 @@ function CompanyWorkspaceContent() {
     search,
     permissions.canSubscription,
     permissions.canManageEmployees,
+    canInviteEmployee,
     subscriptionOnly,
     setLocation,
   ]);
 
   const handleTabChange = (tab: CompanyWorkspaceTabId) => {
-    if (subscriptionOnly && tab !== "subscription") return;
+    if (subscriptionOnly && tab !== "subscription" && tab !== "invoices" && tab !== "requests") return;
     setActiveTab(tab);
     setLocation(companyWorkspaceHref(tab));
   };
@@ -94,9 +106,11 @@ function CompanyWorkspaceContent() {
     () =>
       COMPANY_WORKSPACE_DEFAULT_TABS.map((tab) => {
         if (subscriptionOnly) {
-          return { ...tab, hidden: tab.id !== "subscription" };
+          return { ...tab, hidden: tab.id !== "subscription" && tab.id !== "invoices" && tab.id !== "requests" };
         }
-        return tab.id === "subscription" ? { ...tab, hidden: !permissions.canSubscription } : tab;
+        return tab.id === "subscription" || tab.id === "invoices" || tab.id === "requests"
+          ? { ...tab, hidden: !permissions.canSubscription }
+          : tab;
       }),
     [permissions.canSubscription, subscriptionOnly],
   );
@@ -140,7 +154,7 @@ function CompanyWorkspaceContent() {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         canEditCompany={permissions.canBranding}
-        canInvite={permissions.canManageEmployees}
+        canInvite={canInviteEmployee}
         canSubscription={permissions.canSubscription}
         compactNav={activeTab === "overview"}
         onEditCompany={() => handleTabChange("branding")}
@@ -162,9 +176,11 @@ function CompanyWorkspaceContent() {
           <CompanyBrandingTab onNavigateToOverview={() => handleTabChange("overview")} />
         ) : null}
         {activeTab === "subscription" ? <CompanySubscriptionTab /> : null}
+        {activeTab === "invoices" ? <CompanyInvoicesTab /> : null}
+        {activeTab === "requests" ? <CompanyRequestsTab /> : null}
       </CompanyWorkspaceShell>
 
-      {permissions.canManageEmployees ? (
+      {canInviteEmployee ? (
         <InviteManagedUserDialog
           open={inviteOpen}
           onOpenChange={setInviteOpen}

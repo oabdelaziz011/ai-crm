@@ -11,8 +11,14 @@ import {
 import { useCommercialPackages } from "@/hooks/billing/use-commercial-packages";
 import { useBillingPaymentOptions } from "@/hooks/billing/use-billing-payment-options";
 import { useCompanyRenewalPreview, useRenewCompanySubscription } from "@/hooks/billing/use-company-renewal";
-import { formatBillingCurrency, formatBillingDate } from "@/lib/billing/format";
+import { formatBillingDate, formatBillingSubscriptionCurrency } from "@/lib/billing/format";
 import { translateBillingCycle } from "@/lib/billing/billing-display-i18n";
+import { InvoiceDiscountFields } from "@/components/billing/invoice-discount-fields";
+import { renewalChargeAmount } from "@/lib/billing/renewal-package-price";
+import {
+  resolveInvoicePaymentDiscount,
+  type InvoiceDiscountInput,
+} from "@/lib/billing/invoice-payment-discount";
 import type { Company } from "@/lib/types";
 
 type CompanyRenewDialogProps = {
@@ -36,6 +42,8 @@ export function CompanyRenewDialog({
   const [cycle, setCycle] = useState<"monthly" | "yearly">("monthly");
   const [method, setMethod] = useState("manual");
   const [agreedAmount, setAgreedAmount] = useState("");
+  const [discountKind, setDiscountKind] = useState<InvoiceDiscountInput["kind"]>("amount");
+  const [discountValue, setDiscountValue] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const preview = useCompanyRenewalPreview(company?.id ?? null, planId || null, cycle, open);
   const paymentOptions = useBillingPaymentOptions(company?.id ?? null, open);
@@ -45,6 +53,8 @@ export function CompanyRenewDialog({
     if (!open || !company) return;
     setPlanId("");
     setAgreedAmount("");
+    setDiscountKind("amount");
+    setDiscountValue("");
     setIdempotencyKey(crypto.randomUUID());
   }, [open, company]);
 
@@ -67,15 +77,26 @@ export function CompanyRenewDialog({
   );
   const quote = preview.data?.quote;
   const requiresAgreed = Boolean(quote?.requires_agreed_amount);
+  const planChanged = Boolean(planId && preview.data?.current_plan_id && planId !== preview.data.current_plan_id);
   const currency = quote?.currency ?? "USD";
-  const payable = requiresAgreed ? Number(agreedAmount) : Number(quote?.payable_amount ?? NaN);
+  const payable = renewalChargeAmount({
+    planChanged,
+    requiresAgreedAmount: requiresAgreed,
+    quotePayable: quote?.payable_amount == null ? null : Number(quote.payable_amount),
+    enteredAmount: agreedAmount,
+  }) ?? NaN;
+  const discount = Number.isFinite(payable)
+    ? resolveInvoicePaymentDiscount(payable, { kind: discountKind, value: discountValue })
+    : null;
+  const netPayable = discount && !discount.error ? discount.netAmount : payable;
   const taxRate = Number(quote?.tax_rate ?? 0);
-  const taxAmount = Number.isFinite(payable) ? Math.round(payable * taxRate) / 100 : null;
-  const total = Number.isFinite(payable) && taxAmount != null ? payable + taxAmount : null;
+  const taxAmount = Number.isFinite(netPayable) ? Math.round(netPayable * taxRate) / 100 : null;
+  const total = Number.isFinite(netPayable) && taxAmount != null ? netPayable + taxAmount : null;
   const canPay =
     Boolean(planId) &&
     Number.isFinite(payable) &&
     payable > 0 &&
+    !discount?.error &&
     !renew.isPending &&
     !preview.isLoading;
 
@@ -87,6 +108,12 @@ export function CompanyRenewDialog({
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <p>{t("companies.renew.currentPackage")}: {preview.data?.current_plan_name || t("companies.table.dash")}</p>
+          <p>
+            {t("companies.renew.currentAgreedPrice")}:{" "}
+            {preview.data?.current_payable_amount == null
+              ? t("companies.table.dash")
+              : formatBillingSubscriptionCurrency(Number(preview.data.current_payable_amount), currency)}
+          </p>
           <p>{t("companies.renew.periodEnd")}: {formatBillingDate(preview.data?.current_period_end)}</p>
           <p>{t("companies.renew.status")}: {preview.data?.subscription_status || preview.data?.company_status || t("companies.table.dash")}</p>
           {preview.data?.administrative_suspension ? (
@@ -125,22 +152,36 @@ export function CompanyRenewDialog({
               <option value="yearly">{translateBillingCycle(t, "yearly")}</option>
             </select>
           </label>
-          {requiresAgreed ? (
+          {requiresAgreed || planChanged ? (
             <label className="block space-y-1">
-              <span>{t("companies.renew.agreedAmount")}</span>
+              <span>{planChanged ? t("companies.renew.newPackageAgreedAmount") : t("companies.renew.agreedAmount")}</span>
               <input
                 className="w-full rounded-md border border-border bg-background px-3 py-2"
                 inputMode="decimal"
                 value={agreedAmount}
                 onChange={(event) => setAgreedAmount(event.target.value)}
               />
+              {planChanged ? (
+                <span className="text-xs text-muted-foreground">{t("companies.renew.newPackagePriceNote")}</span>
+              ) : null}
             </label>
           ) : null}
           <div className="rounded-lg border border-border/70 p-3">
-            <p>{t("companies.renew.salePrice")}: {Number.isFinite(payable) ? formatBillingCurrency(payable, currency) : t("companies.renew.priceMissing")}</p>
-            <p>{t("companies.renew.tax")}: {taxAmount == null ? t("companies.table.dash") : formatBillingCurrency(taxAmount, currency)} ({taxRate}%)</p>
-            <p className="font-medium">{t("companies.renew.total")}: {total == null ? t("companies.table.dash") : formatBillingCurrency(total, currency)}</p>
+            <p>{t("companies.commercial.catalogPrice")}: {quote?.list_amount == null ? t("companies.table.dash") : formatBillingSubscriptionCurrency(Number(quote.list_amount), currency)}</p>
+            <p>{t("companies.renew.salePrice")}: {Number.isFinite(payable) ? formatBillingSubscriptionCurrency(payable, currency) : t("companies.renew.priceMissing")}</p>
+            <p>{t("companies.renew.tax")}: {taxAmount == null ? t("companies.table.dash") : formatBillingSubscriptionCurrency(taxAmount, currency)} ({taxRate}%)</p>
+            <p className="font-medium">{t("companies.renew.total")}: {total == null ? t("companies.table.dash") : formatBillingSubscriptionCurrency(total, currency)}</p>
           </div>
+          <InvoiceDiscountFields
+            kind={discountKind}
+            value={discountValue}
+            currency={currency}
+            discountAmount={discount?.discountAmount ?? 0}
+            netAmount={Number.isFinite(netPayable) ? netPayable : null}
+            error={discount?.error ? t("billing.paymentDiscount.invalid") : null}
+            onKindChange={setDiscountKind}
+            onValueChange={setDiscountValue}
+          />
           <label className="block space-y-1">
             <span>{t("companies.renew.paymentMethod")}</span>
             <select
@@ -169,9 +210,11 @@ export function CompanyRenewDialog({
                   companyId: company.id,
                   planId,
                   billingCycle: cycle,
-                  amount: requiresAgreed ? payable : Number(quote?.payable_amount),
+                  amount: payable,
                   paymentMethodCode: method,
                   idempotencyKey,
+                  discountAmount: discount?.discountPercent == null ? discount?.discountAmount ?? 0 : 0,
+                  discountPercent: discount?.discountPercent ?? null,
                 },
                 {
                   onSuccess: (result) => {

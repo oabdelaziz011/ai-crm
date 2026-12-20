@@ -2,7 +2,9 @@ import type { ElementType, ReactNode } from "react";
 import {
   Building2,
   CreditCard,
+  FileText,
   GitBranch,
+  Inbox,
   Layers,
   Palette,
   Pencil,
@@ -219,4 +221,6 @@ export const COMPANY_WORKSPACE_DEFAULT_TABS: CompanyWorkspaceShellTab[] = [
   { id: "departments", labelKey: "companyWorkspace.tabs.departments", icon: Layers },
   { id: "branding", labelKey: "companyWorkspace.tabs.branding", icon: Palette },
   { id: "subscription", labelKey: "companyWorkspace.tabs.subscription", icon: CreditCard },
+  { id: "invoices", labelKey: "companyWorkspace.tabs.invoices", icon: FileText },
+  { id: "requests", labelKey: "companyWorkspace.tabs.requests", icon: Inbox },
 ];

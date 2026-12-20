@@ -18,4 +18,8 @@ describe("companyWorkspaceHref employee deep link", () => {
   it("rewrites the legacy company workspace path", () => {
     assert.equal(companyWorkspaceNestPath("employees"), "/workspace?tab=employees");
   });
+
+  it("routes the company requests tab", () => {
+    assert.equal(companyWorkspaceNestPath("requests"), "/workspace?tab=requests");
+  });
 });

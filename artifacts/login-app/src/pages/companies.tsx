@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearch } from "wouter";
 import { format } from "date-fns";
 import { ar, enUS } from "date-fns/locale";
 import {
@@ -69,6 +70,8 @@ import {
 import { BillingChangePackageDialog } from "@/components/billing/dialogs/billing-change-package-dialog";
 import { BillingConvertTrialDialog } from "@/components/billing/dialogs/billing-convert-trial-dialog";
 import { CompanyRenewDialog } from "@/components/companies/company-renew-dialog";
+import { CompanyCommercialRequestsPanel } from "@/components/companies/company-commercial-requests-panel";
+import { useCompanyCommercialRequests } from "@/hooks/companies/use-company-commercial-requests";
 import { BillingSubscriptionStatusDialog } from "@/components/billing/dialogs/billing-subscription-status-dialog";
 import type { CompanySubscription } from "@/lib/billing/types";
 import { DeleteDialog } from "@/components/dashboard/delete-dialog";
@@ -201,6 +204,14 @@ export function CompaniesPage() {
   const [packageSubscription, setPackageSubscription] = useState<CompanySubscription | null>(null);
   const [convertSubscription, setConvertSubscription] = useState<CompanySubscription | null>(null);
   const [resetAdminPasswordCompany, setResetAdminPasswordCompany] = useState<Company | null>(null);
+  const search = useSearch();
+  const [moduleTab, setModuleTab] = useState<"companies" | "requests">("companies");
+  const pendingRequests = useCompanyCommercialRequests(null, "pending", Boolean(isSuperAdmin));
+
+  useEffect(() => {
+    const tab = new URLSearchParams(search).get("tab");
+    if (tab === "requests") setModuleTab("requests");
+  }, [search]);
 
   const dateLocale = i18n.language?.startsWith("ar") ? ar : enUS;
   const dash = t("companies.table.dash");
@@ -411,6 +422,30 @@ export function CompaniesPage() {
         ) : null}
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant={moduleTab === "companies" ? "default" : "outline"}
+          className="rounded-xl"
+          onClick={() => setModuleTab("companies")}
+        >
+          {t("companies.requests.companiesTab")}
+        </Button>
+        <Button
+          type="button"
+          variant={moduleTab === "requests" ? "default" : "outline"}
+          className="rounded-xl"
+          onClick={() => setModuleTab("requests")}
+        >
+          {t("companies.requests.tab")}
+          <span className="ms-1.5 tabular-nums opacity-70">{pendingRequests.data?.length ?? 0}</span>
+        </Button>
+      </div>
+
+      {moduleTab === "requests" ? <CompanyCommercialRequestsPanel /> : null}
+
+      {moduleTab === "companies" ? (
+      <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {stats.map((stat) => (
           <button
@@ -839,6 +874,8 @@ export function CompaniesPage() {
           </>
         )}
       </div>
+      </>
+      ) : null}
 
       <CompanyOnboardingWizard open={createOpen} mode="admin_add" onOpenChange={setCreateOpen} />
       {editCompany ? <CompanyModal open={Boolean(editCompany)} company={editCompany} onClose={() => setEditCompany(null)} /> : null}

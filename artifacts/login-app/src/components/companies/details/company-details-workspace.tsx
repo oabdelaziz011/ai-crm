@@ -27,6 +27,11 @@ import { enterCompanyWorkspace } from "@/lib/platform/platform-admin-context";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { CompanyUsageStatusPanel } from "@/components/companies/company-usage-status-panel";
+import { InvoiceHistoryPanel } from "@/components/billing/panels/invoice-history-panel";
+import { useCompanyPayablePreview } from "@/hooks/companies/use-company-commercial-terms";
+import { CompanyCommercialRequestsPanel } from "@/components/companies/company-commercial-requests-panel";
+import { formatBillingSubscriptionCurrency } from "@/lib/billing/format";
+import { readPayableNumber } from "@/lib/billing/invoice-payment-discount";
 
 type CompanyDetailsWorkspaceProps = {
   company: Company;
@@ -92,6 +97,7 @@ export function CompanyDetailsWorkspace({
       });
   const occupancyQuery = useCompanyResourceOccupancy(company.id, true);
   const entitlementsQuery = useCompanyEntitlements(company.id, true);
+  const payableQuery = useCompanyPayablePreview(company.id, true);
   const users = occupancyDisplayRow(occupancyQuery.data?.users);
   const branches = occupancyDisplayRow(occupancyQuery.data?.branches);
   const pkg = companyPackageDisplaySource(company);
@@ -402,6 +408,20 @@ export function CompanyDetailsWorkspace({
             <Field label={t("companies.table.plan")} value={packageLabel} />
             <Field label={t("companies.details.subscriptionStatus")} value={subscriptionStatusLabel} />
             <Field
+              label={t("companies.commercial.catalogPrice")}
+              value={formatBillingSubscriptionCurrency(
+                readPayableNumber(payableQuery.data?.list_amount),
+                typeof payableQuery.data?.currency === "string" ? payableQuery.data.currency : null,
+              )}
+            />
+            <Field
+              label={t("companies.commercial.agreedPrice")}
+              value={formatBillingSubscriptionCurrency(
+                readPayableNumber(payableQuery.data?.payable_amount),
+                typeof payableQuery.data?.currency === "string" ? payableQuery.data.currency : null,
+              )}
+            />
+            <Field
               label={t("companies.details.trial")}
               value={
                 company.status === "Trial" || company.subscription_status === "trialing"
@@ -421,6 +441,15 @@ export function CompanyDetailsWorkspace({
               ))
             )}
           </div>
+        </section>
+
+        <section className="space-y-3">
+          <CompanyCommercialRequestsPanel companyId={company.id} />
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="text-start text-sm font-semibold">{t("companyWorkspace.tabs.invoices")}</h3>
+          <InvoiceHistoryPanel companyId={company.id} audience="platform" />
         </section>
       </div>
     </div>

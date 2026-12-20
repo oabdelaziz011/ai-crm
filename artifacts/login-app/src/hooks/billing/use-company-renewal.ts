@@ -14,6 +14,8 @@ export type CompanyRenewalPreview = {
   current_plan_id: string | null;
   current_plan_name: string | null;
   current_period_end: string | null;
+  current_payable_amount?: number | string | null;
+  current_list_amount?: number | string | null;
   billing_cycle: "monthly" | "yearly" | string;
   selected_plan_id: string | null;
   scheduled_plan_id: string | null;
@@ -34,6 +36,7 @@ export type CompanyRenewalPreview = {
     tax_amount?: number | null;
     total_amount?: number | null;
     requires_agreed_amount?: boolean;
+    allows_new_agreed_amount?: boolean;
   };
 };
 
@@ -69,6 +72,8 @@ export function useRenewCompanySubscription() {
       amount: number | null;
       paymentMethodCode: string;
       idempotencyKey: string;
+      discountAmount?: number;
+      discountPercent?: number | null;
     }) => {
       const { data, error } = await supabase.rpc("renew_company_subscription_v1", {
         p_company_id: input.companyId,
@@ -77,6 +82,8 @@ export function useRenewCompanySubscription() {
         p_amount: input.amount,
         p_payment_method_code: input.paymentMethodCode,
         p_idempotency_key: input.idempotencyKey,
+        p_discount_amount: input.discountAmount ?? 0,
+        p_discount_percent: input.discountPercent ?? null,
       });
       if (error) throw new Error(error.message);
       return (Array.isArray(data) ? data[0] : data) as Record<string, unknown>;

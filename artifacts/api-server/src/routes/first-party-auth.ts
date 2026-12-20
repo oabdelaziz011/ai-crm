@@ -3,7 +3,7 @@ import { pool } from "@workspace/db";
 import { firstPartyAuthService, resolveActiveFirstPartyClaims } from "../lib/first-party-session.js";
 import { evaluateLoginHostAccess } from "../lib/login-host-access.js";
 import { logger } from "../lib/logger.js";
-import { authRateLimiter } from "../middleware/rate-limit.js";
+import { authRateLimiter, authRefreshRateLimiter } from "../middleware/rate-limit.js";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 
 function logEmailResult(result: {
@@ -41,6 +41,10 @@ router.use(confineToPathPrefixes("/first-party"));
 router.use((req, res, next) => {
   if (req.method === "GET" && req.path === "/first-party/session") {
     next();
+    return;
+  }
+  if (req.method === "POST" && req.path === "/first-party/refresh") {
+    authRefreshRateLimiter(req, res, next);
     return;
   }
   authRateLimiter(req, res, next);

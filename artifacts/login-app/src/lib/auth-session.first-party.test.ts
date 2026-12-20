@@ -30,6 +30,7 @@ describe("first-party auth callback recovery", () => {
     assert.match(clientSource, /\/api\/first-party\/session/);
     assert.match(clientSource, /response\.status === 401/);
     assert.match(clientSource, /persist\(null, "SIGNED_OUT"\)/);
+    assert.match(clientSource, /isAuthRateLimited/);
   });
 
   it("returns invitation and reset failures to the password form instead of throwing", () => {

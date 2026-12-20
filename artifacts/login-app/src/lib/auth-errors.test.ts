@@ -20,6 +20,12 @@ describe("auth error mapping", () => {
     assert.equal(resolveAuthErrorKey("invalid_credentials"), "invalidCredentials");
   });
 
+  it("maps an auth rate-limit response to the wait message", () => {
+    assert.equal(resolveAuthErrorKey({ message: "auth_rate_limit_exceeded", status: 429 }), "rateLimitExceeded");
+    assert.equal(resolveAuthErrorKey({ code: "auth_rate_limit_exceeded", message: "auth_rate_limit_exceeded" }), "rateLimitExceeded");
+    assert.equal(resolveAuthErrorKey({ message: "denied", status: 429 }), "rateLimitExceeded");
+  });
+
   it("maps a login on the wrong company link to the wrong-host message", () => {
     assert.equal(resolveAuthErrorKey({ message: "wrong_company_host" }), "wrongCompanyHost");
     assert.equal(resolveAuthErrorKey({ code: "wrong_company_host", message: "denied" }), "wrongCompanyHost");

@@ -31,6 +31,11 @@ type QueryResult = { data: unknown; error: { message: string } | null; count: nu
 const SESSION_KEY = "valueor.first-party.session";
 const RECOVERY_KEY = "valueor.first-party.recovery";
 
+function isAuthRateLimited(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "status" in error
+    && Number((error as { status?: number }).status) === 429;
+}
+
 function apiOrigin(): string {
   const fromVite = import.meta.env?.VITE_API_SERVER_URL;
   const fromProcess =
@@ -280,8 +285,8 @@ export function createContaboBrowserClient() {
       if (session && accessTokenNeedsRefresh(session.expires_at)) {
         try {
           await auth.refreshSession();
-        } catch {
-          persist(null, "SIGNED_OUT");
+        } catch (error) {
+          if (!isAuthRateLimited(error)) persist(null, "SIGNED_OUT");
         }
       }
       if (session?.access_token?.startsWith("v1.")) {
@@ -537,9 +542,11 @@ export function createContaboBrowserClient() {
     if (forceRefresh || accessTokenNeedsRefresh(session.expires_at)) {
       try {
         await auth.refreshSession();
-      } catch {
-        persist(null, "SIGNED_OUT");
-        return null;
+      } catch (error) {
+        if (!isAuthRateLimited(error)) {
+          persist(null, "SIGNED_OUT");
+          return null;
+        }
       }
     }
     return session?.access_token ?? null;

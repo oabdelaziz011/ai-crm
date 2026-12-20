@@ -21,6 +21,14 @@ export const authRateLimiter = rateLimit({
   message: { error: "auth_rate_limit_exceeded" },
 });
 
+// Session refresh is routine for open tabs. It must not consume the login budget.
+export const authRefreshRateLimiter = rateLimit({
+  ...limiterDefaults,
+  windowMs: 15 * 60_000,
+  max: 180,
+  message: { error: "auth_rate_limit_exceeded" },
+});
+
 export const providerOpsRateLimiter = rateLimit({
   ...limiterDefaults,
   windowMs: 60_000,

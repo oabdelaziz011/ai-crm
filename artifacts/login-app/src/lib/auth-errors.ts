@@ -38,6 +38,16 @@ export function resolveAuthErrorKey(
   const code = typeof error === "string" ? "" : error.code ?? "";
   const normalizedMessage = normalize(message);
   const normalizedCode = normalize(code);
+  const status = typeof error === "string" ? null : error.status ?? null;
+
+  if (
+    status === 429 ||
+    normalizedCode === "auth_rate_limit_exceeded" ||
+    normalizedMessage === "auth_rate_limit_exceeded" ||
+    normalizedMessage.includes("auth_rate_limit_exceeded")
+  ) {
+    return "rateLimitExceeded";
+  }
 
   if (
     normalizedCode === "over_email_send_rate_limit" ||

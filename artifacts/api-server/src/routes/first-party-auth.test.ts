@@ -38,5 +38,7 @@ describe("first-party auth route gate", () => {
     assert.match(source, /resolveActiveFirstPartyClaims/);
     assert.doesNotMatch(source, /verifyAccessToken\(/);
     assert.match(source, /req\.path === "\/first-party\/session"/);
+    assert.match(source, /req\.path === "\/first-party\/refresh"/);
+    assert.match(source, /authRefreshRateLimiter/);
   });
 });

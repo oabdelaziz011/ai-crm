@@ -1,3 +1,4 @@
+import { accessTokenNeedsRefresh } from "./auth/access-token-expiry";
 import { hydrateFirstPartySessionUser } from "./auth/first-party-session-user";
 
 type AuthListener = (event: string, session: ContaboSession | null) => void;
@@ -120,7 +121,7 @@ class ContaboQuery implements PromiseLike<QueryResult> {
 
   constructor(
     table: string,
-    private readonly token: () => string | null,
+    private readonly authorizedFetch: (input: string, init: RequestInit) => Promise<Response>,
   ) {
     this.body = { table, action: "select", columns: "*", filters: [] };
   }
@@ -220,12 +221,10 @@ class ContaboQuery implements PromiseLike<QueryResult> {
   }
 
   private async execute(): Promise<QueryResult> {
-    const token = this.token();
-    const response = await fetch(`${apiOrigin()}/api/data/query`, {
+    const response = await this.authorizedFetch(`${apiOrigin()}/api/data/query`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(this.body),
     });
@@ -242,6 +241,10 @@ export function createContaboBrowserClient() {
   let session = readStoredSession();
   const listeners = new Set<AuthListener>();
   let realtimeToken = session?.access_token ?? null;
+  let refreshInFlight: Promise<{
+    data: { session: ContaboSession | null };
+    error: { message: string } | null;
+  }> | null = null;
 
   const emit = (event: string, next: ContaboSession | null) => {
     for (const listener of listeners) listener(event, next);
@@ -274,7 +277,7 @@ export function createContaboBrowserClient() {
 
   const auth = {
     async getSession() {
-      if (session && session.expires_at * 1000 <= Date.now() + 30_000) {
+      if (session && accessTokenNeedsRefresh(session.expires_at)) {
         try {
           await auth.refreshSession();
         } catch {
@@ -415,26 +418,36 @@ export function createContaboBrowserClient() {
       return { error: null };
     },
     async refreshSession() {
+      if (refreshInFlight) return refreshInFlight;
       if (!session?.refresh_token) return { data: { session: null }, error: { message: "Auth session missing" } };
-      const payload = await postAuth<{
-        accessToken: string;
-        refreshToken: string;
-        expiresIn: number;
-        user: { id: string; email: string; companyId?: string | null; isSuperAdmin?: boolean };
-        verificationRequired?: boolean;
-        graceEndsAt?: string | null;
-      }>("refresh", { refreshToken: session.refresh_token });
-      const next = toSession({
-        ...payload,
-        user: {
-          ...payload.user,
-          // Keep super-admin bit across refresh when API omits it on the token body.
-          isSuperAdmin: payload.user.isSuperAdmin === true || session.user?.isSuperAdmin === true,
-          companyId: payload.user.companyId ?? session.user?.companyId ?? null,
-        },
-      });
-      persist(next, "TOKEN_REFRESHED");
-      return { data: { session: next }, error: null };
+      const refreshToken = session.refresh_token;
+      const previousUser = session.user;
+      refreshInFlight = (async () => {
+        const payload = await postAuth<{
+          accessToken: string;
+          refreshToken: string;
+          expiresIn: number;
+          user: { id: string; email: string; companyId?: string | null; isSuperAdmin?: boolean };
+          verificationRequired?: boolean;
+          graceEndsAt?: string | null;
+        }>("refresh", { refreshToken });
+        const next = toSession({
+          ...payload,
+          user: {
+            ...payload.user,
+            // Keep super-admin bit across refresh when API omits it on the token body.
+            isSuperAdmin: payload.user.isSuperAdmin === true || previousUser?.isSuperAdmin === true,
+            companyId: payload.user.companyId ?? previousUser?.companyId ?? null,
+          },
+        });
+        persist(next, "TOKEN_REFRESHED");
+        return { data: { session: next }, error: null };
+      })();
+      try {
+        return await refreshInFlight;
+      } finally {
+        refreshInFlight = null;
+      }
     },
     async resetPasswordForEmail(email: string) {
       await postAuth("password-reset", { email });
@@ -519,18 +532,41 @@ export function createContaboBrowserClient() {
     },
   };
 
+  async function accessTokenForRequest(forceRefresh = false): Promise<string | null> {
+    if (!session?.access_token) return null;
+    if (forceRefresh || accessTokenNeedsRefresh(session.expires_at)) {
+      try {
+        await auth.refreshSession();
+      } catch {
+        persist(null, "SIGNED_OUT");
+        return null;
+      }
+    }
+    return session?.access_token ?? null;
+  }
+
+  async function authorizedFetch(input: string, init: RequestInit, forceRefresh = false): Promise<Response> {
+    const token = await accessTokenForRequest(forceRefresh);
+    const headers = new Headers(init.headers);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    else headers.delete("Authorization");
+    const response = await fetch(input, { ...init, headers });
+    if (response.status === 401 && !forceRefresh && session?.refresh_token) {
+      return authorizedFetch(input, init, true);
+    }
+    return response;
+  }
+
   const storage = {
     from(bucket: string) {
       return {
         async upload(path: string, file: Blob | File | ArrayBuffer | Uint8Array) {
-          const token = session?.access_token;
           const body = file instanceof Blob ? file : new Blob([file as BlobPart]);
-          const response = await fetch(
+          const response = await authorizedFetch(
             `${apiOrigin()}/api/storage/object/${encodeURIComponent(bucket)}/${path.split("/").map(encodeURIComponent).join("/")}`,
             {
               method: "POST",
               headers: {
-                Authorization: token ? `Bearer ${token}` : "",
                 "Content-Type": file instanceof Blob ? file.type || "application/octet-stream" : "application/octet-stream",
               },
               body,
@@ -540,31 +576,28 @@ export function createContaboBrowserClient() {
           return response.ok ? payload : { data: null, error: payload.error ?? { message: "upload_failed" } };
         },
         async download(path: string) {
-          const token = session?.access_token;
-          const response = await fetch(
+          const response = await authorizedFetch(
             `${apiOrigin()}/api/storage/object/${encodeURIComponent(bucket)}/${path.split("/").map(encodeURIComponent).join("/")}`,
-            { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+            { method: "GET" },
           );
           if (!response.ok) return { data: null, error: { message: "not_found" } };
           return { data: await response.blob(), error: null };
         },
         async remove(paths: string[]) {
-          const response = await fetch(`${apiOrigin()}/api/storage/remove`, {
+          const response = await authorizedFetch(`${apiOrigin()}/api/storage/remove`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              Authorization: session?.access_token ? `Bearer ${session.access_token}` : "",
             },
             body: JSON.stringify({ bucket, paths }),
           });
           return response.json();
         },
         async createSignedUrl(path: string, expiresIn: number) {
-          const response = await fetch(`${apiOrigin()}/api/storage/sign`, {
+          const response = await authorizedFetch(`${apiOrigin()}/api/storage/sign`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              Authorization: session?.access_token ? `Bearer ${session.access_token}` : "",
             },
             body: JSON.stringify({ bucket, path, expiresIn }),
           });
@@ -645,15 +678,13 @@ export function createContaboBrowserClient() {
       },
     },
     from(table: string) {
-      return new ContaboQuery(table, () => session?.access_token ?? null);
+      return new ContaboQuery(table, authorizedFetch);
     },
     async rpc(name: string, args: Record<string, unknown> = {}) {
-      const token = session?.access_token;
-      const response = await fetch(`${apiOrigin()}/api/data/rpc`, {
+      const response = await authorizedFetch(`${apiOrigin()}/api/data/rpc`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ name, args }),
       });
@@ -661,11 +692,10 @@ export function createContaboBrowserClient() {
     },
     functions: {
       async invoke(name: string, options?: { body?: unknown }) {
-        const response = await fetch(`${apiOrigin()}/api/functions/${encodeURIComponent(name)}`, {
+        const response = await authorizedFetch(`${apiOrigin()}/api/functions/${encodeURIComponent(name)}`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: session?.access_token ? `Bearer ${session.access_token}` : "",
           },
           body: JSON.stringify(options?.body ?? {}),
         });

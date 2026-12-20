@@ -23,6 +23,7 @@ import { preloadLikelyNextRoute } from "@/lib/bundle/route-preloaders";
 import { sectionIdFromNestedPath } from "@/config/dashboard-route-registry";
 import { PlatformAdminBanner } from "@/components/platform/platform-admin-banner";
 import { TenantHostGate } from "@/components/platform/tenant-host-gate";
+import { CompanyLoginHostGate } from "@/components/platform/company-login-host-gate";
 
 const FloatingAiAssistant = lazy(() =>
   import("@/components/floating-ai/floating-ai-assistant").then((m) => ({
@@ -111,7 +112,9 @@ function DashboardLayoutInner({ children }: DashboardLayoutProps) {
             }
           >
             <PlatformAdminBanner />
-            <TenantHostGate>{children}</TenantHostGate>
+            <CompanyLoginHostGate>
+              <TenantHostGate>{children}</TenantHostGate>
+            </CompanyLoginHostGate>
           </main>
         </div>
       </div>

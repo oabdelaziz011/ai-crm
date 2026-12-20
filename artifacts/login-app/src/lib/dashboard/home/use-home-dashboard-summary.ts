@@ -1065,12 +1065,16 @@ export function useHomeDashboardSummary(input: {
               (q as any).gte("created_at", weekAgo.toISOString()),
             );
             empty.companiesPending = await countRows("companies", (q) =>
+              // Approval is the companies-table status. A pending company can still be Trial.
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              (q as any).in("status", ["Pending", "pending", "awaiting_approval"]),
+              (q as any).eq("approval_status", "pending"),
             );
             empty.companiesActive = await countRows("companies", (q) =>
+              // Pending approval is not an active company, even when status is Trial.
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              (q as any).in("status", ["Active", "active", "Trial", "trial"]),
+              (q as any)
+                .in("status", ["Active", "active", "Trial", "trial"])
+                .eq("approval_status", "approved"),
             );
             empty.companiesSuspended = await countRows("companies", (q) =>
               // eslint-disable-next-line @typescript-eslint/no-explicit-any

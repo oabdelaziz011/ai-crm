@@ -2018,6 +2018,7 @@
       "networkError": "Netzwerkfehler. Überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
       "rateLimitExceeded": "Zu viele Anfragen. Bitte warten Sie ein paar Minuten, bevor Sie es erneut versuchen.",
       "loginRateLimited": "Zu viele fehlgeschlagene Anmeldeversuche. Bitte warten Sie {{minutes}} Minute(n) und versuchen Sie es erneut.",
+      "wrongCompanyHost": "Dies ist nicht der Anmeldelink Ihres Unternehmens. Melden Sie sich über den richtigen Unternehmenslink an.",
       "unknownServerError": "Etwas ist schief gelaufen. Bitte versuchen Sie es erneut."
     }
   },

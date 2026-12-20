@@ -2215,6 +2215,7 @@
       "networkError": "Network error. Check your connection and try again.",
       "rateLimitExceeded": "Too many requests. Please wait a few minutes before trying again.",
       "loginRateLimited": "Too many failed sign-in attempts. Please wait {{minutes}} minute(s) and try again.",
+      "wrongCompanyHost": "This is not your company login link. Sign in from the correct company link.",
       "unknownServerError": "Something went wrong. Please try again."
     }
   },

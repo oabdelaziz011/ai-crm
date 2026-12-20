@@ -131,7 +131,7 @@ export async function openPlatformCompanyContext(input: {
     subdomain: input.subdomain,
     returnOrigin: window.location.origin,
   };
-  writePlatformAdminContext(stored);
+  // The company host stores this after handoff. Writing it here shows the banner on the platform host.
   return stored;
 }
 
@@ -145,21 +145,55 @@ export async function closePlatformCompanyContext(contextId: string): Promise<vo
   }
 }
 
+function contextIsLive(row: { revoked_at?: string | null; expires_at?: string | null } | null): boolean {
+  if (!row || row.revoked_at || !row.expires_at) return false;
+  return new Date(row.expires_at).getTime() > Date.now();
+}
+
 export async function loadLivePlatformAdminContext(): Promise<StoredPlatformAdminContext | null> {
+  if (typeof window === "undefined") return null;
+  const { parseCompanyHost } = await import("@/lib/platform/company-subdomain");
+  const host = parseCompanyHost(window.location.hostname);
+  if (host.kind !== "tenant") return null;
+
   const stored = readPlatformAdminContext();
-  if (!stored) return null;
-  const { data, error } = await supabase
+  if (stored && stored.subdomain === host.subdomain) {
+    const { data, error } = await supabase
+      .from("platform_admin_contexts")
+      .select("id, company_id, expires_at, revoked_at")
+      .eq("id", stored.id)
+      .maybeSingle();
+    if (!error && contextIsLive(data) && data?.company_id === stored.companyId) return stored;
+    clearPlatformAdminContext();
+  } else if (stored) {
+    clearPlatformAdminContext();
+  }
+
+  const { data: company, error: companyError } = await supabase
+    .from("companies")
+    .select("id, name, subdomain")
+    .eq("subdomain", host.subdomain)
+    .maybeSingle();
+  if (companyError || !company?.id || !company.subdomain) return null;
+
+  const { data: live, error: liveError } = await supabase
     .from("platform_admin_contexts")
     .select("id, company_id, expires_at, revoked_at")
-    .eq("id", stored.id)
+    .eq("company_id", company.id)
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .order("expires_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
-  if (error || !data || data.revoked_at || new Date(data.expires_at).getTime() <= Date.now()) {
-    clearPlatformAdminContext();
-    return null;
-  }
-  if (data.company_id !== stored.companyId) {
-    clearPlatformAdminContext();
-    return null;
-  }
-  return stored;
+  if (liveError || !contextIsLive(live) || !live?.id) return null;
+
+  const next = {
+    id: String(live.id),
+    companyId: String(company.id),
+    companyName: String(company.name ?? ""),
+    subdomain: String(company.subdomain),
+    returnOrigin: `${window.location.protocol}//${window.location.hostname.endsWith(".localhost") ? "127.0.0.1" : "valueor.org"}${window.location.port ? `:${window.location.port}` : ""}`,
+  };
+  writePlatformAdminContext(next);
+  return next;
 }

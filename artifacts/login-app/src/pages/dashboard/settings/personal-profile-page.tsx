@@ -5,9 +5,11 @@ import { DashboardCard, DashboardErrorBanner, DashboardTableSkeleton } from "@/c
 
 export function SettingsPersonalProfilePage() {
   const { t } = useTranslation("common");
-  const { data: profile, isLoading, error } = useMyProfile();
+  const { data: profile, isLoading, isFetching, error } = useMyProfile();
+  // Auth bootstrap seeds a partial profile without email, phone, job title, or department.
+  const profileReady = Boolean(profile?.id && profile.email);
 
-  if (isLoading) {
+  if (isLoading || (isFetching && !profileReady)) {
     return (
       <DashboardCard className="p-6">
         <DashboardTableSkeleton rows={6} />
@@ -15,7 +17,7 @@ export function SettingsPersonalProfilePage() {
     );
   }
 
-  if (error || !profile?.id) {
+  if (error || !profileReady || !profile) {
     return <DashboardErrorBanner message={error?.message ?? t("profiles.loadFailed")} />;
   }
 

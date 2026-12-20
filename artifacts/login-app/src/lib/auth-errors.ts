@@ -13,6 +13,7 @@ export type AuthErrorKey =
   | "invalidInvitation"
   | "networkError"
   | "rateLimitExceeded"
+  | "wrongCompanyHost"
   | "unknownServerError";
 
 export type AuthErrorLike = {
@@ -105,6 +106,14 @@ export function resolveAuthErrorKey(
         normalizedMessage.includes("should be")))
   ) {
     return "weakPassword";
+  }
+
+  if (
+    normalizedCode === "wrong_company_host" ||
+    normalizedMessage === "wrong_company_host" ||
+    normalizedMessage.includes("wrong_company_host")
+  ) {
+    return "wrongCompanyHost";
   }
 
   if (

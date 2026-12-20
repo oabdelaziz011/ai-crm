@@ -27,8 +27,10 @@ export function seedMyProfileFromAuth(
 ): void {
   if (!profile) return;
 
-  const existing = queryClient.getQueryData<MyProfile>(MY_PROFILE_KEY);
-  if (existing?.email != null) return;
+  const cached = queryClient.getQueryData<MyProfile>(MY_PROFILE_KEY);
+  const sameUser = cached?.id === profile.id || cached?.user_id === userId;
+  if (sameUser && cached?.email != null) return;
+  const existing = sameUser ? cached : undefined;
 
   const seeded: MyProfile = {
     id: profile.id,

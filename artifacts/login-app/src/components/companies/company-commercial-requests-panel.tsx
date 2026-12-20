@@ -34,6 +34,7 @@ export function CompanyCommercialRequestsPanel({ companyId }: { companyId?: stri
             companyName={row.company_name}
             requestType={row.request_type}
             target={row.target_key}
+            payload={row.payload}
             reason={row.reason}
             note={notes[row.id] ?? ""}
             pending={review.isPending}
@@ -57,6 +58,7 @@ function RequestReviewCard(props: {
   companyName: string | null;
   requestType: string;
   target: string;
+  payload: Record<string, unknown>;
   reason: string | null;
   note: string;
   pending: boolean;
@@ -73,7 +75,12 @@ function RequestReviewCard(props: {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium">{props.companyName || props.companyId}</p>
-          <p>{t(`companyWorkspace.requests.types.${props.requestType}`)} · {props.target}</p>
+          <p>
+            {t(`companyWorkspace.requests.types.${props.requestType}`)} · {props.target}
+            {props.payload?.included_quantity != null || props.payload?.requested_limit != null
+              ? ` · ${String(props.payload.included_quantity ?? props.payload.requested_limit)}`
+              : ""}
+          </p>
           {props.reason ? <p className="text-muted-foreground">{props.reason}</p> : null}
         </div>
         <div className="text-end text-muted-foreground">

@@ -7,9 +7,18 @@ import {
   useCancelCompanyCommercialRequest,
   useCompanyCommercialRequestOptions,
   useCompanyCommercialRequests,
-  useCreateCompanyCommercialRequest,
+  useCreateCompanyCommercialRequests,
   type CompanyCommercialRequest,
 } from "@/hooks/companies/use-company-commercial-requests";
+
+type DraftRequest = {
+  requestType: CompanyCommercialRequest["request_type"];
+  target: string;
+  label: string;
+  quantity: string;
+  reason: string;
+  payload: Record<string, unknown>;
+};
 
 export function CompanyRequestsTab() {
   const { t } = useTranslation("common");
@@ -18,12 +27,13 @@ export function CompanyRequestsTab() {
   const companyId = company?.id ?? bundle?.companyId ?? null;
   const requests = useCompanyCommercialRequests(companyId, null, Boolean(companyId && permissions.canSubscription));
   const options = useCompanyCommercialRequestOptions(companyId, Boolean(companyId && permissions.canSubscription));
-  const createRequest = useCreateCompanyCommercialRequest();
+  const createRequests = useCreateCompanyCommercialRequests();
   const cancelRequest = useCancelCompanyCommercialRequest();
   const [requestType, setRequestType] = useState<CompanyCommercialRequest["request_type"]>("feature");
   const [target, setTarget] = useState("");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
+  const [drafts, setDrafts] = useState<DraftRequest[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   if (!permissions.canSubscription || !companyId) {
@@ -34,26 +44,128 @@ export function CompanyRequestsTab() {
     );
   }
 
-  const submit = () => {
-    setError(null);
+  const requestError = (message: string) => {
+    const key = [
+      "pending_request_exists",
+      "usage_limit_required",
+      "resource_limit_required",
+      "unknown_feature_code",
+      "unknown_metric_code",
+      "plan_required",
+      "request_items_required",
+      "too_many_request_items",
+    ].find((code) => message.includes(code));
+    return key ? t(`companyWorkspace.requests.errors.${key}`) : message;
+  };
+
+  const targetLabel = () => {
+    if (requestType === "feature") {
+      return options.data?.features.find((item) => item.code === target)?.label || target;
+    }
+    if (requestType === "usage_limit") {
+      return options.data?.metrics.find((item) => item.code === target)?.label || target;
+    }
+    if (requestType === "resource_limit") {
+      return target === "users" ? t("companyWorkspace.requests.users") : t("companyWorkspace.requests.branches");
+    }
+    return options.data?.plans.find((item) => item.id === target)?.name || target;
+  };
+
+  const buildDraft = (): DraftRequest | null => {
+    if (!target) {
+      setError(t("companyWorkspace.requests.errors.choose"));
+      return null;
+    }
+    const needsQuantity = requestType === "usage_limit" || requestType === "resource_limit";
+    const amount = Number(quantity);
+    if (needsQuantity && (!Number.isFinite(amount) || amount <= 0)) {
+      setError(t("companyWorkspace.requests.errors.quantity"));
+      return null;
+    }
+    if (requestType === "resource_limit" && !Number.isInteger(amount)) {
+      setError(t("companyWorkspace.requests.errors.quantity"));
+      return null;
+    }
     const payload: Record<string, unknown> =
       requestType === "feature"
         ? { feature_code: target }
         : requestType === "usage_limit"
-          ? { metric_code: target, included_quantity: Number(quantity), is_unlimited: false }
+          ? { metric_code: target, included_quantity: amount, is_unlimited: false }
           : requestType === "resource_limit"
-            ? { resource: target, requested_limit: Number(quantity) }
+            ? { resource: target, requested_limit: amount }
             : { plan_id: target };
-    createRequest.mutate(
-      { companyId, requestType, payload, reason },
+    return {
+      requestType,
+      target,
+      label: targetLabel(),
+      quantity: needsQuantity ? String(amount) : "",
+      reason: reason.trim(),
+      payload,
+    };
+  };
+
+  const resetComposer = () => {
+    setTarget("");
+    setQuantity("");
+    setReason("");
+  };
+
+  const addDraft = () => {
+    setError(null);
+    const draft = buildDraft();
+    if (!draft) return;
+    if (drafts.some((item) => item.requestType === draft.requestType && item.target === draft.target)) {
+      setError(t("companyWorkspace.requests.errors.duplicate"));
+      return;
+    }
+    if (drafts.length >= 20) {
+      setError(t("companyWorkspace.requests.errors.too_many_request_items"));
+      return;
+    }
+    setDrafts((current) => [...current, draft]);
+    resetComposer();
+  };
+
+  const submit = () => {
+    setError(null);
+    const next = [...drafts];
+    if (target) {
+      const draft = buildDraft();
+      if (!draft) return;
+      if (next.some((item) => item.requestType === draft.requestType && item.target === draft.target)) {
+        setError(t("companyWorkspace.requests.errors.duplicate"));
+        return;
+      }
+      next.push(draft);
+    }
+    if (next.length === 0) {
+      setError(t("companyWorkspace.requests.errors.request_items_required"));
+      return;
+    }
+    createRequests.mutate(
+      {
+        companyId,
+        items: next.map((item) => ({
+          requestType: item.requestType,
+          payload: item.payload,
+          reason: item.reason,
+        })),
+      },
       {
         onSuccess: () => {
-          setReason("");
-          setQuantity("");
+          setDrafts([]);
+          resetComposer();
         },
-        onError: (err) => setError(err.message),
+        onError: (err) => setError(requestError(err.message)),
       },
     );
+  };
+
+  const detail = (row: CompanyCommercialRequest) => {
+    const quantityValue = row.payload?.included_quantity ?? row.payload?.requested_limit;
+    return quantityValue == null || quantityValue === ""
+      ? row.target_key
+      : `${row.target_key} · ${String(quantityValue)}`;
   };
 
   return (
@@ -134,11 +246,41 @@ export function CompanyRequestsTab() {
           <p className="text-sm text-muted-foreground md:col-span-2">{t("companyWorkspace.requests.upgradeNote")}</p>
         ) : null}
         {error ? <p className="text-sm text-destructive md:col-span-2">{error}</p> : null}
-        <div className="md:col-span-2">
-          <Button type="button" disabled={!target || createRequest.isPending} onClick={submit}>
+        <div className="flex flex-wrap gap-2 md:col-span-2">
+          <Button type="button" variant="outline" disabled={!target || createRequests.isPending} onClick={addDraft}>
+            {t("companyWorkspace.requests.add")}
+          </Button>
+          <Button type="button" disabled={(drafts.length === 0 && !target) || createRequests.isPending} onClick={submit}>
             {t("companyWorkspace.requests.submit")}
           </Button>
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">{t("companyWorkspace.requests.queued")}</h3>
+        {drafts.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("companyWorkspace.requests.queuedEmpty")}</p>
+        ) : (
+          drafts.map((item) => (
+            <div key={`${item.requestType}:${item.target}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 px-3 py-2 text-sm">
+              <div>
+                <p className="font-medium">
+                  {t(`companyWorkspace.requests.types.${item.requestType}`)} · {item.label}
+                  {item.quantity ? ` · ${item.quantity}` : ""}
+                </p>
+                {item.reason ? <p className="text-muted-foreground">{item.reason}</p> : null}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={createRequests.isPending}
+                onClick={() => setDrafts((current) => current.filter((row) => !(row.requestType === item.requestType && row.target === item.target)))}
+              >
+                {t("companyWorkspace.requests.remove")}
+              </Button>
+            </div>
+          ))
+        )}
       </div>
 
       <div className="space-y-2">
@@ -148,8 +290,9 @@ export function CompanyRequestsTab() {
           (requests.data ?? []).map((row) => (
             <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 px-3 py-2 text-sm">
               <div>
-                <p className="font-medium">{t(`companyWorkspace.requests.types.${row.request_type}`)} · {row.target_key}</p>
+                <p className="font-medium">{t(`companyWorkspace.requests.types.${row.request_type}`)} · {detail(row)}</p>
                 <p className="text-muted-foreground">{t(`companyWorkspace.requests.status.${row.status}`)}</p>
+                {row.reason ? <p className="text-muted-foreground">{row.reason}</p> : null}
                 {row.admin_note ? <p>{row.admin_note}</p> : null}
               </div>
               {row.status === "pending" ? (

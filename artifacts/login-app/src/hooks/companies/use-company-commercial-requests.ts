@@ -65,20 +65,24 @@ export function useCompanyCommercialRequestOptions(companyId: string | null, ena
   });
 }
 
-export function useCreateCompanyCommercialRequest() {
+export function useCreateCompanyCommercialRequests() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
       companyId: string;
-      requestType: CompanyCommercialRequest["request_type"];
-      payload: Record<string, unknown>;
-      reason: string;
+      items: Array<{
+        requestType: CompanyCommercialRequest["request_type"];
+        payload: Record<string, unknown>;
+        reason: string;
+      }>;
     }) => {
-      const { data, error } = await supabase.rpc("create_company_commercial_request_v1", {
+      const { data, error } = await supabase.rpc("create_company_commercial_requests_v1", {
         p_company_id: input.companyId,
-        p_request_type: input.requestType,
-        p_payload: input.payload,
-        p_reason: input.reason,
+        p_items: input.items.map((item) => ({
+          request_type: item.requestType,
+          payload: item.payload,
+          reason: item.reason,
+        })),
       });
       if (error) throw new Error(error.message);
       return data;

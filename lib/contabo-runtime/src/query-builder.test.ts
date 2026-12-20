@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { compileDataQuery, compileRpc, parseSelect } from "./query-builder.js";
-import { resolveEmbedForeignKey } from "./data-executor.js";
+import { resolveEmbedForeignKey, resolveReverseEmbedForeignKey } from "./data-executor.js";
 import { assertStorageAccess } from "./storage-access.js";
 import { parseRealtimePayload } from "./realtime-listen.js";
 
@@ -18,6 +18,30 @@ describe("contabo query compiler", () => {
     assert.equal(
       resolveEmbedForeignKey({ channel_id: "ch-1" }, { relation: "communication_channels", foreignKey: null }),
       "channel_id",
+    );
+    assert.equal(
+      resolveEmbedForeignKey({ branch_id: "br-1" }, { relation: "branches", foreignKey: null }),
+      "branch_id",
+    );
+    assert.equal(
+      resolveReverseEmbedForeignKey(
+        "companies",
+        { id: "co-1" },
+        { relation: "company_billing_profiles", foreignKey: null },
+      ),
+      "company_id",
+    );
+    assert.equal(
+      resolveReverseEmbedForeignKey("companies", { id: "co-1" }, { relation: "branches", foreignKey: null }),
+      "company_id",
+    );
+    assert.equal(
+      resolveReverseEmbedForeignKey(
+        "scheduling_resources",
+        { id: "res-1", branch_id: "br-1" },
+        { relation: "branches", foreignKey: null },
+      ),
+      null,
     );
     const compiled = compileDataQuery({
       table: "profiles",

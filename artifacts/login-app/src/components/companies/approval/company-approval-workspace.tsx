@@ -6,7 +6,6 @@ import {
   Loader2,
   Package,
   ShieldCheck,
-  Sparkles,
   Wallet,
   XCircle,
 } from "lucide-react";
@@ -27,6 +26,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { formatCompanyLocation } from "@/components/companies/company-onboarding-wizard";
+import { useCompanyReviewIdentity } from "@/hooks/companies/use-company-review-identity";
+import { resolveReviewPricingDecision } from "@/lib/companies/company-review-pricing";
+import { resolveGeoDisplayLabel } from "@/lib/companies/geo";
+import { resolvePackageListAmount } from "@/lib/billing/package-pricing";
 import {
   CompanyApprovalWizardStepper,
   type WizardStepId,
@@ -34,6 +37,7 @@ import {
 import { CompanyApprovalAdminAccessPanel } from "@/components/companies/approval/company-approval-admin-access-panel";
 import { useToast } from "@/hooks/use-toast";
 import {
+  useApplyCompanyReviewAccess,
   useApproveCompany,
   useRejectCompany,
   useSetCompanyFeatureGrant,
@@ -77,6 +81,7 @@ import {
   rejectCompanyErrorI18nKey,
   type RejectCompanyErrorCode,
 } from "@/lib/companies/reject-company-flow";
+import { translateBillingCycle } from "@/lib/billing/billing-display-i18n";
 import { formatBillingSubscriptionCurrency } from "@/lib/billing/format";
 import {
   formatCurrencyOptionLabel,
@@ -224,12 +229,16 @@ export function CompanyApprovalWorkspace({
   const { t, i18n } = useTranslation("common");
   const { toast } = useToast();
   const companyId = company.id;
-  const billingProfile = Array.isArray(company.billing_profile)
-    ? company.billing_profile[0] ?? null
-    : company.billing_profile ?? null;
-  const branch = Array.isArray(company.primary_branch)
-    ? company.primary_branch[0] ?? null
-    : company.primary_branch ?? null;
+  const reviewIdentity = useCompanyReviewIdentity(companyId, true);
+  const reviewCompany = { ...company, ...(reviewIdentity.data?.company ?? {}) };
+  const billingProfile = reviewIdentity.data?.billingProfile
+    ?? (Array.isArray(company.billing_profile)
+      ? company.billing_profile[0] ?? null
+      : company.billing_profile ?? null);
+  const branch = reviewIdentity.data?.branch
+    ?? (Array.isArray(company.primary_branch)
+      ? company.primary_branch[0] ?? null
+      : company.primary_branch ?? null);
 
   const entitlementsQuery = useCompanyEntitlements(companyId, true);
   const { map: permissionMap } = useFeaturePermissionMap(true);
@@ -244,6 +253,7 @@ export function CompanyApprovalWorkspace({
   const trialDurationQuery = useBillingSettingValue("trial_duration_days", companyId, true);
 
   const approve = useApproveCompany();
+  const applyReviewAccess = useApplyCompanyReviewAccess();
   const reject = useRejectCompany();
   const setGrant = useSetCompanyFeatureGrant();
   const revokeGrant = useRevokeCompanyFeatureGrant();
@@ -269,6 +279,14 @@ export function CompanyApprovalWorkspace({
   const [saving, setSaving] = useState(false);
   const [customMaxUsers, setCustomMaxUsers] = useState("");
   const [customMaxBranches, setCustomMaxBranches] = useState("");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
+    company.billing_cycle === "yearly" ? "yearly" : "monthly",
+  );
+  const [trialDays, setTrialDays] = useState("14");
+  const [agreedPrice, setAgreedPrice] = useState("");
+  const [priceEdited, setPriceEdited] = useState(false);
+  const [cycleEdited, setCycleEdited] = useState(false);
+  const [trialEdited, setTrialEdited] = useState(false);
 
   const handleRejectCompany = async () => {
     const trimmed = rejectReason.trim();
@@ -300,9 +318,7 @@ export function CompanyApprovalWorkspace({
 
   const subscription = subscriptionQuery.data;
   const plan = (subscription as { plan?: Company["plan"] } | null)?.plan ?? null;
-  const billingCycle = ((subscription as { billing_cycle?: "monthly" | "yearly" } | null)?.billing_cycle ??
-    company.billing_cycle ??
-    "monthly") as "monthly" | "yearly";
+  const subscriptionCycle = (subscription as { billing_cycle?: "monthly" | "yearly" } | null)?.billing_cycle ?? null;
   const subscriptionPlanId = (subscription as { plan_id?: string | null; status?: string | null } | null)?.plan_id ?? null;
   const subscriptionStatus = (subscription as { status?: string | null } | null)?.status ?? null;
   const selectedPlanId = resolveReviewSelectedPlanId({
@@ -310,6 +326,7 @@ export function CompanyApprovalWorkspace({
     subscriptionPlanId,
     companyPlanId: company.plan_id,
   });
+  const selectedPackage = (packagesQuery.data ?? []).find((pkg) => pkg.id === selectedPlanId) ?? null;
 
   const packageFeaturesQuery = usePackageFeatures(selectedPlanId ?? null, Boolean(selectedPlanId));
 
@@ -356,6 +373,37 @@ export function CompanyApprovalWorkspace({
     [trialDurationQuery.data],
   );
 
+  useEffect(() => {
+    setTrialEdited(false);
+    setCycleEdited(false);
+    setPriceEdited(false);
+  }, [companyId]);
+
+  useEffect(() => {
+    if (trialEdited) return;
+    setTrialDays(String(trialDurationDays));
+  }, [trialDurationDays, companyId, trialEdited]);
+
+  useEffect(() => {
+    if (cycleEdited) return;
+    if (subscriptionCycle === "monthly" || subscriptionCycle === "yearly") {
+      setBillingCycle(subscriptionCycle);
+      return;
+    }
+    if (company.billing_cycle === "yearly" || company.billing_cycle === "monthly") {
+      setBillingCycle(company.billing_cycle);
+    }
+  }, [company.billing_cycle, companyId, cycleEdited, subscriptionCycle]);
+
+  useEffect(() => {
+    if (priceEdited) return;
+    const pkg =
+      (packagesQuery.data ?? []).find((item) => item.id === selectedPlanId) ??
+      ((subscriptionQuery.data as { plan?: { pricing_mode?: string | null; price_monthly?: number | null; price_yearly?: number | null } } | null)?.plan ?? null);
+    const amount = resolvePackageListAmount(pkg ?? {}, billingCycle);
+    setAgreedPrice(amount == null ? "" : String(amount));
+  }, [billingCycle, packagesQuery.data, priceEdited, selectedPlanId, subscriptionQuery.data]);
+
   const visibleEntitlements = useMemo(() => {
     const filtered = filterCompanyFeatureEntitlementsForDisplay(
       entitlementsQuery.data ?? [],
@@ -393,17 +441,44 @@ export function CompanyApprovalWorkspace({
     [limitDraft],
   );
 
+  const selectedListAmount = resolvePackageListAmount(
+    ((packagesQuery.data ?? []).find((pkg) => pkg.id === selectedPlanId) ?? plan ?? {}) as {
+      pricing_mode?: string | null;
+      price_monthly?: number | null;
+      price_yearly?: number | null;
+    },
+    billingCycle,
+  );
+  const decisionPricing = resolveReviewPricingDecision({
+    path: commercialPath === "custom" ? "custom" : "package",
+    billingCycle,
+    listAmount: selectedListAmount,
+    agreedPrice: agreedPrice.trim() === "" ? null : Number(agreedPrice),
+  });
+
   const payable = useMemo(
     () =>
       resolveCompanyPayablePreview({
         billingCycle,
-        plan: plan ?? undefined,
+        plan: selectedPackage ?? plan ?? undefined,
         terms: {
           company_id: companyId,
-          pricing_source: pricingSource,
+          pricing_source: commercialPath === "package" || commercialPath === "custom"
+            ? decisionPricing.pricingSource
+            : pricingSource,
           discount_percent: Number(discountPercent) || 0,
-          custom_price_monthly: customMonthly ? Number(customMonthly) : null,
-          custom_price_yearly: customYearly ? Number(customYearly) : null,
+          custom_price_monthly:
+            commercialPath === "package" || commercialPath === "custom"
+              ? decisionPricing.customPriceMonthly
+              : customMonthly
+                ? Number(customMonthly)
+                : null,
+          custom_price_yearly:
+            commercialPath === "package" || commercialPath === "custom"
+              ? decisionPricing.customPriceYearly
+              : customYearly
+                ? Number(customYearly)
+                : null,
           subscription_billing_currency: subscriptionBillingCurrency,
           notes: notes || null,
         },
@@ -412,7 +487,10 @@ export function CompanyApprovalWorkspace({
     [
       billingCycle,
       plan,
+      selectedPackage,
       companyId,
+      commercialPath,
+      decisionPricing,
       pricingSource,
       discountPercent,
       customMonthly,
@@ -436,14 +514,27 @@ export function CompanyApprovalWorkspace({
     if (path === "package") setPricingSource("list");
   }
 
+  function commercialDecisionError(): string | null {
+    if (!commercialPath) return t("companies.approval.wizard.errors.pathRequired");
+    if (commercialPath === "reject") return null;
+    if (!selectedPlanId) return t("companies.approval.wizard.errors.packageRequired");
+    if (!Number.isInteger(parsedTrialDays) || parsedTrialDays < 0 || parsedTrialDays > 365) {
+      return t("companies.approval.wizard.errors.trialDaysInvalid");
+    }
+    if (decisionPricing.payableAmount == null || decisionPricing.payableAmount < 0) {
+      return t("companies.approval.wizard.errors.priceRequired");
+    }
+    if (commercialPath === "custom" && !(decisionPricing.payableAmount > 0)) {
+      return t("companies.approval.wizard.errors.priceRequired");
+    }
+    return null;
+  }
+
   function nextStep() {
     if (wizardStep === 2) {
-      if (!commercialPath) {
-        toast({ title: t("companies.approval.wizard.errors.pathRequired"), variant: "destructive" });
-        return;
-      }
-      if (commercialPath === "package" && !selectedPlanId) {
-        toast({ title: t("companies.approval.wizard.errors.packageRequired"), variant: "destructive" });
+      const decisionError = commercialDecisionError();
+      if (decisionError) {
+        toast({ title: decisionError, variant: "destructive" });
         return;
       }
       if (commercialPath === "reject") {
@@ -451,7 +542,7 @@ export function CompanyApprovalWorkspace({
         return;
       }
     }
-    if (wizardStep === 3 && commercialPath === "custom" && !selectedPlanId) {
+    if (wizardStep === 3 && (commercialPath === "package" || commercialPath === "custom") && !selectedPlanId) {
       toast({ title: t("companies.approval.wizard.errors.packageRequired"), variant: "destructive" });
       return;
     }
@@ -471,13 +562,33 @@ export function CompanyApprovalWorkspace({
     try {
       await upsertTerms.mutateAsync({
         companyId,
-        pricingSource,
+        pricingSource: commercialPath === "package" || commercialPath === "custom"
+          ? decisionPricing.pricingSource
+          : pricingSource,
         discountPercent: Number(discountPercent) || 0,
-        customPriceMonthly: customMonthly ? Number(customMonthly) : null,
-        customPriceYearly: customYearly ? Number(customYearly) : null,
+        customPriceMonthly:
+          commercialPath === "package" || commercialPath === "custom"
+            ? decisionPricing.customPriceMonthly
+            : customMonthly
+              ? Number(customMonthly)
+              : null,
+        customPriceYearly:
+          commercialPath === "package" || commercialPath === "custom"
+            ? decisionPricing.customPriceYearly
+            : customYearly
+              ? Number(customYearly)
+              : null,
         notes: notes.trim() || null,
         subscriptionBillingCurrency,
       });
+      if (selectedPlanId && (commercialPath === "package" || commercialPath === "custom")) {
+        await assignPlan.mutateAsync({
+          companyId,
+          planId: selectedPlanId,
+          billingCycle,
+        });
+        await subscriptionQuery.refetch();
+      }
       const rows = Object.values(limitDraft).filter((row) => row.metric_code);
       if (rows.length > 0) {
         await upsertLimits.mutateAsync({ companyId, rows });
@@ -551,8 +662,10 @@ export function CompanyApprovalWorkspace({
   }
 
   function approveMode(): "trial" | "active" {
-    return commercialPath === "trial" ? "trial" : "active";
+    return Number(trialDays) > 0 ? "trial" : "active";
   }
+
+  const parsedTrialDays = Number(trialDays);
 
   const stepKey = ["review", "decision", "features", "limits", "pricing", "final"][wizardStep - 1];
   const stepTitle = t(`companies.approval.wizard.steps.${stepKey}`);
@@ -562,13 +675,21 @@ export function CompanyApprovalWorkspace({
   );
   const approvalStatusLabel = t(`companies.approval.status.${company.approval_status ?? "pending"}`);
   const subscriptionStatusLabel = translateCode(t, "billing.status", company.subscription_status);
-  const billingCycleLabel =
-    billingCycle === "yearly"
-      ? t("billing.billingCycle.yearly")
-      : t("billing.billingCycle.monthly");
-  const industryLabel = translateCode(t, "companyOnboarding.industries", company.industry);
-  const businessTypeLabel = translateCode(t, "companyOnboarding.businessTypes", company.business_type);
-  const packageDisplayName = plan?.display_name || plan?.name || t("billing.plan.unassigned");
+  const billingCycleLabel = translateBillingCycle(t, billingCycle);
+  const industryLabel = translateCode(t, "companyOnboarding.industries", reviewCompany.industry);
+  const businessTypeLabel = translateCode(t, "companyOnboarding.businessTypes", reviewCompany.business_type);
+  const countryLabel = resolveGeoDisplayLabel(branch?.country, i18n.language) ?? "—";
+  const cityLabel = resolveGeoDisplayLabel(branch?.city, i18n.language, { countryValue: branch?.country }) ?? "—";
+  const website = reviewCompany.branding?.general?.website?.trim() || company.branding?.general?.website?.trim() || "";
+  const description =
+    reviewCompany.branding?.general?.description?.trim() || company.branding?.general?.description?.trim() || "";
+  const acquisitionLabel = reviewCompany.acquisition_source
+    ? t(`companyOnboarding.acquisitionSources.${reviewCompany.acquisition_source}`, {
+        defaultValue: reviewCompany.acquisition_source,
+      })
+    : "—";
+  const packageDisplayName =
+    selectedPackage?.display_name || selectedPackage?.name || plan?.display_name || plan?.name || t("billing.plan.unassigned");
   const localeTag = i18n.language?.startsWith("ar") ? "ar-EG" : "en-GB";
   const emptyDateLabel = t("companies.features.indefinite");
 
@@ -598,21 +719,39 @@ export function CompanyApprovalWorkspace({
           {wizardStep === 1 ? (
             <div className="grid gap-8 lg:grid-cols-2">
               <ReviewSection title={t("companies.details.overview")}>
-                <Field label={t("companies.table.name")} value={company.name} />
+                <Field label={t("companies.table.name")} value={reviewCompany.name || company.name} />
                 <Field label={t("companies.details.legalName")} value={billingProfile?.legal_name || "—"} />
                 <Field label={t("companies.table.businessType")} value={businessTypeLabel} />
                 <Field label={t("companies.table.industry")} value={industryLabel} />
-                <Field label={t("companies.approval.country")} value={branch?.country || "—"} />
-                <Field label={t("companies.approval.city")} value={branch?.city || "—"} />
+                <Field label={t("companies.approval.country")} value={countryLabel} />
+                <Field label={t("companies.approval.city")} value={cityLabel} />
                 <Field
                   label={t("companies.approval.address")}
-                  value={branch?.address_line1 || billingProfile?.address || formatCompanyLocation(company) || "—"}
+                  value={branch?.address_line1 || billingProfile?.address || formatCompanyLocation(reviewCompany) || "—"}
                 />
+                <Field label={t("companyOnboarding.fields.website")} value={website || "—"} ltr />
+                <Field label={t("companyOnboarding.fields.description")} value={description || "—"} />
+                <Field label={t("companyOnboarding.fields.timezone")} value={branch?.timezone || "—"} />
+                <Field
+                  label={t("companyOnboarding.fields.currency")}
+                  value={reviewIdentity.data?.currency || "—"}
+                />
+                <Field label={t("companies.details.acquisitionSource")} value={acquisitionLabel} />
               </ReviewSection>
               <ReviewSection title={t("companies.details.contact")}>
-                <Field label={t("companies.table.email")} value={company.contact_email || "—"} ltr />
-                <Field label={t("companies.table.phone")} value={company.contact_phone || "—"} ltr />
-                <Field label={t("companies.table.owner")} value={company.contact_person || "—"} />
+                <Field label={t("companies.table.email")} value={reviewCompany.contact_email || "—"} ltr />
+                <Field label={t("companies.table.phone")} value={reviewCompany.contact_phone || "—"} ltr />
+                <Field label={t("companies.table.owner")} value={reviewCompany.contact_person || "—"} />
+                <Field
+                  label={t("companyOnboarding.fields.ownerPhone")}
+                  value={reviewIdentity.data?.ownerPhone || "—"}
+                  ltr
+                />
+                <Field
+                  label={t("companyOnboarding.fields.ownerJobTitle")}
+                  value={reviewIdentity.data?.ownerJobTitle || "—"}
+                />
+                <Field label={t("companies.details.billingCycle")} value={billingCycleLabel} />
               </ReviewSection>
               <ReviewSection title={t("companies.table.status")}>
                 <Field label={t("companies.details.operationalStatus")} value={operationalStatusLabel} />
@@ -635,45 +774,26 @@ export function CompanyApprovalWorkspace({
 
           {wizardStep === 2 ? (
             <div className="space-y-6">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 {(
                   [
-                    {
-                      id: "trial" as const,
-                      icon: Sparkles,
-                      title: t("companies.approval.wizard.paths.trial"),
-                      description: t("companies.approval.wizard.trialDescription"),
-                      extra: (
-                        <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-                          <li>{t("companies.approval.wizard.trialDuration", { days: trialDurationDays })}</li>
-                          <li>{t("companies.approval.wizard.trialFeatureCount", { count: trialFeatures.length })}</li>
-                        </ul>
-                      ),
-                    },
                     {
                       id: "package" as const,
                       icon: Package,
                       title: t("companies.approval.wizard.paths.package"),
                       description: t("companies.approval.wizard.packageDescription"),
-                      extra: selectedPlanId ? (
-                        <p className="mt-3 text-xs font-medium text-foreground">{packageDisplayName}</p>
-                      ) : null,
                     },
                     {
                       id: "custom" as const,
                       icon: Wallet,
                       title: t("companies.approval.wizard.paths.custom"),
                       description: t("companies.approval.wizard.customDescription"),
-                      extra: (
-                        <p className="mt-3 text-xs text-muted-foreground">{t("companies.approval.wizard.customPriceNote")}</p>
-                      ),
                     },
                     {
                       id: "reject" as const,
                       icon: XCircle,
                       title: t("companies.approval.wizard.paths.reject"),
                       description: t("companies.approval.wizard.rejectDescription"),
-                      extra: null,
                     },
                   ]
                 ).map((option) => {
@@ -697,49 +817,132 @@ export function CompanyApprovalWorkspace({
                         <p className="text-sm font-semibold">{option.title}</p>
                       </div>
                       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{option.description}</p>
-                      {option.extra}
                     </button>
                   );
                 })}
               </div>
-              {commercialPath === "package" ? (
-                <div className="space-y-3">
-                  <h4 className="text-sm font-semibold">{t("companies.approval.wizard.choosePackage")}</h4>
-                  <div className="divide-y divide-border/70">
-                    {activePackages.map((pkg) => {
-                      const selected = pkg.id === selectedPlanId;
-                      const limits = resourceLimitsForPackageCode(pkg.code);
-                      return (
-                        <button
-                          key={pkg.id}
-                          type="button"
-                          onClick={() => {
-                            selectCommercialPath("package");
-                            void handleSelectPlan(pkg.id);
-                          }}
-                          className={cn(
-                            "flex w-full items-start justify-between gap-4 py-3 text-start",
-                            selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-                          )}
-                        >
-                          <div className="min-w-0">
-                            <p className="font-medium text-foreground">{pkg.display_name || pkg.name}</p>
-                            <p className="mt-0.5 text-xs">
-                              {formatPackageListPrice(pkg, { billingCycle: "monthly", withPeriod: true })}
-                              {" · "}
-                              {t("companies.approval.resourceLimits.users")}:{" "}
-                              {limits.maxUsers == null
-                                ? t("companies.approval.resourceLimits.unlimited")
-                                : limits.maxUsers}
-                              {" · "}
-                              {t("companies.approval.resourceLimits.branches")}: {limits.maxBranches}
-                            </p>
-                          </div>
-                          {selected ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : null}
-                        </button>
-                      );
-                    })}
+              {commercialPath === "package" || commercialPath === "custom" ? (
+                <div className="space-y-5">
+                  <div className="space-y-3">
+                    <h4 className="text-sm font-semibold">
+                      {commercialPath === "custom"
+                        ? t("companies.approval.wizard.selectUnderlyingPackage")
+                        : t("companies.approval.wizard.choosePackage")}
+                    </h4>
+                    <div className="divide-y divide-border/70">
+                      {activePackages.map((pkg) => {
+                        const selected = pkg.id === selectedPlanId;
+                        const limits = resourceLimitsForPackageCode(pkg.code);
+                        return (
+                          <button
+                            key={pkg.id}
+                            type="button"
+                            onClick={() => {
+                              setPriceEdited(false);
+                              void handleSelectPlan(pkg.id);
+                            }}
+                            className={cn(
+                              "flex w-full items-start justify-between gap-4 py-3 text-start",
+                              selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            <div className="min-w-0">
+                              <p className="font-medium text-foreground">{pkg.display_name || pkg.name}</p>
+                              <p className="mt-0.5 text-xs">
+                                {formatPackageListPrice(pkg, { billingCycle, withPeriod: true })}
+                                {" · "}
+                                {t("companies.approval.resourceLimits.users")}:{" "}
+                                {limits.maxUsers == null
+                                  ? t("companies.approval.resourceLimits.unlimited")
+                                  : limits.maxUsers}
+                                {" · "}
+                                {t("companies.approval.resourceLimits.branches")}: {limits.maxBranches}
+                              </p>
+                            </div>
+                            {selected ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label>{t("companies.approval.wizard.billingCycle")}</Label>
+                      <div className="flex gap-2">
+                        {(["monthly", "yearly"] as const).map((cycle) => (
+                          <Button
+                            key={cycle}
+                            type="button"
+                            size="sm"
+                            variant={billingCycle === cycle ? "default" : "outline"}
+                            onClick={() => {
+                              setCycleEdited(true);
+                              setBillingCycle(cycle);
+                              setPriceEdited(false);
+                            }}
+                          >
+                            {translateBillingCycle(t, cycle)}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="review-agreed-price">{t("companies.approval.wizard.agreedPrice")}</Label>
+                      <Input
+                        id="review-agreed-price"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={agreedPrice}
+                        onChange={(event) => {
+                          setPriceEdited(true);
+                          setAgreedPrice(event.target.value);
+                        }}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {t("companies.approval.wizard.agreedPriceHint", {
+                          price: selectedListAmount == null ? "—" : formatSubscriptionAmount(selectedListAmount),
+                        })}
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="review-trial-days">{t("companies.approval.wizard.trialDays")}</Label>
+                      <Input
+                        id="review-trial-days"
+                        type="number"
+                        min={0}
+                        max={365}
+                        value={trialDays}
+                        onChange={(event) => {
+                          setTrialEdited(true);
+                          setTrialDays(event.target.value);
+                        }}
+                      />
+                      <p className="text-xs text-muted-foreground">{t("companies.approval.wizard.trialDaysHint")}</p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="review-billing-currency">{t("companies.approval.subscriptionBillingCurrency")}</Label>
+                      <select
+                        id="review-billing-currency"
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={subscriptionBillingCurrency}
+                        onChange={(event) => {
+                          const next = normalizeCurrencyCode(event.target.value);
+                          if (next) setSubscriptionBillingCurrency(next);
+                        }}
+                      >
+                        {listOfficialCurrencies().map((entry) => (
+                          <option key={entry.code} value={entry.code}>
+                            {formatCurrencyOptionLabel(entry.code, i18n.language)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                    {t("companies.approval.wizard.checkoutPriceNotice")}
+                  </p>
                 </div>
               ) : null}
             </div>
@@ -769,34 +972,7 @@ export function CompanyApprovalWorkspace({
                 </section>
               ) : null}
 
-              {commercialPath === "custom" ? (
-                <section className="space-y-3">
-                  <h4 className="text-sm font-semibold">{t("companies.approval.wizard.selectUnderlyingPackage")}</h4>
-                  <div className="divide-y divide-border/70">
-                    {activePackages.map((pkg) => {
-                      const selected = pkg.id === selectedPlanId;
-                      return (
-                        <button
-                          key={pkg.id}
-                          type="button"
-                          onClick={() => void handleSelectPlan(pkg.id)}
-                          className="flex w-full items-center justify-between gap-3 py-2.5 text-start"
-                        >
-                          <div>
-                            <p className="text-sm font-medium">{pkg.display_name || pkg.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatPackageListPrice(pkg, { billingCycle, withPeriod: true })}
-                            </p>
-                          </div>
-                          {selected ? <CheckCircle2 className="size-4 text-primary" /> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              ) : null}
-
-              {commercialPath === "package" && selectedPlanId ? (
+              {(commercialPath === "package" || commercialPath === "custom") && selectedPlanId ? (
                 <section>
                   <h4 className="text-sm font-semibold">{t("companies.approval.wizard.packageIncludedTitle")}</h4>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -1169,12 +1345,13 @@ export function CompanyApprovalWorkspace({
 
           {wizardStep === 5 && commercialPath !== "reject" ? (
             <div className="space-y-6">
-              {commercialPath === "trial" ? (
+              {parsedTrialDays > 0 ? (
                 <section>
                   <h4 className="text-sm font-semibold">{t("companies.approval.wizard.trialPricingTitle")}</h4>
                   <p className="mt-1 text-sm text-muted-foreground">{t("companies.approval.wizard.trialPricingHint")}</p>
                 </section>
-              ) : (
+              ) : null}
+              {commercialPath === "package" || commercialPath === "custom" ? (
                 <>
                   <ReviewSection title={t("companies.approval.pricingTitle")}>
                     <Field label={t("companies.approval.wizard.selectionType")} value={commercialPathLabel(t, commercialPath)} />
@@ -1270,7 +1447,7 @@ export function CompanyApprovalWorkspace({
                     <p className="text-sm text-muted-foreground">{t("companies.approval.checkoutUsesCompanyPrice")}</p>
                   )}
                 </>
-              )}
+              ) : null}
             </div>
           ) : null}
 
@@ -1304,35 +1481,26 @@ export function CompanyApprovalWorkspace({
                     value={commercialPathLabel(t, commercialPath)}
                   />
                   <Field label={t("companies.approval.wizard.packageName")} value={packageDisplayName} />
-                  <Field
-                    label={t("companies.approval.wizard.summaryBilling")}
-                    value={
-                      commercialPath === "trial"
-                        ? t("companies.approval.wizard.trialBillingLabel")
-                        : billingCycleLabel
-                    }
-                  />
+                  <Field label={t("companies.approval.wizard.summaryBilling")} value={billingCycleLabel} />
                   <Field
                     label={t("companies.approval.subscriptionBillingCurrency")}
-                    value={
-                      commercialPath === "trial"
-                        ? "—"
-                        : formatCurrencyOptionLabel(subscriptionBillingCurrency, i18n.language)
-                    }
+                    value={formatCurrencyOptionLabel(subscriptionBillingCurrency, i18n.language)}
                   />
                   <Field
                     label={t("companies.approval.wizard.summaryPrice")}
                     value={
-                      commercialPath === "trial"
-                        ? t("companies.approval.wizard.trialPricingHint")
-                        : payable.payableAmount == null
-                          ? "—"
-                          : `${formatSubscriptionAmount(payable.payableAmount)} / ${billingCycle === "yearly" ? t("companies.approval.wizard.year") : t("companies.approval.wizard.month")}`
+                      payable.payableAmount == null
+                        ? "—"
+                        : `${formatSubscriptionAmount(payable.payableAmount)} / ${billingCycle === "yearly" ? t("companies.approval.wizard.year") : t("companies.approval.wizard.month")}`
                     }
                   />
                   <Field
                     label={t("companies.approval.wizard.summaryTrial")}
-                    value={commercialPath === "trial" ? t("companies.approval.wizard.yes") : t("companies.approval.wizard.no")}
+                    value={
+                      parsedTrialDays > 0
+                        ? t("companies.approval.wizard.trialDuration", { days: parsedTrialDays })
+                        : t("companies.approval.wizard.no")
+                    }
                   />
                   <Field
                     label={t("companies.approval.wizard.summaryFeatures")}
@@ -1427,16 +1595,24 @@ export function CompanyApprovalWorkspace({
                   type="button"
                   disabled={!commercialPath || commercialPath === "reject" || approve.isPending}
                   onClick={() =>
-                    void persistConfiguration()
-                      .then(() => approve.mutateAsync({ companyId, mode: approveMode(), notes: notes.trim() || null }))
-                      .then(onApproved)
-                      .catch((error: unknown) =>
-                        toast({
-                          title: t("companies.approval.approveFailed"),
-                          description: error instanceof Error ? error.message : undefined,
-                          variant: "destructive",
-                        }),
-                      )
+                    void (async () => {
+                      const decisionError = commercialDecisionError();
+                      if (decisionError) throw new Error(decisionError);
+                      await persistConfiguration();
+                      await applyReviewAccess.mutateAsync({
+                        companyId,
+                        billingCycle,
+                        trialDays: parsedTrialDays,
+                      });
+                      await approve.mutateAsync({ companyId, mode: approveMode(), notes: notes.trim() || null });
+                      onApproved();
+                    })().catch((error: unknown) =>
+                      toast({
+                        title: t("companies.approval.approveFailed"),
+                        description: error instanceof Error ? error.message : undefined,
+                        variant: "destructive",
+                      }),
+                    )
                   }
                 >
                   {approve.isPending ? <Loader2 className="size-4 animate-spin" /> : t("companies.approval.wizard.confirmDecision")}

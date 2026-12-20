@@ -312,6 +312,9 @@ export function CompanyDetailsWorkspace({
             <Field label={t("companies.details.subscriptionStatus")} value={subscriptionStatusLabel} />
             <Field label={t("companies.details.billingCycle")} value={billingCycleLabel} />
             <Field label={t("companies.details.subscriptionExpires")} value={formatDate(company.subscription_expires_at)} />
+            {company.status === "Trial" || company.subscription_status === "trialing" ? (
+              <Field label={t("companies.details.trialEnds")} value={formatDate(company.subscription_expires_at)} />
+            ) : null}
             <Field label={t("companies.table.created")} value={formatDate(company.created_at)} />
             <Field label={t("companies.table.updated")} value={formatDate(company.updated_at)} />
           </div>
@@ -378,7 +381,11 @@ export function CompanyDetailsWorkspace({
             <Field label={t("companies.details.subscriptionStatus")} value={subscriptionStatusLabel} />
             <Field
               label={t("companies.details.trial")}
-              value={company.status === "Trial" ? t("companies.details.yes") : t("companies.details.no")}
+              value={
+                company.status === "Trial" || company.subscription_status === "trialing"
+                  ? t("companies.details.yes")
+                  : t("companies.details.no")
+              }
             />
           </div>
           <div className="flex flex-wrap gap-2">

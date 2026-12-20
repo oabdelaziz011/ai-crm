@@ -24,6 +24,28 @@ function invalidateCommercialQueries(qc: ReturnType<typeof useQueryClient>) {
   ]);
 }
 
+export function useApplyCompanyReviewAccess() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      companyId: string;
+      billingCycle: "monthly" | "yearly";
+      trialDays: number;
+    }) => {
+      const { data, error } = await supabase.rpc("apply_company_review_access_v1", {
+        p_company_id: input.companyId,
+        p_billing_cycle: input.billingCycle,
+        p_trial_days: input.trialDays,
+      });
+      if (error) throw new Error(error.message);
+      return data as Record<string, unknown>;
+    },
+    onSuccess: async () => {
+      await invalidateCommercialQueries(qc);
+    },
+  });
+}
+
 export function useApproveCompany() {
   const qc = useQueryClient();
   return useMutation({

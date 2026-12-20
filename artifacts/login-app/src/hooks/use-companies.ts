@@ -43,8 +43,8 @@ export function useCompanies(enabled = true) {
           [
             "*",
             "plan:plans(*)",
-            "billing_profile:company_billing_profiles(legal_name, address, tax_id, commercial_registration)",
-            "branches(id, city, country, address_line1, timezone, is_primary, deleted_at)",
+            "billing_profile:company_billing_profiles!company_id(legal_name, address, tax_id, commercial_registration)",
+            "branches!company_id(id, city, country, address_line1, timezone, is_primary, deleted_at)",
           ].join(", "),
         )
         .order("updated_at", { ascending: false });

@@ -234,7 +234,6 @@ export function DashboardHomePage() {
   );
 
   const trialBanner = useMemo(() => {
-    if (paymentNotice && paymentNotice.phase !== "locked") return null;
     return resolveTrialBanner({
       canView: canSeeTrialBanner,
       companyStatus: company?.status,
@@ -245,7 +244,6 @@ export function DashboardHomePage() {
       currentPeriodEnd: subscriptionQuery.data?.current_period_end,
     });
   }, [
-    paymentNotice,
     canSeeTrialBanner,
     company?.status,
     company?.subscription_status,

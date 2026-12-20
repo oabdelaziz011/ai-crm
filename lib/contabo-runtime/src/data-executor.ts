@@ -65,8 +65,17 @@ function unwrapRpcRows(rows: Array<Record<string, unknown>>): unknown {
   return rows;
 }
 
+function singularStem(name: string): string {
+  if (name.endsWith("ies") && name.length > 3) return `${name.slice(0, -3)}y`;
+  if (name.endsWith("ches") || name.endsWith("shes") || name.endsWith("xes") || name.endsWith("zes")) {
+    return name.slice(0, -2);
+  }
+  if (name.endsWith("s") && !name.endsWith("ss")) return name.slice(0, -1);
+  return name;
+}
+
 function singularForeignKey(relation: string): string {
-  return `${relation.replace(/s$/, "")}_id`;
+  return `${singularStem(relation)}_id`;
 }
 
 /** Resolve the parent-row FK used to load an embedded relation. */
@@ -74,28 +83,91 @@ export function resolveEmbedForeignKey(
   row: Record<string, unknown> | undefined,
   embed: { relation: string; foreignKey: string | null },
 ): string {
-  if (embed.foreignKey) return embed.foreignKey;
+  if (embed.foreignKey && (!row || embed.foreignKey in row)) return embed.foreignKey;
   const guessed = singularForeignKey(embed.relation);
   if (row && guessed in row) return guessed;
   // company_channels.channel_id references communication_channels.id
   if (embed.relation === "communication_channels" && row && "channel_id" in row) return "channel_id";
-  return `${embed.relation}_id`;
+  if (embed.foreignKey) return embed.foreignKey;
+  if (row && `${embed.relation}_id` in row) return `${embed.relation}_id`;
+  return guessed;
+}
+
+/** Child column that points back at the parent row when the parent does not store the relation id. */
+export function resolveReverseEmbedForeignKey(
+  parentTable: string,
+  row: Record<string, unknown> | undefined,
+  embed: { relation: string; foreignKey: string | null },
+): string | null {
+  if (!row || !("id" in row)) return null;
+  const belongsTo = resolveEmbedForeignKey(row, embed);
+  if (belongsTo in row) return null;
+  if (embed.foreignKey && !(embed.foreignKey in row)) return embed.foreignKey;
+  return `${singularStem(parentTable)}_id`;
+}
+
+function embedColumnsWithForeignKey(columns: string, foreignKey: string): string {
+  if (columns.trim() === "*") return "*";
+  const selected = columns.split(",").map((column) => column.trim()).filter(Boolean);
+  if (selected.includes(foreignKey)) return columns;
+  return `${columns}, ${foreignKey}`;
+}
+
+async function childHasColumn(client: SqlClient, table: string, column: string): Promise<boolean> {
+  const result = await client.query(
+    `select 1
+       from information_schema.columns
+      where table_schema = 'public'
+        and table_name = $1
+        and column_name = $2
+      limit 1`,
+    [table, column],
+  );
+  return result.rows.length > 0;
 }
 
 async function attachEmbeds(
   client: SqlClient,
   rows: Array<Record<string, unknown>>,
   embeds: ReturnType<typeof compileDataQuery>["embeds"],
+  parentTable: string,
 ): Promise<Array<Record<string, unknown>>> {
   if (rows.length === 0 || embeds.length === 0) return rows;
   const next = rows.map((row) => ({ ...row }));
   for (const embed of embeds) {
-    const foreignKey = resolveEmbedForeignKey(next[0], embed);
-    const ids = [...new Set(next.map((row) => row[foreignKey]).filter((value) => value != null))];
-    const attach = (row: Record<string, unknown>, value: Record<string, unknown> | null) => {
+    const attach = (row: Record<string, unknown>, value: unknown) => {
       row[embed.relation] = value;
       if (embed.alias) row[embed.alias] = value;
     };
+    const reverseKey = resolveReverseEmbedForeignKey(parentTable, next[0], embed);
+    if (reverseKey && (await childHasColumn(client, embed.relation, reverseKey))) {
+      const parentIds = [...new Set(next.map((row) => row.id).filter((value) => value != null))];
+      if (parentIds.length === 0) {
+        for (const row of next) attach(row, []);
+        continue;
+      }
+      const compiled = compileDataQuery({
+        table: embed.relation,
+        action: "select",
+        columns: embedColumnsWithForeignKey(embed.columns, reverseKey),
+        filters: [{ op: "in", column: reverseKey, value: parentIds }],
+      });
+      const related = await client.query(compiled.sql, compiled.values);
+      const grouped = new Map<string, Array<Record<string, unknown>>>();
+      for (const relatedRow of related.rows) {
+        const key = String(relatedRow[reverseKey] ?? "");
+        const bucket = grouped.get(key) ?? [];
+        bucket.push(relatedRow);
+        grouped.set(key, bucket);
+      }
+      for (const row of next) {
+        attach(row, grouped.get(String(row.id ?? "")) ?? []);
+      }
+      continue;
+    }
+
+    const foreignKey = resolveEmbedForeignKey(next[0], embed);
+    const ids = [...new Set(next.map((row) => row[foreignKey]).filter((value) => value != null))];
     if (ids.length === 0) {
       for (const row of next) attach(row, null);
       continue;
@@ -119,7 +191,14 @@ function embedInnerFilter(
   rows: Array<Record<string, unknown>>,
   embeds: ReturnType<typeof compileDataQuery>["embeds"],
 ): Array<Record<string, unknown>> {
-  return rows.filter((row) => embeds.every((embed) => !embed.inner || row[embed.relation] != null));
+  return rows.filter((row) =>
+    embeds.every((embed) => {
+      if (!embed.inner) return true;
+      const value = row[embed.relation];
+      if (Array.isArray(value)) return value.length > 0;
+      return value != null;
+    }),
+  );
 }
 
 export async function executeDataQuery(
@@ -132,7 +211,7 @@ export async function executeDataQuery(
     const rows = await withTenant(pool, context, async (client) => {
       const result = await client.query(compiled.sql, compiled.values);
       if (request.count === "exact" && request.head === true) return result.rows;
-      const dataRows = await attachEmbeds(client, result.rows, compiled.embeds);
+      const dataRows = await attachEmbeds(client, result.rows, compiled.embeds, request.table);
       if (request.count !== "exact") return dataRows;
       const countQuery = compileDataQuery({ ...request, head: true });
       const counted = await client.query(countQuery.sql, countQuery.values);

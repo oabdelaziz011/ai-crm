@@ -1889,6 +1889,22 @@
         "title": "Usage limit reached",
         "message": "{{companyName}} reached the {{metric}} limit."
       },
+      "companyPackageChanged": {
+        "title": "Company package changed",
+        "message": "{{companyName}} moved from {{previousPackage}} to {{nextPackage}}."
+      },
+      "companyRequestCreated": {
+        "title": "New company request",
+        "message": "{{companyName}} sent a {{requestType}} request."
+      },
+      "companyRequestApproved": {
+        "title": "Request approved",
+        "message": "Your {{requestType}} request was approved."
+      },
+      "companyRequestRejected": {
+        "title": "Request rejected",
+        "message": "Your {{requestType}} request was rejected."
+      },
       "userCreated": {
         "title": "User created",
         "message": "A new user account was created."
@@ -11732,7 +11748,20 @@
       "total": "Total",
       "currency": "Currency",
       "unavailable": "Not available",
-      "noLines": "No line items"
+      "noLines": "No line items",
+      "description": "Description",
+      "agreedPrice": "Agreed price",
+      "catalogPrice": "Original package price",
+      "print": "Print invoice"
+    },
+    "paymentDiscount": {
+      "title": "Discount on this invoice",
+      "hint": "This discount applies to this invoice only. It does not change the package price or the agreed price for later periods.",
+      "amount": "Amount",
+      "percent": "Percent",
+      "applied": "Discount",
+      "net": "Amount after discount",
+      "invalid": "The discount is invalid or larger than the amount due."
     },
     "title": "Billing & Subscriptions",
     "subtitle": "Enterprise billing overview with subscription health, plans, and lifecycle visibility.",
@@ -11986,6 +12015,7 @@
       "changePackage": "Change package",
       "cancelSubscription": "Cancel subscription",
       "convertTrial": "Convert trial to paid",
+      "convertTrialDiscountHint": "Converting a trial does not record a payment. Add the discount when recording payment or renewal, and it appears on the company invoice.",
       "assignInitialPackage": "Assign package",
       "changePackageSuccess": "Package updated",
       "changePackageNoop": "Already on selected package",
@@ -12126,6 +12156,7 @@
       "recordPayment": "Record manual payment",
       "recording": "Recording…",
       "recordPaymentListPriceHint": "Suggested amount uses current package list price — not proof of prior payment.",
+      "recordPaymentAgreedPriceHint": "The recorded amount is this company's agreed price. A discount can be added on this invoice.",
       "listPriceHint": "Catalog list price — not a recorded payment. Charged amounts are not modeled yet.",
       "unpaidCompanyBannerTitle": "Subscription payment outstanding",
       "unpaidCompanyBannerBody": "This company has not completed subscription payment. Tenant admins see a payment highlight; the workspace stays open until access is suspended.",
@@ -12159,6 +12190,7 @@
       },
       "noFeatures": "No features configured.",
       "usageSummaryHint": "Current period usage compared to plan limits.",
+      "usageAssignedHint": "Limits set for this company, with used and remaining amounts.",
       "noUsage": "No usage snapshot available yet.",
       "upgradeHint": "Higher-tier plans available for this subscription. Plan changes are managed by billing administrators.",
       "noUpgradeOptions": "No higher-tier plans are currently available.",
@@ -12978,6 +13010,17 @@
       "reject": "Reject company",
       "delete": "Delete company"
     },
+    "requests": {
+      "tab": "Company requests",
+      "companiesTab": "Companies",
+      "title": "Pending company requests",
+      "subtitle": "Review feature, limit, and package upgrade requests. Approving an upgrade does not change the package.",
+      "empty": "No pending requests.",
+      "note": "Admin note",
+      "approve": "Approve",
+      "reject": "Reject",
+      "upgradeApprovalNote": "Approval records the request only. Complete the upgrade with a paid renewal."
+    },
     "renew": {
       "title": "Renew {{name}}",
       "currentPackage": "Current package",
@@ -12998,7 +13041,10 @@
       "failed": "Renewal failed",
       "nextPeriodNote": "The current package stays until the current period ends. The selected package starts with the paid next period.",
       "immediateNote": "Payment starts a new paid period now and applies the selected package.",
-      "adminSuspendNote": "This company is suspended for an administrative reason. Payment renews the subscription, and Restore is still required to reopen access."
+      "adminSuspendNote": "This company is suspended for an administrative reason. Payment renews the subscription, and Restore is still required to reopen access.",
+      "currentAgreedPrice": "Current agreed price",
+      "newPackageAgreedAmount": "Agreed price for the new package",
+      "newPackagePriceNote": "Leave blank to use the new package catalog price. The current package price stays until this period ends."
     },
     "resetAdminPassword": {
       "title": "Reset Admin Password",
@@ -13475,6 +13521,8 @@
       "periodEnd": "End date",
       "trialEnds": "Trial ends",
       "price": "Price",
+      "catalogPrice": "Original package price",
+      "agreedPrice": "Agreed price",
       "featureSnapshot": "Feature summary",
       "featureSnapshotCount": "{{count}} package features",
       "changeBlockedTrial": "The package cannot be changed during a trial. Convert the trial to paid first.",
@@ -18085,7 +18133,41 @@
       "branches": "Branches",
       "departments": "Departments",
       "branding": "Brand Center",
-      "subscription": "Plan & billing"
+      "subscription": "Plan & billing",
+      "invoices": "Invoices",
+      "requests": "Requests"
+    },
+      "requests": {
+      "title": "Company requests",
+      "subtitle": "Ask the platform to add a feature, raise a limit, or review a package upgrade. Approval of an upgrade does not change the package until a paid renewal.",
+      "type": "Request type",
+      "target": "Requested item",
+      "choose": "Choose",
+      "requestedLimit": "Requested limit",
+      "reason": "Reason",
+      "submit": "Send request",
+      "cancel": "Cancel request",
+      "empty": "No requests yet.",
+      "users": "Users",
+      "branches": "Branches",
+      "upgradeNote": "A package upgrade request does not change the package. The platform completes it with a paid renewal.",
+      "types": {
+        "feature": "Feature",
+        "usage_limit": "Usage limit",
+        "resource_limit": "Users or branches",
+        "package_upgrade": "Package upgrade"
+      },
+      "status": {
+        "pending": "Pending",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "cancelled": "Cancelled"
+      }
+    },
+    "invoices": {
+      "title": "Platform invoices",
+      "subtitle": "Every invoice issued to this company by ValueOR.",
+      "openTab": "View all invoices"
     },
     "overview": {
       "setup": {
@@ -18230,6 +18312,7 @@
         "sms": "SMS"
       },
       "usageChartsTitle": "Usage versus limit",
+      "remaining": "Remaining",
       "health": {
         "title": "Company Health",
         "checksPassed": "{{passed}} of {{total}} checks passed",

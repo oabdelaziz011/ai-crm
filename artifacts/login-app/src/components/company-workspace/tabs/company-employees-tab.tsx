@@ -50,6 +50,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCompanyWorkspace } from "@/context/company-workspace-context";
 import { useAuth } from "@/context/auth-context";
 import { useCompanyEmployeesPreferences } from "@/hooks/company-workspace/use-company-employees-preferences";
+import { useCompanyResourceOccupancy } from "@/hooks/billing/use-company-resource-occupancy";
+import { occupancyAllowsCreate } from "@/lib/billing/company-resource-limits";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganizationDepartments } from "@/hooks/organization/use-organization-departments";
 import {
@@ -90,6 +92,8 @@ export function CompanyEmployeesTab({
 
   const scope = useMemo(() => ({ companyId }), [companyId]);
   const { data: employees = [], isLoading, error } = useManagedUsers(scope);
+  const occupancyQuery = useCompanyResourceOccupancy(companyId, Boolean(companyId));
+  const canInviteEmployee = occupancyQuery.isLoading ? false : occupancyAllowsCreate(occupancyQuery.data?.users);
   const { data: roleMap = {} } = useManagedUserRoleMap(scope);
   const { data: branchAssignmentMap = {} } = useUserBranchAssignmentMap(companyId);
   const { data: branches = [] } = useBranches(companyId);
@@ -702,10 +706,20 @@ export function CompanyEmployeesTab({
               </Button>
             ) : null}
             {permissions.canManageEmployees ? (
-              <Button type="button" size="sm" className="h-9 gap-1.5" onClick={() => setInviteOpen(true)}>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 gap-1.5"
+                disabled={!canInviteEmployee}
+                title={!canInviteEmployee ? t("users.occupancy.overLimit") : undefined}
+                onClick={() => setInviteOpen(true)}
+              >
                 <UserPlus className="size-3.5" />
                 {t("companyWorkspace.actions.inviteEmployee")}
               </Button>
+            ) : null}
+            {permissions.canManageEmployees && !canInviteEmployee && !occupancyQuery.isLoading ? (
+              <p className="w-full text-xs text-destructive">{t("users.occupancy.overLimit")}</p>
             ) : null}
           </div>
 

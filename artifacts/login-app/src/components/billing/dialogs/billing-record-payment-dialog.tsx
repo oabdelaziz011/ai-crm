@@ -9,8 +9,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { formatBillingCurrency } from "@/lib/billing/format";
+import { formatBillingSubscriptionCurrency } from "@/lib/billing/format";
 import type { PaymentMethodOption } from "@/lib/billing/settings-runtime";
+import { InvoiceDiscountFields } from "@/components/billing/invoice-discount-fields";
+import type { InvoiceDiscountInput } from "@/lib/billing/invoice-payment-discount";
 
 type BillingRecordPaymentDialogProps = {
   open: boolean;
@@ -25,6 +27,13 @@ type BillingRecordPaymentDialogProps = {
   activeProviderCode: string;
   autoRenewal: boolean;
   configurationError?: string | null;
+  discountKind: InvoiceDiscountInput["kind"];
+  discountValue: string;
+  discountAmount: number;
+  netAmount: number | null;
+  discountError: string | null;
+  onDiscountKindChange: (kind: InvoiceDiscountInput["kind"]) => void;
+  onDiscountValueChange: (value: string) => void;
   onConfirm: () => void;
 };
 
@@ -41,6 +50,13 @@ export function BillingRecordPaymentDialog({
   activeProviderCode,
   autoRenewal,
   configurationError = null,
+  discountKind,
+  discountValue,
+  discountAmount,
+  netAmount,
+  discountError,
+  onDiscountKindChange,
+  onDiscountValueChange,
   onConfirm,
 }: BillingRecordPaymentDialogProps) {
   const { t } = useTranslation("common");
@@ -53,7 +69,7 @@ export function BillingRecordPaymentDialog({
           <AlertDialogTitle>{t("billing.payment.confirmTitle")}</AlertDialogTitle>
           <AlertDialogDescription>
             {t("billing.payment.confirmDescription", {
-              amount: formatBillingCurrency(amount, currency),
+              amount: formatBillingSubscriptionCurrency(netAmount ?? amount, currency),
             })}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -89,6 +105,17 @@ export function BillingRecordPaymentDialog({
               )}
             </select>
           </div>
+
+          <InvoiceDiscountFields
+            kind={discountKind}
+            value={discountValue}
+            currency={currency}
+            discountAmount={discountAmount}
+            netAmount={netAmount}
+            error={discountError}
+            onKindChange={onDiscountKindChange}
+            onValueChange={onDiscountValueChange}
+          />
 
           <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-muted-foreground space-y-1">
             <p>

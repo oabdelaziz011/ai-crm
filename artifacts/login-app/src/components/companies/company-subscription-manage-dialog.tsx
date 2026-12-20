@@ -10,7 +10,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCompanySubscription } from "@/hooks/billing/use-company-subscriptions";
-import { formatBillingCurrency, formatBillingDate } from "@/lib/billing/format";
+import { useCompanyPayablePreview } from "@/hooks/companies/use-company-commercial-terms";
+import { formatBillingDate, formatBillingSubscriptionCurrency } from "@/lib/billing/format";
+import { readPayableNumber } from "@/lib/billing/invoice-payment-discount";
 import {
   translateBillingCycle,
   translatePlanName,
@@ -104,6 +106,11 @@ export function CompanySubscriptionManageDialog({
   const { t } = useTranslation("common");
   const companyId = company?.id ?? null;
   const { data: subscription, isLoading, error } = useCompanySubscription(companyId, open && Boolean(companyId));
+  const payableQuery = useCompanyPayablePreview(companyId, open && Boolean(companyId));
+  const listAmount = readPayableNumber(payableQuery.data?.list_amount);
+  const agreedAmount = readPayableNumber(payableQuery.data?.payable_amount);
+  const priceCurrency =
+    typeof payableQuery.data?.currency === "string" ? payableQuery.data.currency : null;
 
   const isTrialing = subscription?.status === "trialing";
   const canRunChangePackage =
@@ -167,13 +174,19 @@ export function CompanySubscriptionManageDialog({
               </div>
             ) : null}
             <div className="flex justify-between gap-4 border-b border-border/60 py-2">
-              <dt className="text-muted-foreground">{t("companies.commercial.price")}</dt>
+              <dt className="text-muted-foreground">{t("companies.commercial.catalogPrice")}</dt>
               <dd className="font-medium">
-                {formatBillingCurrency(
-                  subscription.billing_cycle === "yearly"
-                    ? subscription.plan?.price_yearly
-                    : subscription.plan?.price_monthly,
-                )}
+                {payableQuery.isLoading
+                  ? t("companies.commercial.loading")
+                  : formatBillingSubscriptionCurrency(listAmount, priceCurrency)}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4 border-b border-border/60 py-2">
+              <dt className="text-muted-foreground">{t("companies.commercial.agreedPrice")}</dt>
+              <dd className="font-medium">
+                {payableQuery.isLoading
+                  ? t("companies.commercial.loading")
+                  : formatBillingSubscriptionCurrency(agreedAmount, priceCurrency)}
               </dd>
             </div>
             <div className="flex justify-between gap-4 py-2">

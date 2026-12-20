@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/context/auth-context";
 import { useCompanyWorkspace } from "@/context/company-workspace-context";
+import { useCompanyResourceOccupancy } from "@/hooks/billing/use-company-resource-occupancy";
+import { occupancyAllowsCreate } from "@/lib/billing/company-resource-limits";
 import { useToast } from "@/hooks/use-toast";
 import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { useManagedUsers } from "@/hooks/use-users-management";
@@ -86,6 +88,8 @@ export function CompanyBranchesTab() {
   }>({ open: false, kind: "disable", branch: null });
   const [dependencyMessage, setDependencyMessage] = useState<string | null>(null);
 
+  const occupancyQuery = useCompanyResourceOccupancy(companyId, Boolean(companyId));
+  const canAddBranch = occupancyQuery.isLoading ? false : occupancyAllowsCreate(occupancyQuery.data?.branches);
   const createBranch = useCreateBranch(companyId);
   const updateBranch = useUpdateBranch(companyId, editing?.id ?? null);
   const deactivateBranch = useDeactivateBranch(companyId);
@@ -152,6 +156,7 @@ export function CompanyBranchesTab() {
   };
 
   const openCreate = () => {
+    if (!canAddBranch) return;
     setEditing(null);
     setFormOpen(true);
   };
@@ -280,10 +285,20 @@ export function CompanyBranchesTab() {
           </SelectContent>
         </Select>
         {permissions.canManageBranches ? (
-          <Button type="button" size="sm" className="h-9 gap-1.5" onClick={openCreate}>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 gap-1.5"
+            disabled={!canAddBranch}
+            title={!canAddBranch ? t("branches.occupancy.overLimit") : undefined}
+            onClick={openCreate}
+          >
             <Plus className="size-3.5" />
             {t("companyWorkspace.actions.addBranch")}
           </Button>
+        ) : null}
+        {permissions.canManageBranches && !canAddBranch && !occupancyQuery.isLoading ? (
+          <p className="w-full text-xs text-destructive">{t("branches.occupancy.overLimit")}</p>
         ) : null}
       </div>
 

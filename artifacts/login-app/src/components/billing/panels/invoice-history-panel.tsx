@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/table";
 import { useBillingInvoices } from "@/hooks/billing/use-billing-invoices";
 import { downloadCsv } from "@/lib/billing/export-csv";
-import { formatBillingCurrency, formatBillingDate } from "@/lib/billing/format";
+import { formatBillingDate, formatBillingSubscriptionCurrency } from "@/lib/billing/format";
 import type { BillingInvoice } from "@/lib/billing/types";
 import { BillingInvoiceDetailDialog } from "@/components/billing/dialogs/billing-invoice-detail-dialog";
 
@@ -24,9 +24,10 @@ type SortKey = "invoice_number" | "status" | "total_amount" | "issued_at";
 type InvoiceHistoryPanelProps = {
   companyId: string;
   enabled?: boolean;
+  audience?: "company" | "platform";
 };
 
-export function InvoiceHistoryPanel({ companyId, enabled = true }: InvoiceHistoryPanelProps) {
+export function InvoiceHistoryPanel({ companyId, enabled = true, audience = "platform" }: InvoiceHistoryPanelProps) {
   const { t } = useTranslation("common");
   const { data: invoices = [], isLoading, error } = useBillingInvoices(companyId, enabled);
   const [search, setSearch] = useState("");
@@ -155,7 +156,7 @@ export function InvoiceHistoryPanel({ companyId, enabled = true }: InvoiceHistor
                   <TableCell>
                     <BillingDocumentStatusBadge status={row.status} label={t(`billing.invoiceStatus.${row.status}`)} />
                   </TableCell>
-                  <TableCell>{formatBillingCurrency(row.total_amount, row.currency)}</TableCell>
+                  <TableCell>{formatBillingSubscriptionCurrency(row.total_amount, row.currency)}</TableCell>
                   <TableCell className="text-muted-foreground text-sm">
                     {formatBillingDate(row.period_start)} – {formatBillingDate(row.period_end)}
                   </TableCell>
@@ -169,6 +170,7 @@ export function InvoiceHistoryPanel({ companyId, enabled = true }: InvoiceHistor
       <BillingInvoiceDetailDialog
         invoice={selected}
         open={Boolean(selected)}
+        audience={audience}
         onOpenChange={(open) => {
           if (!open) setSelected(null);
         }}

@@ -1721,6 +1721,22 @@
         "title": "Nutzungslimit erreicht",
         "message": "{{companyName}} hat das Limit {{metric}} erreicht."
       },
+      "companyPackageChanged": {
+        "title": "Unternehmenspaket geaendert",
+        "message": "{{companyName}} wechselte von {{previousPackage}} zu {{nextPackage}}."
+      },
+      "companyRequestCreated": {
+        "title": "Neue Unternehmensanfrage",
+        "message": "{{companyName}} hat eine Anfrage {{requestType}} gesendet."
+      },
+      "companyRequestApproved": {
+        "title": "Anfrage genehmigt",
+        "message": "Ihre Anfrage {{requestType}} wurde genehmigt."
+      },
+      "companyRequestRejected": {
+        "title": "Anfrage abgelehnt",
+        "message": "Ihre Anfrage {{requestType}} wurde abgelehnt."
+      },
       "userCreated": {
         "title": "Benutzer erstellt",
         "message": "Ein neues Benutzerkonto wurde erstellt."
@@ -11529,7 +11545,20 @@
       "total": "Gesamt",
       "currency": "Waehrung",
       "unavailable": "Nicht verfuegbar",
-      "noLines": "Keine Positionen"
+      "noLines": "Keine Positionen",
+      "description": "Position",
+      "agreedPrice": "Vereinbarter Preis",
+      "catalogPrice": "Urspruenglicher Paketpreis",
+      "print": "Rechnung drucken"
+    },
+    "paymentDiscount": {
+      "title": "Rabatt auf diese Rechnung",
+      "hint": "Dieser Rabatt gilt nur fuer diese Rechnung. Paketpreis und vereinbarter Preis spaeterer Zeitraeume bleiben unveraendert.",
+      "amount": "Betrag",
+      "percent": "Prozent",
+      "applied": "Rabatt",
+      "net": "Betrag nach Rabatt",
+      "invalid": "Der Rabatt ist ungueltig oder groesser als der faellige Betrag."
     },
     "title": "Abrechnung und Abonnements",
     "subtitle": "Übersicht über die Unternehmensabrechnung mit Abonnementstatus, Plänen und Lebenszyklustransparenz.",
@@ -11783,6 +11812,7 @@
       "changePackage": "Paket wechseln",
       "cancelSubscription": "Abo kündigen",
       "convertTrial": "Testversion in kostenpflichtig umwandeln",
+      "convertTrialDiscountHint": "Die Umwandlung erfasst keine Zahlung. Der Rabatt wird beim Erfassen der Zahlung oder Verlaengerung gesetzt und erscheint auf der Unternehmensrechnung.",
       "assignInitialPackage": "Paket zuordnen",
       "changePackageSuccess": "Paket aktualisiert",
       "changePackageNoop": "Bereits im ausgewählten Paket",
@@ -11923,6 +11953,7 @@
       "recordPayment": "Erfassen Sie die manuelle Zahlung",
       "recording": "Aufnahme…",
       "recordPaymentListPriceHint": "Der empfohlene Betrag basiert auf dem aktuellen Listenpreis des Pakets – nicht auf dem Nachweis einer vorherigen Zahlung.",
+      "recordPaymentAgreedPriceHint": "Der erfasste Betrag ist der vereinbarte Preis dieses Unternehmens. Auf diese Rechnung kann ein Rabatt gesetzt werden.",
       "listPriceHint": "Kataloglistenpreis – keine erfasste Zahlung. Die berechneten Beträge sind noch nicht modelliert.",
       "unpaidCompanyBannerTitle": "Abonnementzahlung ausstehend",
       "unpaidCompanyBannerBody": "Dieses Unternehmen hat die Abonnementzahlung nicht abgeschlossen. Mieteradministratoren sehen eine Zahlungshervorhebung; Der Arbeitsbereich bleibt geöffnet, bis der Zugriff gesperrt wird.",
@@ -11956,6 +11987,7 @@
       },
       "noFeatures": "Keine Funktionen konfiguriert.",
       "usageSummaryHint": "Nutzung im aktuellen Zeitraum im Vergleich zu den Plangrenzen.",
+      "usageAssignedHint": "Fuer dieses Unternehmen gesetzte Limits, mit Verbrauch und Rest.",
       "noUsage": "Noch kein Nutzungs-Snapshot verfügbar.",
       "upgradeHint": "Für dieses Abonnement sind höherstufige Pläne verfügbar. Planänderungen werden von Abrechnungsadministratoren verwaltet.",
       "noUpgradeOptions": "Derzeit sind keine höherstufigen Pläne verfügbar.",
@@ -12775,6 +12807,17 @@
       "reject": "Unternehmen ablehnen",
       "delete": "Firma löschen"
     },
+    "requests": {
+      "tab": "Unternehmensanfragen",
+      "companiesTab": "Unternehmen",
+      "title": "Ausstehende Unternehmensanfragen",
+      "subtitle": "Pruefen Sie Funktions-, Limit- und Upgrade-Anfragen. Die Zustimmung zu einem Upgrade aendert das Paket nicht.",
+      "empty": "Keine ausstehenden Anfragen.",
+      "note": "Admin-Notiz",
+      "approve": "Genehmigen",
+      "reject": "Ablehnen",
+      "upgradeApprovalNote": "Die Genehmigung speichert nur die Anfrage. Schliessen Sie das Upgrade mit einer bezahlten Verlaengerung ab."
+    },
     "renew": {
       "title": "{{name}} verlaengern",
       "currentPackage": "Aktuelles Paket",
@@ -12795,7 +12838,10 @@
       "failed": "Verlaengerung fehlgeschlagen",
       "nextPeriodNote": "Das aktuelle Paket bleibt bis zum Ende des aktuellen Zeitraums. Das gewaehlte Paket beginnt mit dem bezahlten naechsten Zeitraum.",
       "immediateNote": "Die Zahlung startet jetzt einen neuen bezahlten Zeitraum und wendet das gewaehlte Paket an.",
-      "adminSuspendNote": "Dieses Unternehmen ist aus einem administrativen Grund gesperrt. Die Zahlung verlaengert das Abonnement, und Wiederherstellen bleibt erforderlich."
+      "adminSuspendNote": "Dieses Unternehmen ist aus einem administrativen Grund gesperrt. Die Zahlung verlaengert das Abonnement, und Wiederherstellen bleibt erforderlich.",
+      "currentAgreedPrice": "Aktueller vereinbarter Preis",
+      "newPackageAgreedAmount": "Vereinbarter Preis fuer das neue Paket",
+      "newPackagePriceNote": "Leer lassen, um den Katalogpreis des neuen Pakets zu verwenden. Der Preis des aktuellen Pakets bleibt bis zum Ende dieses Zeitraums."
     },
     "resetAdminPassword": {
       "title": "Admin-Passwort zurücksetzen",
@@ -13272,6 +13318,8 @@
       "periodEnd": "Enddatum",
       "trialEnds": "Der Prozess endet",
       "price": "Preis",
+      "catalogPrice": "Urspruenglicher Paketpreis",
+      "agreedPrice": "Vereinbarter Preis",
       "featureSnapshot": "Funktionszusammenfassung",
       "featureSnapshotCount": "Funktionen des {{count}}-Pakets",
       "changeBlockedTrial": "Das Paket kann während einer Testversion nicht geändert werden. Wandeln Sie die Testversion zunächst in eine kostenpflichtige Version um.",
@@ -17884,7 +17932,41 @@
       "branches": "Filialen",
       "departments": "Abteilungen",
       "branding": "Markenzentrum",
-      "subscription": "Tarif & Abrechnung"
+      "subscription": "Tarif & Abrechnung",
+      "invoices": "Rechnungen",
+      "requests": "Anfragen"
+    },
+    "requests": {
+      "title": "Unternehmensanfragen",
+      "subtitle": "Bitten Sie die Plattform, eine Funktion hinzuzufuegen, ein Limit zu erhoehen oder ein Paket-Upgrade zu pruefen. Die Zustimmung aendert das Paket erst nach einer bezahlten Verlaengerung.",
+      "type": "Anfragetyp",
+      "target": "Angefragter Punkt",
+      "choose": "Auswaehlen",
+      "requestedLimit": "Angefragtes Limit",
+      "reason": "Grund",
+      "submit": "Anfrage senden",
+      "cancel": "Anfrage stornieren",
+      "empty": "Noch keine Anfragen.",
+      "users": "Benutzer",
+      "branches": "Filialen",
+      "upgradeNote": "Eine Upgrade-Anfrage aendert das Paket nicht. Die Plattform schliesst sie mit einer bezahlten Verlaengerung ab.",
+      "types": {
+        "feature": "Funktion",
+        "usage_limit": "Nutzungslimit",
+        "resource_limit": "Benutzer oder Filialen",
+        "package_upgrade": "Paket-Upgrade"
+      },
+      "status": {
+        "pending": "Ausstehend",
+        "approved": "Genehmigt",
+        "rejected": "Abgelehnt",
+        "cancelled": "Storniert"
+      }
+    },
+    "invoices": {
+      "title": "Plattformrechnungen",
+      "subtitle": "Alle Rechnungen, die ValueOR fuer dieses Unternehmen ausgestellt hat.",
+      "openTab": "Alle Rechnungen anzeigen"
     },
     "overview": {
       "setup": {
@@ -18029,6 +18111,7 @@
         "sms": "SMS"
       },
       "usageChartsTitle": "Nutzung gegenüber Limit",
+      "remaining": "Verbleibend",
       "health": {
         "title": "Unternehmen Health",
         "checksPassed": "{{passed}} von {{total}} checks passed",

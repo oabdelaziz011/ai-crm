@@ -10,7 +10,9 @@ import {
 } from "@/components/ui/dialog";
 import { useConvertTrialToPaid } from "@/hooks/billing/use-billing-edit";
 import { usePlansCatalog } from "@/hooks/billing/use-company-entitlements";
-import { formatBillingDate } from "@/lib/billing/format";
+import { useCompanyPayablePreview } from "@/hooks/companies/use-company-commercial-terms";
+import { formatBillingDate, formatBillingSubscriptionCurrency } from "@/lib/billing/format";
+import { readPayableNumber } from "@/lib/billing/invoice-payment-discount";
 import {
   formatPackageListPrice,
   normalizePackagePricingMode,
@@ -35,6 +37,7 @@ export function BillingConvertTrialDialog({
   const { t } = useTranslation("common");
   const mutation = useConvertTrialToPaid();
   const { data: plans = [] } = usePlansCatalog(open);
+  const payableQuery = useCompanyPayablePreview(subscription.company_id, open);
   const [planId, setPlanId] = useState(subscription.plan_id ?? "");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
     subscription.billing_cycle === "yearly" ? "yearly" : "monthly",
@@ -163,11 +166,15 @@ export function BillingConvertTrialDialog({
           </div>
           <div className="rounded-lg border px-3 py-2 text-sm">
             <p className="text-muted-foreground">{listPriceLabel}</p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              {t(
-                "billing.edit.convertTrialListPriceHint",
-                "Catalog list price for reference — not an amount paid.",
+            <p className="mt-1">
+              {t("companies.commercial.agreedPrice")}:{" "}
+              {formatBillingSubscriptionCurrency(
+                readPayableNumber(payableQuery.data?.payable_amount),
+                typeof payableQuery.data?.currency === "string" ? payableQuery.data.currency : null,
               )}
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {t("billing.edit.convertTrialDiscountHint")}
             </p>
           </div>
           <div>

@@ -173,6 +173,7 @@ export function BillingPlatformFinancialListPage({ config }: { config: ListConfi
       </DashboardCard>
       <BillingInvoiceDetailDialog
         invoice={selectedInvoice}
+        audience="platform"
         open={Boolean(selectedInvoice)}
         onOpenChange={(open) => {
           if (!open) setSelectedInvoice(null);

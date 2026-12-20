@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { InvoiceHistoryPanel } from "@/components/billing/panels/invoice-history-panel";
 import { PaymentHistoryPanel } from "@/components/billing/panels/payment-history-panel";
 import { PlanFeaturesPanel } from "@/components/billing/panels/plan-features-panel";
 import { ReceiptHistoryPanel } from "@/components/billing/panels/receipt-history-panel";
@@ -17,6 +16,8 @@ import {
   translateWorkspaceHealth,
 } from "@/lib/billing/billing-display-i18n";
 import { formatBillingDate, formatBillingSubscriptionCurrency } from "@/lib/billing/format";
+import { companyWorkspaceHref } from "@/lib/company-workspace/company-workspace-routes";
+import { Link } from "wouter";
 import { formatResourceOccupancy, occupancyDisplayUsed } from "@/lib/billing/company-resource-limits";
 import { useCompanyResourceOccupancy } from "@/hooks/billing/use-company-resource-occupancy";
 import { useCompanyLocaleContext } from "@/context/company-locale-context";
@@ -79,13 +80,10 @@ export function CompanySubscriptionTab() {
 
   const packageName = plan?.display_name ?? plan?.name ?? null;
 
-  const listPriceLabel = useMemo(() => {
-    if (!plan) return null;
-    const amount =
-      subscription?.billing_cycle === "yearly" ? plan.price_yearly : plan.price_monthly;
-    if (amount == null || Number.isNaN(Number(amount))) return null;
-    return formatBillingSubscriptionCurrency(Number(amount), subscriptionCurrency);
-  }, [plan, subscription?.billing_cycle, subscriptionCurrency]);
+  const agreedPriceLabel = useMemo(() => {
+    if (data?.next_invoice_amount == null || Number.isNaN(Number(data.next_invoice_amount))) return null;
+    return formatBillingSubscriptionCurrency(Number(data.next_invoice_amount), subscriptionCurrency);
+  }, [data?.next_invoice_amount, subscriptionCurrency]);
 
   const nextAmountLabel = useMemo(() => {
     if (data?.next_invoice_amount == null) return null;
@@ -220,7 +218,7 @@ export function CompanySubscriptionTab() {
           />
           <Field
             label={t("companyWorkspace.subscription.price", "Price")}
-            value={listPriceLabel}
+            value={agreedPriceLabel}
             showWhenEmpty
           />
           <Field
@@ -330,7 +328,7 @@ export function CompanySubscriptionTab() {
         plan={plan}
         currency={subscriptionCurrency}
         assignedAmount={data?.next_invoice_amount ?? null}
-        listAmount={data?.list_price_amount ?? null}
+        listAmount={null}
         onlineCheckoutAllowed={data?.online_checkout_allowed ?? true}
         approvalStatus={data?.approval_status ?? data?.company?.approval_status ?? company?.approval_status}
         payableSource={data?.payable_source ?? null}
@@ -364,7 +362,9 @@ export function CompanySubscriptionTab() {
         <h3 className="text-sm font-semibold">
           {t("companyWorkspace.subscription.invoicesSection", "Invoices")}
         </h3>
-        <InvoiceHistoryPanel companyId={companyId} enabled={permissions.canSubscription} />
+        <Link href={companyWorkspaceHref("invoices")} className="text-sm text-primary underline-offset-4 hover:underline">
+          {t("companyWorkspace.invoices.openTab")}
+        </Link>
       </section>
 
       <section className="space-y-2">

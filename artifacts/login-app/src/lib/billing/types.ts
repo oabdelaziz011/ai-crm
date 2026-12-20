@@ -217,8 +217,10 @@ export type BillingInvoiceLineItem = {
   period_end?: string | null;
   quantity?: number | null;
   unit_amount?: number | null;
+  agreed_amount?: number | null;
   list_amount?: number | null;
   discount_amount?: number | null;
+  discount_percent?: number | null;
   total_amount?: number | null;
   tax_rate?: number | null;
   tax_amount?: number | null;

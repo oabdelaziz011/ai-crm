@@ -41,6 +41,7 @@ import {
 } from "@/hooks/billing/use-billing-lifecycle";
 import { useCompanyProvisioning } from "@/hooks/billing/use-company-provisioning";
 import { useRecordSubscriptionPayment } from "@/hooks/billing/use-record-subscription-payment";
+import { resolveInvoicePaymentDiscount, type InvoiceDiscountInput } from "@/lib/billing/invoice-payment-discount";
 import {
   useCompanyCommercialTerms,
   useCompanyPayablePreview,
@@ -84,7 +85,7 @@ export function SubscriptionDetailPage() {
 
   const { data: events = [], isLoading: eventsLoading } = useSubscriptionEvents(subscription?.id ?? null, canView);
   const termsQuery = useCompanyCommercialTerms(companyId, Boolean(companyId && canRecord));
-  const payableQuery = useCompanyPayablePreview(companyId, Boolean(companyId && canRecord));
+  const payableQuery = useCompanyPayablePreview(companyId, Boolean(companyId && canView));
   const recordPayment = useRecordSubscriptionPayment();
   const {
     data: paymentOptions,
@@ -104,6 +105,8 @@ export function SubscriptionDetailPage() {
     null,
   );
   const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
+  const [discountKind, setDiscountKind] = useState<InvoiceDiscountInput["kind"]>("amount");
+  const [discountValue, setDiscountValue] = useState("");
   const [firstPaymentDueOpen, setFirstPaymentDueOpen] = useState(false);
   const [billingCycleOpen, setBillingCycleOpen] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
@@ -210,10 +213,15 @@ export function SubscriptionDetailPage() {
     canEdit &&
     (RECORD_RENEWAL_FAILURE_UI_STATUSES as readonly string[]).includes(subscription.status);
 
-  const planPrice =
+  const listPrice =
     subscription.billing_cycle === "yearly"
       ? subscription.plan?.price_yearly
       : subscription.plan?.price_monthly;
+  const agreedPrice =
+    typeof payableQuery.data?.payable_amount === "number" || typeof payableQuery.data?.payable_amount === "string"
+      ? Number(payableQuery.data.payable_amount)
+      : null;
+  const planPrice = agreedPrice != null && Number.isFinite(agreedPrice) ? agreedPrice : null;
 
   const handleRecordPayment = () => {
     if (!mutationsAllowed) return;
@@ -223,6 +231,14 @@ export function SubscriptionDetailPage() {
     }
     setPaymentError(null);
     const selectedMethod = paymentMethods.find((method) => method.code === selectedMethodCode);
+    const discount = resolveInvoicePaymentDiscount(Number(planPrice), {
+      kind: discountKind,
+      value: discountValue,
+    });
+    if (discount.error) {
+      setPaymentError(t("billing.paymentDiscount.invalid"));
+      return;
+    }
     recordPayment.mutate(
       {
         companyId: subscription.company_id,
@@ -230,6 +246,8 @@ export function SubscriptionDetailPage() {
         currency,
         paymentMethodCode: selectedMethodCode,
         paymentMethodLabel: selectedMethod?.display_name,
+        discountAmount: discount.discountPercent == null ? discount.discountAmount : 0,
+        discountPercent: discount.discountPercent,
       },
       {
         onSuccess: () => {
@@ -388,6 +406,14 @@ export function SubscriptionDetailPage() {
                   <p className="font-medium">{translateBillingCycle(t, subscription.billing_cycle)}</p>
                 </div>
                 <div>
+                  <p className="text-muted-foreground">{t("companies.commercial.catalogPrice")}</p>
+                  <p className="font-medium">{formatBillingSubscriptionCurrency(listPrice, currency)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">{t("companies.commercial.agreedPrice")}</p>
+                  <p className="font-medium">{formatBillingSubscriptionCurrency(agreedPrice, currency)}</p>
+                </div>
+                <div>
                   <p className="text-muted-foreground">{t("billing.detail.autoRenewal")}</p>
                   <p className="font-medium">{subscription.auto_renewal ? t("billing.common.yes") : t("billing.common.no")}</p>
                 </div>
@@ -423,7 +449,7 @@ export function SubscriptionDetailPage() {
                     {planPrice && currency ? ` · ${formatBillingSubscriptionCurrency(planPrice, currency)}` : ""}
                   </Button>
                   <p className="text-[11px] text-muted-foreground">
-                    {t("billing.detail.recordPaymentListPriceHint")}
+                    {t("billing.detail.recordPaymentAgreedPriceHint")}
                   </p>
                   {currencyUnavailable ? (
                     <p className="text-xs text-destructive">{t("billing.detail.currencyMissing")}</p>
@@ -474,7 +500,7 @@ export function SubscriptionDetailPage() {
         </TabsContent>
 
         <TabsContent value="invoices">
-          <InvoiceHistoryPanel companyId={subscription.company_id} />
+          <InvoiceHistoryPanel companyId={subscription.company_id} audience="platform" />
         </TabsContent>
 
         <TabsContent value="payments">
@@ -604,6 +630,25 @@ export function SubscriptionDetailPage() {
         activeProviderCode={paymentOptions?.active_provider_code ?? "manual"}
         autoRenewal={subscription.auto_renewal}
         configurationError={paymentConfigurationError}
+        discountKind={discountKind}
+        discountValue={discountValue}
+        discountAmount={
+          planPrice
+            ? resolveInvoicePaymentDiscount(Number(planPrice), { kind: discountKind, value: discountValue }).discountAmount
+            : 0
+        }
+        netAmount={
+          planPrice
+            ? resolveInvoicePaymentDiscount(Number(planPrice), { kind: discountKind, value: discountValue }).netAmount
+            : null
+        }
+        discountError={
+          planPrice && resolveInvoicePaymentDiscount(Number(planPrice), { kind: discountKind, value: discountValue }).error
+            ? t("billing.paymentDiscount.invalid")
+            : null
+        }
+        onDiscountKindChange={setDiscountKind}
+        onDiscountValueChange={setDiscountValue}
         onConfirm={handleRecordPayment}
       />
 

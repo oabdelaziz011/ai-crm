@@ -22,11 +22,8 @@ import {
   readPendingCheckoutSession,
   storePendingCheckoutSession,
 } from "@/lib/billing/saas-checkout-api";
-import {
-  expectedListPriceAmount,
-  resolveSaasPaymentEligibility,
-} from "@/lib/billing/saas-payment-eligibility";
-import { formatBillingCurrency } from "@/lib/billing/format";
+import { resolveSaasPaymentEligibility } from "@/lib/billing/saas-payment-eligibility";
+import { formatBillingCurrency, formatBillingSubscriptionCurrency } from "@/lib/billing/format";
 import { translateBillingCycle } from "@/lib/billing/billing-display-i18n";
 import type { CompanySubscription } from "@/lib/billing/types";
 import { canInitiateCompanyOnlinePayment } from "@/lib/company-workspace/permissions";
@@ -54,7 +51,7 @@ export function CompanySaasPaymentPanel({
   plan,
   currency,
   assignedAmount,
-  listAmount,
+  listAmount: _listAmount,
   onlineCheckoutAllowed = true,
   approvalStatus,
   payableSource,
@@ -106,8 +103,7 @@ export function CompanySaasPaymentPanel({
     ],
   );
 
-  const catalogAmount = expectedListPriceAmount(subscription, plan);
-  const displayAmount = assignedAmount ?? catalogAmount;
+  const displayAmount = assignedAmount ?? null;
   const displayCurrency = currency ?? null;
   const portalState =
     paymentPortalState ??
@@ -523,24 +519,13 @@ export function CompanySaasPaymentPanel({
                 </p>
               </>
             ) : null}
-            {listAmount != null && listAmount !== displayAmount ? (
-              <p className="text-xs text-muted-foreground">
-                {t("companyWorkspace.payment.listPriceHint", "List price")}:{" "}
-                {formatBillingCurrency(listAmount, displayCurrency)}
-              </p>
-            ) : null}
-            {payableSource === "discount" && discountPercent != null ? (
-              <p className="text-xs text-muted-foreground">
-                {t("companyWorkspace.payment.discountHint", "Company discount")}: {discountPercent}%
-              </p>
-            ) : null}
             <p className="font-medium text-foreground">
               {t("companyWorkspace.payment.companyPrice", "Company price")}:{" "}
-              {formatBillingCurrency(displayAmount, displayCurrency)}
+              {formatBillingSubscriptionCurrency(displayAmount, displayCurrency)}
             </p>
             <p className="text-xs text-muted-foreground">
               {t("companyWorkspace.payment.totalDue", "Total due")}:{" "}
-              {formatBillingCurrency(displayAmount, displayCurrency)}
+              {formatBillingSubscriptionCurrency(displayAmount, displayCurrency)}
             </p>
           </div>
           {checkoutAllowed && displayAmount != null ? (

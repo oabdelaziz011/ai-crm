@@ -96,18 +96,23 @@ router.post("/functions/:name", async (req, res): Promise<void> => {
       res.status(500).json({ error: "Unable to invite user." });
       return;
     }
-    await admin.from("profiles").update({
+    const { error: profileUpdateError } = await admin.from("profiles").update({
       full_name: fullName,
       company_id: effectiveCompanyId,
       is_active: req.body?.isActive !== false,
       is_super_admin: false,
       job_title: req.body?.jobTitle ?? null,
       department_id: req.body?.departmentId ?? null,
+      department: typeof req.body?.department === "string" ? req.body.department : null,
       phone: req.body?.phone ?? null,
       avatar_url: req.body?.avatarUrl ?? null,
       preferred_language: req.body?.preferredLanguage ?? null,
       timezone: req.body?.timezone ?? null,
     }).eq("id", created.id);
+    if (profileUpdateError) {
+      res.status(500).json({ error: "Unable to invite user." });
+      return;
+    }
     await admin.rpc("replace_user_role", { p_user_id: created.id, p_role_id: requestedRoleId });
     res.json({ ok: true, userId: created.id, invited });
     return;

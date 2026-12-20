@@ -56,6 +56,17 @@ export default function Login() {
     password: z.string().min(6, t("auth.validation.passwordMin")),
   });
 
+  const form = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reason") === "wrong_company_host") {
+      form.setError("root", { message: t("auth.errors.wrongCompanyHost") });
+    }
+  }, [form, t]);
+
   useEffect(() => {
     if (!user) return;
     if (hasPendingPasswordSetupIntent()) {
@@ -64,11 +75,6 @@ export default function Login() {
     }
     setLocation("/dashboard");
   }, [user, setLocation]);
-
-  const form = useForm<LoginFormValues>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", password: "" },
-  });
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -95,6 +101,10 @@ export default function Login() {
       if (error.message === "email_not_confirmed") {
         form.setError("root", { message: authErrorMessage(error) });
         setVerificationHint("required");
+        return;
+      }
+      if (error.message === "wrong_company_host" || error.code === "wrong_company_host") {
+        form.setError("root", { message: authErrorMessage(error) });
         return;
       }
       const afterFail = recordLoginFailure(values.email);

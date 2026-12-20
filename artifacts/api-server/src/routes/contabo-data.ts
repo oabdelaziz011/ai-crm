@@ -9,11 +9,17 @@ import { pool } from "@workspace/db";
 import { contaboPool } from "../platform/contabo-pool.js";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { resolveActiveFirstPartyClaims } from "../lib/first-party-session.js";
+import { parseCompanyHost } from "@login-app/lib/platform/company-subdomain";
+import { resolveTenantHostHint } from "../middleware/tenant-host-access.js";
 
 const router: IRouter = Router();
 router.use(confineToPathPrefixes("/data"));
 
-async function contextFromRequest(authorization: string | undefined): Promise<TenantQueryContext | null> {
+async function contextFromRequest(
+  authorization: string | undefined,
+  origin: string | undefined,
+  hostHeader: string | undefined,
+): Promise<TenantQueryContext | null> {
   const token = authorization?.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
   if (!token) return null;
   const claims = await resolveActiveFirstPartyClaims(token);
@@ -26,16 +32,34 @@ async function contextFromRequest(authorization: string | undefined): Promise<Te
     [claims.sub],
   );
   const row = profile.rows[0] as { company_id?: string | null; is_super_admin?: boolean } | undefined;
+  const isSuperAdmin = row?.is_super_admin === true;
+  let companyId = row?.company_id ?? claims.companyId;
+  const host = resolveTenantHostHint(hostHeader, origin, parseCompanyHost);
+  if (isSuperAdmin && host.kind === "tenant") {
+    const opened = await pool.query(
+      `select c.id
+         from public.companies c
+         join public.platform_admin_contexts ctx on ctx.company_id = c.id
+        where c.subdomain = $1
+          and ctx.actor_id = $2
+          and ctx.revoked_at is null
+          and ctx.expires_at > now()
+        limit 1`,
+      [host.subdomain, claims.sub],
+    );
+    const openedId = (opened.rows[0] as { id?: string } | undefined)?.id;
+    if (openedId) companyId = openedId;
+  }
   return {
     userId: claims.sub,
     role: "authenticated",
-    companyId: row?.company_id ?? claims.companyId,
-    isSuperAdmin: row?.is_super_admin === true,
+    companyId,
+    isSuperAdmin,
   };
 }
 
 router.post("/data/query", async (req, res): Promise<void> => {
-  const context = await contextFromRequest(req.header("authorization"));
+  const context = await contextFromRequest(req.header("authorization"), req.header("origin"), req.header("host"));
   if (!context) {
     res.status(401).json({ data: null, error: { message: "authentication_required" } });
     return;
@@ -48,7 +72,7 @@ router.post("/data/rpc", async (req, res): Promise<void> => {
   const name = String(req.body?.name ?? "");
 
   const args = (req.body?.args ?? {}) as Record<string, unknown>;
-  const context = await contextFromRequest(req.header("authorization"));
+  const context = await contextFromRequest(req.header("authorization"), req.header("origin"), req.header("host"));
   const result = await executeRpc(contaboPool, name, args, context);
   const status = result.error?.message === "authentication_required" ? 401 : result.error ? 400 : 200;
   res.status(status).json(result);

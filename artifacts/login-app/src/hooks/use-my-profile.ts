@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { normalizeAvatarUrl } from "@/lib/avatar-url";
-import { APP_QUERY_STALE_MS } from "@/lib/react-query/create-query-client";
 import { writeMyProfileCache } from "@/lib/react-query/seed-auth-cache";
 import type { AppLanguage } from "@/lib/i18n/resolve-app-language";
 import type { AppTheme } from "@/lib/theme/resolve-app-theme";
@@ -193,8 +192,8 @@ export function useMyProfile() {
   return useQuery({
     queryKey: MY_PROFILE_KEY,
     queryFn: fetchMyProfile,
-    staleTime: APP_QUERY_STALE_MS,
-    refetchOnMount: false,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 

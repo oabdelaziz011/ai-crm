@@ -225,9 +225,32 @@ function traceSequentialBootstrap(userId: string, payload: AuthBootstrapPayload)
   });
 }
 
+async function applyOpenedCompanyContext(payload: AuthBootstrapPayload): Promise<AuthBootstrapPayload> {
+  if (!payload.profile?.is_super_admin || typeof window === "undefined") return payload;
+  const { parseCompanyHost } = await import("@/lib/platform/company-subdomain");
+  const host = parseCompanyHost(window.location.hostname);
+  if (host.kind !== "tenant") return payload;
+  const { loadLivePlatformAdminContext } = await import("@/lib/platform/platform-admin-context");
+  const opened = await loadLivePlatformAdminContext();
+  if (!opened || opened.subdomain !== host.subdomain) return payload;
+  const { data, error } = await supabase
+    .from("companies")
+    .select(
+      "id, name, logo_url, status, subscription_status, billing_cycle, subscription_expires_at, approval_status, suspension_reason, approval_rejection_reason",
+    )
+    .eq("id", opened.companyId)
+    .maybeSingle();
+  if (error || !data) return payload;
+  return {
+    ...payload,
+    profile: { ...payload.profile, company_id: opened.companyId },
+    company: data as AuthBootstrapCompany,
+  };
+}
+
 export async function fetchUserAuthContext(userId: string): Promise<AuthBootstrapPayload> {
   try {
-    return await loadAuthContextViaRpc(userId);
+    return await applyOpenedCompanyContext(await loadAuthContextViaRpc(userId));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (!isMissingRpcError(message)) {
@@ -235,6 +258,6 @@ export async function fetchUserAuthContext(userId: string): Promise<AuthBootstra
     }
     const payload = await loadAuthContextSequential(userId);
     traceSequentialBootstrap(userId, payload);
-    return payload;
+    return await applyOpenedCompanyContext(payload);
   }
 }

@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
+import { pool } from "@workspace/db";
 import { firstPartyAuthService, resolveActiveFirstPartyClaims } from "../lib/first-party-session.js";
+import { evaluateLoginHostAccess } from "../lib/login-host-access.js";
 import { logger } from "../lib/logger.js";
 import { authRateLimiter } from "../middleware/rate-limit.js";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
@@ -48,6 +50,30 @@ function service() {
   return firstPartyAuthService();
 }
 
+async function loginHostDenied(
+  userId: string,
+  origin: string | undefined,
+  referer: string | undefined,
+): Promise<{ loginHost: string | null } | null> {
+  const membership = await pool.query(
+    `select coalesce(p.is_super_admin, false) as is_super_admin, c.subdomain
+       from public.profiles p
+       left join public.companies c on c.id = p.company_id
+      where p.id = $1
+      limit 1`,
+    [userId],
+  );
+  const row = membership.rows[0] as { is_super_admin?: boolean; subdomain?: string | null } | undefined;
+  const hostAccess = evaluateLoginHostAccess({
+    origin,
+    referer,
+    isSuperAdmin: row?.is_super_admin === true,
+    companySubdomain: row?.subdomain ?? null,
+  });
+  if (hostAccess.ok) return null;
+  return { loginHost: hostAccess.loginHost };
+}
+
 function unavailable(res: { status: (code: number) => { json: (body: unknown) => void } }): void {
   res.status(503).json({ error: "first_party_auth_unavailable" });
 }
@@ -61,6 +87,15 @@ router.post("/first-party/login", async (req, res): Promise<void> => {
   }
   try {
     const result = await auth.login(String(req.body?.email ?? ""), String(req.body?.password ?? ""));
+    const denied = await loginHostDenied(result.user.id, req.header("origin"), req.header("referer"));
+    if (denied) {
+      await auth.logout(result.refreshToken);
+      res.status(403).json({
+        error: "wrong_company_host",
+        loginHost: denied.loginHost,
+      });
+      return;
+    }
     res.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "invalid_credentials";
@@ -186,7 +221,17 @@ router.post("/first-party/invitation/confirm", async (req, res): Promise<void> =
     return;
   }
   try {
-    res.json(await auth.confirmInvitation(String(req.body?.token ?? ""), String(req.body?.password ?? "")));
+    const result = await auth.confirmInvitation(String(req.body?.token ?? ""), String(req.body?.password ?? ""));
+    const denied = await loginHostDenied(result.user.id, req.header("origin"), req.header("referer"));
+    if (denied) {
+      await auth.logout(result.refreshToken);
+      res.status(403).json({
+        error: "wrong_company_host",
+        loginHost: denied.loginHost,
+      });
+      return;
+    }
+    res.json(result);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "invitation_failed" });
   }

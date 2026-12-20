@@ -19,4 +19,9 @@ describe("auth error mapping", () => {
     assert.equal(resolveAuthErrorKey({ code: "invalid_credentials", message: "invalid_credentials" }), "invalidCredentials");
     assert.equal(resolveAuthErrorKey("invalid_credentials"), "invalidCredentials");
   });
+
+  it("maps a login on the wrong company link to the wrong-host message", () => {
+    assert.equal(resolveAuthErrorKey({ message: "wrong_company_host" }), "wrongCompanyHost");
+    assert.equal(resolveAuthErrorKey({ code: "wrong_company_host", message: "denied" }), "wrongCompanyHost");
+  });
 });

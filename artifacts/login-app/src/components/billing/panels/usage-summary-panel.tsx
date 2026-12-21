@@ -20,6 +20,7 @@ function UsageMeter({
   unlimited,
   remainingLabel,
   usedLabel,
+  limitLabel,
   formatRemaining,
 }: {
   label: string;
@@ -28,6 +29,7 @@ function UsageMeter({
   unlimited: boolean;
   remainingLabel: string;
   usedLabel: string;
+  limitLabel: string | null;
   formatRemaining: (value: number) => string;
 }) {
   const remaining = unlimited || limit == null ? null : Math.max(0, limit - used);
@@ -37,9 +39,9 @@ function UsageMeter({
     <div className="space-y-3 rounded-xl border border-border/70 bg-background p-4">
       <div className="flex items-center justify-between gap-2 text-sm">
         <span className="text-muted-foreground">{label}</span>
-        <span className="font-medium tabular-nums">
+        <span className="font-medium tabular-nums" dir="ltr">
           {usedLabel}
-          {unlimited ? "" : limit != null ? ` / ${limit}` : ""}
+          {unlimited || limitLabel == null ? "" : ` / ${limitLabel}`}
         </span>
       </div>
       {pct != null ? (
@@ -51,8 +53,11 @@ function UsageMeter({
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        {remainingLabel}: {remaining == null ? "—" : formatRemaining(remaining)}
-        {pct != null ? ` · ${pct}%` : ""}
+        {remainingLabel}:{" "}
+        <bdi dir="ltr">
+          {remaining == null ? "—" : formatRemaining(remaining)}
+          {pct != null ? ` · ${pct}%` : ""}
+        </bdi>
       </p>
     </div>
   );
@@ -95,6 +100,7 @@ export function UsageSummaryPanel({ subscription, enabled = true }: UsageSummary
               limit={row.limit}
               unlimited={row.unlimited}
               usedLabel={formatUsageQuantity(row.metric_code, Number(row.used) || 0)}
+              limitLabel={row.limit == null ? null : formatUsageQuantity(row.metric_code, row.limit)}
               remainingLabel={t("companyWorkspace.overview.remaining")}
               formatRemaining={(value) => formatUsageQuantity(row.metric_code, value)}
             />
@@ -106,6 +112,7 @@ export function UsageSummaryPanel({ subscription, enabled = true }: UsageSummary
               limit={branches.max_allowed}
               unlimited={Boolean(branches.is_unlimited || branches.max_allowed == null)}
               usedLabel={String(occupancyDisplayUsed(branches))}
+              limitLabel={branches.max_allowed == null ? null : String(branches.max_allowed)}
               remainingLabel={t("companyWorkspace.overview.remaining")}
               formatRemaining={(value) => String(value)}
             />

@@ -100,8 +100,9 @@ console.log("  ✓ billing health check at billing module startup");
 
 const usagePanel = readFileSync(join(root, "src/components/billing/panels/usage-summary-panel.tsx"), "utf8");
 assert.match(usagePanel, /usageNoneRecorded/);
-assert.match(usagePanel, /hasRecordedUsage/);
-console.log("  ✓ usage summary zero-state");
+assert.match(usagePanel, /formatUsageQuantity\(row\.metric_code, row\.limit\)/);
+assert.doesNotMatch(usagePanel, /` \/ \$\{limit\}`/);
+console.log("  ✓ usage summary zero-state and formatted limits");
 
 const timelinePanel = readFileSync(
   join(root, "src/components/billing/panels/subscription-timeline-panel.tsx"),

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   estimateLimitCostUsd,
+  formatUsageQuantity,
   packageUsageLimitRows,
   resolvePackageLimitCode,
 } from "./package-usage-limits.ts";
@@ -27,5 +28,10 @@ describe("package usage limits", () => {
   it("does not invent a cost for storage or WhatsApp revenue", () => {
     assert.equal(estimateLimitCostUsd({ metricCode: "storage_bytes", includedQuantity: 5 }).kind, "unknown");
     assert.equal(estimateLimitCostUsd({ metricCode: "whatsapp_messages", includedQuantity: 1000 }).kind, "zero");
+  });
+
+  it("shows the Basic storage ceiling in gigabytes", () => {
+    assert.equal(formatUsageQuantity("storage_bytes", 0), "0 GB");
+    assert.equal(formatUsageQuantity("storage_bytes", 5 * 1024 * 1024 * 1024), "5 GB");
   });
 });

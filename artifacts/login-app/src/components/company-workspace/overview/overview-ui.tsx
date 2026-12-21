@@ -208,7 +208,7 @@ export function QuotaBar({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="font-medium text-foreground">{label}</span>
-        <span className="tabular-nums text-muted-foreground">{usedLabel}</span>
+        <span className="tabular-nums text-muted-foreground" dir="ltr">{usedLabel}</span>
       </div>
       <div className="h-2.5 overflow-hidden rounded-full bg-muted/50">
         <div

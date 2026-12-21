@@ -118,6 +118,9 @@ declare
   using_sql text;
   check_sql text;
 begin
+  -- supabase_admin search_path includes auth, so pg_get_expr prints uid() instead of auth.uid().
+  perform set_config('search_path', 'public, extensions', true);
+
   for policy_row in
     select
       n.nspname as schema_name,

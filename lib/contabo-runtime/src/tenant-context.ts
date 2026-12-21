@@ -3,6 +3,8 @@ export type TenantQueryContext = {
   role: "authenticated" | "service_role";
   companyId: string | null;
   isSuperAdmin: boolean;
+  /** Super admin is viewing one company. Data stays inside that company. */
+  companyWorkspace?: boolean;
 };
 
 export function tenantContextSql(context: TenantQueryContext): { sql: string; values: string[] } {
@@ -18,7 +20,8 @@ export function tenantContextSql(context: TenantQueryContext): { sql: string; va
         set_config('request.jwt.claim.role', $2, true),
         set_config('request.jwt.claims', $3, true),
         set_config('valueor.company_id', $4, true),
-        set_config('valueor.is_super_admin', $5, true)
+        set_config('valueor.is_super_admin', $5, true),
+        set_config('valueor.company_workspace', $6, true)
     `,
     values: [
       context.userId,
@@ -26,6 +29,7 @@ export function tenantContextSql(context: TenantQueryContext): { sql: string; va
       claims,
       context.companyId ?? "",
       context.isSuperAdmin ? "true" : "false",
+      context.companyWorkspace ? "1" : "0",
     ],
   };
 }

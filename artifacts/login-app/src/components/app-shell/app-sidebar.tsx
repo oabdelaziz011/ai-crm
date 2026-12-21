@@ -21,6 +21,7 @@ import { usePlatformFeatureEnabledLookup } from "@/hooks/platform-ai/use-platfor
 import { useCommercialFeatureLookup } from "@/hooks/billing/use-commercial-feature-lookup";
 import { useCurrentUserAvatar } from "@/hooks/use-current-user-avatar";
 import { useAuthUser } from "@/hooks/use-rbac";
+import { actsAsPlatformSuperAdmin } from "@/lib/platform/company-workspace-nav";
 import { useSidebarBadgeCounts } from "@/hooks/use-sidebar-badge-counts";
 import { useTranslation } from "react-i18next";
 import {
@@ -58,6 +59,7 @@ export const AppSidebar = memo(function AppSidebar({ className }: AppSidebarProp
   const { t, i18n } = useTranslation("common");
   const [location, setLocation] = useLocation();
   const { hasPermission, isSuperAdmin } = useAuthUser();
+  const platformSuperAdmin = actsAsPlatformSuperAdmin(isSuperAdmin);
   const { name: userName } = useCurrentUserAvatar();
   const platformFeatureEnabled = usePlatformFeatureEnabledLookup();
   const { lookup: commercialFeatureEnabled } = useCommercialFeatureLookup();
@@ -97,27 +99,27 @@ export const AppSidebar = memo(function AppSidebar({ className }: AppSidebarProp
     () => ({
       customers: isDashboardRoutePermitted(
         getDashboardRouteById("customers"),
-        isSuperAdmin,
+        platformSuperAdmin,
         hasPermission,
         platformFeatureEnabled,
         commercialFeatureEnabled,
       ),
       bookings: isDashboardRoutePermitted(
         getDashboardRouteById("bookings"),
-        isSuperAdmin,
+        platformSuperAdmin,
         hasPermission,
         platformFeatureEnabled,
         commercialFeatureEnabled,
       ),
       invoices: isDashboardRoutePermitted(
         getDashboardRouteById("invoices"),
-        isSuperAdmin,
+        platformSuperAdmin,
         hasPermission,
         platformFeatureEnabled,
         commercialFeatureEnabled,
       ),
     }),
-    [hasPermission, isSuperAdmin, platformFeatureEnabled, commercialFeatureEnabled],
+    [hasPermission, platformSuperAdmin, platformFeatureEnabled, commercialFeatureEnabled],
   );
 
   const sidebarBadges = useSidebarBadgeCounts(badgePermissions);
@@ -149,7 +151,7 @@ export const AppSidebar = memo(function AppSidebar({ className }: AppSidebarProp
 
   const renderNavItem = (sectionId: DashboardSectionId, indented = false) => {
     const route = getDashboardRouteById(sectionId);
-    if (!isDashboardRoutePermitted(route, isSuperAdmin, hasPermission, platformFeatureEnabled, commercialFeatureEnabled)) return null;
+    if (!isDashboardRoutePermitted(route, platformSuperAdmin, hasPermission, platformFeatureEnabled, commercialFeatureEnabled)) return null;
 
     const active = activeSectionId === sectionId;
     const badge = badgeCounts[sectionId];
@@ -215,7 +217,7 @@ export const AppSidebar = memo(function AppSidebar({ className }: AppSidebarProp
     if (!group) return null;
 
     const visibleChildren = group.childIds.filter((childId) =>
-      isDashboardRoutePermitted(getDashboardRouteById(childId), isSuperAdmin, hasPermission, platformFeatureEnabled, commercialFeatureEnabled),
+      isDashboardRoutePermitted(getDashboardRouteById(childId), platformSuperAdmin, hasPermission, platformFeatureEnabled, commercialFeatureEnabled),
     );
     if (visibleChildren.length === 0) return null;
 

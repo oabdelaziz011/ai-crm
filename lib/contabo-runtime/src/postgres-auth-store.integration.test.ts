@@ -33,7 +33,7 @@ describe("local postgres first-party compatibility", () => {
     });
     const applied = await psql(`
       begin;
-      ${context.sql.replace(/\$1/g, `'${context.values[0]}'`).replace(/\$2/g, `'${context.values[1]}'`).replace(/\$3/g, `'${context.values[2]?.replace(/'/g, "''")}'`).replace(/\$4/g, `'${context.values[3]}'`).replace(/\$5/g, `'${context.values[4]}'`)};
+      ${context.sql.replace(/\$1/g, `'${context.values[0]}'`).replace(/\$2/g, `'${context.values[1]}'`).replace(/\$3/g, `'${context.values[2]?.replace(/'/g, "''")}'`).replace(/\$4/g, `'${context.values[3]}'`).replace(/\$5/g, `'${context.values[4]}'`).replace(/\$6/g, `'${context.values[5]}'`)};
       select current_setting('request.jwt.claim.sub', true) || '|' || current_setting('valueor.company_id', true);
       rollback;
     `);

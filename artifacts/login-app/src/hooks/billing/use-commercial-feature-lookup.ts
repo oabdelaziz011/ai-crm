@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/context/auth-context";
+import { actsAsPlatformSuperAdmin } from "@/lib/platform/company-workspace-nav";
 import {
   bindCompanyFeatureEntitlementClient,
   hasCompanyFeature,
@@ -32,12 +33,13 @@ export function useCommercialFeatureLookup(): {
   isResolved: boolean;
 } {
   const { company, isSuperAdmin } = useAuth();
+  const platformSuperAdmin = actsAsPlatformSuperAdmin(isSuperAdmin);
   const companyId = company?.id ?? null;
   const approvalStatus = company?.approval_status;
 
   const query = useQuery({
     queryKey: ["billing", COMPANY_FEATURE_ENABLED_MAP_QUERY_KEY, companyId] as const,
-    enabled: Boolean(companyId) && !isSuperAdmin,
+    enabled: Boolean(companyId) && !platformSuperAdmin,
     staleTime: 60_000,
     queryFn: async (): Promise<Map<string, boolean>> => {
       if (!companyId) return new Map();
@@ -53,12 +55,12 @@ export function useCommercialFeatureLookup(): {
 
   const enabledByCode = query.data ?? new Map<string, boolean>();
 
-  const isLoading = Boolean(companyId) && !isSuperAdmin && query.isLoading;
-  const isError = Boolean(companyId) && !isSuperAdmin && query.isError;
-  const isResolved = isSuperAdmin || !companyId || (!isLoading && !isError);
+  const isLoading = Boolean(companyId) && !platformSuperAdmin && query.isLoading;
+  const isError = Boolean(companyId) && !platformSuperAdmin && query.isError;
+  const isResolved = platformSuperAdmin || !companyId || (!isLoading && !isError);
 
   const lookup: CommercialFeatureLookup = (featureCode: string) => {
-    if (isSuperAdmin) return true;
+    if (platformSuperAdmin) return true;
     if (!companyId) return false;
 
     // Client-side early deny for pending/rejected (server also enforces).

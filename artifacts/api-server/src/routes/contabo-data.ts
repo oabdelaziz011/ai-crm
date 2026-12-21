@@ -34,6 +34,7 @@ async function contextFromRequest(
   const row = profile.rows[0] as { company_id?: string | null; is_super_admin?: boolean } | undefined;
   const isSuperAdmin = row?.is_super_admin === true;
   let companyId = row?.company_id ?? claims.companyId;
+  let companyWorkspace = false;
   const host = resolveTenantHostHint(hostHeader, origin, parseCompanyHost);
   if (isSuperAdmin && host.kind === "tenant") {
     const opened = await pool.query(
@@ -53,12 +54,14 @@ async function contextFromRequest(
     const openedId = (opened.rows[0] as { id?: string } | undefined)?.id;
     if (!openedId) return null;
     companyId = openedId;
+    companyWorkspace = true;
   }
   return {
     userId: claims.sub,
     role: "authenticated",
     companyId,
     isSuperAdmin,
+    companyWorkspace,
   };
 }
 

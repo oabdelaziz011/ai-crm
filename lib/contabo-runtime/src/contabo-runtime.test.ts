@@ -274,5 +274,15 @@ describe("contabo runtime foundation", () => {
     assert.match(context.sql, /request\.jwt\.claim\.sub/);
     assert.equal(context.values[0], "user-1");
     assert.equal(context.values[3], "company-1");
+    assert.equal(context.values[5], "0");
+    const workspace = tenantContextSql({
+      userId: "user-1",
+      role: "authenticated",
+      companyId: "company-2",
+      isSuperAdmin: true,
+      companyWorkspace: true,
+    });
+    assert.match(workspace.sql, /valueor\.company_workspace/);
+    assert.equal(workspace.values[5], "1");
   });
 });

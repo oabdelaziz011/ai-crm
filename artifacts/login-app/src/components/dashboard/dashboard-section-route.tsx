@@ -4,6 +4,7 @@ import {
   isDashboardRoutePermitted,
 } from "@/config/dashboard-route-registry";
 import { useAuthUser } from "@/hooks/use-rbac";
+import { actsAsPlatformSuperAdmin } from "@/lib/platform/company-workspace-nav";
 import { usePlatformFeatureEnabledLookup } from "@/hooks/platform-ai/use-platform-ai-feature-enabled";
 import { useCommercialFeatureLookup } from "@/hooks/billing/use-commercial-feature-lookup";
 import { DashboardPageFallback } from "@/components/dashboard/dashboard-page-fallback";
@@ -18,27 +19,28 @@ type DashboardSectionRouteProps = {
 export function DashboardSectionRoute({ route }: DashboardSectionRouteProps) {
   const { t } = useTranslation("common");
   const { hasPermission, isSuperAdmin } = useAuthUser();
+  const platformSuperAdmin = actsAsPlatformSuperAdmin(isSuperAdmin);
   const platformFeatureEnabled = usePlatformFeatureEnabledLookup();
   const { lookup: commercialFeatureEnabled, isLoading: commercialLoading } =
     useCommercialFeatureLookup();
   const permitted = isDashboardRoutePermitted(
     route,
-    isSuperAdmin,
+    platformSuperAdmin,
     hasPermission,
     platformFeatureEnabled,
     commercialFeatureEnabled,
   );
 
   useEffect(() => {
-    if (!permitted && route.superAdminOnly && !isSuperAdmin) {
+    if (!permitted && route.superAdminOnly && !platformSuperAdmin) {
       void supabase.rpc("log_platform_access_denied", { p_event: "platform_route_denied" });
     }
-  }, [permitted, route.superAdminOnly, isSuperAdmin]);
+  }, [permitted, route.superAdminOnly, platformSuperAdmin]);
 
-  if (route.commercialFeatureCode && commercialLoading && !isSuperAdmin) {
+  if (route.commercialFeatureCode && commercialLoading && !platformSuperAdmin) {
     return <DashboardPageFallback />;
   }
-  if (route.requiresAnyChannelEntitlement && commercialLoading && !isSuperAdmin) {
+  if (route.requiresAnyChannelEntitlement && commercialLoading && !platformSuperAdmin) {
     return <DashboardPageFallback />;
   }
 

@@ -286,11 +286,31 @@ export function compileDataQuery(request: DataQueryRequest): CompiledQuery {
   };
 }
 
-export function compileRpc(name: string, args: Record<string, unknown>): CompiledQuery {
+function isJsonPgType(pgType: string | undefined): boolean {
+  const normalized = (pgType ?? "").trim().toLowerCase();
+  return normalized === "json" || normalized === "jsonb";
+}
+
+/** Bind one RPC argument for node-pg using the declared Postgres parameter type. */
+export function bindRpcParameter(value: unknown, pgType?: string): unknown {
+  if (value == null) return null;
+  if (!isJsonPgType(pgType)) return value;
+  // Callers sometimes pre-stringify jsonb. Re-encoding would turn the payload into a JSON string.
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  // node-pg serializes JS arrays as Postgres array literals (`{...}`), which Postgres cannot cast to json/jsonb.
+  return JSON.stringify(value);
+}
+
+export function compileRpc(
+  name: string,
+  args: Record<string, unknown>,
+  argTypes: Record<string, string> = {},
+): CompiledQuery {
   const fn = assertIdentifier(name, "rpc");
   const values: unknown[] = [];
   const named = Object.entries(args).map(([key, value]) => {
-    values.push(value ?? null);
+    values.push(bindRpcParameter(value, argTypes[key]));
     return `${assertIdentifier(key, "rpc_arg")} := $${values.length}`;
   });
   return {

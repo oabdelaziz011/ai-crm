@@ -82,11 +82,12 @@ async function mayDeliverConversationRealtime(input: {
       const fromPayload = row?.conversation_id;
       conversationId = typeof fromPayload === "string" ? fromPayload : null;
       if (!conversationId) {
-        const lookup = await client.query<{ cid: string | null }>(
+        const lookup = await client.query(
           `select conversation_id::text as cid from public.conversation_messages where id = $1::uuid`,
           [input.event.recordId],
         );
-        conversationId = lookup.rows[0]?.cid ?? null;
+        const cid = (lookup.rows[0] as { cid?: string | null } | undefined)?.cid;
+        conversationId = typeof cid === "string" ? cid : null;
       }
     }
 
@@ -95,12 +96,12 @@ async function mayDeliverConversationRealtime(input: {
       return false;
     }
 
-    const result = await client.query<{ ok: boolean }>(
+    const result = await client.query(
       `select public.can_read_conversation($1::uuid) as ok`,
       [conversationId],
     );
     await client.query("commit");
-    return result.rows[0]?.ok === true;
+    return (result.rows[0] as { ok?: boolean } | undefined)?.ok === true;
   } catch {
     try {
       await client.query("rollback");
@@ -109,7 +110,7 @@ async function mayDeliverConversationRealtime(input: {
     }
     return false;
   } finally {
-    client.release();
+    (client as { release?: () => void }).release?.();
   }
 }
 

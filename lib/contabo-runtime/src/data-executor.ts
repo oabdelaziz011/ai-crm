@@ -1,4 +1,4 @@
-import { compileDataQuery, compileRpc, type DataQueryRequest } from "./query-builder.js";
+import { assertIdentifier, compileDataQuery, compileRpc, type DataQueryRequest } from "./query-builder.js";
 import { tenantContextSql, type TenantQueryContext } from "./tenant-context.js";
 import type { SqlClient } from "./postgres-auth-store.js";
 
@@ -6,6 +6,9 @@ const PUBLIC_RPCS = new Set([
   "resolve_public_company_host",
   "website_public_resolve",
   "website_public_products",
+  // Published menu and token-gated order status only. Checkout session RPCs stay off this list.
+  "website_public_restaurant_menu",
+  "website_public_restaurant_order_track",
   "website_public_submit_contact",
   "website_booking_catalog",
   "website_service_pricing",
@@ -27,14 +30,86 @@ export type SqlPool = {
   connect(): Promise<SqlClient & { release(): void }>;
 };
 
+function asTextArray(value: unknown): string[] | null {
+  if (value == null) return null;
+  if (Array.isArray(value)) return value.map((item) => (item == null ? "" : String(item)));
+  if (typeof value === "string" && value.startsWith("{") && value.endsWith("}")) {
+    const inner = value.slice(1, -1);
+    if (!inner) return [];
+    return inner.split(",");
+  }
+  return null;
+}
+
+function rpcInputParameters(row: Record<string, unknown>): Array<{ name: string | null; type: string }> {
+  const types = asTextArray(row.input_types) ?? [];
+  const names = asTextArray(row.proargnames) ?? [];
+  const modes = asTextArray(row.proargmodes);
+  if (!modes) {
+    return types.map((type, index) => ({ name: names[index] || null, type }));
+  }
+  const inputs: Array<{ name: string | null; type: string }> = [];
+  let typeIndex = 0;
+  for (let index = 0; index < modes.length; index += 1) {
+    const mode = modes[index];
+    if (mode === "i" || mode === "b" || mode === "v") {
+      inputs.push({ name: names[index] || null, type: types[typeIndex] ?? "" });
+      typeIndex += 1;
+    }
+  }
+  return inputs;
+}
+
+/** Resolve public RPC input types before SET ROLE so json/jsonb arrays can be bound correctly. */
+export async function loadRpcArgumentTypes(
+  client: SqlClient,
+  name: string,
+  argNames: string[],
+): Promise<Record<string, string>> {
+  const result = await client.query(
+    `select
+        p.proargnames,
+        p.proargmodes,
+        coalesce(
+          (
+            select array_agg(pg_catalog.format_type(t.oid, null) order by t.ord)
+            from unnest(coalesce(p.proargtypes::oid[], '{}'::oid[])) with ordinality as t(oid, ord)
+          ),
+          '{}'::text[]
+        ) as input_types
+       from pg_catalog.pg_proc p
+       join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public'
+        and p.proname = $1
+        and p.prokind = 'f'`,
+    [name],
+  );
+  const candidates = result.rows
+    .map((row) => rpcInputParameters(row))
+    .filter((inputs) => {
+      const names = new Set(inputs.map((input) => input.name).filter(Boolean));
+      return argNames.every((argName) => names.has(argName));
+    })
+    .sort((left, right) => (left.length - argNames.length) - (right.length - argNames.length));
+  const chosen = candidates[0];
+  if (!chosen) return {};
+  const types: Record<string, string> = {};
+  for (const input of chosen) {
+    if (input.name) types[input.name] = input.type;
+  }
+  return types;
+}
+
 async function withTenant<T>(
   pool: SqlPool,
   context: TenantQueryContext | null,
   run: (client: SqlClient) => Promise<T>,
+  prepare?: (client: SqlClient) => Promise<void>,
 ): Promise<T> {
   const client = await pool.connect();
   await client.query("begin");
   try {
+    if (prepare) await prepare(client);
     if (context) {
       const role = context.role === "service_role" ? "service_role" : "authenticated";
       await client.query(`set local role ${role}`);
@@ -241,8 +316,20 @@ export async function executeRpc(
     if (!context && !isPublicRpc(name)) {
       return { data: null, error: { message: "authentication_required" } };
     }
-    const compiled = compileRpc(name, args);
-    const result = await withTenant(pool, context, (client) => client.query(compiled.sql, compiled.values));
+    const rpcName = assertIdentifier(name, "rpc");
+    const argNames = Object.keys(args).map((key) => assertIdentifier(key, "rpc_arg"));
+    let argTypes: Record<string, string> = {};
+    const result = await withTenant(
+      pool,
+      context,
+      (client) => {
+        const compiled = compileRpc(rpcName, args, argTypes);
+        return client.query(compiled.sql, compiled.values);
+      },
+      async (client) => {
+        argTypes = await loadRpcArgumentTypes(client, rpcName, argNames);
+      },
+    );
     return { data: unwrapRpcRows(result.rows), error: null };
   } catch (error) {
     return { data: null, error: { message: error instanceof Error ? error.message : "rpc_failed" } };

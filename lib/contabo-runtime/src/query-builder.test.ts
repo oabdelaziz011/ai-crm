@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compileDataQuery, compileRpc, parseSelect } from "./query-builder.js";
+import { bindRpcParameter, compileDataQuery, compileRpc, parseSelect } from "./query-builder.js";
 import { resolveEmbedForeignKey, resolveReverseEmbedForeignKey } from "./data-executor.js";
 import { assertStorageAccess } from "./storage-access.js";
 import { parseRealtimePayload } from "./realtime-listen.js";
@@ -136,6 +136,44 @@ describe("contabo query compiler", () => {
     const rpc = compileRpc("load_user_auth_context", { p_user_id: "user-1" });
     assert.match(rpc.sql, /public\."load_user_auth_context"/);
     assert.deepEqual(rpc.values, ["user-1"]);
+  });
+
+  it("JSON-encodes jsonb arrays and leaves Postgres array arguments native", () => {
+    const items = [{ product_id: "prod-1", quantity: 1, modifier_ids: [] }];
+    const unbound = compileRpc("restaurant_pos_add_items_to_open_order", {
+      p_order_id: "order-1",
+      p_items: items,
+      p_idempotency_key: "append-1",
+    });
+    assert.equal(Array.isArray(unbound.values[1]), true);
+
+    const bound = compileRpc(
+      "restaurant_pos_add_items_to_open_order",
+      {
+        p_order_id: "order-1",
+        p_items: items,
+        p_idempotency_key: "append-1",
+      },
+      { p_order_id: "uuid", p_items: "jsonb", p_idempotency_key: "text" },
+    );
+    assert.equal(bound.values[1], JSON.stringify(items));
+    assert.equal(bindRpcParameter([], "jsonb"), "[]");
+    assert.equal(bindRpcParameter(JSON.stringify(items), "jsonb"), JSON.stringify(items));
+    assert.deepEqual(bindRpcParameter(["card", "cash"], "text[]"), ["card", "cash"]);
+    assert.deepEqual(bindRpcParameter(["11111111-1111-4111-8111-111111111111"], "uuid[]"), [
+      "11111111-1111-4111-8111-111111111111",
+    ]);
+
+    const driver = compileRpc(
+      "restaurant_driver_save",
+      {
+        p_branch_ids: ["branch-1"],
+        p_working_hours: { mon: ["09:00", "17:00"] },
+      },
+      { p_branch_ids: "uuid[]", p_working_hours: "jsonb" },
+    );
+    assert.deepEqual(driver.values[0], ["branch-1"]);
+    assert.equal(driver.values[1], JSON.stringify({ mon: ["09:00", "17:00"] }));
   });
 
   it("denies avatar path traversal and cross-user avatar writes", () => {

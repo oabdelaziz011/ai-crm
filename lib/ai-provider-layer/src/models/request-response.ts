@@ -6,12 +6,34 @@ export type ChatToolCall = {
   arguments: Record<string, unknown>;
 };
 
+/** OpenAI-compatible multimodal parts. Text-only callers keep using a string content. */
+export type ChatContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string; detail?: "auto" | "low" | "high" } };
+
+export type ChatMessageContent = string | ChatContentPart[];
+
 export type ChatMessage = {
   role: ChatMessageRole;
-  content: string;
+  content: ChatMessageContent;
   toolCallId?: string;
   toolCalls?: ChatToolCall[];
 };
+
+export function chatMessageContentLength(content: ChatMessageContent): number {
+  if (typeof content === "string") return content.length;
+  return content.reduce((sum, part) => {
+    if (part.type === "text") return sum + part.text.length;
+    return sum + 16;
+  }, 0);
+}
+
+export function chatMessageContentToPromptText(content: ChatMessageContent): string {
+  if (typeof content === "string") return content;
+  return content
+    .map((part) => (part.type === "text" ? part.text : "[image]"))
+    .join("\n");
+}
 
 export type ChatCompletionRequest = {
   messages: ChatMessage[];

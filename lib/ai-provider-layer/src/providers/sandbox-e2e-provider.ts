@@ -96,7 +96,11 @@ function offeredToolNames(input: ChatCompletionRequest): string[] {
 }
 
 function lastUserMessage(input: ChatCompletionRequest): string {
-  return [...input.messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  const content = [...input.messages].reverse().find((message) => message.role === "user")?.content;
+  if (content == null) return "";
+  return typeof content === "string"
+    ? content
+    : content.map((part) => (part.type === "text" ? part.text : "[image]")).join("\n");
 }
 
 export function createSandboxE2EProvider(configuration: Record<string, unknown>): EnterpriseAIProvider {

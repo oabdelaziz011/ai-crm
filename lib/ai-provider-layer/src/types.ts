@@ -107,7 +107,10 @@ export type GenerateMetadata = {
   correlationId?: string;
   chatMessages?: Array<{
     role: "system" | "developer" | "user" | "assistant" | "tool";
-    content: string;
+    content: string | Array<
+      | { type: "text"; text: string }
+      | { type: "image_url"; image_url: { url: string; detail?: "auto" | "low" | "high" } }
+    >;
     tool_call_id?: string;
     tool_calls?: Array<{
       id: string;

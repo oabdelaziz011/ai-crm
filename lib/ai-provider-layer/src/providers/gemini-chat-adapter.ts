@@ -253,6 +253,15 @@ export class GeminiChatAdapter implements AIProvider {
   }
 }
 
+function geminiTextContent(
+  content: string | Array<{ type: string; text?: string }>,
+): string {
+  if (typeof content === "string") return content;
+  return content
+    .map((part) => (part.type === "text" && typeof part.text === "string" ? part.text : "[image]"))
+    .join("\n");
+}
+
 function buildGeminiContents(
   prompt: string,
   metadata: GenerateMetadata,
@@ -261,8 +270,9 @@ function buildGeminiContents(
     let systemInstruction: string | null = null;
     const contents: GeminiContent[] = [];
     for (const message of metadata.chatMessages) {
+      const text = geminiTextContent(message.content);
       if (message.role === "system" || message.role === "developer") {
-        systemInstruction = [systemInstruction, message.content].filter(Boolean).join("\n\n");
+        systemInstruction = [systemInstruction, text].filter(Boolean).join("\n\n");
         continue;
       }
       if (message.role === "tool") {
@@ -272,7 +282,7 @@ function buildGeminiContents(
             {
               functionResponse: {
                 name: message.tool_call_id ?? "tool",
-                response: { result: message.content },
+                response: { result: text },
               },
             },
           ],
@@ -281,7 +291,7 @@ function buildGeminiContents(
       }
       if (message.role === "assistant") {
         const parts: GeminiPart[] = [];
-        if (message.content?.trim()) parts.push({ text: message.content });
+        if (text.trim()) parts.push({ text });
         for (const call of message.tool_calls ?? []) {
           let args: Record<string, unknown> = {};
           try {
@@ -294,7 +304,7 @@ function buildGeminiContents(
         if (parts.length > 0) contents.push({ role: "model", parts });
         continue;
       }
-      contents.push({ role: "user", parts: [{ text: message.content }] });
+      contents.push({ role: "user", parts: [{ text }] });
     }
     if (contents.length === 0) {
       contents.push({ role: "user", parts: [{ text: prompt.trim() || "Hello" }] });

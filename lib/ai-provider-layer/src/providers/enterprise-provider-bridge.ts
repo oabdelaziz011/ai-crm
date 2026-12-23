@@ -1,11 +1,12 @@
 import { mergeCapabilities } from "../capabilities/provider-capabilities.js";
 import type { ProviderHealthSnapshot } from "../metrics/health-monitor.js";
-import type {
-  ChatCompletionRequest,
-  ChatCompletionResponse,
-  EmbeddingRequest,
-  EmbeddingResponse,
-  TextGenerationRequest,
+import {
+  chatMessageContentToPromptText,
+  type ChatCompletionRequest,
+  type ChatCompletionResponse,
+  type EmbeddingRequest,
+  type EmbeddingResponse,
+  type TextGenerationRequest,
 } from "../models/request-response.js";
 import { createStreamEvent } from "../streaming/stream-events.js";
 import type { ConfigurationValidationResult, GenerateResult } from "../types.js";
@@ -32,7 +33,9 @@ function messagesToPrompt(input: ChatCompletionRequest): string {
   const lines: string[] = [];
   if (input.systemPrompt?.trim()) lines.push(`System: ${input.systemPrompt.trim()}`);
   for (const message of input.messages) {
-    lines.push(`${message.role[0]?.toUpperCase()}${message.role.slice(1)}: ${message.content}`);
+    lines.push(
+      `${message.role[0]?.toUpperCase()}${message.role.slice(1)}: ${chatMessageContentToPromptText(message.content)}`,
+    );
   }
   return lines.join("\n");
 }
@@ -249,7 +252,7 @@ export function defaultCapabilitiesForProvider(key: string) {
         supportsChat: true,
         supportsStreaming: true,
         supportsEmbeddings: true,
-        supportsVision: false,
+        supportsVision: true,
         supportsFunctionCalling: false,
         supportsJsonOutput: true,
         supportsTextGeneration: true,

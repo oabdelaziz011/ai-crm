@@ -3,10 +3,11 @@ import type { AIProviderFactory } from "../factory/ai-provider-factory.js";
 import { CostTracker } from "../metrics/cost-tracker.js";
 import { HealthMonitor } from "../metrics/health-monitor.js";
 import { UsageTracker } from "../metrics/usage-tracker.js";
-import type {
-  GatewayChatRequest,
-  GatewayEmbeddingRequest,
-  GatewayRequestContext,
+import {
+  chatMessageContentLength,
+  type GatewayChatRequest,
+  type GatewayEmbeddingRequest,
+  type GatewayRequestContext,
 } from "../models/request-response.js";
 import {
   createEnterpriseAIProviderRegistry,
@@ -64,7 +65,10 @@ export class AIGatewayService {
     const retryPolicy = this.deps.retryPolicy ?? new ExponentialProviderRetryPolicy();
 
     const started = Date.now();
-    const promptLength = input.messages.reduce((sum, message) => sum + message.content.length, 0);
+    const promptLength = input.messages.reduce(
+      (sum, message) => sum + chatMessageContentLength(message.content),
+      0,
+    );
     logAIProviderEvent(
       createAIProviderLogEvent("ai_prompt_sent", {
         companyId: input.context.companyId,
@@ -130,7 +134,10 @@ export class AIGatewayService {
     });
     const provider = await this.resolveProvider(resolved.providerKey, resolved.configuration);
     const started = Date.now();
-    const promptLength = input.messages.reduce((sum, message) => sum + message.content.length, 0);
+    const promptLength = input.messages.reduce(
+      (sum, message) => sum + chatMessageContentLength(message.content),
+      0,
+    );
     logAIProviderEvent(
       createAIProviderLogEvent("ai_prompt_sent", {
         companyId: input.context.companyId,

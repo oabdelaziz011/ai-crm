@@ -82,6 +82,9 @@ artifacts/inbox-browser-session.json
 .cache/
 .local/
 
+# Local uploaded files (company branding and restaurant menu imports)
+.local-storage/
+
 # Local performance profiling output
 artifacts/performance-profile/
 

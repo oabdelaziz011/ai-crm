@@ -32,7 +32,7 @@ import {
   useProductCommands,
 } from "@/hooks/products/use-product-commands";
 import {
-  PRODUCT_TYPES,
+  GENERIC_PRODUCT_TYPES,
   catalogCustomerUnitPrice,
   computeProductTaxBreakdown,
   displayProductAliases,
@@ -420,7 +420,7 @@ function ProductDetailsEditor({
           <Select value={productType} onValueChange={onProductTypeChange}>
             <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {PRODUCT_TYPES.map((type) => (
+              {GENERIC_PRODUCT_TYPES.map((type) => (
                 <SelectItem key={type} value={type}>{localizeProductType(t, type)}</SelectItem>
               ))}
             </SelectContent>

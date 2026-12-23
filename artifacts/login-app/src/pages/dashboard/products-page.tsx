@@ -42,7 +42,7 @@ import {
 } from "@/lib/sales/sales-localize";
 import { cn } from "@/lib/utils";
 import {
-  PRODUCT_TYPES,
+  GENERIC_PRODUCT_TYPES,
   catalogCustomerUnitPrice,
   parseTaxPercentInput,
   type ProductPriceTaxMode,
@@ -322,7 +322,7 @@ export function ProductsPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("products.filter.allTypes")}</SelectItem>
-            {PRODUCT_TYPES.map((type) => (
+            {GENERIC_PRODUCT_TYPES.map((type) => (
               <SelectItem key={type} value={type}>
                 {localizeProductType(t, type)}
               </SelectItem>
@@ -632,7 +632,7 @@ export function ProductsPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {PRODUCT_TYPES.map((type) => (
+                      {GENERIC_PRODUCT_TYPES.map((type) => (
                         <SelectItem key={type} value={type}>
                           {localizeProductType(t, type)}
                         </SelectItem>

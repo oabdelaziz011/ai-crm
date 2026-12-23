@@ -216,6 +216,10 @@ function createFake(options?: { tables?: Record<string, Row[]>; errorMessage?: s
           predicates.push((entry) => (value === null ? entry[column] == null : entry[column] === value));
           return builder;
         },
+        neq(column: string, value: unknown) {
+          predicates.push((entry) => entry[column] !== value);
+          return builder;
+        },
         in(column: string, values: unknown[]) {
           predicates.push((entry) => values.includes(entry[column]));
           return builder;

@@ -241,6 +241,11 @@ function createFakeSupabase(options?: { ignoreSelect?: boolean; tables?: Record<
           predicates.push((row) => (value === null ? row[column] == null : row[column] === value));
           return builder;
         },
+        neq(column: string, value: unknown) {
+          log.calls.push({ method: "neq", args: [column, value] });
+          predicates.push((row) => row[column] !== value);
+          return builder;
+        },
         in(column: string, values: unknown[]) {
           log.calls.push({ method: "in", args: [column, values] });
           predicates.push((row) => values.includes(row[column]));
@@ -372,6 +377,7 @@ describe("search_products", () => {
           select: (c: string) => (builder.select(c), passthrough),
           eq: () => passthrough,
           is: () => passthrough,
+          neq: () => passthrough,
           in: () => passthrough,
           or: () => passthrough,
           order: () => passthrough,

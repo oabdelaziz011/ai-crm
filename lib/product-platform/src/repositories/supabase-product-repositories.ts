@@ -199,6 +199,8 @@ export function createSupabaseProductRepository(client: SupabaseClient): Product
         .select("*")
         .eq("company_id", companyId)
         .is("deleted_at", null)
+        // The first-party client has no `.not(column, "cs", …)`; this form works in both clients.
+        .or("metadata->>restaurant_menu.is.null,metadata->>restaurant_menu.neq.true")
         .order("sort_order", { ascending: true });
       if (error) throw error;
       return (data ?? []).map((r) => mapCategory(r as Record<string, unknown>));
@@ -333,6 +335,7 @@ export function createSupabaseProductRepository(client: SupabaseClient): Product
 
       if (input.categoryId) query = query.eq("category_id", input.categoryId);
       if (input.productType) query = query.eq("product_type", input.productType);
+      else query = query.neq("product_type", "restaurant_menu");
       if (input.activeOnly) query = query.eq("is_active", true);
       if (input.query?.trim()) {
         const q = `%${input.query.trim()}%`;

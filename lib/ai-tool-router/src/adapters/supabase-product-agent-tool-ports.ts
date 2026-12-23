@@ -102,7 +102,12 @@ function readStringArray(value: unknown): string[] {
 }
 
 function isVisibleProductRow(row: Row, companyId: string): boolean {
-  return row.company_id === companyId && row.is_active === true && row.deleted_at == null;
+  return (
+    row.company_id === companyId
+    && row.is_active === true
+    && row.deleted_at == null
+    && row.product_type !== "restaurant_menu"
+  );
 }
 
 function mapProductRow(row: Row, categoryNames: Map<string, string>): ProductAgentRecord {
@@ -322,6 +327,7 @@ async function loadExactProductMatches(
     .eq("company_id", companyId)
     .eq("is_active", true)
     .is("deleted_at", null)
+    .neq("product_type", "restaurant_menu")
     .or(buildExactMatchFilter(terms, aliasSearch));
   if (categoryId) query = query.eq("category_id", categoryId);
   const { data, error } = await query.order("name", { ascending: true }).limit(SEARCH_CANDIDATE_LIMIT);
@@ -364,9 +370,12 @@ async function loadSkuOnlyProductMatches(
     .eq("company_id", companyId)
     .eq("is_active", true)
     .is("deleted_at", null)
+    .neq("product_type", "restaurant_menu")
     .or(filter);
   if (categoryId) query = query.eq("category_id", categoryId);
-  if (productType?.trim()) query = query.eq("product_type", productType.trim());
+  if (productType?.trim() && productType.trim() !== "restaurant_menu") {
+    query = query.eq("product_type", productType.trim());
+  }
   const { data, error } = await query.order("name", { ascending: true }).limit(SEARCH_CANDIDATE_LIMIT);
   if (error) productLookupUnavailable(error);
   return ((data ?? []) as unknown as Row[]).filter((row) => isVisibleProductRow(row, companyId));
@@ -393,12 +402,22 @@ export function createSupabaseProductAgentToolPorts(client: SupabaseClient): Pro
           aliasSearch,
         );
         if (skuRows.length > 0) {
+          const exactRows = await loadExactProductMatches(
+            client,
+            companyId,
+            skuTerms,
+            input.categoryId,
+            aliasSearch,
+          );
+          const merged = dedupeRows([...exactRows, ...skuRows]).filter((row) =>
+            isVisibleProductRow(row, companyId),
+          );
           const categoryNames = await loadCategoryNames(
             client,
             companyId,
-            skuRows.map((row) => row.category_id).filter((id): id is string => typeof id === "string"),
+            merged.map((row) => row.category_id).filter((id): id is string => typeof id === "string"),
           );
-          const records = skuRows.map((row) => mapProductRow(row, categoryNames));
+          const records = merged.map((row) => mapProductRow(row, categoryNames));
           // Rank on SKU terms only — do not AND-gate descriptive fillers that arrived
           // with the SKU (they previously helped blow past PostgREST URI limits).
           const ranked = rankCatalogProducts(records, skuTerms, { baseTerms: skuTerms });
@@ -411,12 +430,17 @@ export function createSupabaseProductAgentToolPorts(client: SupabaseClient): Pro
 
       const matchingCategoryIds = await findMatchingCategoryIds(client, companyId, expandedSearchTerms(terms));
 
+      if (input.productType?.trim() === "restaurant_menu") {
+        return { products: [], truncated: false };
+      }
+
       let query = client
         .from("catalog_products")
         .select(productSelectColumns(aliasSearch))
         .eq("company_id", companyId)
         .eq("is_active", true)
-        .is("deleted_at", null);
+        .is("deleted_at", null)
+        .neq("product_type", "restaurant_menu");
       if (input.categoryId) query = query.eq("category_id", input.categoryId);
       if (input.productType?.trim()) query = query.eq("product_type", input.productType.trim());
       if (terms.length > 0) query = query.or(buildProductSearchFilter(terms, matchingCategoryIds, aliasSearch));
@@ -444,6 +468,7 @@ export function createSupabaseProductAgentToolPorts(client: SupabaseClient): Pro
             .eq("company_id", companyId)
             .eq("is_active", true)
             .is("deleted_at", null)
+            .neq("product_type", "restaurant_menu")
             .or(probeFilter);
           if (input.categoryId) probeQuery = probeQuery.eq("category_id", input.categoryId);
           if (input.productType?.trim()) probeQuery = probeQuery.eq("product_type", input.productType.trim());
@@ -484,6 +509,7 @@ export function createSupabaseProductAgentToolPorts(client: SupabaseClient): Pro
         .eq("company_id", companyId)
         .eq("is_active", true)
         .is("deleted_at", null)
+        .neq("product_type", "restaurant_menu")
         .in("id", ids)
         .limit(ids.length);
       if (error) productLookupUnavailable(error);

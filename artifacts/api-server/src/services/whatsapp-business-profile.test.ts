@@ -6,7 +6,6 @@ import { describe, it } from "node:test";
 import {
   WhatsAppBusinessProfileError,
   diagnoseWhatsAppBusinessProfileAccess,
-  diagnoseWhatsAppBusinessProfileAccess,
   getWhatsAppBusinessProfile,
   readImageDimensions,
   syncWhatsAppBusinessProfile,

@@ -43,6 +43,14 @@ export const exportRateLimiter = rateLimit({
   message: { error: "export_rate_limit_exceeded" },
 });
 
+/** Public restaurant website ordering. Separate from the dashboard session budget. */
+export const publicRestaurantWebsiteRateLimiter = rateLimit({
+  ...limiterDefaults,
+  windowMs: 60_000,
+  max: 60,
+  message: { error: "rate_limit_exceeded" },
+});
+
 export const webhookRateLimiter = rateLimit({
   windowMs: 60_000,
   max: 120,

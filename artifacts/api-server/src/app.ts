@@ -5,10 +5,14 @@ import router from "./routes/index.js";
 import webhooksRouter from "./routes/webhooks.js";
 import smsWebhooksRouter from "./routes/sms-webhooks.js";
 import publicWebChatRouter from "./routes/public-web-chat.js";
+import publicRestaurantWebsiteRouter from "./routes/public-restaurant-website.js";
+import restaurantPaymentWebhooksRouter, { restaurantPaymentSandboxRouter } from "./routes/restaurant-payment-webhooks.js";
+import { RESTAURANT_PAYMENT_WEBHOOK_PREFIX } from "./services/restaurant-payments/restaurant-payment-service.js";
 import publicCompanyBrandingRouter, {
   PUBLIC_COMPANY_BRANDING_ROUTE_PREFIX,
 } from "./routes/public-company-branding.js";
 import { PUBLIC_WEB_CHAT_ROUTE_PREFIX } from "./services/public-web-chat/public-web-chat-config.js";
+import { PUBLIC_RESTAURANT_WEBSITE_ROUTE_PREFIX } from "./services/public-restaurant-website/public-restaurant-website-config.js";
 import { logger } from "./lib/logger.js";
 import { applySecurityMiddleware } from "./middleware/security.js";
 import { apiCorsMiddleware } from "./middleware/cors.js";
@@ -76,6 +80,14 @@ app.use(
   smsWebhooksRouter,
 );
 
+// Restaurant merchant payments verify each restaurant's own signature over the raw body.
+app.use(
+  RESTAURANT_PAYMENT_WEBHOOK_PREFIX,
+  express.raw({ type: () => true, limit: WEBHOOK_JSON_LIMIT }),
+  restaurantPaymentWebhooksRouter,
+);
+app.use("/api/public/restaurant-payments", restaurantPaymentSandboxRouter);
+
 // Other webhook routes require raw body for Meta/signature validation.
 app.use(
   "/api/webhooks",
@@ -85,6 +97,9 @@ app.use(
 
 // Public Web Chat: own body limit + CORS; outside the dashboard auth/session chain.
 app.use(PUBLIC_WEB_CHAT_ROUTE_PREFIX, publicWebChatRouter);
+
+// Public restaurant ordering uses its own cookie, not the dashboard connect.sid session.
+app.use(PUBLIC_RESTAURANT_WEBSITE_ROUTE_PREFIX, publicRestaurantWebsiteRouter);
 
 // Local product-gallery images for WhatsApp (Meta fetches via the developer tunnel).
 app.use(PUBLIC_COMPANY_BRANDING_ROUTE_PREFIX, publicCompanyBrandingRouter);

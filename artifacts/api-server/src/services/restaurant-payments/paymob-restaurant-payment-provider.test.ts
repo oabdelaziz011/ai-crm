@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createPaymobRestaurantPaymentProvider, paymobHmacPayload } from "./paymob-restaurant-payment-provider.js";
+import { hmacHex, type RestaurantMerchantCredentials } from "./restaurant-payment-provider.js";
+import { createSandboxRestaurantPaymentProvider, SANDBOX_SIGNATURE_HEADER } from "./sandbox-restaurant-payment-provider.js";
+
+const credentials = (secret: string): RestaurantMerchantCredentials => ({
+  accountId: "acct",
+  companyId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  provider: "paymob",
+  mode: "test",
+  connectionStatus: "verified",
+  enabledMethods: ["card"],
+  publicConfig: { integration_id: "11", iframe_id: "22" },
+  apiKey: "merchant-key",
+  hmacSecret: secret,
+  webhookSecret: null,
+  updatedAt: null,
+});
+
+function sampleTxn() {
+  return {
+    amount_cents: 2500,
+    created_at: "2026-12-22T01:00:00",
+    currency: "EGP",
+    error_occured: false,
+    has_parent_transaction: false,
+    id: 99,
+    integration_id: 11,
+    is_3d_secure: true,
+    is_auth: false,
+    is_capture: false,
+    is_refunded: false,
+    is_standalone_payment: true,
+    is_voided: false,
+    order: { id: 77, merchant_order_id: "22222222-2222-4222-8222-222222222222" },
+    owner: 5,
+    pending: false,
+    source_data: { pan: "2346", sub_type: "MasterCard", type: "card" },
+    success: true,
+  };
+}
+
+describe("restaurant payment providers (mocked)", () => {
+  it("accepts the official Paymob HMAC and rejects another merchant secret", () => {
+    const provider = createPaymobRestaurantPaymentProvider({
+      fetchImpl: async () => new Response("{}", { status: 500 }),
+    });
+    const txn = sampleTxn();
+    const payload = paymobHmacPayload(txn);
+    assert.ok(payload);
+    const rawBody = Buffer.from(JSON.stringify({ obj: txn }));
+    const signature = hmacHex("sha512", "merchant-a", payload!);
+    const ok = provider.verifyWebhook(credentials("merchant-a"), {
+      rawBody,
+      headers: {},
+      query: { hmac: signature },
+    });
+    const bad = provider.verifyWebhook(credentials("merchant-b"), {
+      rawBody,
+      headers: {},
+      query: { hmac: signature },
+    });
+    assert.equal(ok.ok, true);
+    assert.equal(bad.ok, false);
+  });
+
+  it("creates a hosted Paymob checkout with merchant credentials and no card data", async () => {
+    const bodies: string[] = [];
+    const provider = createPaymobRestaurantPaymentProvider({
+      fetchImpl: async (url, init) => {
+        bodies.push(String(init?.body ?? ""));
+        if (String(url).endsWith("/auth/tokens")) return Response.json({ token: "auth" });
+        if (String(url).endsWith("/ecommerce/orders")) return Response.json({ id: 77 });
+        if (String(url).endsWith("/acceptance/payment_keys")) return Response.json({ token: "pay-token" });
+        return new Response("no", { status: 404 });
+      },
+    });
+    const checkout = await provider.createCheckout(credentials("hmac"), {
+      attemptId: "22222222-2222-4222-8222-222222222222",
+      orderNumber: "R-1",
+      amountCents: 2500,
+      currency: "EGP",
+      expiresInSeconds: 1800,
+      customer: { name: "Ada", phone: "+201000000000", email: "a@example.com" },
+    });
+    assert.match(checkout.checkoutUrl, /iframes\/22/);
+    assert.equal(checkout.providerOrderRef, "77");
+    assert.equal(bodies.some((body) => body.includes("merchant-key")), true);
+    assert.equal(bodies.some((body) => /card_number|cvv/i.test(body)), false);
+  });
+
+  it("rejects an invalid sandbox signature", () => {
+    const provider = createSandboxRestaurantPaymentProvider({ publicBaseUrl: "http://127.0.0.1:3000" });
+    const rawBody = Buffer.from(JSON.stringify({
+      eventId: "evt-1",
+      status: "paid",
+      attemptId: "22222222-2222-4222-8222-222222222222",
+      amountCents: 1000,
+      currency: "USD",
+      transactionId: "txn-1",
+    }));
+    const sandbox = { ...credentials("unused"), provider: "sandbox" as const, webhookSecret: "sandbox-secret", hmacSecret: null, apiKey: null };
+    const bad = provider.verifyWebhook(sandbox, { rawBody, headers: { [SANDBOX_SIGNATURE_HEADER]: "00" }, query: {} });
+    const good = provider.verifyWebhook(sandbox, {
+      rawBody,
+      headers: { [SANDBOX_SIGNATURE_HEADER]: hmacHex("sha256", "sandbox-secret", rawBody) },
+      query: {},
+    });
+    assert.equal(bad.ok, false);
+    assert.equal(good.ok, true);
+  });
+});

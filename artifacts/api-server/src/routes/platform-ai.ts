@@ -6,6 +6,10 @@ import { providerOpsRateLimiter } from "../middleware/rate-limit.js";
 import { requireCompanyScope, requireSupabaseAuth } from "../middleware/supabase-auth.js";
 import { HttpError } from "../middleware/error-handler.js";
 import { assertRouteCommercialFeature } from "../lib/route-commercial-auth.js";
+import { requireRequestAnyCompanyPermission } from "../lib/request-company-permission.js";
+import { extractRestaurantMenuImport } from "../services/restaurant-menu-import-extract.js";
+import { generateRestaurantMenuItemImage } from "../services/restaurant-menu-item-image.js";
+import { translateRestaurantMenuItem } from "../services/restaurant-menu-translate.js";
 import { createAiTokensCommercialPort } from "../platform/ai-tokens-commercial-adapter.js";
 import { SUGGESTED_REPLIES_FEATURE_CODE } from "../services/suggested-replies-llm.js";
 import { generateSuggestedRepliesWithLlm } from "../services/generate-suggested-replies.js";
@@ -232,6 +236,103 @@ router.post("/embeddings", async (req, res, next) => {
       usage: response.usage,
       latencyMs: response.latencyMs,
       estimatedCostUsd: response.estimatedCostUsd,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/restaurant-menu-import/extract", async (req, res, next) => {
+  try {
+    const effectiveCompanyId = resolveEffectiveCompanyId(req);
+    const jobId = readString(req.body?.jobId);
+    if (!jobId) throw new HttpError(400, "jobId required", "validation_error");
+
+    await assertRouteCommercialFeature(effectiveCompanyId, "restaurants");
+    await assertAiTokenQuota(effectiveCompanyId);
+    await requireRequestAnyCompanyPermission(req, effectiveCompanyId, [
+      "restaurant.menu.import",
+      "restaurant.menu.edit",
+    ]);
+
+    const result = await extractRestaurantMenuImport({
+      client: getServiceClient(),
+      companyId: effectiveCompanyId,
+      jobId,
+      userId: req.supabaseUser?.id ?? null,
+      isSuperAdmin: Boolean(req.supabaseIsSuperAdmin),
+    });
+
+    await recordAiTokenUsage(effectiveCompanyId, result.executionId, result.usage.totalTokens);
+
+    res.json({
+      jobId: result.jobId,
+      status: result.status,
+      reviewPayload: result.reviewPayload,
+      providerKey: result.providerKey,
+      model: result.model,
+      usage: result.usage,
+      latencyMs: result.latencyMs,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/restaurant-menu-translate", async (req, res, next) => {
+  try {
+    const effectiveCompanyId = resolveEffectiveCompanyId(req);
+    await assertRouteCommercialFeature(effectiveCompanyId, "restaurants");
+    await assertAiTokenQuota(effectiveCompanyId);
+    await requireRequestAnyCompanyPermission(req, effectiveCompanyId, [
+      "restaurant.menu.import",
+      "restaurant.menu.edit",
+    ]);
+
+    const result = await translateRestaurantMenuItem({
+      client: getServiceClient(),
+      companyId: effectiveCompanyId,
+      userId: req.supabaseUser?.id ?? null,
+      sourceLanguage: req.body?.sourceLanguage,
+      name: req.body?.name,
+      description: req.body?.description,
+    });
+
+    await recordAiTokenUsage(effectiveCompanyId, result.executionId, result.usage.totalTokens);
+
+    res.json({
+      sourceLanguage: result.sourceLanguage,
+      translations: result.translations,
+      providerKey: result.providerKey,
+      model: result.model,
+      usage: result.usage,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/restaurant-menu-item-image", async (req, res, next) => {
+  try {
+    const effectiveCompanyId = resolveEffectiveCompanyId(req);
+    await assertRouteCommercialFeature(effectiveCompanyId, "restaurants");
+    await assertAiTokenQuota(effectiveCompanyId);
+    await requireRequestAnyCompanyPermission(req, effectiveCompanyId, [
+      "restaurant.menu.import",
+      "restaurant.menu.edit",
+    ]);
+
+    const result = await generateRestaurantMenuItemImage({
+      client: getServiceClient(),
+      companyId: effectiveCompanyId,
+      name: req.body?.name,
+      category: req.body?.category,
+    });
+
+    res.json({
+      mimeType: result.mimeType,
+      imageBase64: result.imageBase64,
+      model: result.model,
     });
   } catch (error) {
     next(error);

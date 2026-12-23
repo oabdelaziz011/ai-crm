@@ -39,6 +39,8 @@ import productDemosRouter from "./product-demos.js";
 import customerImportRouter from "./customer-import.js";
 import mobileSessionRouter from "./mobile-session.js";
 import mobileRecordsRouter from "./mobile-records.js";
+import restaurantPaymentsRouter from "./restaurant-payments.js";
+import restaurantOrderStatusRouter from "./restaurant-order-status.js";
 
 const router: IRouter = Router();
 
@@ -62,6 +64,10 @@ router.use(contaboRealtimeRouter);
 router.use(contaboFunctionsRouter);
 router.use(mobileSessionRouter);
 router.use(mobileRecordsRouter);
+// Authenticates itself and takes the company from the session, so it sits before
+// the routers that require a companyId in the request.
+router.use(restaurantPaymentsRouter);
+router.use(restaurantOrderStatusRouter);
 // Mount before channel routers that apply global requireCompanyScope — those
 // middleware stacks run for every unmatched request and would reject checkout
 // bodies that intentionally omit companyId (JWT company is authoritative).

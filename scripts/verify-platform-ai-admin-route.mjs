@@ -58,7 +58,12 @@ const { data: inserted, error: insertError } = await sb
   .insert({
     provider_id: providers.id,
     key_label: "verify-rotation",
-    encrypted_key: encrypted,
+    encrypted_key: typeof encrypted === "string" && encrypted.startsWith("\\x")
+      ? encrypted
+      : `\\x${Buffer.from(
+          encrypted?.type === "Buffer" ? encrypted.data : encrypted,
+          encrypted?.type === "Buffer" ? undefined : "base64",
+        ).toString("hex")}`,
     key_hint: testKey.slice(-4),
     is_active: true,
   })

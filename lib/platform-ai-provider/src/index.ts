@@ -9,6 +9,7 @@ export * from "./workflow-feature-access.js";
 export * from "./analytics-feature-access.js";
 export * from "./agents-feature-access.js";
 export * from "./platform-ai-provider-service.js";
+export * from "./encrypted-key-bytea.js";
 export {
   resolvePlatformAiReadiness,
   assertNoSecretLeak,

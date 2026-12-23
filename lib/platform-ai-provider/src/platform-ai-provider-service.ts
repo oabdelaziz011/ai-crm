@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { encryptedKeyToPostgresBytea } from "./encrypted-key-bytea.js";
 import type {
   EnsureCompanyPlatformProviderConnectionResult,
   PlatformAIFeatureFlagRecord,
@@ -128,6 +129,7 @@ export class PlatformAIProviderService {
       p_plaintext: trimmed,
     });
     if (encryptError) throw encryptError;
+    const encryptedBytea = encryptedKeyToPostgresBytea(encrypted);
 
     await this.client
       .from("platform_ai_provider_keys")
@@ -138,7 +140,7 @@ export class PlatformAIProviderService {
     const { error } = await this.client.from("platform_ai_provider_keys").insert({
       provider_id: input.providerId,
       key_label: input.keyLabel ?? "primary",
-      encrypted_key: encrypted,
+      encrypted_key: encryptedBytea,
       key_hint: trimmed.slice(-4),
       is_active: true,
       created_by: ctx.userId,

@@ -10,6 +10,24 @@ import { createClient } from "../artifacts/login-app/node_modules/@supabase/supa
 import { loadDevScriptEnv } from "./lib/dev-script-env.mjs";
 import { resolveValueorEnv, VALUEOR_ENV_LOCAL } from "./lib/env-mode.mjs";
 
+function encryptedKeyToPostgresBytea(value) {
+  let bytes = null;
+  if (typeof value === "string" && value.trim().startsWith("\\x")) {
+    bytes = Buffer.from(value.trim().slice(2), "hex");
+  } else if (typeof value === "string" && value.trim().startsWith("{")) {
+    const parsed = JSON.parse(value);
+    if (parsed?.type === "Buffer" && Array.isArray(parsed.data)) bytes = Buffer.from(parsed.data);
+  } else if (value && typeof value === "object" && value.type === "Buffer" && Array.isArray(value.data)) {
+    bytes = Buffer.from(value.data);
+  } else if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+    bytes = Buffer.from(value);
+  } else if (typeof value === "string") {
+    bytes = Buffer.from(value, "base64");
+  }
+  if (!bytes || bytes.length === 0) throw new Error("Encrypted provider key is missing.");
+  return `\\x${bytes.toString("hex")}`;
+}
+
 const { env } = loadDevScriptEnv(import.meta.url);
 const mode = resolveValueorEnv(env.VALUEOR_ENV ?? process.env.VALUEOR_ENV);
 if (mode !== VALUEOR_ENV_LOCAL) {
@@ -66,7 +84,7 @@ const { data: inserted, error: insertError } = await sb
   .insert({
     provider_id: provider.id,
     key_label: `local-rotate-${new Date().toISOString().slice(0, 10)}`,
-    encrypted_key: encrypted,
+    encrypted_key: encryptedKeyToPostgresBytea(encrypted),
     key_hint: hint,
     is_active: true,
   })

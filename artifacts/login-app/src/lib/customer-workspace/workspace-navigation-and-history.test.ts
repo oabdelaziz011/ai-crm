@@ -28,11 +28,13 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 describe("workspace navigation — no More menu", () => {
-  it("exposes 13 top-level tabs in required order", () => {
+  it("exposes the top-level tabs in required order", () => {
     assert.deepEqual(WORKSPACE_TOP_TABS, [
       "overview",
       "activity",
       "bookings",
+      "orders",
+      "restaurant-orders",
       "invoices",
       "communication",
       "tickets",
@@ -45,7 +47,7 @@ describe("workspace navigation — no More menu", () => {
       "history",
     ]);
     const contract = assertWorkspaceTabOrderContract();
-    assert.equal(contract.count, 13);
+    assert.equal(contract.count, 15);
     assert.equal(contract.historyLast, true);
     assert.equal(contract.campaignsBeforeHistory, true);
     assert.equal(contract.hasMore, false);

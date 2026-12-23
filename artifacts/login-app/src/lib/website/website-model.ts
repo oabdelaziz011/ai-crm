@@ -10,6 +10,7 @@ export const WEBSITE_SECTION_KEYS = [
   "booking",
   "video",
   "products",
+  "restaurant",
   "chat",
 ] as const;
 
@@ -25,6 +26,7 @@ export const WEBSITE_BODY_SECTION_KEYS = [
   "booking",
   "video",
   "products",
+  "restaurant",
 ] as const;
 
 export const WEBSITE_HERO_FRAMES = ["classic", "image-left", "image-right", "full", "split", "overlay", "centered"] as const;
@@ -36,6 +38,7 @@ export const WEBSITE_BOOKING_FRAMES = ["cta", "cards", "inline", "compact", "ful
 export const WEBSITE_REVIEW_FRAMES = ["cards", "carousel", "rating"] as const;
 export const WEBSITE_HOURS_FRAMES = ["list", "cards", "pills", "columns"] as const;
 export const WEBSITE_PRODUCT_FRAMES = ["shelf", "catalog", "spotlight", "list", "tiles"] as const;
+export const WEBSITE_RESTAURANT_LAYOUTS = ["grid", "list"] as const;
 export const WEBSITE_SOCIAL_PLACEMENTS = ["header", "hero", "services", "hours", "contact", "footer", "floating"] as const;
 
 export const WEBSITE_CTA_ACTIONS = ["booking", "services", "contact", "about", "gallery", "none"] as const;
@@ -79,7 +82,7 @@ export const WEBSITE_BODY_SCALES = ["sm", "md", "lg"] as const;
 export const WEBSITE_SECTION_SIZES = ["sm", "md", "lg"] as const;
 export const WEBSITE_HERO_SLOTS = ["title", "text", "buttons"] as const;
 export const WEBSITE_HERO_PIECES = ["title", "text", "buttons", "image"] as const;
-export const WEBSITE_HEADER_NAV = ["about", "services", "products", "gallery", "testimonials", "location", "contact"] as const;
+export const WEBSITE_HEADER_NAV = ["about", "services", "products", "restaurant", "gallery", "testimonials", "location", "contact"] as const;
 export const WEBSITE_CHANNEL_IDS = ["facebook", "instagram", "whatsapp", "phone", "email", "telegram", "tiktok", "x", "youtube", "snapchat", "linkedin"] as const;
 export type WebsiteTemplate = (typeof WEBSITE_TEMPLATES)[number];
 export type WebsiteHeaderStyle = (typeof WEBSITE_HEADER_STYLES)[number];
@@ -100,6 +103,7 @@ export type WebsiteBookingFrame = (typeof WEBSITE_BOOKING_FRAMES)[number];
 export type WebsiteReviewFrame = (typeof WEBSITE_REVIEW_FRAMES)[number];
 export type WebsiteHoursFrame = (typeof WEBSITE_HOURS_FRAMES)[number];
 export type WebsiteProductFrame = (typeof WEBSITE_PRODUCT_FRAMES)[number];
+export type WebsiteRestaurantLayout = (typeof WEBSITE_RESTAURANT_LAYOUTS)[number];
 export type WebsiteFrames = {
   hero: WebsiteHeroFrame;
   services: WebsiteServiceFrame;
@@ -138,6 +142,14 @@ export type WebsitePlace = {
   source: "branch" | "custom";
   label: string;
   pins: WebsitePlacePin[];
+};
+
+/** Presentation only. Menu rows stay on the restaurant catalog, never in website content. */
+export type WebsiteRestaurantContent = {
+  layout: WebsiteRestaurantLayout;
+  showPrices: boolean;
+  showImages: boolean;
+  showBranchPicker: boolean;
 };
 
 export type WebsiteHeaderItem = {
@@ -181,6 +193,7 @@ export type WebsiteContent = {
   frames: WebsiteFrames;
   video: WebsiteVideo;
   place: WebsitePlace;
+  restaurant: WebsiteRestaurantContent;
   layout: { sizes: Partial<Record<WebsiteBodySectionKey, WebsiteSectionSize>> };
   appearance: {
     template: WebsiteTemplate;
@@ -271,6 +284,7 @@ export function defaultWebsiteSections(): WebsiteSections {
     booking: false,
     video: false,
     products: false,
+    restaurant: false,
     chat: false,
   };
 }
@@ -445,6 +459,7 @@ export function defaultWebsiteContent(): WebsiteContent {
     frames: defaultWebsiteFrames(),
     video: defaultWebsiteVideo(),
     place: { source: "branch", label: "", pins: [] },
+    restaurant: defaultWebsiteRestaurant(),
     layout: { sizes: {} },
     appearance: {
       template: "clinical",
@@ -551,6 +566,7 @@ export function sanitizeWebsiteContent(value: unknown): WebsiteContent {
     frames: readWebsiteFrames(source.frames),
     video: readWebsiteVideo(source.video),
     place: readWebsitePlace(source.place),
+    restaurant: readWebsiteRestaurant(source.restaurant),
     layout: { sizes: readSectionSizes(source.layout) },
     appearance: {
       template: WEBSITE_TEMPLATES.includes(appearance.template as WebsiteTemplate) ? (appearance.template as WebsiteTemplate) : "clinical",
@@ -567,6 +583,20 @@ export function sanitizeWebsiteContent(value: unknown): WebsiteContent {
       iconShape: appearance.iconShape === "square" ? "square" : "round",
       iconFill: appearance.iconFill === "outline" ? "outline" : "filled",
     },
+  };
+}
+
+export function defaultWebsiteRestaurant(): WebsiteRestaurantContent {
+  return { layout: "grid", showPrices: true, showImages: true, showBranchPicker: true };
+}
+
+function readWebsiteRestaurant(value: unknown): WebsiteRestaurantContent {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return {
+    layout: source.layout === "list" ? "list" : "grid",
+    showPrices: source.showPrices !== false,
+    showImages: source.showImages !== false,
+    showBranchPicker: source.showBranchPicker !== false,
   };
 }
 
@@ -765,6 +795,7 @@ const PALETTE_SECTION: Partial<Record<string, WebsiteBodySectionKey | "chat">> =
   booking: "booking",
   video: "video",
   products: "products",
+  restaurant: "restaurant",
   chat: "chat",
 };
 

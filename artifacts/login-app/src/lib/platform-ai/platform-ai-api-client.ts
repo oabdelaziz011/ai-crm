@@ -1,3 +1,4 @@
+import type { RestaurantMenuImportReviewPayload } from "@/lib/restaurants/restaurant-menu-import";
 import { supabase } from "@/lib/supabase";
 import {
   isAuthenticatedApiConfigured,
@@ -149,6 +150,78 @@ export type PlatformAiSuggestedRepliesResponse = {
   usage: { inputTokens: number; outputTokens: number; totalTokens: number };
   latencyMs: number;
 };
+
+export type PlatformAiRestaurantMenuImportExtractRequest = {
+  companyId: string;
+  jobId: string;
+};
+
+export type PlatformAiRestaurantMenuImportExtractResponse = {
+  jobId: string;
+  status: "needs_review";
+  reviewPayload: RestaurantMenuImportReviewPayload;
+  providerKey: string;
+  model: string;
+  usage: { inputTokens: number; outputTokens: number; totalTokens: number };
+  latencyMs: number;
+};
+
+export function platformAiRestaurantMenuImportExtract(
+  body: PlatformAiRestaurantMenuImportExtractRequest,
+): Promise<PlatformAiRestaurantMenuImportExtractResponse> {
+  assertPlatformAiApiConfigured();
+  return postPlatformAiApi<PlatformAiRestaurantMenuImportExtractResponse>(
+    "/restaurant-menu-import/extract",
+    body,
+  );
+}
+
+export type PlatformAiRestaurantMenuItemImageRequest = {
+  companyId: string;
+  name: string;
+  category: string;
+};
+
+export type PlatformAiRestaurantMenuItemImageResponse = {
+  mimeType: string;
+  imageBase64: string;
+  model: string;
+};
+
+export type PlatformAiRestaurantMenuTranslateRequest = {
+  companyId: string;
+  sourceLanguage: "ar" | "en" | "de";
+  name: string;
+  description: string;
+};
+
+export type PlatformAiRestaurantMenuTranslateResponse = {
+  sourceLanguage: "ar" | "en" | "de";
+  translations: Record<"ar" | "en" | "de", { name: string; description: string }>;
+  providerKey: string;
+  model: string;
+  usage: { inputTokens: number; outputTokens: number; totalTokens: number };
+};
+
+export function platformAiRestaurantMenuTranslate(
+  body: PlatformAiRestaurantMenuTranslateRequest,
+): Promise<PlatformAiRestaurantMenuTranslateResponse> {
+  assertPlatformAiApiConfigured();
+  return postPlatformAiApi<PlatformAiRestaurantMenuTranslateResponse>(
+    "/restaurant-menu-translate",
+    body,
+  );
+}
+
+export function platformAiRestaurantMenuItemImage(
+  body: PlatformAiRestaurantMenuItemImageRequest,
+): Promise<PlatformAiRestaurantMenuItemImageResponse> {
+  assertPlatformAiApiConfigured();
+  return postPlatformAiApi<PlatformAiRestaurantMenuItemImageResponse>(
+    "/restaurant-menu-item-image",
+    body,
+  );
+}
 
 export function platformAiSuggestedReplies(
   body: PlatformAiSuggestedRepliesRequest,

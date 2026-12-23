@@ -96,6 +96,7 @@ export const PERMISSION_FAMILIES: readonly PermissionFamilyDefinition[] = [
       "workspace",
       "dashboard",
       "webPresence",
+      "restaurants",
     ],
   },
   {

@@ -22,6 +22,7 @@ const CALENDAR_PATH = /^\/calendar(?:\/|$)/i;
 const EMAIL_MODULE_PATH = /^\/email(?:\/|$)/i;
 const SMS_MODULE_PATH = /^\/sms(?:\/|$)/i;
 const WEBSITE_BUILDER_PATH = /^\/website(?:\/|$)/i;
+const RESTAURANT_KITCHEN_PATH = /^\/restaurant-kitchen(?:\/|$)/i;
 
 function LegacyCompanyWorkspaceRedirect() {
   const search = useSearch();
@@ -41,13 +42,15 @@ export function DashboardOutlet() {
   const isEmailModule = EMAIL_MODULE_PATH.test(location);
   const isSmsModule = SMS_MODULE_PATH.test(location);
   const isWebsiteBuilder = WEBSITE_BUILDER_PATH.test(location);
+  const isRestaurantKitchen = RESTAURANT_KITCHEN_PATH.test(location);
   const isFullBleed =
     isCustomerWorkspace ||
     isOmnichannelConsole ||
     isCalendarPage ||
     isEmailModule ||
     isSmsModule ||
-    isWebsiteBuilder;
+    isWebsiteBuilder ||
+    isRestaurantKitchen;
 
   return (
     <main

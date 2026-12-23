@@ -19,6 +19,7 @@ export type SettingsRouteId =
   | "scheduling"
   | "ticket-sla"
   | "sales-follow-up"
+  | "restaurant"
   | "platform-ai";
 
 export type SettingsRouteDefinition = {
@@ -197,6 +198,17 @@ export const SETTINGS_ROUTE_REGISTRY: readonly SettingsRouteDefinition[] = [
     Page: lazyNamed(
       () => import("@/pages/dashboard/settings/sales-follow-up-settings-page"),
       "SettingsSalesFollowUpPage",
+    ),
+  },
+  {
+    id: "restaurant",
+    nestedPath: "/restaurant",
+    titleKey: "dashboard.settings.nav.restaurant",
+    permission: "restaurant.settings.view",
+    commercialFeatureCode: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/settings/restaurant-settings-page"),
+      "SettingsRestaurantPage",
     ),
   },
   {

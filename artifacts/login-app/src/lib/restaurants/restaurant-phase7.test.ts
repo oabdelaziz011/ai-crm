@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { buildRestaurantReceiptHtml, restaurantPrintDirection } from "./restaurant-print.ts";
+import {
+  parseRestaurantRefundBalance,
+  restaurantDisplayNumber,
+  restaurantKitchenNextStatuses,
+  restaurantOpsErrorKey,
+  restaurantRefundAmountProblem,
+} from "./restaurant-phase7.ts";
+import type { RestaurantReceiptPayload } from "./restaurant-phase7.ts";
+
+const receipt: RestaurantReceiptPayload = {
+  restaurant: { name: "Cafe" },
+  branch: { name: "Downtown", timezone: "Africa/Cairo" },
+  order: {
+    id: "order",
+    order_number: "R-1",
+    display_number: 12,
+    order_type: "dine_in",
+    source_channel: "pos",
+    table_name: "T1",
+    created_at: "2026-12-22T10:00:00.000Z",
+    status: "confirmed",
+  },
+  customer: null,
+  delivery_address: null,
+  items: [{
+    name: "Tea",
+    quantity: 1,
+    unit_price: 10,
+    line_subtotal: 10,
+    variant: null,
+    modifiers: null,
+    special_instructions: null,
+    item_notes: null,
+  }],
+  totals: {
+    currency: "EGP",
+    subtotal: 10,
+    delivery_fee: 0,
+    tax_mode: null,
+    tax_percent: 0,
+    tax_amount: 0,
+    total: 10,
+  },
+  payment: { method: "cash", status: "cod_pending", transaction_ref: null },
+};
+
+describe("restaurant phase 7 helpers", () => {
+  it("shows the branch display number and keeps served for dine-in only", () => {
+    assert.equal(restaurantDisplayNumber(12, "R-1"), "#12");
+    assert.deepEqual(restaurantKitchenNextStatuses("ready", "dine_in"), ["served", "completed"]);
+    assert.deepEqual(restaurantKitchenNextStatuses("ready", "takeaway"), ["completed"]);
+    assert.equal(restaurantOpsErrorKey("table_occupied"), "restaurantOps.errors.tableOccupied");
+  });
+
+  it("prints Arabic receipts right to left and does not mark cash pending as paid", () => {
+    assert.equal(restaurantPrintDirection("ar"), "rtl");
+    assert.equal(restaurantPrintDirection("de"), "ltr");
+    const html = buildRestaurantReceiptHtml(receipt, {
+      t: (key) => key,
+      locale: "ar",
+      paper: "80mm",
+    });
+    assert.match(html, /dir="rtl"/);
+    assert.match(html, /cod_pending/);
+    assert.doesNotMatch(html, /class="paid"/);
+    const paid = buildRestaurantReceiptHtml({
+      ...receipt,
+      payment: { method: "online", status: "paid", transaction_ref: "txn-1" },
+    }, { t: (key) => key, locale: "en", paper: "a4" });
+    assert.match(paid, /class="paid"/);
+    assert.match(paid, /txn-1/);
+  });
+
+  it("defaults refunds to the remaining balance and rejects an over-refund", () => {
+    const paid = parseRestaurantRefundBalance({
+      order_id: "order",
+      currency: "EGP",
+      payment_status: "paid",
+      captured: 73,
+      refunded: 0,
+      reserved: 0,
+      remaining: 73,
+    });
+    assert.equal(paid?.remaining, "73.00");
+    assert.equal(restaurantRefundAmountProblem(paid!.remaining, paid!.remaining), null);
+
+    const partial = parseRestaurantRefundBalance([{
+      order_id: "order",
+      currency: "EGP",
+      payment_status: "partially_refunded",
+      captured: "73.00",
+      refunded: "10.00",
+      reserved: "10.00",
+      remaining: "63.00",
+    }]);
+    assert.equal(partial?.refunded, "10.00");
+    assert.equal(partial?.remaining, "63.00");
+    assert.equal(restaurantRefundAmountProblem("10.00", partial!.remaining), null);
+    assert.equal(restaurantRefundAmountProblem("53.00", "53.00"), null);
+    assert.equal(restaurantRefundAmountProblem("73.00", partial!.remaining), "refund_exceeds_captured");
+    assert.equal(restaurantRefundAmountProblem("0", partial!.remaining), "invalid_refund_amount");
+  });
+});

@@ -30,6 +30,8 @@ import {
   websiteProductDisplayImages,
   websiteVisitorUrl,
   branchWebsiteFacts,
+  defaultWebsiteSections,
+  readWebsiteSections,
   sanitizeWebsiteContent,
   visibleWebsiteServices,
   sanitizeWebsiteGallery,
@@ -249,6 +251,20 @@ describe("website branding", () => {
 });
 
 describe("website studio content", () => {
+  it("keeps restaurant presentation off the menu catalog and hidden by default", () => {
+    assert.equal(defaultWebsiteSections().restaurant, false);
+    assert.equal(readWebsiteSections({ about: true }).restaurant, false);
+    const content = sanitizeWebsiteContent({
+      restaurant: { layout: "list", showPrices: false, items: [{ name: "Burger", price: 12 }], menu: [] },
+    });
+    assert.equal(content.restaurant.layout, "list");
+    assert.equal(content.restaurant.showPrices, false);
+    assert.equal(content.restaurant.showImages, true);
+    assert.equal(content.restaurant.showBranchPicker, true);
+    assert.deepEqual(Object.keys(content.restaurant).sort(), ["layout", "showBranchPicker", "showImages", "showPrices"]);
+    assert.equal(content.order.includes("restaurant"), true);
+  });
+
   it("keeps section order, drops unknown keys, and hides unselected services", () => {
     const content = sanitizeWebsiteContent({
       order: ["booking", "services", "nope", "booking"],

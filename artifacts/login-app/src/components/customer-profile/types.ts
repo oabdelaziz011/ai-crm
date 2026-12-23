@@ -3,6 +3,7 @@ export type CustomerProfileTab =
   | "timeline"
   | "bookings"
   | "orders"
+  | "restaurant-orders"
   | "invoices"
   | "payments"
   | "communication"
@@ -43,6 +44,7 @@ export const CUSTOMER_PROFILE_TABS: CustomerProfileTab[] = [
   "tickets",
   "bookings",
   "orders",
+  "restaurant-orders",
   "invoices",
   "payments",
   "communication",

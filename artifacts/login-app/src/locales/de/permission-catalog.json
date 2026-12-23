@@ -85,6 +85,11 @@
       "order": 47,
       "label": "Webpräsenz"
     },
+    "restaurants": {
+      "icon": "🍽️",
+      "order": 48,
+      "label": "Restaurants"
+    },
     "email": {
       "icon": "✉️",
       "order": 132,
@@ -1611,6 +1616,111 @@
       "name": "Lesen Sie den Workflow",
       "description": "Workflow-Ausführungen anzeigen.",
       "group": "Automatisierung"
+    },
+    "restaurant.settings.view": {
+      "name": "Restaurant-Einstellungen anzeigen",
+      "description": "Restaurant-Einstellungen und Filialbestellkonfiguration anzeigen.",
+      "group": "restaurants"
+    },
+    "restaurant.settings.manage": {
+      "name": "Restaurant-Einstellungen verwalten",
+      "description": "Restaurant-Einstellungen und Filialbestellkonfiguration verwalten.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.view": {
+      "name": "Speisekarte anzeigen",
+      "description": "Speisekartenentwürfe und veröffentlichte Artikel anzeigen.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.edit": {
+      "name": "Speisekarte bearbeiten",
+      "description": "Kategorien, Artikel, Varianten und Übersetzungen der Speisekarte erstellen und bearbeiten.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.publish": {
+      "name": "Speisekarte veröffentlichen",
+      "description": "Versionen der Speisekarte veröffentlichen.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.import": {
+      "name": "Speisekarte importieren",
+      "description": "Eine geprüfte Speisekarten-Erkennung in den Entwurf übernehmen.",
+      "group": "restaurants"
+    },
+    "restaurant.orders.view": {
+      "name": "Restaurantbestellungen ansehen",
+      "description": "Restaurantbestellungen, Artikel-Snapshots und Lieferzonen ansehen.",
+      "group": "restaurants"
+    },
+    "restaurant.orders.manage": {
+      "name": "Restaurantbestellungen verwalten",
+      "description": "Status von Restaurantbestellungen aktualisieren, Nachnahme einziehen und Lieferzonen speichern.",
+      "group": "restaurants"
+    },
+    "restaurant.payments.view": {
+      "name": "Restaurantzahlungen ansehen",
+      "description": "Händlerkonto, Zahlungsversuche und Erstattungen ansehen.",
+      "group": "restaurants"
+    },
+    "restaurant.payments.manage": {
+      "name": "Restaurantzahlungen verwalten",
+      "description": "Händlerkonto einrichten, Terminalzahlungen erfassen und erstatten.",
+      "group": "restaurants"
+    },
+    "restaurant.pos.manage": {
+      "name": "Restaurant-Kasse verwalten",
+      "description": "Theken- und Tischbestellungen an der Kasse aufnehmen.",
+      "group": "restaurants"
+    },
+    "restaurant.pos.adjust": {
+      "name": "Kassensteuer und Rabatt anpassen",
+      "description": "Steuer oder Rabatt auf eine Kassenbestellung anwenden.",
+      "group": "restaurants"
+    },
+    "restaurant.tables.view": {
+      "name": "Restauranttische ansehen",
+      "description": "Tische und Belegung der Filiale ansehen.",
+      "group": "restaurants"
+    },
+    "restaurant.tables.manage": {
+      "name": "Restauranttische verwalten",
+      "description": "Tische der Filiale anlegen und bearbeiten.",
+      "group": "restaurants"
+    },
+    "restaurant.kitchen.view": {
+      "name": "Restaurantküche ansehen",
+      "description": "Küchenwarteschlange der Filiale ansehen.",
+      "group": "restaurants"
+    },
+    "restaurant.kitchen.manage": {
+      "name": "Restaurantküche verwalten",
+      "description": "Küchenbons weiterführen.",
+      "group": "restaurants"
+    },
+    "restaurant.receipts.print": {
+      "name": "Restaurantbelege drucken",
+      "description": "Belege für Restaurantbestellungen drucken.",
+      "group": "restaurants"
+    },
+    "restaurant.drivers.view": {
+      "name": "Restaurantfahrer ansehen",
+      "description": "Fahrer und Lieferzuweisungen ansehen.",
+      "group": "restaurants"
+    },
+    "restaurant.drivers.manage": {
+      "name": "Restaurantfahrer verwalten",
+      "description": "Restaurantfahrer anlegen und bearbeiten.",
+      "group": "restaurants"
+    },
+    "restaurant.delivery.assign": {
+      "name": "Restaurantlieferung zuweisen",
+      "description": "Lieferungen zuweisen, neu zuweisen und weiterführen.",
+      "group": "restaurants"
+    },
+    "restaurant.reports.view": {
+      "name": "Restaurantberichte ansehen",
+      "description": "Umsatz-, Produkt- und Fahrerberichte ansehen.",
+      "group": "restaurants"
     },
     "workspace.view": {
       "name": "Greifen Sie auf den Arbeitsbereich zu",

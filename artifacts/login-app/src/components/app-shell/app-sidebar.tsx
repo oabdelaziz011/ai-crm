@@ -81,6 +81,7 @@ export const AppSidebar = memo(function AppSidebar({ className }: AppSidebarProp
 
   const [groupOpen, setGroupOpen] = useState<Record<DashboardSidebarGroupId, boolean>>({
     "company-hub": true,
+    restaurants: true,
     "ai-platform": false,
     "user-management": false,
     sales: true,
@@ -307,7 +308,7 @@ export const AppSidebar = memo(function AppSidebar({ className }: AppSidebarProp
         <aside
           className={cn(
             "shell-sidebar-gradient fixed inset-y-0 z-50 flex shrink-0 flex-col border-sidebar-border text-sidebar-foreground transition-[width,transform] duration-200 ease-out lg:static lg:z-auto",
-            shellRtl ? "border-s end-0" : "border-e start-0",
+            shellRtl ? "border-s start-0" : "border-e start-0",
             // Spec target ~240px expanded so main content uses the remaining viewport width.
             sidebarCollapsed ? "w-[4.5rem]" : "w-[15rem]",
             mobileSidebarOpen

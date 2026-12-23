@@ -62,6 +62,7 @@ export const WEBSITE_PALETTE_BLOCKS = [
   "booking",
   "video",
   "products",
+  "restaurant",
   "social",
   "chat",
 ] as const;

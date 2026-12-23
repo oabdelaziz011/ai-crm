@@ -26,6 +26,7 @@ const COMMERCIAL_BY_ID: Record<string, string> = {
   calendar: "bookings",
   scheduling: "bookings",
   "ticket-sla": "ticketing",
+  restaurant: "restaurants",
 };
 
 function perms(...codes: string[]) {
@@ -206,6 +207,22 @@ describe("Settings visibility — personal / RBAC / commercial", () => {
     assert.equal(
       isSettingsRoutePermitted(route, hasPermission, false, () => undefined),
       false,
+    );
+  });
+
+  it("lets a restaurant settings viewer open the restaurant tab without settings.view", () => {
+    const route = SETTINGS_ROUTE_REGISTRY.find((item) => item.id === "restaurant")!;
+    assert.equal(
+      isSettingsRoutePermitted(route, perms("restaurant.settings.view"), false, entitled("restaurants")),
+      true,
+    );
+    assert.equal(
+      isSettingsRoutePermitted(route, perms("restaurant.settings.view"), false, entitled("ticketing")),
+      false,
+    );
+    assert.equal(
+      settingsNavItems(perms("restaurant.settings.view"), false, entitled("restaurants")).some((item) => item.id === "restaurant"),
+      true,
     );
   });
 

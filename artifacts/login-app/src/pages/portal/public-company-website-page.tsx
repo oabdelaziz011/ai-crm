@@ -12,6 +12,8 @@ import { usePortalProfile } from "@/lib/customer-portal/hooks";
 import { orderedPreviewHours, WebsiteVisitorBody } from "@/components/website/website-visitor-body";
 import { supabase } from "@/lib/supabase";
 import { parsePublicWebsite, parseWebsiteProducts, type PublicWebsite, type WebsitePreviewProduct } from "@/lib/website/website-model";
+import { fetchRestaurantWebsiteMenu } from "@/lib/website/restaurant-website-api";
+import { parseRestaurantWebsiteMenu } from "@/lib/website/restaurant-website-menu";
 import { loadWebsiteBookingCatalog } from "@/lib/website/website-booking-catalog";
 
 async function loadPublicWebsite(slug: string): Promise<PublicWebsite | null> {
@@ -23,8 +25,10 @@ async function loadPublicWebsite(slug: string): Promise<PublicWebsite | null> {
 export function PublicCompanyWebsitePage() {
   const [, params] = useRoute("/site/:slug");
   const slug = params?.slug ?? "";
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const profile = usePortalProfile(slug);
+  const apiBaseUrl = String(import.meta.env?.VITE_API_SERVER_URL ?? "").trim();
+  const [restaurantBranchId, setRestaurantBranchId] = useState<string | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingServiceId, setBookingServiceId] = useState<string | null>(null);
   const [contactPrefill, setContactPrefill] = useState<{ text: string; nonce: number } | null>(null);
@@ -48,6 +52,30 @@ export function PublicCompanyWebsitePage() {
       return parseWebsiteProducts(data);
     },
   });
+  const restaurantMenuQuery = useQuery({
+    queryKey: ["public-website-restaurant-menu", slug, i18n.language, restaurantBranchId],
+    enabled: Boolean(slug && query.data?.sections.restaurant),
+    queryFn: async () => {
+      const lang = (i18n.language || "en").slice(0, 2);
+      if (apiBaseUrl) {
+        const result = await fetchRestaurantWebsiteMenu({
+          apiBaseUrl,
+          slug,
+          lang,
+          branchId: restaurantBranchId,
+        });
+        if (!result.ok) throw new Error(result.error);
+        return parseRestaurantWebsiteMenu(result.value);
+      }
+      const { data, error } = await supabase.rpc("website_public_restaurant_menu", {
+        p_slug: slug,
+        p_language: lang,
+        p_branch_id: restaurantBranchId,
+      });
+      if (error) throw new Error(error.message);
+      return parseRestaurantWebsiteMenu(data);
+    },
+  });
 
   if (query.isLoading) {
     return <div className="flex min-h-screen items-center justify-center text-sm">{t("common.loading")}</div>;
@@ -61,7 +89,7 @@ export function PublicCompanyWebsitePage() {
   }
 
   const site = query.data;
-  const apiBaseUrl = String(import.meta.env?.VITE_API_SERVER_URL ?? "").trim();
+  const restaurantState = restaurantMenuQuery.isError ? "error" : restaurantMenuQuery.isLoading ? "loading" : "ready";
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -85,12 +113,19 @@ export function PublicCompanyWebsitePage() {
           locationLine: [site.location.address, site.location.city].filter(Boolean).join(" · ") || null,
           branchLines: (catalog.data?.branches ?? []).map((branch) => branch.line).filter(Boolean),
           products: productsQuery.data ?? [],
+          restaurantMenu: restaurantMenuQuery.data ?? null,
+          restaurantState,
+          restaurantSlug: site.slug,
+          apiBaseUrl,
+          restaurantBranchId,
           hours: orderedPreviewHours(site.workingHours),
           gallery: site.gallery,
           content: site.content,
         }}
         onBook={(serviceId) => { setBookingServiceId(serviceId); setBookingOpen(true); }}
         productsState={productsQuery.isError ? "error" : productsQuery.isLoading ? "loading" : "ready"}
+        onRestaurantBranch={setRestaurantBranchId}
+        onRestaurantRetry={() => { void restaurantMenuQuery.refetch(); }}
         onProductContact={(product: WebsitePreviewProduct) =>
           setContactPrefill((current) => ({
             text: t("websiteBuilder.visitor.productInquiry", { name: product.name }),

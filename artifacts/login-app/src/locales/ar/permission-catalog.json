@@ -82,8 +82,8 @@
     },
     "webPresence": {
       "icon": "🌐",
-      "order": 141,
-      "label": "الحضور على الويب"
+      "order": 47,
+      "label": "الحضور الرقمي"
     },
     "email": {
       "icon": "✉️",
@@ -220,10 +220,10 @@
       "order": 46,
       "label": "التنفيذي"
     },
-    "webPresence": {
-      "icon": "🌐",
-      "order": 47,
-      "label": "الحضور الرقمي"
+    "restaurants": {
+      "icon": "🍽️",
+      "order": 48,
+      "label": "المطاعم"
     }
   },
   "codes": {
@@ -1583,13 +1583,13 @@
       "group": "aiPlatform"
     },
     "web_presence.manage": {
-      "name": "إدارة الحضور على الويب",
-      "description": "تهيئة بوابة حضور الشركة على الويب وأداة الدردشة المباشرة العامة.",
+      "name": "إدارة الحضور الرقمي",
+      "description": "ضبط إعدادات صفحة النشاط التجاري وأداة الدردشة على الموقع.",
       "group": "webPresence"
     },
     "web_presence.view": {
-      "name": "عرض الحضور على الويب",
-      "description": "فتح محادثات الدردشة المباشرة من أداة الويب العامة. ظهور المحادثات ما زال يتبع عرض الكل أو عرض المعيَّن.",
+      "name": "عرض الحضور الرقمي",
+      "description": "عرض إعدادات صفحة النشاط التجاري وأداة الدردشة على الموقع.",
       "group": "webPresence"
     },
     "whatsapp.run": {
@@ -1617,15 +1617,110 @@
       "description": "عرض تنفيذات سير العمل.",
       "group": "automation"
     },
-    "web_presence.manage": {
-      "name": "إدارة الحضور الرقمي",
-      "description": "ضبط إعدادات صفحة النشاط التجاري وأداة الدردشة على الموقع.",
-      "group": "webPresence"
+    "restaurant.settings.view": {
+      "name": "عرض إعدادات المطعم",
+      "description": "عرض إعدادات المطعم وضبط طلبات الفروع.",
+      "group": "restaurants"
     },
-    "web_presence.view": {
-      "name": "عرض الحضور الرقمي",
-      "description": "عرض إعدادات صفحة النشاط التجاري وأداة الدردشة على الموقع.",
-      "group": "webPresence"
+    "restaurant.settings.manage": {
+      "name": "إدارة إعدادات المطعم",
+      "description": "إدارة إعدادات المطعم وضبط طلبات الفروع.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.view": {
+      "name": "عرض قائمة المطعم",
+      "description": "عرض مسودات قائمة المطعم والأصناف المنشورة.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.edit": {
+      "name": "تعديل قائمة المطعم",
+      "description": "إنشاء وتعديل أقسام القائمة وأصنافها وأنواعها وترجماتها.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.publish": {
+      "name": "نشر قائمة المطعم",
+      "description": "نشر إصدارات قائمة المطعم.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.import": {
+      "name": "استيراد قائمة المطعم",
+      "description": "استيراد استخراج قائمة مطعم بعد مراجعته إلى مسودة القائمة.",
+      "group": "restaurants"
+    },
+    "restaurant.orders.view": {
+      "name": "عرض طلبات المطعم",
+      "description": "عرض طلبات المطعم ولقطات الأصناف ومناطق التوصيل.",
+      "group": "restaurants"
+    },
+    "restaurant.orders.manage": {
+      "name": "إدارة طلبات المطعم",
+      "description": "تحديث حالة طلبات المطعم وتحصيل الدفع عند الاستلام وحفظ مناطق التوصيل.",
+      "group": "restaurants"
+    },
+    "restaurant.payments.view": {
+      "name": "عرض مدفوعات المطعم",
+      "description": "عرض حساب الدفع الخاص بالمطعم ومحاولات الدفع والاسترداد.",
+      "group": "restaurants"
+    },
+    "restaurant.payments.manage": {
+      "name": "إدارة مدفوعات المطعم",
+      "description": "إعداد حساب الدفع وتسجيل مدفوعات الجهاز والاسترداد.",
+      "group": "restaurants"
+    },
+    "restaurant.pos.manage": {
+      "name": "إدارة نقطة بيع المطعم",
+      "description": "إنشاء طلبات الكاونتر والطلبات داخل المطعم.",
+      "group": "restaurants"
+    },
+    "restaurant.pos.adjust": {
+      "name": "تعديل ضريبة وخصم نقطة البيع",
+      "description": "إضافة ضريبة أو خصم على طلب نقطة البيع.",
+      "group": "restaurants"
+    },
+    "restaurant.tables.view": {
+      "name": "عرض طاولات المطعم",
+      "description": "عرض طاولات الفرع وحالة الإشغال.",
+      "group": "restaurants"
+    },
+    "restaurant.tables.manage": {
+      "name": "إدارة طاولات المطعم",
+      "description": "إنشاء طاولات الفرع وتعديلها.",
+      "group": "restaurants"
+    },
+    "restaurant.kitchen.view": {
+      "name": "عرض مطبخ المطعم",
+      "description": "عرض قائمة المطبخ للفرع.",
+      "group": "restaurants"
+    },
+    "restaurant.kitchen.manage": {
+      "name": "إدارة مطبخ المطعم",
+      "description": "تحديث تذاكر المطبخ.",
+      "group": "restaurants"
+    },
+    "restaurant.receipts.print": {
+      "name": "طباعة إيصالات المطعم",
+      "description": "طباعة إيصالات طلبات المطعم.",
+      "group": "restaurants"
+    },
+    "restaurant.drivers.view": {
+      "name": "عرض سائقي المطعم",
+      "description": "عرض السائقين وتعيينات التوصيل.",
+      "group": "restaurants"
+    },
+    "restaurant.drivers.manage": {
+      "name": "إدارة سائقي المطعم",
+      "description": "إنشاء سائقي المطعم وتعديلهم.",
+      "group": "restaurants"
+    },
+    "restaurant.delivery.assign": {
+      "name": "تعيين توصيل المطعم",
+      "description": "تعيين التوصيل وإعادة تعيينه وتحديث حالته.",
+      "group": "restaurants"
+    },
+    "restaurant.reports.view": {
+      "name": "عرض تقارير المطعم",
+      "description": "عرض تقارير المبيعات والمنتجات والسائقين.",
+      "group": "restaurants"
     },
     "workspace.view": {
       "name": "الوصول إلى بيئة العمل",

@@ -8,8 +8,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { BrandIcon } from "@/components/website/website-brand-icon";
 import { WebsiteProductDetail } from "@/components/website/website-product-detail";
 import { WebsiteProductShowcase } from "@/components/website/website-product-showcase";
+import { WebsiteRestaurantSection } from "@/components/website/website-restaurant-section";
 import { WebsiteGalleryReel } from "@/components/website/website-gallery-reel";
 import {
+  defaultWebsiteRestaurant,
   visibleWebsiteServices,
   visibleWebsiteProducts,
   websiteProductDisplayImages,
@@ -24,6 +26,7 @@ import {
   type WebsiteHeroSlot,
   type WebsiteSections,
 } from "@/lib/website/website-model";
+import type { RestaurantWebsiteMenu } from "@/lib/website/restaurant-website-menu";
 
 const INNER_DRAG = new Set([
   "application/x-website-hero",
@@ -81,6 +84,11 @@ export type WebsiteVisitorModel = {
   sections: WebsiteSections;
   services: WebsitePreviewService[];
   products?: WebsitePreviewProduct[];
+  restaurantMenu?: RestaurantWebsiteMenu | null;
+  restaurantState?: "loading" | "error" | "ready";
+  restaurantSlug?: string;
+  apiBaseUrl?: string;
+  restaurantBranchId?: string | null;
   locationLine: string | null;
   branchLines?: string[];
   hours: WebsitePreviewHour[];
@@ -163,6 +171,8 @@ export function WebsiteVisitorBody({
   onBook,
   onProductContact,
   productsState,
+  onRestaurantBranch,
+  onRestaurantRetry,
   onReorder,
   editor,
 }: {
@@ -175,6 +185,8 @@ export function WebsiteVisitorBody({
   onProductContact?: (product: WebsitePreviewProduct) => void;
   /** Public page only: shown in place of the empty message while the product list loads or fails. */
   productsState?: "loading" | "error" | "ready";
+  onRestaurantBranch?: (branchId: string) => void;
+  onRestaurantRetry?: () => void;
   onReorder?: (from: WebsiteBodySectionKey, to: WebsiteBodySectionKey) => void;
   editor?: {
     selected: string | null;
@@ -237,6 +249,10 @@ export function WebsiteVisitorBody({
     if (key === "location") return Boolean(model.locationLine || model.branchLines?.length || model.content.place?.label.trim() || model.content.place?.pins.some((pin) => pin.label.trim()));
     if (key === "video") return Boolean(model.content.video?.url);
     if (key === "products") return products.length > 0 || productsState === "loading" || productsState === "error";
+    if (key === "restaurant") {
+      const restaurantItems = model.restaurantMenu?.items.length ?? 0;
+      return restaurantItems > 0 || model.restaurantState === "loading" || model.restaurantState === "error";
+    }
     return true;
   };
   const show = (key: WebsiteVisitorModel["content"]["order"][number]) =>
@@ -596,6 +612,20 @@ export function WebsiteVisitorBody({
                   <WebsiteGalleryReel gallery={model.gallery} placeholder={mode === "preview"} />
                 )}
               </div>
+            ) : null}
+            {key === "restaurant" ? (
+              <WebsiteRestaurantSection
+                presentation={model.content.restaurant ?? defaultWebsiteRestaurant()}
+                mode={mode}
+                menu={model.restaurantMenu ?? null}
+                menuState={model.restaurantState ?? "ready"}
+                slug={model.restaurantSlug ?? ""}
+                apiBaseUrl={model.apiBaseUrl ?? ""}
+                branchId={model.restaurantBranchId ?? null}
+                onBranchChange={onRestaurantBranch}
+                onRetry={onRestaurantRetry}
+                accent={accent}
+              />
             ) : null}
             {key === "products" ? (
               <div {...pick("section:products")}>

@@ -42,6 +42,11 @@ export const WORKSPACE_TAB_ACCESS_RULES: readonly WorkspaceTabAccessRule[] = [
     requiredModules: ["opportunities"],
   },
   {
+    tab: "restaurant-orders",
+    permissionsAny: ["customers.view", "restaurant.orders.view"],
+    requiredModules: ["restaurants"],
+  },
+  {
     tab: "invoices",
     permissionsAny: ["invoices.view"],
     requiredModules: ["finance"],

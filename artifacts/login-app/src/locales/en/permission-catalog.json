@@ -82,7 +82,7 @@
     },
     "webPresence": {
       "icon": "🌐",
-      "order": 141,
+      "order": 47,
       "label": "Web Presence"
     },
     "email": {
@@ -225,10 +225,10 @@
       "order": 46,
       "label": "Executive"
     },
-    "webPresence": {
-      "icon": "🌐",
-      "order": 47,
-      "label": "Web Presence"
+    "restaurants": {
+      "icon": "🍽️",
+      "order": 48,
+      "label": "Restaurants"
     }
   },
   "codes": {
@@ -1589,12 +1589,12 @@
     },
     "web_presence.manage": {
       "name": "Manage Web Presence",
-      "description": "Configure the company web presence portal and public Live Chat widget.",
+      "description": "Configure the Business Page and Web Chat widget settings.",
       "group": "webPresence"
     },
     "web_presence.view": {
       "name": "View Web Presence",
-      "description": "Open Live Chat conversations from the public web widget. Conversation visibility still follows View All or View Assigned.",
+      "description": "View the Business Page and Web Chat widget configuration.",
       "group": "webPresence"
     },
     "whatsapp.run": {
@@ -1622,15 +1622,110 @@
       "description": "View workflow executions.",
       "group": "automation"
     },
-    "web_presence.manage": {
-      "name": "Manage Web Presence",
-      "description": "Configure the Business Page and Web Chat widget settings.",
-      "group": "webPresence"
+    "restaurant.settings.view": {
+      "name": "View Restaurant Settings",
+      "description": "View restaurant settings and branch ordering configuration.",
+      "group": "restaurants"
     },
-    "web_presence.view": {
-      "name": "View Web Presence",
-      "description": "View the Business Page and Web Chat widget configuration.",
-      "group": "webPresence"
+    "restaurant.settings.manage": {
+      "name": "Manage Restaurant Settings",
+      "description": "Manage restaurant settings and branch ordering configuration.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.view": {
+      "name": "View Restaurant Menu",
+      "description": "View restaurant menu drafts and published items.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.edit": {
+      "name": "Edit Restaurant Menu",
+      "description": "Create and edit restaurant menu categories, items, variants, and translations.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.publish": {
+      "name": "Publish Restaurant Menu",
+      "description": "Publish restaurant menu versions.",
+      "group": "restaurants"
+    },
+    "restaurant.menu.import": {
+      "name": "Import Restaurant Menu",
+      "description": "Import a reviewed restaurant menu extraction into the draft menu.",
+      "group": "restaurants"
+    },
+    "restaurant.orders.view": {
+      "name": "View Restaurant Orders",
+      "description": "View restaurant orders, item snapshots, and delivery zones.",
+      "group": "restaurants"
+    },
+    "restaurant.orders.manage": {
+      "name": "Manage Restaurant Orders",
+      "description": "Update restaurant order status, collect cash on delivery, and save delivery zones.",
+      "group": "restaurants"
+    },
+    "restaurant.payments.view": {
+      "name": "View Restaurant Payments",
+      "description": "View the restaurant merchant account, payment attempts and refunds.",
+      "group": "restaurants"
+    },
+    "restaurant.payments.manage": {
+      "name": "Manage Restaurant Payments",
+      "description": "Configure the restaurant merchant account, record terminal payments and refund.",
+      "group": "restaurants"
+    },
+    "restaurant.pos.manage": {
+      "name": "Manage Restaurant POS",
+      "description": "Take counter and dine-in orders at the point of sale.",
+      "group": "restaurants"
+    },
+    "restaurant.pos.adjust": {
+      "name": "Adjust Restaurant POS Tax and Discount",
+      "description": "Apply a tax or discount on a point of sale order.",
+      "group": "restaurants"
+    },
+    "restaurant.tables.view": {
+      "name": "View Restaurant Tables",
+      "description": "View branch tables and occupancy.",
+      "group": "restaurants"
+    },
+    "restaurant.tables.manage": {
+      "name": "Manage Restaurant Tables",
+      "description": "Create and edit branch tables.",
+      "group": "restaurants"
+    },
+    "restaurant.kitchen.view": {
+      "name": "View Restaurant Kitchen",
+      "description": "View the branch kitchen queue.",
+      "group": "restaurants"
+    },
+    "restaurant.kitchen.manage": {
+      "name": "Manage Restaurant Kitchen",
+      "description": "Advance kitchen tickets.",
+      "group": "restaurants"
+    },
+    "restaurant.receipts.print": {
+      "name": "Print Restaurant Receipts",
+      "description": "Print restaurant order receipts.",
+      "group": "restaurants"
+    },
+    "restaurant.drivers.view": {
+      "name": "View Restaurant Drivers",
+      "description": "View restaurant drivers and delivery assignments.",
+      "group": "restaurants"
+    },
+    "restaurant.drivers.manage": {
+      "name": "Manage Restaurant Drivers",
+      "description": "Create and edit restaurant drivers.",
+      "group": "restaurants"
+    },
+    "restaurant.delivery.assign": {
+      "name": "Assign Restaurant Delivery",
+      "description": "Assign, reassign and advance restaurant deliveries.",
+      "group": "restaurants"
+    },
+    "restaurant.reports.view": {
+      "name": "View Restaurant Reports",
+      "description": "View restaurant sales, product and driver reports.",
+      "group": "restaurants"
     },
     "workspace.view": {
       "name": "Access Workspace",

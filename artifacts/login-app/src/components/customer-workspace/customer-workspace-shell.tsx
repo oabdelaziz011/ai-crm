@@ -24,6 +24,7 @@ import {
   Sparkles,
   Ticket,
   Trash2,
+  UtensilsCrossed,
   Wallet,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -64,6 +65,7 @@ const TOP_TAB_ICONS: Record<WorkspaceTopTab, ElementType> = {
   activity: Activity,
   bookings: CalendarDays,
   orders: Package,
+  "restaurant-orders": UtensilsCrossed,
   invoices: FileText,
   communication: MessageSquare,
   tickets: Ticket,

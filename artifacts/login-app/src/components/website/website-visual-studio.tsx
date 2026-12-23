@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Calendar, Clock, ImageIcon, Images, LayoutTemplate, Mail, MapPin, MessageSquare, MessagesSquare, PanelTop, Plus, ShoppingBag, Sparkles, Star, Video } from "lucide-react";
+import { Calendar, Clock, ImageIcon, Images, LayoutTemplate, Mail, MapPin, MessageSquare, MessagesSquare, PanelTop, Plus, ShoppingBag, Sparkles, Star, UtensilsCrossed, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -960,6 +960,39 @@ function SelectedInspector({
     );
   }
 
+  if (sectionKey === "restaurant") {
+    const restaurant = content.restaurant ?? { layout: "grid" as const, showPrices: true, showImages: true, showBranchPicker: true };
+    return (
+      <div className="space-y-3">
+        <SectionVisibilityRow label={t("websiteBuilder.section.restaurant")} visible={draft.sections.restaurant} locked={locked} onChange={(value) => onChange(setSectionVisible(draft, "restaurant", value))} />
+        <p className="text-xs text-muted-foreground">{t("websiteRestaurant.studioHelp")}</p>
+        <label className="block space-y-1 text-sm">
+          <span>{t("websiteRestaurant.layout")}</span>
+          <select className={fieldSelectClass} value={restaurant.layout} disabled={locked} onChange={(event) => patchContent({ restaurant: { ...restaurant, layout: event.target.value === "list" ? "list" : "grid" } })}>
+            <option value="grid">{t("websiteRestaurant.layoutGrid")}</option>
+            <option value="list">{t("websiteRestaurant.layoutList")}</option>
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
+          <span>{t("websiteRestaurant.showPrices")}</span>
+          <Switch checked={restaurant.showPrices} disabled={locked} onCheckedChange={(showPrices) => patchContent({ restaurant: { ...restaurant, showPrices } })} />
+        </label>
+        <label className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
+          <span>{t("websiteRestaurant.showImages")}</span>
+          <Switch checked={restaurant.showImages} disabled={locked} onCheckedChange={(showImages) => patchContent({ restaurant: { ...restaurant, showImages } })} />
+        </label>
+        <label className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
+          <span>{t("websiteRestaurant.showBranchPicker")}</span>
+          <Switch checked={restaurant.showBranchPicker} disabled={locked} onCheckedChange={(showBranchPicker) => patchContent({ restaurant: { ...restaurant, showBranchPicker } })} />
+        </label>
+        <div className="flex gap-1">
+          <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => patchContent({ order: moveWebsiteSection(content.order, "restaurant", -1) })}>↑</Button>
+          <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => patchContent({ order: moveWebsiteSection(content.order, "restaurant", 1) })}>↓</Button>
+        </div>
+      </div>
+    );
+  }
+
   if (sectionKey) {
     return (
       <div className="space-y-3">
@@ -1356,6 +1389,7 @@ function PaletteMark({ block }: { block: string }) {
     : block === "gallery" ? Images
     : block === "services" ? Sparkles
     : block === "products" ? ShoppingBag
+    : block === "restaurant" ? UtensilsCrossed
     : block === "features" ? Star
     : block === "testimonials" ? MessageSquare
     : block === "hours" ? Clock

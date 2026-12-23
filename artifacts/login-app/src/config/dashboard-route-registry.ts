@@ -39,6 +39,12 @@ import {
   ScrollText,
   Mail,
   Megaphone,
+  UtensilsCrossed,
+  Armchair,
+  Bike,
+  ChefHat,
+  MonitorSmartphone,
+  WalletCards,
 } from "lucide-react";
 import type { PlatformAIFeatureKey } from "@workspace/platform-ai-provider";
 import { PLATFORM_AI_FEATURE_KEY } from "@workspace/platform-ai-provider";
@@ -95,6 +101,21 @@ export const DASHBOARD_SIDEBAR_GROUPS: readonly DashboardSidebarGroupDefinition[
     titleKey: "navigation.companyHub",
     icon: Building2,
     childIds: ["company", "website", "organization"],
+  },
+  {
+    id: "restaurants",
+    titleKey: "navigation.restaurants",
+    icon: UtensilsCrossed,
+    childIds: [
+      "restaurant-menu",
+      "restaurant-orders",
+      "restaurant-pos",
+      "restaurant-tables",
+      "restaurant-kitchen",
+      "restaurant-drivers",
+      "restaurant-payments",
+      "restaurant-reports",
+    ],
   },
   {
     id: "ai-platform",
@@ -175,6 +196,131 @@ export const DASHBOARD_ROUTE_REGISTRY: readonly DashboardRouteDefinition[] = [
     Page: lazyNamed(
       () => import("@/pages/dashboard/website/website-studio-page"),
       "WebsiteStudioPage",
+    ),
+  },
+  {
+    id: "restaurant",
+    path: "/dashboard/restaurant",
+    nestedPath: "/restaurant",
+    titleKey: "navigation.restaurant",
+    icon: Store,
+    permission: "restaurant.settings.view",
+    commercialFeatureCode: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-settings-redirect"),
+      "RestaurantSettingsRedirect",
+    ),
+  },
+  {
+    id: "restaurant-menu",
+    path: "/dashboard/restaurant-menu",
+    nestedPath: "/restaurant-menu",
+    titleKey: "navigation.restaurantMenu",
+    icon: UtensilsCrossed,
+    permission: "restaurant.menu.view",
+    commercialFeatureCode: "restaurants",
+    sidebarGroup: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-menu-page"),
+      "RestaurantMenuPage",
+    ),
+  },
+  {
+    id: "restaurant-orders",
+    path: "/dashboard/restaurant-orders",
+    nestedPath: "/restaurant-orders",
+    titleKey: "navigation.restaurantOrders",
+    icon: ClipboardList,
+    permission: "restaurant.orders.view",
+    commercialFeatureCode: "restaurants",
+    sidebarGroup: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-orders-page"),
+      "RestaurantOrdersPage",
+    ),
+  },
+  {
+    id: "restaurant-payments",
+    path: "/dashboard/restaurant-payments",
+    nestedPath: "/restaurant-payments",
+    titleKey: "navigation.restaurantPayments",
+    icon: WalletCards,
+    permission: "restaurant.payments.view",
+    commercialFeatureCode: "restaurants",
+    sidebarGroup: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-payments-page"),
+      "RestaurantPaymentsPage",
+    ),
+  },
+  {
+    id: "restaurant-pos",
+    path: "/dashboard/restaurant-pos",
+    nestedPath: "/restaurant-pos",
+    titleKey: "navigation.restaurantPos",
+    icon: MonitorSmartphone,
+    permission: "restaurant.pos.manage",
+    commercialFeatureCode: "restaurants",
+    sidebarGroup: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-pos-page"),
+      "RestaurantPosPage",
+    ),
+  },
+  {
+    id: "restaurant-tables",
+    path: "/dashboard/restaurant-tables",
+    nestedPath: "/restaurant-tables",
+    titleKey: "navigation.restaurantTables",
+    icon: Armchair,
+    permission: "restaurant.tables.view",
+    commercialFeatureCode: "restaurants",
+    sidebarGroup: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-tables-page"),
+      "RestaurantTablesPage",
+    ),
+  },
+  {
+    id: "restaurant-kitchen",
+    path: "/dashboard/restaurant-kitchen",
+    nestedPath: "/restaurant-kitchen",
+    titleKey: "navigation.restaurantKitchen",
+    icon: ChefHat,
+    permission: "restaurant.kitchen.view",
+    commercialFeatureCode: "restaurants",
+    sidebarGroup: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-kitchen-page"),
+      "RestaurantKitchenPage",
+    ),
+  },
+  {
+    id: "restaurant-drivers",
+    path: "/dashboard/restaurant-drivers",
+    nestedPath: "/restaurant-drivers",
+    titleKey: "navigation.restaurantDrivers",
+    icon: Bike,
+    permission: "restaurant.drivers.view",
+    commercialFeatureCode: "restaurants",
+    sidebarGroup: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-drivers-page"),
+      "RestaurantDriversPage",
+    ),
+  },
+  {
+    id: "restaurant-reports",
+    path: "/dashboard/restaurant-reports",
+    nestedPath: "/restaurant-reports",
+    titleKey: "navigation.restaurantReports",
+    icon: BarChart3,
+    permission: "restaurant.reports.view",
+    commercialFeatureCode: "restaurants",
+    sidebarGroup: "restaurants",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/restaurants/restaurant-reports-page"),
+      "RestaurantReportsPage",
     ),
   },
   {
@@ -679,6 +825,7 @@ export const DASHBOARD_SIDEBAR_ORDER: readonly (
   | { type: "group"; id: DashboardSidebarGroupId }
 )[] = [
   { type: "group", id: "company-hub" },
+  { type: "group", id: "restaurants" },
   { type: "group", id: "ai-platform" },
   { type: "route", id: "customers" },
   { type: "route", id: "tickets" },
@@ -747,6 +894,14 @@ export type PlatformFeatureEnabledLookup = (
 /** Commercial entitlement lookup: true | false | undefined (loading/unknown → DENY). */
 export type CommercialFeatureEnabledLookup = (featureCode: string) => boolean | undefined;
 
+const RESTAURANT_ROUTE_ANY_PERMISSIONS: Partial<Record<DashboardSectionId, readonly string[]>> = {
+  "restaurant-orders": ["restaurant.orders.view", "restaurant.orders.manage", "restaurant.pos.manage"],
+  "restaurant-payments": ["restaurant.payments.view", "restaurant.payments.manage"],
+  "restaurant-tables": ["restaurant.tables.view", "restaurant.tables.manage", "restaurant.pos.manage"],
+  "restaurant-kitchen": ["restaurant.kitchen.view", "restaurant.kitchen.manage"],
+  "restaurant-drivers": ["restaurant.drivers.view", "restaurant.drivers.manage", "restaurant.delivery.assign"],
+};
+
 export function isDashboardRoutePermitted(
   route: DashboardRouteDefinition,
   isSuperAdmin: boolean,
@@ -795,6 +950,11 @@ export function isDashboardRoutePermitted(
         !hasPermission("ai.conversations.view")
         && !hasPermission("ai.conversations.view_assigned")
       ) {
+        return false;
+      }
+    } else if (RESTAURANT_ROUTE_ANY_PERMISSIONS[route.id]) {
+      const allowed = RESTAURANT_ROUTE_ANY_PERMISSIONS[route.id] ?? [];
+      if (!allowed.some((code) => hasPermission(code))) {
         return false;
       }
     } else if (!hasPermission(route.permission)) {

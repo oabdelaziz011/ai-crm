@@ -35,6 +35,7 @@ export const BILLING_FEATURE_CODES = [
   "api_access",
   "web_presence_page",
   "web_chat_widget",
+  "restaurants",
 ] as const;
 
 export type BillingFeatureCode = (typeof BILLING_FEATURE_CODES)[number];

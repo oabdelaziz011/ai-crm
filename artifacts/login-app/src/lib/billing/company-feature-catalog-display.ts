@@ -11,6 +11,7 @@ const PRODUCT_ORDER = [
   "opportunities",
   "bookings",
   "operations",
+  "restaurants",
   "ticketing",
   "finance",
   "ai_employee",

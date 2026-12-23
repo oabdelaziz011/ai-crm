@@ -54,6 +54,10 @@ export function isSettingsRoutePermitted(
     if (!(isSuperAdmin || hasPermission("tickets.manage") || hasPermission("settings.edit"))) {
       return false;
     }
+  } else if (route.id === "restaurant" || route.permission === "restaurant.settings.view") {
+    if (!(isSuperAdmin || hasPermission("restaurant.settings.view") || hasPermission("restaurant.settings.manage"))) {
+      return false;
+    }
   } else if (route.id === "email" || route.permission === "ai.email.manage") {
     // Email Settings: connection and/or identity permissions (legacy ai.email.manage still valid).
     const emailSettingsOk =

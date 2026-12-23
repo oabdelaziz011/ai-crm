@@ -11,6 +11,7 @@ export type WorkspaceTopTab =
   | "activity"
   | "bookings"
   | "orders"
+  | "restaurant-orders"
   | "invoices"
   | "communication"
   | "tickets"
@@ -36,6 +37,7 @@ export const WORKSPACE_TOP_TABS: WorkspaceTopTab[] = [
   "activity",
   "bookings",
   "orders",
+  "restaurant-orders",
   "invoices",
   "communication",
   "tickets",
@@ -78,6 +80,7 @@ export function profileTabToWorkspaceTopTab(tab: CustomerProfileTab): WorkspaceT
     case "overview":
     case "bookings":
     case "orders":
+    case "restaurant-orders":
     case "invoices":
     case "communication":
     case "tickets":
@@ -107,6 +110,7 @@ export function normalizeWorkspaceRouteTab(tab: string | undefined): CustomerPro
     "sms",
     "bookings",
     "orders",
+    "restaurant-orders",
     "invoices",
     "payments",
     "communication",

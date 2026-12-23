@@ -134,6 +134,16 @@ const OrdersTab = lazy(() =>
 
 );
 
+const RestaurantOrdersTab = lazy(() =>
+
+  import("@/components/customer-workspace/tabs/workspace-restaurant-orders-tab").then((m) => ({
+
+    default: m.WorkspaceRestaurantOrdersTab,
+
+  })),
+
+);
+
 const InvoicesTab = lazy(() =>
 
   import("@/components/customer-workspace/tabs/workspace-invoices-tab").then((m) => ({
@@ -744,6 +754,10 @@ export function CustomerWorkspacePage({
       case "orders":
 
         return <OrdersTab companyId={companyId} customerId={customer.id} />;
+
+      case "restaurant-orders":
+
+        return <RestaurantOrdersTab customerId={customer.id} />;
 
       case "invoices":
 

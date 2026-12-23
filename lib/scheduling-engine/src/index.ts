@@ -64,6 +64,10 @@ export type {
   BookingValidationResult,
 } from "./booking-domain/types.js";
 export {
+  SCHEDULING_BOOKING_SOURCES,
+  SCHEDULING_BOOKING_STATUSES,
+} from "./booking-domain/types.js";
+export {
   BookingEventCollector,
   NoOpBookingEventPublisher,
   type BookingDomainEvent,

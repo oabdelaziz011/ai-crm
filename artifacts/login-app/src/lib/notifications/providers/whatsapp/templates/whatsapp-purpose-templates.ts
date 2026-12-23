@@ -14,9 +14,15 @@ export const WHATSAPP_MESSAGE_PURPOSES = [
   "customer_order_status_out_for_delivery",
   "customer_order_status_delivered",
   "customer_order_status_cancelled",
+  "restaurant_order_confirmation",
 ] as const;
 
 export type WhatsAppMessagePurpose = (typeof WHATSAPP_MESSAGE_PURPOSES)[number];
+
+/** Module-specific purposes. Companies without the module are still ready without them. */
+export const WHATSAPP_MODULE_OPTIONAL_PURPOSES: readonly WhatsAppMessagePurpose[] = [
+  "restaurant_order_confirmation",
+];
 
 export type WhatsAppTemplateApprovalStatus = "pending" | "approved" | "rejected";
 
@@ -186,6 +192,19 @@ export const WHATSAPP_PURPOSE_TEMPLATE_SPECS: Record<
     allowsHelloWorld: false,
     description: "Customer update when order is cancelled (outside 24h window).",
   },
+  restaurant_order_confirmation: {
+    purpose: "restaurant_order_confirmation",
+    recommendedMetaName: "valueor_restaurant_order_confirmation",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "We received your restaurant order {{1}}. Total {{2}}. Thank you for ordering with us.",
+    variableKeys: ["orderNumber", "totalAmount"],
+    examples: { orderNumber: "R-20261128-1A2B3C4D", totalAmount: "125.00 EGP" },
+    recipient: "customer",
+    allowsHelloWorld: false,
+    description: "Confirmation after a customer places a restaurant order in a WhatsApp conversation.",
+  },
 };
 
 const LOCALIZED_PURPOSE_BODIES: Record<string, Partial<Record<"ar" | "de", string>>> = {
@@ -220,6 +239,10 @@ const LOCALIZED_PURPOSE_BODIES: Record<string, Partial<Record<"ar" | "de", strin
   customer_order_status_cancelled: {
     ar: "مرحباً {{1}}، تم إلغاء طلبك رقم {{2}}. إذا كان لديك سؤال يمكنك الرد على هذه الرسالة.",
     de: "Hallo {{1}}, Bestellung {{2}} wurde storniert. Bei Fragen antworten Sie einfach hier.",
+  },
+  restaurant_order_confirmation: {
+    ar: "استلمنا طلبك من المطعم رقم {{1}}. الإجمالي {{2}}. شكراً لطلبك منا.",
+    de: "Wir haben Ihre Restaurantbestellung {{1}} erhalten. Gesamt {{2}}. Vielen Dank für Ihre Bestellung.",
   },
 };
 

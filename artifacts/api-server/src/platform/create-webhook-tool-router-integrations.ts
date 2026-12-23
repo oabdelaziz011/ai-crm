@@ -24,6 +24,7 @@ import type { WorkflowTransferToolPorts } from "@workspace/ai-tool-router";
 import { createWebhookProductAgentPorts } from "./webhook-product-agent-ports.js";
 import { createWebhookQuoteAgentPorts } from "./webhook-quote-agent-ports.js";
 import { createWebhookSalesOrderPorts } from "./webhook-sales-order-ports.js";
+import { createWebhookRestaurantOrderPorts } from "./webhook-restaurant-order-ports.js";
 
 export type WebhookToolRouterIntegrations = {
   toolRouterServices: ToolRouterServices;
@@ -89,6 +90,7 @@ export function createWebhookToolRouterIntegrations(
     productAgentPorts: createWebhookProductAgentPorts(client),
     quoteAgentPorts: createWebhookQuoteAgentPorts(client),
     salesOrderPorts: createWebhookSalesOrderPorts(client, customerService),
+    restaurantOrderPorts: createWebhookRestaurantOrderPorts(client),
     ...(extras?.workflowTransferPorts
       ? { workflowTransferPorts: extras.workflowTransferPorts }
       : {}),

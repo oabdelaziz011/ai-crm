@@ -4,6 +4,7 @@
  */
 
 import {
+  WHATSAPP_MODULE_OPTIONAL_PURPOSES,
   WHATSAPP_PURPOSE_TEMPLATE_SPECS,
   type WhatsAppMessagePurpose,
 } from "@/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates";
@@ -45,6 +46,7 @@ const PURPOSE_OPERATIONS: Record<WhatsAppMessagePurpose, string[]> = {
   customer_order_status_out_for_delivery: ["customer_status_whatsapp_notify"],
   customer_order_status_delivered: ["customer_status_whatsapp_notify"],
   customer_order_status_cancelled: ["customer_status_whatsapp_notify"],
+  restaurant_order_confirmation: ["restaurant_order_whatsapp_confirmation"],
 };
 
 export function computeWhatsAppTemplateSetupReadiness(
@@ -131,7 +133,9 @@ export function computeWhatsAppTemplateSetupReadiness(
 
   return {
     setupPending: false,
-    readyForTransactionalSends: approvedCount === WHATSAPP_TRANSACTIONAL_PURPOSES.length,
+    readyForTransactionalSends: purposes.every(
+      (p) => p.approved || WHATSAPP_MODULE_OPTIONAL_PURPOSES.includes(p.purpose),
+    ),
     approvedCount,
     pendingCount,
     rejectedCount,

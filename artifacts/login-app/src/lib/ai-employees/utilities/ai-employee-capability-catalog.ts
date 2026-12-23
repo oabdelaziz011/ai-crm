@@ -8,6 +8,7 @@
 
 import { TICKET_TOOL_KEYS } from "@workspace/ai-tool-router";
 import { LEAD_TOOL_KEYS } from "@workspace/ai-tool-router";
+import { RESTAURANT_ORDER_TOOL_KEYS } from "@workspace/ai-tool-router";
 
 /** Existing billing feature codes that gate AI Employee tools (no new codes). */
 export type AiEmployeeCapabilityFeatureCode =
@@ -20,7 +21,8 @@ export type AiEmployeeCapabilityFeatureCode =
   | "finance"
   | "omnichannel"
   | "workflow_automation"
-  | "opportunities";
+  | "opportunities"
+  | "restaurants";
 
 /**
  * Sales demo scheduling tools.
@@ -91,6 +93,7 @@ export const FEATURE_TOOL_KEYS: Readonly<Record<AiEmployeeCapabilityFeatureCode,
     "get_order_cancellation_eligibility",
     "confirm_order_cancellation",
   ],
+  restaurants: [...RESTAURANT_ORDER_TOOL_KEYS],
 };
 
 /** Reserved for tools that remain stubbed on webhook. Phase 5H: check_in/check_out are real. */
@@ -108,7 +111,8 @@ export type AiEmployeeCapabilityGroupId =
   | "knowledge"
   | "handoff"
   | "automation"
-  | "products";
+  | "products"
+  | "restaurants";
 
 const TOOL_CAPABILITY_GROUP: Readonly<Record<string, AiEmployeeCapabilityGroupId>> = {
   search_customer: "customers",
@@ -167,6 +171,19 @@ const TOOL_CAPABILITY_GROUP: Readonly<Record<string, AiEmployeeCapabilityGroupId
   list_customer_orders_for_cancellation: "sales",
   get_order_cancellation_eligibility: "sales",
   confirm_order_cancellation: "sales",
+  restaurant_get_ordering_context: "restaurants",
+  restaurant_list_branches: "restaurants",
+  restaurant_select_branch: "restaurants",
+  restaurant_browse_menu: "restaurants",
+  restaurant_get_menu_item: "restaurants",
+  restaurant_cart_add_item: "restaurants",
+  restaurant_cart_update_item: "restaurants",
+  restaurant_cart_remove_item: "restaurants",
+  restaurant_cart_summary: "restaurants",
+  restaurant_set_fulfillment: "restaurants",
+  restaurant_set_guest_contact: "restaurants",
+  restaurant_set_language: "restaurants",
+  restaurant_confirm_order: "restaurants",
 };
 
 export const CAPABILITY_GROUP_ORDER: readonly AiEmployeeCapabilityGroupId[] = [
@@ -179,6 +196,7 @@ export const CAPABILITY_GROUP_ORDER: readonly AiEmployeeCapabilityGroupId[] = [
   "knowledge",
   "handoff",
   "automation",
+  "restaurants",
 ];
 
 const INBOUND_CHANNEL_TAG_RE = /^channel:(whatsapp|messenger|instagram|web_chat|email)$/i;
@@ -393,6 +411,7 @@ export function resolveEntitledToolKeys(enabledFeatureCodes: Iterable<string>): 
     // Sales demos unlock with opportunities even when bookings SKU is off.
     addAll(SALES_DEMO_TOOL_KEYS);
   }
+  if (featureIsEnabled(enabled, "restaurants")) addAll(FEATURE_TOOL_KEYS.restaurants);
   if (featureIsEnabled(enabled, "ai_employee")) addAll(FEATURE_TOOL_KEYS.ai_employee);
 
   if (featureIsEnabled(enabled, "ticketing") && featureIsEnabled(enabled, "ai_ticketing")) {

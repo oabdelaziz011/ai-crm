@@ -275,6 +275,18 @@ describe("ai-employee-capability-catalog", () => {
     assert.equal(resolveRequiredFeatureCodesForTool("knowledge_lookup"), null);
   });
 
+  it("restaurant ordering tools require ai_employee + restaurants", () => {
+    assert.deepEqual(resolveRequiredFeatureCodesForTool("restaurant_confirm_order"), [
+      "ai_employee",
+      "restaurants",
+    ]);
+    const without = resolveEntitledToolKeys(["ai_employee", "omnichannel"]);
+    assert.equal(without.has("restaurant_browse_menu"), false);
+    const withFeature = resolveEntitledToolKeys(["ai_employee", "restaurants"]);
+    assert.equal(withFeature.has("restaurant_browse_menu"), true);
+    assert.equal(withFeature.has("restaurant_confirm_order"), true);
+  });
+
   it("legacy knowledge tools fold into knowledge_search", () => {
     assert.deepEqual(
       upgradeLegacyKnowledgeToolKeys(["faq", "search_customer", "knowledge_lookup", "knowledge_search"]),

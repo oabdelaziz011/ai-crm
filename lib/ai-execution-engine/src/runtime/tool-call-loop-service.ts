@@ -13401,6 +13401,7 @@ export class ToolCallLoopService {
         }
       }
       if (
+        productToolsOffered &&
         shouldClarifyUnclearUtterance(latestCustomerText, sourceMessages, {
           clearProductIntent,
           bookingOriented: bookingOrientedTurn,

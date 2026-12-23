@@ -10,7 +10,7 @@ import { listRegisteredToolHandlerKeys as listHandlerKeys } from "./tool-handler
 
 describe("llm-tool-catalog", () => {
   it("registers every known tool with a classification", () => {
-    assert.equal(TOOL_REGISTRY.length, 58);
+    assert.equal(TOOL_REGISTRY.length, 76);
     for (const entry of TOOL_REGISTRY) {
       assert.ok(entry.key);
       assert.ok(entry.classification);
@@ -29,6 +29,7 @@ describe("llm-tool-catalog", () => {
       productAgentPorts: {} as never,
       quoteAgentPorts: {} as never,
       salesOrderPorts: {} as never,
+      restaurantOrderPorts: {} as never,
     });
 
     const exposure = resolveLlmToolExposure(registered);
@@ -52,7 +53,7 @@ describe("llm-tool-catalog", () => {
     const registered = listHandlerKeys({ customerService: {} as never });
     const exposure = resolveLlmToolExposure(registered);
     assert.deepEqual(exposure.allowedToolKeys, [CREATE_CUSTOMER_TOOL_KEY]);
-    assert.equal(exposure.gaps.length, 48);
+    assert.equal(exposure.gaps.length, 66);
   });
 
   it("builds audit report with newly exposed tools", () => {
@@ -67,6 +68,7 @@ describe("llm-tool-catalog", () => {
       productAgentPorts: {} as never,
       quoteAgentPorts: {} as never,
       salesOrderPorts: {} as never,
+      restaurantOrderPorts: {} as never,
     });
     const report = buildToolRouterAuditReport(registered);
     assert.ok(report.llmExposure.exposedCount >= 24);

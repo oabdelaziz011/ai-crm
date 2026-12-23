@@ -21,6 +21,22 @@ import {
   SUGGEST_NEXT_ACTION_LLM,
   UPDATE_LEAD_LLM,
 } from "./tools/lead-tool-definitions.js";
+import {
+  RESTAURANT_BROWSE_MENU_LLM,
+  RESTAURANT_CART_ADD_ITEM_LLM,
+  RESTAURANT_CART_REMOVE_ITEM_LLM,
+  RESTAURANT_CART_SUMMARY_LLM,
+  RESTAURANT_CART_UPDATE_ITEM_LLM,
+  RESTAURANT_CONFIRM_ORDER_LLM,
+  RESTAURANT_GET_MENU_ITEM_LLM,
+  RESTAURANT_GET_ORDERING_CONTEXT_LLM,
+  RESTAURANT_LIST_BRANCHES_LLM,
+  RESTAURANT_SELECT_BRANCH_LLM,
+  RESTAURANT_SET_FULFILLMENT_LLM,
+  RESTAURANT_SET_GUEST_CONTACT_LLM,
+  RESTAURANT_SET_LANGUAGE_LLM,
+  type RestaurantLlmToolDefinition,
+} from "./tools/restaurant-order-tool-definitions.js";
 
 export type ToolClassification =
   | "production_ready"
@@ -42,7 +58,7 @@ export type ToolRegistryEntry = {
   displayName: string;
   category: string;
   classification: ToolClassification;
-  handlerSource: "builtin_mock" | "create_customer" | "crm_agent" | "scheduling_agent" | "ticket_agent" | "lead_agent" | "handoff_agent" | "workflow_transfer" | "product_agent" | "quote_agent" | "sales_order_agent";
+  handlerSource: "builtin_mock" | "create_customer" | "crm_agent" | "scheduling_agent" | "ticket_agent" | "lead_agent" | "handoff_agent" | "workflow_transfer" | "product_agent" | "quote_agent" | "sales_order_agent" | "restaurant_order_agent";
   description: string;
   requiredPermissions: string[];
   llmDefinition?: LlmFunctionToolDefinition;
@@ -1448,7 +1464,38 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     requiredPermissions: ["tools.execute", "orders.edit"],
     llmDefinition: CONFIRM_ORDER_CANCELLATION_LLM,
   },
+  restaurantTool("Restaurant Ordering Context", "read_only", RESTAURANT_GET_ORDERING_CONTEXT_LLM),
+  restaurantTool("Restaurant Branches", "read_only", RESTAURANT_LIST_BRANCHES_LLM),
+  restaurantTool("Select Restaurant Branch", "production_ready", RESTAURANT_SELECT_BRANCH_LLM),
+  restaurantTool("Browse Restaurant Menu", "read_only", RESTAURANT_BROWSE_MENU_LLM),
+  restaurantTool("Get Menu Item", "read_only", RESTAURANT_GET_MENU_ITEM_LLM),
+  restaurantTool("Add Restaurant Cart Item", "production_ready", RESTAURANT_CART_ADD_ITEM_LLM),
+  restaurantTool("Update Restaurant Cart Item", "production_ready", RESTAURANT_CART_UPDATE_ITEM_LLM),
+  restaurantTool("Remove Restaurant Cart Item", "production_ready", RESTAURANT_CART_REMOVE_ITEM_LLM),
+  restaurantTool("Restaurant Cart Summary", "read_only", RESTAURANT_CART_SUMMARY_LLM),
+  restaurantTool("Set Restaurant Fulfillment", "production_ready", RESTAURANT_SET_FULFILLMENT_LLM),
+  restaurantTool("Set Restaurant Guest Contact", "production_ready", RESTAURANT_SET_GUEST_CONTACT_LLM),
+  restaurantTool("Set Restaurant Menu Language", "production_ready", RESTAURANT_SET_LANGUAGE_LLM),
+  restaurantTool("Confirm Restaurant Order", "production_ready", RESTAURANT_CONFIRM_ORDER_LLM),
 ];
+
+/** Function declaration so it is available while TOOL_REGISTRY is being built. */
+function restaurantTool(
+  displayName: string,
+  classification: ToolClassification,
+  llmDefinition: RestaurantLlmToolDefinition,
+): ToolRegistryEntry {
+  return {
+    key: llmDefinition.function.name,
+    displayName,
+    category: "restaurants",
+    classification,
+    handlerSource: "restaurant_order_agent",
+    description: llmDefinition.function.description,
+    requiredPermissions: ["tools.execute"],
+    llmDefinition,
+  };
+}
 
 export function isLlmExposableClassification(classification: ToolClassification): boolean {
   return classification === "production_ready" || classification === "read_only";

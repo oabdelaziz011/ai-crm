@@ -9,6 +9,7 @@ import { createWorkflowTransferTools } from "./tools/workflow-transfer-tools.js"
 import { createProductAgentTools } from "./tools/product-agent-tools.js";
 import { createQuoteAgentTools } from "./tools/quote-agent-tools.js";
 import { createSalesOrderAgentTools } from "./tools/sales-order-agent-tools.js";
+import { createRestaurantOrderAgentTools } from "./tools/restaurant-order-agent-tools.js";
 import type { ToolCustomerServicePort } from "./tools/customer-service-port.js";
 import type { CrmAgentToolPorts } from "./tools/crm-agent-ports.js";
 import type { SchedulingToolPorts } from "./tools/scheduling-agent-ports.js";
@@ -19,6 +20,7 @@ import type { WorkflowTransferToolPorts } from "./tools/workflow-transfer-tools.
 import type { ProductAgentToolPorts } from "./tools/product-agent-ports.js";
 import type { QuoteAgentToolPorts } from "./tools/quote-agent-ports.js";
 import type { SalesOrderToolPorts } from "./tools/sales-order-ports.js";
+import type { RestaurantOrderToolPorts } from "./tools/restaurant-order-ports.js";
 import type { Tool } from "./tools/tool-contract.js";
 import { createToolHandlerRegistry } from "./tools/tool-contract.js";
 
@@ -33,6 +35,7 @@ export type CreateToolRouterServicesOptions = {
   productAgentPorts?: ProductAgentToolPorts;
   quoteAgentPorts?: QuoteAgentToolPorts;
   salesOrderPorts?: SalesOrderToolPorts;
+  restaurantOrderPorts?: RestaurantOrderToolPorts;
   /** When false (default), mock builtin tools are excluded from production registration. */
   includeMockTools?: boolean;
 };
@@ -68,6 +71,9 @@ export function buildToolHandlers(options?: CreateToolRouterServicesOptions) {
   }
   if (options?.salesOrderPorts) {
     Object.assign(handlers, createSalesOrderAgentTools(options.salesOrderPorts));
+  }
+  if (options?.restaurantOrderPorts) {
+    Object.assign(handlers, createRestaurantOrderAgentTools(options.restaurantOrderPorts));
   }
   return handlers;
 }

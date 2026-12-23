@@ -24,6 +24,10 @@ import {
   catalogFocusFromEntityMemoryOrLegacy,
   readEntityMemory,
 } from "@workspace/ai-execution-engine/runtime/conversation-entity-memory.js";
+import {
+  applyRestaurantToolsToPageContext,
+  restaurantOrderingEnabledForConversation,
+} from "./restaurant-channel-tool-scope.js";
 
 function readString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -209,6 +213,17 @@ export function createWebhookEmployeeRuntimePort(client: SupabaseClient): Channe
         }
       }
 
+      const restaurantPageContext =
+        (await restaurantOrderingEnabledForConversation(client, input.companyId, input.conversationId))
+          ? applyRestaurantToolsToPageContext(input.conversationId, {
+              ...pageContext,
+              ...(schedulingCatalogPrompt ? { schedulingCatalogPrompt } : {}),
+            })
+          : {
+              ...pageContext,
+              ...(schedulingCatalogPrompt ? { schedulingCatalogPrompt } : {}),
+            };
+
       const runtimeConfig: ChannelRuntimeConfigDto = {
         providerConnectionId: prepared.runtimeConfigOverrides.providerConnectionId,
         ...(prepared.runtimeConfigOverrides.providerKey
@@ -217,10 +232,7 @@ export function createWebhookEmployeeRuntimePort(client: SupabaseClient): Channe
         ...(prepared.runtimeConfigOverrides.model
           ? { model: prepared.runtimeConfigOverrides.model }
           : {}),
-        pageContext: {
-          ...pageContext,
-          ...(schedulingCatalogPrompt ? { schedulingCatalogPrompt } : {}),
-        },
+        pageContext: restaurantPageContext,
         knowledgeRetrieval: prepared.runtimeConfigOverrides.knowledgeRetrieval,
         executionPolicy: prepared.runtimeConfigOverrides.executionPolicy ?? { streaming: false },
       };

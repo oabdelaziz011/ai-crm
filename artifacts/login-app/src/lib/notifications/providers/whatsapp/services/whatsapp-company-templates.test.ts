@@ -64,6 +64,9 @@ function createFakeClient(opts?: {
             },
           };
         },
+        insert() {
+          return Promise.resolve({ error: null });
+        },
         upsert(payload: Record<string, unknown>, options?: { onConflict?: string }) {
           upserts.push({ table, payload, onConflict: options?.onConflict });
           if (opts?.failCompanyId && payload.company_id === opts.failCompanyId) {
@@ -136,6 +139,23 @@ describe("whatsapp-company-templates", () => {
     ];
     const match = matchMetaTemplateForPurpose("delivery_worker_dispatch", arabicOnly, "en_US");
     assert.equal(match, null);
+  });
+
+  it("matches the restaurant order confirmation in the exact language only", () => {
+    const arabicOnly: MetaListedWhatsAppTemplate[] = [
+      {
+        id: "tpl-r-ar",
+        name: "valueor_restaurant_order_confirmation",
+        language: "ar",
+        status: "APPROVED",
+        category: "UTILITY",
+      },
+    ];
+    const match = (languageCode: string) =>
+      matchMetaTemplateForPurpose("restaurant_order_confirmation", arabicOnly, languageCode);
+    assert.equal(match("ar")?.id, "tpl-r-ar");
+    assert.equal(match("en_US"), null);
+    assert.equal(match("de"), null);
   });
 
   it("syncs Meta statuses into company-scoped rows without creating on Meta", async () => {

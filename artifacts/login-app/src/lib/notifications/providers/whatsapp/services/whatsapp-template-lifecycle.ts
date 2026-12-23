@@ -20,6 +20,7 @@ const WORKFLOWS: Record<string, string[]> = {
   customer_order_status_cancelled: ["Customer order status: cancelled"],
   delivery_worker_dispatch: ["Delivery assignment"],
   delivery_worker_cancellation: ["Delivery cancellation"],
+  restaurant_order_confirmation: ["Restaurant order confirmation"],
 };
 
 export function whatsappTemplateWorkflows(purposeKey: string): string[] {

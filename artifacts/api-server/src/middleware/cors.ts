@@ -21,8 +21,8 @@ export const API_CORS_ALLOWED_ORIGINS = API_CORS_DEFAULT_ORIGINS;
 
 /** Include PUT/PATCH — used by CRM import mapping and other authenticated update routes. */
 const ALLOWED_METHODS = "GET,POST,PUT,PATCH,DELETE,OPTIONS";
-/** Include Accept — Instagram health client sends Accept: application/json. */
-const ALLOWED_HEADERS = "Authorization, Content-Type, Accept, X-ValueOR-Instance";
+/** Include Accept and x-upsert — file uploads send x-upsert on the storage POST. */
+const ALLOWED_HEADERS = "Authorization, Content-Type, Accept, X-CSRF-Token, X-ValueOR-Instance, x-upsert";
 
 export function normalizeCorsOrigin(origin: string): string {
   return origin.trim().replace(/\/+$/, "");

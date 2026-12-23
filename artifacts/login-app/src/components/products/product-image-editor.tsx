@@ -97,7 +97,8 @@ export function ProductImageEditor({
         type="file"
         accept={ACCEPTED.join(",")}
         multiple
-        className="sr-only"
+        className="hidden"
+        tabIndex={-1}
         onChange={(event) => void upload(event.target.files)}
       />
       {uploading ? <p className="text-[12px] text-muted-foreground">{t("products.images.uploading")}</p> : null}

@@ -129,6 +129,7 @@ describe("API CORS preflight and Instagram health route protection", () => {
     assert.match(response.headers.get("access-control-allow-methods") ?? "", /POST/i);
     assert.match(response.headers.get("access-control-allow-headers") ?? "", /authorization/i);
     assert.match(response.headers.get("access-control-allow-headers") ?? "", /content-type/i);
+    assert.match(response.headers.get("access-control-allow-headers") ?? "", /x-upsert/i);
     assert.equal(response.headers.get("access-control-allow-credentials"), "true");
     assert.notEqual(response.headers.get("access-control-allow-origin"), "*");
   });

@@ -1181,7 +1181,16 @@ export function RestaurantPosPage() {
           items: savedItems,
         }
       : snapshotsRef.current[draft.id];
-    const draftItems: PosBoardItem[] = (snapshot?.items ?? []).map((row) => {
+    const pricedPreview = snapshot?.preview ?? priceLocalPosCart(
+      snapshot?.items ?? [],
+      items,
+      snapshot && "discountAmount" in snapshot ? snapshot.discountAmount : "",
+      snapshot && "taxPercent" in snapshot ? snapshot.taxPercent : "",
+      snapshot?.preview ?? null,
+      snapshot && "servicePercent" in snapshot ? snapshot.servicePercent : "",
+      snapshot?.orderType ?? "",
+    );
+    const draftItems: PosBoardItem[] = (snapshot?.items ?? []).map((row, index) => {
       const menuItem = menuById.get(row.productId);
       const size = menuItem?.variants.flatMap((group) => group.options).find((option) => option.id === row.variantId)?.name ?? "";
       const extraCounts = new Map<string, number>();
@@ -1190,12 +1199,14 @@ export function RestaurantPosPage() {
         const name = menuItem?.modifiers.flatMap((group) => group.options).find((option) => option.id === modifierId)?.name ?? modifierId;
         return quantity > 1 ? `${name} ×${quantity}` : name;
       });
+      const pricedLine = pricedPreview?.items[index];
       return {
         name: menuItem?.name ?? row.productId,
         quantity: row.quantity,
         size,
         extras,
         imageUrl: menuItem?.imageUrls[0] ?? null,
+        lineSubtotal: pricedLine?.line_subtotal ?? null,
       };
     });
     const tableName = tables.find((table) => table.id === snapshot?.tableId)?.name ?? "";
@@ -1206,9 +1217,16 @@ export function RestaurantPosPage() {
       guestName: snapshot?.guestName ?? "",
       guestPhone: snapshot?.guestPhone ?? "",
       tableName,
-      total: snapshot?.preview?.total ?? null,
-      currency: snapshot?.preview?.currency ?? items[0]?.currency ?? "",
+      currency: pricedPreview?.currency ?? items[0]?.currency ?? "",
       items: draftItems,
+      money: {
+        subtotal: pricedPreview?.subtotal ?? null,
+        discountAmount: pricedPreview?.discount_amount ?? null,
+        serviceAmount: pricedPreview?.service_amount ?? null,
+        taxAmount: pricedPreview?.tax_amount ?? null,
+        deliveryFee: pricedPreview?.delivery_fee ?? null,
+        total: pricedPreview?.total ?? null,
+      },
     };
   });
   const boardOrders: PosBoardOrder[] = (boardQuery.data ?? []).flatMap((row) => {
@@ -1219,13 +1237,25 @@ export function RestaurantPosPage() {
       display_number?: number | null;
       order_type?: string;
       status?: string;
+      subtotal?: number | string;
+      discount_amount?: number | string;
+      service_amount?: number | string;
+      delivery_fee?: number | string;
+      tax_amount?: number | string;
       total?: number | string;
       currency?: string;
       created_at?: string;
       guest_name?: string;
       guest_phone?: string;
       table_name?: string;
-      items?: Array<{ name?: string; quantity?: number; size?: string; extras?: string[]; image_url?: string | null }>;
+      items?: Array<{
+        name?: string;
+        quantity?: number;
+        line_subtotal?: number | string;
+        size?: string;
+        extras?: string[];
+        image_url?: string | null;
+      }>;
     };
     if (!order.id) return [];
     const orderType = order.order_type === "dine_in" || order.order_type === "delivery" || order.order_type === "takeaway"
@@ -1237,12 +1267,19 @@ export function RestaurantPosPage() {
       displayNumber: order.display_number ?? null,
       orderType,
       status: order.status ?? "",
-      total: order.total ?? 0,
       currency: order.currency ?? "",
       createdAt: order.created_at ?? "",
       guestName: order.guest_name ?? "",
       guestPhone: order.guest_phone ?? "",
       tableName: order.table_name ?? "",
+      money: {
+        subtotal: order.subtotal ?? null,
+        discountAmount: order.discount_amount ?? null,
+        serviceAmount: order.service_amount ?? null,
+        taxAmount: order.tax_amount ?? null,
+        deliveryFee: order.delivery_fee ?? null,
+        total: order.total ?? null,
+      },
       items: (order.items ?? []).map((item) => ({
         name: item.name ?? "",
         quantity: Number(item.quantity ?? 0),
@@ -1251,6 +1288,7 @@ export function RestaurantPosPage() {
         imageUrl: item.image_url
           ?? items.find((menuItem) => menuItem.name === item.name)?.imageUrls[0]
           ?? null,
+        lineSubtotal: item.line_subtotal ?? null,
       })),
     }];
   });

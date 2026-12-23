@@ -105,6 +105,9 @@ describe("restaurant phase 7 wiring", () => {
     assert.match(read("supabase/migrations/554_restaurant_pos_service_table_settle.sql"), /restaurant_customer_orders/);
     assert.match(read("supabase/migrations/555_restaurant_pos_order_board.sql"), /restaurant_pos_order_board/);
     assert.match(read("supabase/migrations/556_restaurant_pos_board_item_details.sql"), /variant_snapshot/);
+    assert.match(read("supabase/migrations/557_restaurant_pos_board_item_prices.sql"), /line_subtotal/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-board.tsx"), /sm:grid-cols-2 xl:grid-cols-3/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-board.tsx"), /restaurantOrders.deliveryFee/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_pos_order_board/);
     assert.doesNotMatch(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /bg-primary px-5 py-6/);
     assert.doesNotMatch(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /occupiedTables/);

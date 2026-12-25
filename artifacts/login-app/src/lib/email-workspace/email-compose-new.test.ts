@@ -736,8 +736,13 @@ describe("New Email compose helpers", () => {
     assert.match(panel, /pendingCreatedConversation\?\.id === selectedId \? pendingCreatedConversation/);
     assert.match(panel, /email-compose-opening/);
     assert.match(panel, /composeStarting/);
-    assert.match(panel, /settingsReady: emailSettingsQuery.isSuccess \|\| emailSettingsQuery.isError/);
-    assert.match(panel, /fromEmail: emailSettings\?\.fromEmail/);
+    assert.match(
+      panel,
+      /emailSettingsReady\s*=\s*!canReadEmailSettings \|\| emailSettingsQuery\.isSuccess \|\| emailSettingsQuery\.isError/,
+    );
+    assert.match(panel, /settingsReady: emailSettingsReady/);
+    assert.match(panel, /composeFromEmail\s*=\s*emailSettings\?\.fromEmail \?\? workspaceChannelQuery\.data\?\.fromEmail \?\? null/);
+    assert.match(panel, /fromEmail: composeFromEmail/);
     assert.match(panel, /ensureCompanyEmailChannelForCompose/);
     assert.match(panel, /hasPermission\("email.view"\)/);
     assert.match(panel, /canProvisionEmailChannel/);

@@ -75,7 +75,7 @@ function createMockClient(overrides?: {
           eq: () => ({
             eq: () => ({
               maybeSingle: async () => ({
-                data: { phone: customerPhone },
+                data: { phone: customerPhone, phone_e164: customerPhone || null },
                 error: null,
               }),
             }),

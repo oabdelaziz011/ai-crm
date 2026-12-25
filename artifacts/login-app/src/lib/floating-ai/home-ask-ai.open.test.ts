@@ -38,10 +38,10 @@ describe("Phase 0A Home Ask AI open path", () => {
     // happy-dom windows are GC'd per test; no shared listeners required
   });
 
-  it("wires Home Ask AI to requestOpenFloatingAi (not setCopilotOpen alone)", () => {
+  it("wires Home Ask AI to the AI chat workspace (not setCopilotOpen alone)", () => {
     const home = readFileSync(homePagePath, "utf8");
-    assert.match(home, /requestOpenFloatingAi/);
-    assert.match(home, /onClick=\{\(\) => requestOpenFloatingAi\(\{\s*surface:\s*"guide"\s*\}\)\}/);
+    assert.match(home, /onAskAi=\{canAskAi \? \(\) => setLocation\("\/ai-chat"\) : undefined\}/);
+    assert.match(home, /canAskAi = isSuperAdmin \|\| hasPermission\("ai_chat\.view"\)/);
     assert.doesNotMatch(home, /setCopilotOpen\(true\)/);
     assert.doesNotMatch(home, /useAppShell/);
   });

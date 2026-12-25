@@ -212,7 +212,12 @@ jobs:
               exit 1
               ;;
           esac
-          pnpm --dir artifacts/login-app production:gate
+          set -euo pipefail
+          pnpm --dir artifacts/login-app production:gate 2>&1 | tee "${RUNNER_TEMP}/production-gate.log"
+          grep -F "✓ C1 notifications" "${RUNNER_TEMP}/production-gate.log"
+          grep -F "runtime checks passed." "${RUNNER_TEMP}/production-gate.log"
+          grep -F "Sprint 7.5.0 Go-Live Readiness gate passed." "${RUNNER_TEMP}/production-gate.log"
+          grep -F "✓ GATE STEP PASSED: 7. Run runtime probe" "${RUNNER_TEMP}/production-gate.log"
 
       - name: Start local API for channel E2E
         run: |
@@ -289,6 +294,9 @@ jobs:
           pnpm --dir artifacts/login-app channel:e2e > "${RUNNER_TEMP}/channel-e2e.log" 2>&1
           code=$?
           set -e
+          if [ "$code" -eq 0 ]; then
+            grep -F "Channel Platform E2E:" "${RUNNER_TEMP}/channel-e2e.log"
+          fi
           if [ "$code" -ne 0 ]; then
             echo "::error::Channel platform E2E failed with exit ${code}"
             RUNNER_TEMP="${RUNNER_TEMP}" LOG_NAME=channel-e2e.log python3 - << 'PY'
@@ -326,6 +334,9 @@ jobs:
           pnpm --dir artifacts/login-app whatsapp:e2e > "${RUNNER_TEMP}/whatsapp-e2e.log" 2>&1
           code=$?
           set -e
+          if [ "$code" -eq 0 ]; then
+            grep -F "WhatsApp E2E scenarios:" "${RUNNER_TEMP}/whatsapp-e2e.log"
+          fi
           if [ "$code" -ne 0 ]; then
             echo "::error::WhatsApp adapter E2E failed with exit ${code}"
             RUNNER_TEMP="${RUNNER_TEMP}" LOG_NAME=whatsapp-e2e.log python3 - << 'PY'
@@ -342,6 +353,15 @@ jobs:
           PY
             exit "$code"
           fi
+
+      - name: Upload production-gate evidence logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-gate-evidence
+          path: ${{ runner.temp }}/production-gate.log
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Stop isolated local Supabase after gate + E2E
         if: always()

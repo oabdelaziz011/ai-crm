@@ -191,16 +191,22 @@ describe("production path guards", () => {
     assert.ok(feReplace, "contabo-fe-replace.yml must exist for FE-only corrective installs");
     assert.ok(/\.replace-frontend-only\b/.test(feReplace.text));
     assert.ok(/confirm\s*==\s*'replace-frontend'/.test(feReplace.text));
+    assert.ok(/github\.ref\s*==\s*'refs\/heads\/main'/.test(feReplace.text));
     const fullReplace = workflows.find((item) => item.name === "ops-contabo-full-replace.yml");
     assert.ok(fullReplace, "ops-contabo-full-replace.yml must stay a gated Contabo install");
     assert.ok(/\.skip-env-validate\b/.test(fullReplace.text));
     assert.ok(/confirm\s*==\s*'replace-full'/.test(fullReplace.text));
+    assert.ok(/github\.ref\s*==\s*'refs\/heads\/main'/.test(fullReplace.text));
     assert.ok(!/\bvalueor-prod-rollback\b/.test(fullReplace.text));
     const apiHeal = workflows.find((item) => item.name === "ops-contabo-api-heal.yml");
     assert.ok(apiHeal, "ops-contabo-api-heal.yml must stay a gated emergency restore");
     assert.ok(/\.contabo-api-emergency-restore\b/.test(apiHeal.text));
     assert.ok(/confirm\s*==\s*'restore-previous'/.test(apiHeal.text));
+    assert.ok(/github\.ref\s*==\s*'refs\/heads\/main'/.test(apiHeal.text));
     assert.ok(!/\bvalueor-prod-rollback\b/.test(apiHeal.text));
+    const salesFollowup = workflows.find((item) => item.name === "ops-apply-sales-followup-via-deploy.yml");
+    assert.ok(salesFollowup, "ops-apply-sales-followup-via-deploy.yml must stay a gated migration path");
+    assert.ok(/github\.ref\s*==\s*'refs\/heads\/main'/.test(salesFollowup.text));
 
     const sshPublish = workflows.filter(
       (item) => /\bVPS_SSH_KEY\b/.test(item.text) || (/\bscp\b/.test(item.text) && /\bVPS_HOST\b/.test(item.text)),

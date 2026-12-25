@@ -23,7 +23,7 @@ on:
 
 jobs:
   replace:
-    if: github.event.inputs.confirm == 'replace-frontend'
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm == 'replace-frontend'
     runs-on: [self-hosted, linux, x64, valueor-production]
     timeout-minutes: 20
     environment: production

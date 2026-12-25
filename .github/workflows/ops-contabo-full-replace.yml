@@ -21,7 +21,7 @@ on:
 
 jobs:
   replace:
-    if: github.event.inputs.confirm == 'replace-full'
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm == 'replace-full'
     runs-on: [self-hosted, linux, x64, valueor-production]
     timeout-minutes: 25
     environment: production

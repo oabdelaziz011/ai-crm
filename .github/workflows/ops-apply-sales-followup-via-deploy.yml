@@ -39,7 +39,7 @@ permissions:
 
 jobs:
   migrate:
-    if: github.event.inputs.confirm == 'apply-sales-followup-migrations'
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm == 'apply-sales-followup-migrations'
     runs-on: [self-hosted, linux, x64, valueor-production]
     environment: production
     timeout-minutes: 20

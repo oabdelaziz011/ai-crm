@@ -229,6 +229,9 @@ export function contaboFullReplaceWorkflowProblems(text) {
   if (!/confirm\s*==\s*'replace-full'/.test(body)) {
     problems.push(`${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must require confirm == 'replace-full'.`);
   }
+  if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(body)) {
+    problems.push(`${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must refuse any ref other than refs/heads/main.`);
+  }
   const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
   if (deployHits.length !== 1) {
     problems.push(
@@ -269,6 +272,9 @@ export function frontendReplaceWorkflowProblems(text) {
   }
   if (!/confirm\s*==\s*'replace-frontend'/.test(body)) {
     problems.push(`${APPROVED_FRONTEND_REPLACE_WORKFLOW} must require confirm == 'replace-frontend'.`);
+  }
+  if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(body)) {
+    problems.push(`${APPROVED_FRONTEND_REPLACE_WORKFLOW} must refuse any ref other than refs/heads/main.`);
   }
   const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
   if (deployHits.length !== 1) {
@@ -314,6 +320,11 @@ export function salesFollowupViaDeployWorkflowProblems(text) {
   if (!/confirm\s*==\s*'apply-sales-followup-migrations'/.test(body)) {
     problems.push(
       `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must require confirm == 'apply-sales-followup-migrations'.`,
+    );
+  }
+  if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(body)) {
+    problems.push(
+      `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must refuse any ref other than refs/heads/main.`,
     );
   }
   const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
@@ -388,6 +399,9 @@ export function githubWorkflowProductionEntryProblems(workflows) {
     }
     if (!body.includes("restore-previous")) {
       problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must gate on restore-previous confirm.`);
+    }
+    if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(body)) {
+      problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must refuse any ref other than refs/heads/main.`);
     }
     const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
     if (deployHits.length !== 1) {

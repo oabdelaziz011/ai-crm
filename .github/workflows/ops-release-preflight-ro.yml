@@ -125,7 +125,13 @@ jobs:
           docker ps --format 'name={{.Names}} image={{.Image}} status={{.Status}}' 2>&1 | head -n 40 || true
 
           echo "=== schema inspection via local docker postgres ==="
-          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' 2>/dev/null | awk 'tolower($2) ~ /(^|_)db($|_)/ {print $1; exit}')"
+          DB_CID=""
+          if [[ -d /opt/valueor-supabase/supabase/docker ]]; then
+            DB_CID="$(cd /opt/valueor-supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.valueor.yml ps -q db 2>/dev/null || true)"
+          fi
+          if [[ -z "${DB_CID:-}" ]]; then
+            DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' 2>/dev/null | awk 'tolower($2) ~ /(^|[-_])db($|[-_])/ {print $1; exit}')"
+          fi
           echo "db_cid=${DB_CID:-missing}"
           if [[ -n "${DB_CID:-}" ]]; then
             docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "

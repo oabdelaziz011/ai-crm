@@ -251,7 +251,7 @@ async function attachEmbeds(
     const compiled = compileDataQuery({
       table: embed.relation,
       action: "select",
-      columns: embed.columns,
+      columns: embedColumnsWithForeignKey(embed.columns, "id"),
       filters: [{ op: "in", column: "id", value: ids }],
     });
     const related = await client.query(compiled.sql, compiled.values);

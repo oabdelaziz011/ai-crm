@@ -176,7 +176,15 @@ export function RestaurantReportsPage() {
         {
           id: "by_payment_status",
           rows: summary.by_payment_status,
-          columns: [text("payment_status", "restaurantOrders.payments"), plain("orders"), amount("total")],
+          columns: [{
+            key: "payment_status",
+            label: t("restaurantReports.columns.payment_status"),
+            render: (row) => {
+              const status = String(row.payment_status ?? "");
+              if (!status) return "—";
+              return t(`restaurantOrders.payments.${status === "cod_pending" ? "cash_pending" : status}`, { defaultValue: status });
+            },
+          }, plain("orders"), amount("total")],
         },
         {
           id: "by_status",
@@ -211,7 +219,7 @@ export function RestaurantReportsPage() {
           {select("restaurant-report-method", t("restaurantReports.paymentMethod"), paymentMethod, setPaymentMethod,
             RESTAURANT_PAYMENT_METHODS.map((code) => ({ value: code, label: t(`restaurantOps.paymentMethods.${code}`) })))}
           {select("restaurant-report-payment-status", t("restaurantReports.paymentStatus"), paymentStatus, setPaymentStatus,
-            PAYMENT_STATUSES.map((code) => ({ value: code, label: t(`restaurantOrders.payments.${code}`) })))}
+            PAYMENT_STATUSES.map((code) => ({ value: code, label: t(`restaurantOrders.payments.${code === "cod_pending" ? "cash_pending" : code}`) })))}
           {select("restaurant-report-status", t("restaurantReports.orderStatus"), status, setStatus,
             ORDER_STATUSES.map((code) => ({ value: code, label: t(`restaurantOrders.statuses.${code}`) })))}
         </div>

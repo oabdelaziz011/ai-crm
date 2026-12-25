@@ -961,7 +961,7 @@ function SelectedInspector({
   }
 
   if (sectionKey === "restaurant") {
-    const restaurant = content.restaurant ?? { layout: "grid" as const, showPrices: true, showImages: true, showBranchPicker: true };
+    const restaurant = content.restaurant ?? { layout: "grid" as const, showPrices: true, showImages: true, showBranchPicker: false };
     return (
       <div className="space-y-3">
         <SectionVisibilityRow label={t("websiteBuilder.section.restaurant")} visible={draft.sections.restaurant} locked={locked} onChange={(value) => onChange(setSectionVisible(draft, "restaurant", value))} />
@@ -980,10 +980,6 @@ function SelectedInspector({
         <label className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
           <span>{t("websiteRestaurant.showImages")}</span>
           <Switch checked={restaurant.showImages} disabled={locked} onCheckedChange={(showImages) => patchContent({ restaurant: { ...restaurant, showImages } })} />
-        </label>
-        <label className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
-          <span>{t("websiteRestaurant.showBranchPicker")}</span>
-          <Switch checked={restaurant.showBranchPicker} disabled={locked} onCheckedChange={(showBranchPicker) => patchContent({ restaurant: { ...restaurant, showBranchPicker } })} />
         </label>
         <div className="flex gap-1">
           <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => patchContent({ order: moveWebsiteSection(content.order, "restaurant", -1) })}>↑</Button>

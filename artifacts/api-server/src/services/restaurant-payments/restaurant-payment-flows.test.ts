@@ -352,6 +352,8 @@ describe("restaurant payment flows (mocked)", () => {
         },
       ],
       restaurant_carts: [{ id: CART, company_id: COMPANY_A, session_key: "session-own" }],
+      conversations: [{ id: CONVERSATION, company_id: COMPANY_A, deleted_at: null }],
+      restaurant_settings: [{ company_id: COMPANY_A, customer_order_notifications_enabled: true }],
       channel_sessions: [
         {
           company_id: COMPANY_A,
@@ -359,13 +361,25 @@ describe("restaurant payment flows (mocked)", () => {
           channel_key: "whatsapp",
           company_channel_id: "channel-1",
           external_thread_id: "customer-thread",
+          last_inbound_at: new Date().toISOString(),
         },
       ],
     });
     const sent: RestaurantReceiptMessage[] = [];
+    const claimed = new Set<string>();
     const run = (rows: Record<string, Row[]>, companyId = COMPANY_A) =>
       createRestaurantReceiptSender({
-        db: fakeDb({}, rows).db,
+        db: fakeDb({
+          restaurant_payment_receipt_claim: () => {
+            const key = `${companyId}:${ORDER}`;
+            if (claimed.has(key) && rows.restaurant_orders?.[0]?.source_channel === "whatsapp" && companyId === COMPANY_A) {
+              return { claimed: false, reason: "already_sent" };
+            }
+            claimed.add(key);
+            return { claimed: true, id: "note-1" };
+          },
+          restaurant_order_customer_notification_mark: () => null,
+        }, rows).db,
         dispatch: async (message) => void sent.push(message),
       })({ companyId, orderId: ORDER });
 
@@ -376,6 +390,8 @@ describe("restaurant payment flows (mocked)", () => {
     assert.equal((await run(tables({}, { session_key: "someone-else" }))).sent, false);
     assert.equal((await run(tables({ payment_status: "pending" }))).sent, false);
     assert.equal((await run(tables({}), COMPANY_B)).sent, false);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(await run(tables({})), { sent: false, reason: "already_sent" });
     assert.equal(sent.length, 1);
   });
 

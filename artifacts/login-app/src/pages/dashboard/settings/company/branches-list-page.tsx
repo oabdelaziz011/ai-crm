@@ -45,7 +45,7 @@ export function BranchesListPage() {
   const { t } = useTranslation("common");
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const { company } = useAuth();
+  const { company, isSuperAdmin } = useAuth();
   const companyId = company?.id ?? null;
   const companyPortalUrl = registrationSuccessLoginUrl(company?.subdomain) ?? null;
   const canEdit = useCompanyEditAccess();
@@ -69,7 +69,7 @@ export function BranchesListPage() {
 
   const occupancyQuery = useCompanyResourceOccupancy(companyId);
   const branchOccupancy = occupancyQuery.data?.branches ?? null;
-  const canAddBranch = occupancyAllowsCreate(branchOccupancy);
+  const canAddBranch = isSuperAdmin || occupancyAllowsCreate(branchOccupancy);
   const createBranch = useCreateBranch(companyId);
   const updateBranch = useUpdateBranch(companyId, editing?.id ?? null);
   const deleteBranch = useDeleteBranch(companyId);

@@ -258,7 +258,7 @@ export function WebsiteStudioControls({
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={content.restaurant?.layout ?? "grid"}
                   disabled={locked}
-                  onChange={(event) => patchContent({ restaurant: { ...(content.restaurant ?? { layout: "grid", showPrices: true, showImages: true, showBranchPicker: true }), layout: event.target.value === "list" ? "list" : "grid" } })}
+                  onChange={(event) => patchContent({ restaurant: { ...(content.restaurant ?? { layout: "grid", showPrices: true, showImages: true, showBranchPicker: false }), layout: event.target.value === "list" ? "list" : "grid" } })}
                 >
                   <option value="grid">{t("websiteRestaurant.layoutGrid")}</option>
                   <option value="list">{t("websiteRestaurant.layoutList")}</option>
@@ -266,15 +266,11 @@ export function WebsiteStudioControls({
               </label>
               <label className="flex items-center justify-between gap-3 text-sm">
                 <span>{t("websiteRestaurant.showPrices")}</span>
-                <Switch checked={content.restaurant?.showPrices !== false} disabled={locked} onCheckedChange={(showPrices) => patchContent({ restaurant: { ...(content.restaurant ?? { layout: "grid", showPrices: true, showImages: true, showBranchPicker: true }), showPrices } })} />
+                <Switch checked={content.restaurant?.showPrices !== false} disabled={locked} onCheckedChange={(showPrices) => patchContent({ restaurant: { ...(content.restaurant ?? { layout: "grid", showPrices: true, showImages: true, showBranchPicker: false }), showPrices } })} />
               </label>
               <label className="flex items-center justify-between gap-3 text-sm">
                 <span>{t("websiteRestaurant.showImages")}</span>
-                <Switch checked={content.restaurant?.showImages !== false} disabled={locked} onCheckedChange={(showImages) => patchContent({ restaurant: { ...(content.restaurant ?? { layout: "grid", showPrices: true, showImages: true, showBranchPicker: true }), showImages } })} />
-              </label>
-              <label className="flex items-center justify-between gap-3 text-sm">
-                <span>{t("websiteRestaurant.showBranchPicker")}</span>
-                <Switch checked={content.restaurant?.showBranchPicker !== false} disabled={locked} onCheckedChange={(showBranchPicker) => patchContent({ restaurant: { ...(content.restaurant ?? { layout: "grid", showPrices: true, showImages: true, showBranchPicker: true }), showBranchPicker } })} />
+                <Switch checked={content.restaurant?.showImages !== false} disabled={locked} onCheckedChange={(showImages) => patchContent({ restaurant: { ...(content.restaurant ?? { layout: "grid", showPrices: true, showImages: true, showBranchPicker: false }), showImages } })} />
               </label>
             </div>
           ) : null}

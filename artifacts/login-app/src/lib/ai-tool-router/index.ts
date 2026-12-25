@@ -16,6 +16,7 @@ import { createApplicationLayerHandoffToolPorts } from "@/lib/application-layer/
 import { createApplicationLayerWorkflowTransferToolPorts } from "@/lib/application-layer/application-layer-workflow-transfer-tool-ports";
 import { createLoginProductAgentPorts } from "./login-product-agent-ports";
 import { createLoginQuoteAgentPorts } from "./login-quote-agent-ports";
+import { createLoginSalesOrderPorts } from "./login-sales-order-ports";
 
 /**
  * Factory hook for Tool Router domain services.
@@ -37,25 +38,31 @@ export function useToolRouterServices() {
   }, [profile?.company_id, user?.id, isSuperAdmin, hasPermission]);
 
   const createOptions = useMemo<CreateToolRouterServicesOptions>(
-    () => ({
-      customerService: createToolCustomerServicePort(
+    () => {
+      const customerService = createToolCustomerServicePort(
         () => user?.id ?? null,
         () => profile?.company_id ?? null,
         hasPermission,
         isSuperAdmin,
-      ),
-      crmAgentPorts,
-      schedulingToolPorts: portContext ? createApplicationLayerSchedulingToolPorts(portContext) : undefined,
-      ticketAgentPorts: portContext ? createApplicationLayerTicketToolPorts(portContext) : undefined,
-      leadAgentPorts: portContext ? createApplicationLayerLeadToolPorts(portContext, supabase) : undefined,
-      handoffAgentPorts: portContext ? createApplicationLayerHandoffToolPorts(portContext) : undefined,
-      workflowTransferPorts: portContext
-        ? createApplicationLayerWorkflowTransferToolPorts(supabase, portContext)
-        : undefined,
-      productAgentPorts: portContext ? createLoginProductAgentPorts(supabase) : undefined,
-      quoteAgentPorts: portContext ? createLoginQuoteAgentPorts(supabase) : undefined,
-      includeMockTools: false,
-    }),
+      );
+      return {
+        customerService,
+        crmAgentPorts,
+        schedulingToolPorts: portContext ? createApplicationLayerSchedulingToolPorts(portContext) : undefined,
+        ticketAgentPorts: portContext ? createApplicationLayerTicketToolPorts(portContext) : undefined,
+        leadAgentPorts: portContext ? createApplicationLayerLeadToolPorts(portContext, supabase) : undefined,
+        handoffAgentPorts: portContext ? createApplicationLayerHandoffToolPorts(portContext) : undefined,
+        workflowTransferPorts: portContext
+          ? createApplicationLayerWorkflowTransferToolPorts(supabase, portContext)
+          : undefined,
+        productAgentPorts: portContext ? createLoginProductAgentPorts(supabase) : undefined,
+        quoteAgentPorts: portContext ? createLoginQuoteAgentPorts(supabase) : undefined,
+        salesOrderPorts: portContext
+          ? createLoginSalesOrderPorts(supabase, customerService)
+          : undefined,
+        includeMockTools: false,
+      };
+    },
     [user?.id, profile?.company_id, isSuperAdmin, hasPermission, crmAgentPorts, portContext],
   );
 

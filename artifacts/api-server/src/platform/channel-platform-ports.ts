@@ -22,6 +22,15 @@ import {
   type ResolvedCompanyChannel,
 } from "@workspace/channel-platform";
 
+function asIsoTimestamp(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString() : value.trim();
+  }
+  return new Date().toISOString();
+}
+
 function mapCompanyChannelRecord(record: {
   id: string;
   company_id: string;
@@ -259,7 +268,7 @@ export function createChannelConversationPort(
               email: typeof meta.email === "string" ? meta.email : null,
               customerId,
               actorUserId: ctx.userId ?? null,
-              createdAt: created.created_at ?? new Date().toISOString(),
+              createdAt: asIsoTimestamp(created.created_at),
             });
           })
           .catch((error) => {
@@ -320,7 +329,7 @@ export function createChannelConversationPort(
           email: input.email ?? (typeof meta.email === "string" ? meta.email : null),
           customerId,
           actorUserId: input.actorUserId ?? ctx.userId ?? null,
-          createdAt: conv.created_at ?? new Date().toISOString(),
+          createdAt: asIsoTimestamp(conv.created_at),
         }),
       );
 
@@ -362,7 +371,7 @@ export function createChannelConversationPort(
               messageCount: null,
               customerId: conversation.customer_id ?? null,
               actorUserId: ctx.userId ?? null,
-              receivedAt: message.created_at ?? new Date().toISOString(),
+              receivedAt: asIsoTimestamp(message.created_at),
             }),
           )
           .catch((error) => {

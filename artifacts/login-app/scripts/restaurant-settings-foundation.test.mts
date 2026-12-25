@@ -72,9 +72,76 @@ describe("restaurant settings phase 1 wiring", () => {
     assert.equal(resolvePermissionFamilyId("restaurants"), "company");
   });
 
+  it("keeps restaurant notifications as a first-class restaurant settings tab", () => {
+    const business = read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-settings-page.tsx");
+    const page = read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-notifications-page.tsx");
+    const registry = read("artifacts/login-app/src/config/settings-route-registry.ts");
+    const nested = read("artifacts/login-app/src/pages/dashboard/settings/restaurant-notifications-page.tsx");
+    assert.doesNotMatch(business, /restaurant_settings_save_notification_config/);
+    assert.doesNotMatch(business, /restaurant-notifications-moved/);
+    assert.match(business, /value="notifications"/);
+    assert.match(business, /restaurantSettings.tabs.notifications/);
+    assert.match(business, /RestaurantNotificationsPage embedded/);
+    assert.match(page, /restaurant_settings_save_notification_config/);
+    assert.match(page, /queryKey: \[SETTINGS_KEY, companyId, "notifications"\]/);
+    assert.doesNotMatch(page, /queryKey: \[SETTINGS_KEY, companyId\]/);
+    assert.match(page, /restaurant-customer-notifications-section/);
+    assert.match(page, /restaurant-driver-notifications-section/);
+    assert.match(page, /restaurant-notification-overview/);
+    assert.match(page, /restaurant-template-library/);
+    assert.match(page, /searchTemplates/);
+    assert.match(page, /categoryFilter/);
+    assert.match(page, /reconcileRestaurantNotificationTemplates/);
+    assert.match(page, /automaticSubmissionHint/);
+    assert.match(page, /validateConnection/);
+    assert.match(page, /requiredTemplates/);
+    assert.match(page, /whatsappAdminRequired/);
+    assert.match(page, /isSettingsRoutePermitted/);
+    assert.doesNotMatch(page, /templateNotActivatable/);
+    assert.doesNotMatch(page, /submitSelected/);
+    assert.match(registry, /\/restaurant\/notifications/);
+    assert.match(registry, /hiddenFromNav: true/);
+    assert.match(nested, /RestaurantSettingsPage/);
+    for (const locale of ["en", "ar", "de"] as const) {
+      const common = JSON.parse(read(`artifacts/login-app/src/locales/${locale}/common.json`)) as {
+        restaurantSettings: { customerNotifications: string; customerNotificationsHint: string; tabs: { notifications: string } };
+        restaurantNotifications: { title: string; libraryTitle: string; automaticSubmissionHint: string; whatsappAdminRequired: string; requiredTemplates: string; groups: { readyForPickup: string } };
+      };
+      assert.ok(common.restaurantSettings.customerNotifications, locale);
+      assert.ok(common.restaurantSettings.customerNotificationsHint, locale);
+      assert.ok(common.restaurantSettings.tabs.notifications, locale);
+      assert.ok(common.restaurantNotifications.title, locale);
+      assert.ok(common.restaurantNotifications.libraryTitle, locale);
+      assert.ok(common.restaurantNotifications.groups.readyForPickup, locale);
+      assert.ok(common.restaurantNotifications.automaticSubmissionHint, locale);
+      assert.ok(common.restaurantNotifications.whatsappAdminRequired, locale);
+      assert.ok(common.restaurantNotifications.requiredTemplates, locale);
+    }
+  });
+
   it("reads a single accessible branch even when the RPC returns one row object", () => {
     const page = read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-settings-page.tsx");
-    assert.match(page, /restaurantRpcRows<BranchRow>\(data\)/);
+    assert.match(page, /restaurantRpcRows<BranchRow>\(/);
     assert.doesNotMatch(page, /\(data \?\? \[\]\) as BranchRow\[\]/);
+  });
+
+  it("lets restaurant admins view and edit delivery coverage priority", () => {
+    const settings = read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-settings-page.tsx");
+    const details = read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-delivery-details.tsx");
+    const workspace = read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-branch-workspace.tsx");
+    assert.match(settings, /p_coverage_priority: coveragePriority/);
+    assert.match(details, /p_coverage_priority: coveragePriority/);
+    assert.match(workspace, /p_coverage_priority: coveragePriority/);
+    assert.match(settings, /zonePriorityHint/);
+    assert.match(details, /zonePriorityHint/);
+    assert.match(workspace, /zonePriorityHint/);
+    for (const locale of ["en", "ar", "de"] as const) {
+      const common = JSON.parse(read(`artifacts/login-app/src/locales/${locale}/common.json`)) as {
+        restaurantOrders: { zonePriorityHint: string };
+        restaurantDeliveryDetails: { zonePriorityHint: string };
+      };
+      assert.match(common.restaurantOrders.zonePriorityHint, /lower|أصغر|kleiner/i, locale);
+      assert.ok(common.restaurantDeliveryDetails.zonePriorityHint, locale);
+    }
   });
 });

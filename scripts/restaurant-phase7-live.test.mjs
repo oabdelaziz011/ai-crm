@@ -314,9 +314,12 @@ async function posOrder({ orderType, branchId = fx.branchId, tableId = null, pay
 }
 
 async function readyDelivery(orderId) {
-  await client.query(`select * from public.restaurant_order_transition_status($1, 'confirmed')`, [orderId]);
-  await client.query(`select * from public.restaurant_order_transition_status($1, 'preparing')`, [orderId]);
-  await client.query(`select * from public.restaurant_order_transition_status($1, 'ready')`, [orderId]);
+  const ticket = await client.query(
+    `select id from public.restaurant_kitchen_tickets where order_id = $1 order by sequence, created_at limit 1`,
+    [orderId],
+  );
+  await client.query(`select * from public.restaurant_kitchen_transition($1, 'preparing')`, [ticket.rows[0].id]);
+  await client.query(`select * from public.restaurant_kitchen_transition($1, 'ready')`, [ticket.rows[0].id]);
 }
 
 describe("Restaurant Phase 7 live RPCs", { concurrency: false }, () => {
@@ -685,7 +688,7 @@ describe("Restaurant Phase 7 live RPCs", { concurrency: false }, () => {
         collected = await posOrder({ orderType: "takeaway" });
         await client.query(`select * from public.restaurant_order_mark_cod_collected($1)`, [collected.id]);
         const cancelled = await posOrder({ orderType: "takeaway" });
-        await client.query(`select * from public.restaurant_order_transition_status($1, 'cancelled')`, [cancelled.id]);
+        await client.query(`select * from public.restaurant_cashier_transition_status($1, 'cancelled')`, [cancelled.id]);
         const report = await client.query(
           `select public.restaurant_report_summary($1::date, $2::date, $3, null, null, null, null, null) as report`,
           [unpaid.display_date, unpaid.display_date, fx.branchId],

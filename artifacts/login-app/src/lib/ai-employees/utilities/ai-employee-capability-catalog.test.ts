@@ -285,6 +285,14 @@ describe("ai-employee-capability-catalog", () => {
     const withFeature = resolveEntitledToolKeys(["ai_employee", "restaurants"]);
     assert.equal(withFeature.has("restaurant_browse_menu"), true);
     assert.equal(withFeature.has("restaurant_confirm_order"), true);
+    assert.equal(withFeature.has("restaurant_cancel_order"), true);
+    assert.equal(withFeature.has("restaurant_search_menu"), true);
+    assert.equal(withFeature.has("restaurant_collect_location"), true);
+    assert.equal(withFeature.has("restaurant_read_customer_profile"), true);
+    assert.equal(withFeature.has("restaurant_present_order_summary"), true);
+    assert.equal(withFeature.has("restaurant_create_payment_link"), true);
+    assert.equal(withFeature.has("restaurant_read_payment_status"), true);
+    assert.equal(resolveRequiredFeatureCodesForTool("restaurant_get_order_status")?.[1], "restaurants");
   });
 
   it("legacy knowledge tools fold into knowledge_search", () => {

@@ -37,6 +37,9 @@ export function useUpdateWhatsAppSettings(companyId: string | null) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: whatsappSettingsKey(companyId) });
       void qc.invalidateQueries({ queryKey: whatsappHealthKey(companyId) });
+      void import("@/lib/restaurants/restaurant-notification-api")
+        .then(({ reconcileRestaurantNotificationTemplates }) => reconcileRestaurantNotificationTemplates())
+        .catch(() => undefined);
     },
   });
 }

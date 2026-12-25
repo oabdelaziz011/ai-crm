@@ -51,8 +51,11 @@ export {
   allowAiFreeformBurst,
   allowCompanyOutboundPace,
   COMPANY_OUTBOUND_MIN_GAP_MS,
+  decideMetaWhatsAppSendMode,
+  isInsideMetaCustomerCareWindow,
   type CompanyOutboundPaceState,
   type FreeformBurstState,
+  type MetaSendDecision,
 } from "./whatsapp-meta-send-safeguards.js";
 export * from "./ports/emails-sent-commercial-port.js";
 export * from "./ports/channel-commercial-entitlement-port.js";

@@ -38,8 +38,16 @@ export type RestaurantWebsiteStore = {
   }): Promise<void>;
   findSessionByHash(tokenHash: string): Promise<WebsiteCheckoutSession | null>;
   branchInCompany(companyId: string, branchId: string): Promise<boolean>;
+  holdingBranch(companyId: string): Promise<string>;
   cartCreate(branchId: string, sessionId: string): Promise<CreatedWebsiteCart>;
   bindCart(input: {
+    sessionId: string;
+    companyId: string;
+    tokenHash: string;
+    branchId: string;
+    cartId: string;
+  }): Promise<boolean>;
+  rebindCart(input: {
     sessionId: string;
     companyId: string;
     tokenHash: string;
@@ -75,6 +83,12 @@ export type RestaurantWebsiteStore = {
     deliveryZoneId: string | null;
     deliveryAddress: Record<string, string | number | boolean> | null;
   }): Promise<void>;
+  cartRouteFulfillment(input: {
+    cartId: string;
+    sessionKey: string;
+    method: "pickup" | "delivery";
+    deliveryAddress: Record<string, string | number | boolean>;
+  }): Promise<{ cartId: string; branchId: string }>;
   cartSetGuest(cartId: string, sessionKey: string, guestContact: { name: string | null; phone: string | null; email: string | null }): Promise<void>;
   cartPrice(cartId: string, sessionKey: string): Promise<unknown>;
   orderConfirm(

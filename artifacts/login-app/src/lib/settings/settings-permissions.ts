@@ -54,7 +54,11 @@ export function isSettingsRoutePermitted(
     if (!(isSuperAdmin || hasPermission("tickets.manage") || hasPermission("settings.edit"))) {
       return false;
     }
-  } else if (route.id === "restaurant" || route.permission === "restaurant.settings.view") {
+  } else if (
+    route.id === "restaurant" ||
+    route.id === "restaurant-notifications" ||
+    route.permission === "restaurant.settings.view"
+  ) {
     if (!(isSuperAdmin || hasPermission("restaurant.settings.view") || hasPermission("restaurant.settings.manage"))) {
       return false;
     }

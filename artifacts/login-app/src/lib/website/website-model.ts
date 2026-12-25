@@ -587,7 +587,7 @@ export function sanitizeWebsiteContent(value: unknown): WebsiteContent {
 }
 
 export function defaultWebsiteRestaurant(): WebsiteRestaurantContent {
-  return { layout: "grid", showPrices: true, showImages: true, showBranchPicker: true };
+  return { layout: "grid", showPrices: true, showImages: true, showBranchPicker: false };
 }
 
 function readWebsiteRestaurant(value: unknown): WebsiteRestaurantContent {
@@ -596,7 +596,7 @@ function readWebsiteRestaurant(value: unknown): WebsiteRestaurantContent {
     layout: source.layout === "list" ? "list" : "grid",
     showPrices: source.showPrices !== false,
     showImages: source.showImages !== false,
-    showBranchPicker: source.showBranchPicker !== false,
+    showBranchPicker: false,
   };
 }
 

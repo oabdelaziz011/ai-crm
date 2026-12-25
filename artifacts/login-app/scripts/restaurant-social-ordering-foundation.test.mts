@@ -47,6 +47,20 @@ const TOOL_KEYS = [
   "restaurant_set_guest_contact",
   "restaurant_set_language",
   "restaurant_confirm_order",
+  "restaurant_check_delivery_coverage",
+  "restaurant_get_order_status",
+  "restaurant_find_customer_orders",
+  "restaurant_cancel_order",
+  "restaurant_search_menu",
+  "restaurant_check_item_availability",
+  "restaurant_collect_location",
+  "restaurant_read_customer_profile",
+  "restaurant_resolve_fulfillment_branch",
+  "restaurant_present_order_summary",
+  "restaurant_read_payment_configuration",
+  "restaurant_create_payment_link",
+  "restaurant_send_payment_link",
+  "restaurant_read_payment_status",
 ];
 
 describe("restaurant social ordering phase 6 wiring", () => {

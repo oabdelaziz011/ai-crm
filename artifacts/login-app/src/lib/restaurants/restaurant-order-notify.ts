@@ -1,7 +1,11 @@
 import { resolveAuthenticatedApiBase } from "@/lib/api-server/normalize-api-base";
 import { supabase } from "@/lib/supabase";
 
-export async function notifyRestaurantOrderStatus(orderId: string): Promise<{ delivery_state?: string } | null> {
+export async function notifyRestaurantOrderStatus(orderId: string): Promise<{
+  delivery_state?: string;
+  event_key?: string | null;
+  last_error?: string | null;
+} | null> {
   const base = resolveAuthenticatedApiBase();
   if (!base || !orderId) return null;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -14,7 +18,11 @@ export async function notifyRestaurantOrderStatus(orderId: string): Promise<{ de
     credentials: "include",
     body: "{}",
   });
-  const payload = (await response.json().catch(() => ({}))) as { delivery_state?: string };
+  const payload = (await response.json().catch(() => ({}))) as {
+    delivery_state?: string;
+    event_key?: string | null;
+    last_error?: string | null;
+  };
   if (!response.ok) return payload;
   return payload;
 }

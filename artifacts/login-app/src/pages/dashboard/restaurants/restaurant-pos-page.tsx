@@ -19,7 +19,7 @@ import {
 import {
   parseRestaurantCartPrice,
   restaurantDisplayedPriceChanged,
-  restaurantPaymentStatusLabelKey,
+  restaurantPaymentDisplayKey,
   type RestaurantCartPriceLine,
   type RestaurantCartPriceSnapshot,
   type RestaurantCartRow,
@@ -53,6 +53,7 @@ import {
   bumpLocalPosItems,
   isRestaurantNetworkError,
   priceLocalPosCart,
+  type PosFeeSettings,
   readPosDrafts,
   readPosMenuCache,
   writePosDrafts,
@@ -61,7 +62,6 @@ import {
   type PosSavedCartItem,
 } from "@/lib/restaurants/restaurant-pos-drafts";
 
-import { notifyRestaurantOrderStatus } from "@/lib/restaurants/restaurant-order-notify";
 const POS_ITEM_GRID_CLASS =
   "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] items-start gap-3";
 import { RestaurantReceiptPrint } from "./restaurant-receipt-print";
@@ -76,6 +76,14 @@ import {
   type PosBoardItem,
   type PosBoardOrder,
 } from "./restaurant-pos-board";
+import { RestaurantPosCustomerPanel } from "./restaurant-pos-customer-panel";
+import { RestaurantMap } from "@/components/restaurants/restaurant-map";
+import { searchRestaurantPlaces, type RestaurantLatLng } from "@/lib/restaurants/restaurant-geo";
+import {
+  posDeliveryAddressPayload,
+  readPosCustomer,
+  type PosCustomerRecord,
+} from "@/lib/restaurants/restaurant-pos-customer";
 
 const callRestaurantRpc = (name: string, args?: Record<string, unknown>) =>
   withRestaurantPosTimeout(callRestaurantRpcRaw(name, args));
@@ -113,6 +121,9 @@ type PosDraftSnapshot = {
   productId: string;
   zoneId: string;
   address: string;
+  addressGovernorate: string;
+  addressArea: string;
+  addressNotes: string;
   deliveryApplied: boolean;
   guestName: string;
   guestPhone: string;
@@ -246,7 +257,24 @@ export function RestaurantPosPage() {
   const [menuSearch, setMenuSearch] = useState("");
   const [productId, setProductId] = useState("");
   const [zoneId, setZoneId] = useState("");
+  const [customerPoint, setCustomerPoint] = useState<RestaurantLatLng | null>(null);
+  const [mappedCoverage, setMappedCoverage] = useState(false);
+  const [coverageFee, setCoverageFee] = useState<string | null>(null);
+  const [coverageMessage, setCoverageMessage] = useState<string | null>(null);
+  const [placeSearch, setPlaceSearch] = useState("");
   const [address, setAddress] = useState("");
+  const [addressGovernorate, setAddressGovernorate] = useState("");
+  const [addressArea, setAddressArea] = useState("");
+  const [addressNotes, setAddressNotes] = useState("");
+  const [customerCreating, setCustomerCreating] = useState(false);
+  const [customerDraft, setCustomerDraft] = useState({
+    name: "",
+    phone: "",
+    governorate: "",
+    cityArea: "",
+    address: "",
+    notes: "",
+  });
   const [deliveryApplied, setDeliveryApplied] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
@@ -282,6 +310,7 @@ export function RestaurantPosPage() {
   savedItemsRef.current = savedItems;
   const snapshotsRef = useRef<Record<string, PosDraftSnapshot>>({});
   const draftsBranchRef = useRef("");
+  const openingComposerRef = useRef(false);
   const [draftsOwner, setDraftsOwner] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -312,6 +341,9 @@ export function RestaurantPosPage() {
         paymentMethod: draft.paymentMethod,
         zoneId: draft.zoneId,
         address: draft.address,
+        addressGovernorate: draft.addressGovernorate ?? "",
+        addressArea: draft.addressArea ?? "",
+        addressNotes: draft.addressNotes ?? "",
         deliveryApplied: draft.deliveryApplied,
         discountAmount: draft.discountAmount ?? "",
         taxPercent: draft.taxPercent ?? "",
@@ -327,10 +359,26 @@ export function RestaurantPosPage() {
   }, [branchId, companyId]);
 
   useEffect(() => {
+    setCustomerPoint(null);
+    setCoverageFee(null);
+    setCoverageMessage(null);
+    setMappedCoverage(false);
+    if (!branchId || !ready) return;
+    void callRestaurantRpc("restaurant_delivery_coverage_resolve", {
+      p_branch_id: branchId,
+      p_latitude: null,
+      p_longitude: null,
+    }).then((data) => {
+      const result = data as { mapped?: boolean };
+      setMappedCoverage(result?.mapped === true);
+    }).catch(() => setMappedCoverage(false));
+  }, [branchId, ready]);
+
+  useEffect(() => {
     if (!companyId || !branchId || drafts.length === 0) return;
     if (draftsOwner !== `${companyId}:${branchId}`) return;
     persistDrafts();
-  }, [address, branchId, cart, companyId, customerId, deliveryApplied, discountAmount, drafts, draftsOwner, guestName, guestPhone, orderType, paymentMethod, preview, savedItems, servicePercent, tableId, taxPercent, unsynced, zoneId]);
+  }, [address, addressArea, addressGovernorate, addressNotes, branchId, cart, companyId, customerId, deliveryApplied, discountAmount, drafts, draftsOwner, guestName, guestPhone, orderType, paymentMethod, preview, savedItems, servicePercent, tableId, taxPercent, unsynced, zoneId]);
 
   useEffect(() => {
     const goOffline = () => setOffline(true);
@@ -365,6 +413,24 @@ export function RestaurantPosPage() {
     enabled: ready && Boolean(branchId),
     queryFn: () => loadPublishedMenu(companyId!, branchId, i18n.language.split("-")[0] ?? ""),
   });
+  const feesQuery = useQuery({
+    queryKey: [POS_KEY, companyId, "fees", branchId],
+    enabled: ready && Boolean(branchId),
+    queryFn: async () => {
+      const data = await callRestaurantRpc("restaurant_pos_fee_settings", { p_branch_id: branchId });
+      if (!data || typeof data !== "object") return null;
+      const row = data as Record<string, unknown>;
+      return {
+        currency: typeof row.currency === "string" ? row.currency : "",
+        taxEnabled: row.taxEnabled === true,
+        taxMode: row.taxMode === "inclusive" || row.taxMode === "exclusive" ? row.taxMode : null,
+        taxPercent: Number(row.taxPercent ?? 0) || 0,
+        serviceEnabled: row.serviceEnabled === true,
+        servicePercent: Number(row.servicePercent ?? 0) || 0,
+      } satisfies PosFeeSettings;
+    },
+  });
+  const fees = feesQuery.data ?? null;
   const boardQuery = useQuery({
     queryKey: [POS_KEY, companyId, "board", branchId],
     enabled: ready && Boolean(branchId),
@@ -387,10 +453,8 @@ export function RestaurantPosPage() {
         p_query: customerSearch.trim(),
       });
       return Array.isArray(data) ? data.flatMap((row) => {
-        if (!row || typeof row !== "object") return [];
-        const item = row as { id?: string; name?: string; phone?: string | null };
-        if (!item.id || !item.name) return [];
-        return [{ id: item.id, name: item.name, phone: item.phone ?? "" }];
+        const customer = readPosCustomer(row);
+        return customer ? [customer] : [];
       }) : [];
     },
   });
@@ -403,6 +467,11 @@ export function RestaurantPosPage() {
     setTableId("");
     setZoneId("");
     setAddress("");
+    setAddressGovernorate("");
+    setAddressArea("");
+    setAddressNotes("");
+    setCustomerCreating(false);
+    setCustomerDraft({ name: "", phone: "", governorate: "", cityArea: "", address: "", notes: "" });
     setDeliveryApplied(false);
     setGuestName("");
     setGuestPhone("");
@@ -430,6 +499,9 @@ export function RestaurantPosPage() {
     productId: "",
     zoneId: "",
     address: "",
+    addressGovernorate: "",
+    addressArea: "",
+    addressNotes: "",
     deliveryApplied: false,
     guestName: "",
     guestPhone: "",
@@ -457,6 +529,9 @@ export function RestaurantPosPage() {
     productId,
     zoneId,
     address,
+    addressGovernorate,
+    addressArea,
+    addressNotes,
     deliveryApplied,
     guestName,
     guestPhone,
@@ -484,6 +559,10 @@ export function RestaurantPosPage() {
     setProductId(snapshot.productId);
     setZoneId(snapshot.zoneId);
     setAddress(snapshot.address);
+    setAddressGovernorate(snapshot.addressGovernorate ?? "");
+    setAddressArea(snapshot.addressArea ?? "");
+    setAddressNotes(snapshot.addressNotes ?? "");
+    setCustomerCreating(false);
     setDeliveryApplied(snapshot.deliveryApplied);
     setGuestName(snapshot.guestName);
     setGuestPhone(snapshot.guestPhone);
@@ -519,6 +598,9 @@ export function RestaurantPosPage() {
         paymentMethod: snapshot.paymentMethod,
         zoneId: snapshot.zoneId,
         address: snapshot.address,
+        addressGovernorate: snapshot.addressGovernorate,
+        addressArea: snapshot.addressArea,
+        addressNotes: snapshot.addressNotes,
         deliveryApplied: snapshot.deliveryApplied,
         discountAmount: snapshot.discountAmount,
         taxPercent: snapshot.taxPercent,
@@ -537,36 +619,20 @@ export function RestaurantPosPage() {
   };
 
   const openComposer = () => {
+    if (!branchId || composerOpen || openingComposerRef.current) return;
+    openingComposerRef.current = true;
     setConfirmed(null);
-    if (drafts.length === 0) {
-      const id = crypto.randomUUID();
-      setDrafts([{ id, n: 1 }]);
-      setActiveDraftId(id);
-      snapshotsRef.current[id] = emptySnapshot();
-      restoreSnapshot(emptySnapshot());
-    } else {
-      saveActiveDraft();
-    }
+    saveActiveDraft();
+    const id = crypto.randomUUID();
+    const n = drafts.reduce((next, draft) => Math.max(next, draft.n + 1), drafts.length === 0 ? 1 : 0);
+    setDrafts((current) => [...current, { id, n }]);
+    setActiveDraftId(id);
+    snapshotsRef.current[id] = emptySnapshot();
+    restoreSnapshot(emptySnapshot());
     setComposerOpen(true);
-    const restored = drafts.length === 0 ? emptySnapshot() : snapshotsRef.current[activeDraftId] ?? emptySnapshot();
-    if (restored.unsynced || (restored.cart && restored.items.length > 0)) {
-      work.mutate(async () => {
-        if (!restored.unsynced && restored.cart) {
-          try {
-            await reprice(restored.cart);
-            return;
-          } catch (error) {
-            if (isRestaurantNetworkError(error)) {
-              setOffline(true);
-              return;
-            }
-          }
-        }
-        await syncLocalDraft(restored);
-      });
-      return;
-    }
-    if (!restored.cart && restored.orderType !== "dine_in" && branchId) startOrder();
+    work.mutate(async () => {
+      await createCart("takeaway", "");
+    });
   };
 
   const addDraft = () => {
@@ -622,9 +688,9 @@ export function RestaurantPosPage() {
     return changed;
   };
 
-  const showLocalDraft = (nextItems: PosSavedCartItem[], nextDiscount = discountAmount, nextTax = taxPercent) => {
+  const showLocalDraft = (nextItems: PosSavedCartItem[], nextDiscount = discountAmount) => {
     setSavedItems(nextItems);
-    setPreview(priceLocalPosCart(nextItems, menuQuery.data?.items ?? [], nextDiscount, nextTax, preview, servicePercent, orderType));
+    setPreview(priceLocalPosCart(nextItems, menuQuery.data?.items ?? [], nextDiscount, preview, orderType, fees));
     setUnsynced(true);
     setOffline(true);
   };
@@ -634,7 +700,6 @@ export function RestaurantPosPage() {
     const table = snapshot?.tableId ?? tableId;
     const draftItems = snapshot?.items ?? savedItems;
     const discount = snapshot?.discountAmount ?? discountAmount;
-    const tax = snapshot?.taxPercent ?? taxPercent;
     if (!branchId) return;
     if (type === "dine_in" && !table) return;
     let target = snapshot?.cart ?? cart;
@@ -671,19 +736,11 @@ export function RestaurantPosPage() {
         p_session_key: target.sessionKey,
       });
     }
-    if (discount.trim() || tax.trim()) {
+    if (discount.trim()) {
       await callRestaurantRpc("restaurant_pos_cart_set_adjustments", {
         p_cart_id: target.id,
         p_discount_amount: Number(discount || 0),
-        p_tax_percent: tax.trim() === "" ? null : Number(tax),
-        p_session_key: target.sessionKey,
-      });
-    }
-    const service = snapshot?.servicePercent ?? servicePercent;
-    if (type === "dine_in" && service.trim()) {
-      await callRestaurantRpc("restaurant_pos_cart_set_service", {
-        p_cart_id: target.id,
-        p_service_percent: Number(service),
+        p_tax_percent: null,
         p_session_key: target.sessionKey,
       });
     }
@@ -801,6 +858,9 @@ export function RestaurantPosPage() {
             paymentMethod: saved.paymentMethod,
             zoneId: saved.zoneId,
             address: saved.address,
+            addressGovernorate: saved.addressGovernorate,
+            addressArea: saved.addressArea,
+            addressNotes: saved.addressNotes,
             deliveryApplied: saved.deliveryApplied,
             discountAmount: saved.discountAmount,
             taxPercent: saved.taxPercent,
@@ -814,6 +874,7 @@ export function RestaurantPosPage() {
       setDrafts(nextDrafts);
       if (draftId !== activeDraftId) return;
       resetOrder();
+      openingComposerRef.current = false;
       setComposerOpen(false);
       const next = nextDrafts[0];
       setActiveDraftId(next?.id ?? "");
@@ -1063,22 +1124,130 @@ export function RestaurantPosPage() {
     }
   });
 
-  const applyDelivery = () => work.mutate(async () => {
+  const attachCustomer = async (customer: PosCustomerRecord) => {
+    setCustomerId(customer.id);
+    setGuestName(customer.name);
+    setGuestPhone(customer.phone);
+    setAddressGovernorate(customer.governorate);
+    setAddressArea(customer.cityArea);
+    setAddress(customer.address);
+    setAddressNotes(customer.notes);
+    setCustomerSearch("");
+    setCustomerCreating(false);
+    setDeliveryApplied(false);
+    if (cart) {
+      await callRestaurantRpc("restaurant_pos_cart_set_customer", {
+        p_cart_id: cart.id,
+        p_customer_id: customer.id,
+        p_session_key: cart.sessionKey,
+      });
+      await callRestaurantRpc("restaurant_cart_set_guest_contact", {
+        p_cart_id: cart.id,
+        p_guest_contact: { name: customer.name, phone: customer.phone },
+        p_session_key: cart.sessionKey,
+      });
+      if (cart.orderType === "delivery" && zoneId && customer.address.trim()) {
+        await applyDeliveryDetails(cart, zoneId, customer);
+      }
+    }
+  };
+
+  const saveNewCustomer = () => work.mutate(async () => {
+    const created = readPosCustomer(await callRestaurantRpc("restaurant_pos_customer_create", {
+      p_company_id: companyId,
+      p_name: customerDraft.name,
+      p_phone: customerDraft.phone,
+      p_governorate: customerDraft.governorate,
+      p_city_area: customerDraft.cityArea,
+      p_address: customerDraft.address,
+      p_notes: customerDraft.notes,
+    }));
+    if (!created) throw new Error("customer_not_found");
+    await attachCustomer(created);
+    setCustomerDraft({ name: "", phone: "", governorate: "", cityArea: "", address: "", notes: "" });
+    void queryClient.invalidateQueries({ queryKey: ["customers"] });
+  });
+
+  const selectedCustomer: PosCustomerRecord | null = customerId ? {
+    id: customerId,
+    name: guestName,
+    phone: guestPhone,
+    governorate: addressGovernorate,
+    cityArea: addressArea,
+    address,
+    notes: addressNotes,
+  } : null;
+
+  const guestContact = () => {
+    const name = guestName.trim() || (customerCreating ? customerDraft.name.trim() : "");
+    const phone = guestPhone.trim() || (customerCreating ? customerDraft.phone.trim() : "");
+    if (name || phone) return { name, phone };
+    const typed = customerSearch.trim();
+    if (!typed) return { name: "", phone: "" };
+    return /^\+?\d[\d\s-]{5,}$/.test(typed) ? { name: "", phone: typed } : { name: typed, phone: "" };
+  };
+
+  const applyDeliveryDetails = async (target: PosCart, zone: string, parts: {
+    governorate: string;
+    cityArea: string;
+    address: string;
+    notes: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  }) => {
+    if (!parts.address.trim()) throw new Error("delivery_details_required");
+    if (mappedCoverage && (parts.latitude == null || parts.longitude == null)) throw new Error("delivery_location_required");
+    if (!mappedCoverage && !zone) throw new Error("delivery_details_required");
     await callRestaurantRpc("restaurant_cart_set_fulfillment", {
-      p_cart_id: cart!.id,
+      p_cart_id: target.id,
       p_method: "delivery",
-      p_delivery_zone_id: zoneId || null,
-      p_delivery_address: address.trim() ? { line1: address.trim() } : null,
-      p_session_key: cart!.sessionKey,
+      p_delivery_zone_id: mappedCoverage ? null : zone,
+      p_delivery_address: posDeliveryAddressPayload(parts),
+      p_session_key: target.sessionKey,
     });
     setDeliveryApplied(true);
-    await reprice(cart!);
+    await reprice(target);
+  };
+
+  const resolveCustomerPoint = async (point: RestaurantLatLng) => {
+    setCustomerPoint(point);
+    setDeliveryApplied(false);
+    setCoverageFee(null);
+    setCoverageMessage(null);
+    if (!branchId) return;
+    const result = await callRestaurantRpc("restaurant_delivery_coverage_resolve", {
+      p_branch_id: branchId,
+      p_latitude: point.lat,
+      p_longitude: point.lng,
+    }) as { mapped?: boolean; covered?: boolean; zone_id?: string; delivery_fee?: number | string };
+    setMappedCoverage(result?.mapped === true);
+    if (result?.mapped && !result.covered) {
+      setZoneId("");
+      setCoverageMessage(t("restaurantPos.uncovered"));
+      return;
+    }
+    if (result?.covered && result.zone_id) {
+      setZoneId(result.zone_id);
+      setCoverageFee(result.delivery_fee == null ? null : String(result.delivery_fee));
+    }
+  };
+
+  const applyDelivery = () => work.mutate(async () => {
+    await applyDeliveryDetails(cart!, zoneId, {
+      governorate: addressGovernorate,
+      cityArea: addressArea,
+      address,
+      notes: addressNotes,
+      latitude: customerPoint?.lat ?? null,
+      longitude: customerPoint?.lng ?? null,
+    });
   });
 
   const confirm = () => work.mutate(async () => {
     if (unsynced || offline) {
       await syncLocalDraft();
     }
+    const contact = guestContact();
     if (customerId) {
       await callRestaurantRpc("restaurant_pos_cart_set_customer", {
         p_cart_id: cart!.id,
@@ -1086,18 +1255,23 @@ export function RestaurantPosPage() {
         p_session_key: cart!.sessionKey,
       });
     }
-    if (guestName.trim() || guestPhone.trim()) {
+    if (contact.name || contact.phone) {
+      setGuestName(contact.name);
+      setGuestPhone(contact.phone);
       await callRestaurantRpc("restaurant_cart_set_guest_contact", {
         p_cart_id: cart!.id,
-        p_guest_contact: { name: guestName.trim(), phone: guestPhone.trim() },
+        p_guest_contact: contact,
         p_session_key: cart!.sessionKey,
       });
     }
-    if (orderType === "dine_in" && servicePercent.trim()) {
-      await callRestaurantRpc("restaurant_pos_cart_set_service", {
-        p_cart_id: cart!.id,
-        p_service_percent: Number(servicePercent),
-        p_session_key: cart!.sessionKey,
+    if (orderType === "delivery" && !deliveryApplied) {
+      await applyDeliveryDetails(cart!, zoneId, {
+        governorate: addressGovernorate || (customerCreating ? customerDraft.governorate : ""),
+        cityArea: addressArea || (customerCreating ? customerDraft.cityArea : ""),
+        address: address || (customerCreating ? customerDraft.address : ""),
+        notes: addressNotes || (customerCreating ? customerDraft.notes : ""),
+        latitude: customerPoint?.lat ?? null,
+        longitude: customerPoint?.lng ?? null,
       });
     }
     // Stop when the server total moved, so the cashier sees it before confirming.
@@ -1113,6 +1287,7 @@ export function RestaurantPosPage() {
     if (!order?.id) throw new Error("order_not_found");
     const remainingDrafts = drafts.filter((draft) => draft.id !== activeDraftId);
     resetOrder();
+    openingComposerRef.current = false;
     setComposerOpen(false);
     setConfirmed(order);
     if (order.order_type !== "dine_in") setPrintPrompt(order);
@@ -1122,32 +1297,18 @@ export function RestaurantPosPage() {
     if (remainingDrafts[0]) restoreSnapshot(snapshotsRef.current[remainingDrafts[0].id] ?? emptySnapshot());
     persistDrafts(remainingDrafts);
     void queryClient.invalidateQueries({ queryKey: [POS_KEY, companyId, "board", branchId] });
-    void notifyRestaurantOrderStatus(order.id);
     toast({ title: t("restaurantPos.confirmed") });
-  });
-
-  const applyService = () => work.mutate(async () => {
-    if (!cart || offline || unsynced) {
-      showLocalDraft(savedItems, discountAmount, taxPercent);
-      return;
-    }
-    await callRestaurantRpc("restaurant_pos_cart_set_service", {
-      p_cart_id: cart.id,
-      p_service_percent: Number(servicePercent || 0),
-      p_session_key: cart.sessionKey,
-    });
-    await reprice(cart);
   });
 
   const applyAdjustments = () => work.mutate(async () => {
     if (!cart || offline || unsynced) {
-      showLocalDraft(savedItems, discountAmount, taxPercent);
+      showLocalDraft(savedItems, discountAmount);
       return;
     }
     await callRestaurantRpc("restaurant_pos_cart_set_adjustments", {
       p_cart_id: cart.id,
       p_discount_amount: Number(discountAmount || 0),
-      p_tax_percent: taxPercent.trim() === "" ? null : Number(taxPercent),
+      p_tax_percent: null,
       p_session_key: cart.sessionKey,
     });
     await reprice(cart);
@@ -1158,9 +1319,9 @@ export function RestaurantPosPage() {
     return <RestaurantPageFrame>{gate}</RestaurantPageFrame>;
   }
 
-  const tables = (tablesQuery.data ?? []).filter((table) => table.is_active);
+  const tables = (tablesQuery.data ?? []).filter((table) => table.is_active && (table.occupancy === "vacant" || table.id === tableId));
   const categories = menuQuery.data?.categories ?? [];
-  const items = menuQuery.data?.items ?? [];
+  const items = (menuQuery.data?.items ?? []).map((item) => ({ ...item, currency: fees?.currency || item.currency }));
   const searched = menuSearch.trim().toLowerCase();
   const visibleItems = items.filter((item) => {
     if (categoryId && item.categoryId !== categoryId) return false;
@@ -1168,7 +1329,8 @@ export function RestaurantPosPage() {
     return item.name.toLowerCase().includes(searched);
   });
   const lines = (preview?.items ?? []) as PriceLine[];
-  const needsDelivery = cart?.orderType === "delivery" && !deliveryApplied;
+  const deliveryAddress = address.trim() || (customerCreating ? customerDraft.address.trim() : "");
+  const needsDelivery = cart?.orderType === "delivery" && !deliveryApplied && !(deliveryAddress && (mappedCoverage ? Boolean(customerPoint) && !coverageMessage : Boolean(zoneId)));
   const menuById = new Map(items.map((item) => [item.id, item]));
   const draftRows: PosBoardDraft[] = drafts.map((draft) => {
     const snapshot = draft.id === activeDraftId && !composerOpen
@@ -1185,10 +1347,9 @@ export function RestaurantPosPage() {
       snapshot?.items ?? [],
       items,
       snapshot && "discountAmount" in snapshot ? snapshot.discountAmount : "",
-      snapshot && "taxPercent" in snapshot ? snapshot.taxPercent : "",
       snapshot?.preview ?? null,
-      snapshot && "servicePercent" in snapshot ? snapshot.servicePercent : "",
       snapshot?.orderType ?? "",
+      fees,
     );
     const draftItems: PosBoardItem[] = (snapshot?.items ?? []).map((row, index) => {
       const menuItem = menuById.get(row.productId);
@@ -1209,7 +1370,7 @@ export function RestaurantPosPage() {
         lineSubtotal: pricedLine?.line_subtotal ?? null,
       };
     });
-    const tableName = tables.find((table) => table.id === snapshot?.tableId)?.name ?? "";
+    const tableName = (tablesQuery.data ?? []).find((table) => table.id === snapshot?.tableId)?.name ?? "";
     return {
       id: draft.id,
       n: draft.n,
@@ -1235,6 +1396,7 @@ export function RestaurantPosPage() {
       id?: string;
       order_number?: string;
       display_number?: number | null;
+      display_date?: string | null;
       order_type?: string;
       status?: string;
       subtotal?: number | string;
@@ -1265,6 +1427,7 @@ export function RestaurantPosPage() {
       id: order.id,
       orderNumber: order.order_number ?? "",
       displayNumber: order.display_number ?? null,
+      displayDate: order.display_date ?? null,
       orderType,
       status: order.status ?? "",
       currency: order.currency ?? "",
@@ -1334,7 +1497,7 @@ export function RestaurantPosPage() {
         title={t("restaurantPos.title")}
         subtitle={t("restaurantPos.subtitle")}
         actions={(
-          <Button type="button" disabled={!branchId} onClick={() => openComposer()}>
+          <Button type="button" disabled={!branchId || composerOpen || work.isPending} onClick={() => openComposer()}>
             {t("restaurantPos.newOrder")}
           </Button>
         )}
@@ -1349,6 +1512,7 @@ export function RestaurantPosPage() {
               setBranchId: (nextBranchId: string) => {
                 if (!nextBranchId || nextBranchId === branchId) return;
                 saveActiveDraft();
+                openingComposerRef.current = false;
                 setComposerOpen(false);
                 setTypeFilter("all");
                 setStatusFilter("all");
@@ -1394,144 +1558,120 @@ export function RestaurantPosPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={composerOpen} onOpenChange={(open) => { if (!open) { saveActiveDraft(); setComposerOpen(false); } }}>
-        <DialogContent className="flex h-[90vh] max-h-[90vh] w-[94vw] max-w-[1400px] flex-col gap-3 overflow-hidden p-4 sm:max-w-[1400px]">
-          <DialogHeader>
-            <DialogTitle>{t("restaurantPos.cart")}</DialogTitle>
+      <Dialog open={composerOpen} onOpenChange={(open) => { if (!open) { openingComposerRef.current = false; saveActiveDraft(); setComposerOpen(false); } }}>
+        <DialogContent className="flex h-[90vh] max-h-[90vh] w-[94vw] max-w-[1400px] flex-col gap-2 overflow-hidden p-3 sm:max-w-[1400px]">
+          <DialogHeader className="space-y-0">
+            <DialogTitle className="text-base">{t("restaurantPos.cart")}</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-2 md:grid-cols-3">
-            <div className="grid gap-1">
-              <Label htmlFor="restaurant-pos-customer">{t("restaurantPos.customerSearch")}</Label>
-              <Input
-                id="restaurant-pos-customer"
-                value={customerSearch}
-                onChange={(event) => setCustomerSearch(event.target.value)}
-                placeholder={t("restaurantPos.customerSearchHint")}
-              />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="restaurant-pos-guest">{t("restaurantPos.guestName")}</Label>
-              <Input id="restaurant-pos-guest" value={guestName} onChange={(event) => { setGuestName(event.target.value); setCustomerId(""); }} />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="restaurant-pos-phone">{t("restaurantPos.guestPhone")}</Label>
-              <Input id="restaurant-pos-phone" value={guestPhone} onChange={(event) => { setGuestPhone(event.target.value); setCustomerId(""); }} />
-            </div>
-          </div>
           <RestaurantQueryError error={customerLookup.error} />
-          {customerSearch.trim().length >= 2 && (customerLookup.data ?? []).length > 0 ? (
-            <div className="grid gap-1 md:grid-cols-2">
-              {(customerLookup.data ?? []).map((customer) => (
-                <button
-                  key={customer.id}
-                  type="button"
-                  className="rounded-xl border border-border/60 px-3 py-2 text-start text-sm"
-                  onClick={() => {
-                    setCustomerId(customer.id);
-                    setGuestName(customer.name);
-                    setGuestPhone(customer.phone);
-                    setCustomerSearch("");
-                    if (cart) {
-                      work.mutate(async () => {
-                        await callRestaurantRpc("restaurant_pos_cart_set_customer", {
-                          p_cart_id: cart.id,
-                          p_customer_id: customer.id,
-                          p_session_key: cart.sessionKey,
-                        });
-                      });
-                    }
-                  }}
-                >
-                  <span className="block font-medium">{customer.name}</span>
-                  {customer.phone ? <span className="text-muted-foreground">{customer.phone}</span> : null}
-                </button>
+          <div className="flex flex-wrap items-start gap-2">
+            <RestaurantPosCustomerPanel
+              search={customerSearch}
+              results={customerLookup.data ?? []}
+              selected={selectedCustomer}
+              creating={customerCreating}
+              draft={customerDraft}
+              saving={work.isPending}
+              onSearch={(value) => {
+                setCustomerSearch(value);
+                if (customerId) return;
+                const typed = value.trim();
+                if (/^\+?\d[\d\s-]{5,}$/.test(typed)) setGuestPhone(typed);
+                else setGuestName(typed);
+              }}
+              onSelect={(customer) => work.mutate(async () => { await attachCustomer(customer); })}
+              onClear={() => {
+                setCustomerId("");
+                setGuestName("");
+                setGuestPhone("");
+                setCustomerSearch("");
+              }}
+              onStartCreate={() => {
+                setCustomerCreating(true);
+                setCustomerDraft((current) => ({
+                  ...current,
+                  name: current.name || customerSearch.trim(),
+                  phone: current.phone || (/^\+?\d[\d\s-]{5,}$/.test(customerSearch.trim()) ? customerSearch.trim() : ""),
+                }));
+              }}
+              onCancelCreate={() => setCustomerCreating(false)}
+              onDraftChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
+              onSave={saveNewCustomer}
+            />
+            <select
+              id="restaurant-pos-order-type"
+              className="h-9 w-auto min-w-[7.5rem] rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              value={orderType}
+              disabled={work.isPending}
+              aria-label={t("restaurantOps.orderType")}
+              onChange={(event) => chooseOrderType(event.target.value as RestaurantOrderType)}
+            >
+              {RESTAURANT_ORDER_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`restaurantPos.orderTypes.${type}`)}
+                </option>
               ))}
-            </div>
-          ) : null}
-          <div className="grid gap-2 md:grid-cols-2">
-            <div className="grid gap-1">
-              <Label htmlFor="restaurant-pos-order-type">{t("restaurantOps.orderType")}</Label>
+            </select>
+            {orderType === "dine_in" ? (
               <select
-                id="restaurant-pos-order-type"
-                className={RESTAURANT_SELECT_CLASS}
-                value={orderType}
+                id="restaurant-pos-table"
+                className="h-9 w-auto min-w-[9rem] rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                value={tableId}
                 disabled={work.isPending}
-                onChange={(event) => chooseOrderType(event.target.value as RestaurantOrderType)}
+                aria-label={t("restaurantPos.table")}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setTableId(next);
+                  if (!next || !branchId) return;
+                  work.mutate(async () => {
+                    if (!cart) {
+                      await createCart("dine_in", next);
+                      return;
+                    }
+                    await callRestaurantRpc("restaurant_pos_cart_set_order_type", {
+                      p_cart_id: cart.id,
+                      p_order_type: "dine_in",
+                      p_table_id: next,
+                      p_session_key: cart.sessionKey,
+                    });
+                    setCart({ ...cart, orderType: "dine_in" });
+                    if (savedItems.length > 0) await reprice({ ...cart, orderType: "dine_in" });
+                  });
+                }}
               >
-                {RESTAURANT_ORDER_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {t(`restaurantPos.orderTypes.${type}`)}
+                <option value="">{t("restaurantPos.chooseTable")}</option>
+                {tables.map((table) => (
+                  <option key={table.id} value={table.id}>
+                    {table.name}
                   </option>
                 ))}
               </select>
-            </div>
-            {orderType === "dine_in" ? (
-              <div className="grid gap-1">
-                <Label htmlFor="restaurant-pos-table">{t("restaurantPos.table")}</Label>
-                <select
-                  id="restaurant-pos-table"
-                  className={RESTAURANT_SELECT_CLASS}
-                  value={tableId}
-                  disabled={work.isPending}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setTableId(next);
-                    if (!next || !branchId) return;
-                    work.mutate(async () => {
-                      if (!cart) {
-                        await createCart("dine_in", next);
-                        return;
-                      }
-                      await callRestaurantRpc("restaurant_pos_cart_set_order_type", {
-                        p_cart_id: cart.id,
-                        p_order_type: "dine_in",
-                        p_table_id: next,
-                        p_session_key: cart.sessionKey,
-                      });
-                      setCart({ ...cart, orderType: "dine_in" });
-                      if (savedItems.length > 0) await reprice({ ...cart, orderType: "dine_in" });
-                    });
-                  }}
-                >
-                  <option value="">{t("restaurantPos.chooseTable")}</option>
-                  {tables.map((table) => (
-                    <option key={table.id} value={table.id} disabled={table.occupancy === "occupied" && table.id !== tableId}>
-                      {table.name} · {t(`restaurantTables.occupancy.${table.occupancy}`)}
-                    </option>
-                  ))}
-                </select>
-              </div>
             ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
             {drafts.map((draft) => (
               <Button
                 key={draft.id}
                 type="button"
                 size="sm"
+                className="h-9"
                 variant={draft.id === activeDraftId ? "default" : "outline"}
                 onClick={() => switchDraft(draft.id)}
               >
                 {t("restaurantPos.draftTab", { n: draft.n })}
               </Button>
             ))}
-            <Button type="button" size="sm" variant="outline" onClick={addDraft}>
+            <Button type="button" size="sm" className="h-9" variant="outline" onClick={addDraft}>
               {t("restaurantPos.addDraft")}
             </Button>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">{t("restaurantPos.orderHint")}</p>
             {activeDraftId ? (
-              <Button type="button" variant="outline" disabled={work.isPending} onClick={() => discardDraft(activeDraftId)}>
+              <Button type="button" size="sm" className="h-9" variant="outline" disabled={work.isPending} onClick={() => discardDraft(activeDraftId)}>
                 {t("restaurantPos.discard")}
               </Button>
             ) : null}
           </div>
 
-          <div className="grid min-h-0 flex-1 items-stretch gap-4 overflow-hidden lg:grid-cols-[minmax(0,1fr)_26rem]">
-            <RestaurantSurface className="grid min-h-0 gap-4 overflow-y-auto p-4">
-              <h2 className="text-lg font-semibold">{t("restaurantPos.menu")}</h2>
+          <div className="grid min-h-0 flex-1 items-stretch gap-3 overflow-hidden lg:grid-cols-[minmax(0,1fr)_24rem]">
+            <RestaurantSurface className="grid min-h-0 gap-2 overflow-y-auto p-3">
+              <h2 className="text-base font-semibold">{t("restaurantPos.menu")}</h2>
               <RestaurantQueryError error={menuQuery.error} />
               {menuQuery.error ? (
                 <Button type="button" variant="outline" onClick={() => void menuQuery.refetch()}>
@@ -1593,7 +1733,7 @@ export function RestaurantPosPage() {
               {!cart && !appendOrder && savedItems.length === 0 ? <p className="text-sm text-muted-foreground">{t("restaurantPos.startHint")}</p> : null}
               {appendOrder ? (
                 <div className="grid gap-2">
-                  <p className="text-sm">{t("restaurantPos.appendHint", { number: restaurantDisplayNumber(appendOrder.display_number, appendOrder.order_number) })}</p>
+                  <p className="text-sm">{t("restaurantPos.appendHint", { number: restaurantDisplayNumber(appendOrder.display_number, appendOrder.order_number, appendOrder.display_date) })}</p>
                   {pendingItems.map((item, index) => (
                     <p key={`${item.productId}-${index}`} className="text-sm">
                       {item.quantity} × {items.find((row) => row.id === item.productId)?.name ?? item.productId}
@@ -1662,16 +1802,75 @@ export function RestaurantPosPage() {
                     </div>
                   ))}
 
+                  {!customerId ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-1">
+                        <Label htmlFor="restaurant-pos-guest-name">{t("restaurantPos.guestName")}</Label>
+                        <Input
+                          id="restaurant-pos-guest-name"
+                          value={guestName}
+                          onChange={(event) => setGuestName(event.target.value)}
+                        />
+                      </div>
+                      <div className="grid gap-1">
+                        <Label htmlFor="restaurant-pos-guest-phone">{t("restaurantPos.guestPhone")}</Label>
+                        <Input
+                          id="restaurant-pos-guest-phone"
+                          inputMode="tel"
+                          value={guestPhone}
+                          onChange={(event) => setGuestPhone(event.target.value)}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
                   {orderType === "delivery" ? (
                     <div className="grid gap-2">
+                      {mappedCoverage ? (
+                        <div className="grid gap-2">
+                          <Label>{t("restaurantPos.pinLocation")}</Label>
+                          <div className="flex flex-col gap-2 sm:flex-row">
+                            <Input value={placeSearch} placeholder={t("restaurantPos.searchPlace")} onChange={(event) => setPlaceSearch(event.target.value)} />
+                            <Button type="button" variant="outline" onClick={() => {
+                              void searchRestaurantPlaces(placeSearch, i18n.language.split("-")[0] ?? "en").then((hits) => {
+                                const hit = hits[0];
+                                if (hit) void resolveCustomerPoint({ lat: hit.lat, lng: hit.lng });
+                              }).catch((searchError: Error) => showError(t("restaurantPos.failed"), searchError));
+                            }}>{t("restaurantBranch.search")}</Button>
+                          </div>
+                          <RestaurantMap
+                            center={customerPoint ?? {
+                              lat: Number(branchState.branches.find((branch) => branch.id === branchId)?.latitude ?? 20),
+                              lng: Number(branchState.branches.find((branch) => branch.id === branchId)?.longitude ?? 0),
+                            }}
+                            marker={customerPoint}
+                            onPick={(point) => { void resolveCustomerPoint(point); }}
+                            heightClass="h-72"
+                          />
+                          {coverageFee ? <p className="text-sm">{t("restaurantPos.coveredFee", { fee: coverageFee })}</p> : null}
+                          {coverageMessage ? <p className="text-sm text-destructive">{coverageMessage}</p> : null}
+                          {!customerPoint ? <p className="text-sm text-muted-foreground">{t("restaurantPos.locationRequired")}</p> : null}
+                        </div>
+                      ) : (
+                      <>
                       <Label htmlFor="restaurant-pos-zone">{t("restaurantPos.zone")}</Label>
                       <select
                         id="restaurant-pos-zone"
                         className={RESTAURANT_SELECT_CLASS}
                         value={zoneId}
                         onChange={(event) => {
-                          setZoneId(event.target.value);
+                          const nextZone = event.target.value;
+                          setZoneId(nextZone);
                           setDeliveryApplied(false);
+                          if (!nextZone || !address.trim() || !cart || cart.orderType !== "delivery") return;
+                          work.mutate(async () => {
+                            await applyDeliveryDetails(cart, nextZone, {
+                              governorate: addressGovernorate,
+                              cityArea: addressArea,
+                              address,
+                              notes: addressNotes,
+                            });
+                          });
                         }}
                       >
                         <option value="">{t("restaurantPos.chooseZone")}</option>
@@ -1679,7 +1878,33 @@ export function RestaurantPosPage() {
                           <option key={zone.id} value={zone.id}>{zone.name}</option>
                         ))}
                       </select>
-                      <Label htmlFor="restaurant-pos-address">{t("restaurantPos.address")}</Label>
+                      </>
+                      )}
+                      <div className="grid gap-2 md:grid-cols-2">
+                        <div className="grid gap-1">
+                          <Label htmlFor="restaurant-pos-governorate">{t("restaurantPos.governorate")}</Label>
+                          <Input
+                            id="restaurant-pos-governorate"
+                            value={addressGovernorate}
+                            onChange={(event) => {
+                              setAddressGovernorate(event.target.value);
+                              setDeliveryApplied(false);
+                            }}
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <Label htmlFor="restaurant-pos-area">{t("restaurantPos.cityArea")}</Label>
+                          <Input
+                            id="restaurant-pos-area"
+                            value={addressArea}
+                            onChange={(event) => {
+                              setAddressArea(event.target.value);
+                              setDeliveryApplied(false);
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <Label htmlFor="restaurant-pos-address">{t("restaurantPos.detailedAddress")}</Label>
                       <Input
                         id="restaurant-pos-address"
                         value={address}
@@ -1688,7 +1913,16 @@ export function RestaurantPosPage() {
                           setDeliveryApplied(false);
                         }}
                       />
-                      <Button type="button" variant="outline" disabled={work.isPending || !zoneId || !address.trim()} onClick={applyDelivery}>
+                      <Label htmlFor="restaurant-pos-address-notes">{t("restaurantPos.addressNotes")}</Label>
+                      <Input
+                        id="restaurant-pos-address-notes"
+                        value={addressNotes}
+                        onChange={(event) => {
+                          setAddressNotes(event.target.value);
+                          setDeliveryApplied(false);
+                        }}
+                      />
+                      <Button type="button" variant="outline" disabled={work.isPending || !address.trim() || (mappedCoverage ? !customerPoint || Boolean(coverageMessage) : !zoneId)} onClick={applyDelivery}>
                         {t("restaurantPos.applyDelivery")}
                       </Button>
                     </div>
@@ -1702,30 +1936,23 @@ export function RestaurantPosPage() {
                     {preview && Number(preview.service_amount ?? 0) > 0 ? (
                       <p>{t("restaurantPos.service")}: {formatRestaurantAmount(preview.service_amount, preview.currency)}</p>
                     ) : null}
-                    <p>{t("restaurantOrders.tax")}: {preview ? formatRestaurantAmount(preview.tax_amount, preview.currency) : "—"}</p>
+                    {preview && Number(preview.tax_amount ?? 0) > 0 ? (
+                      <p>{t("restaurantOrders.tax")}: {formatRestaurantAmount(preview.tax_amount, preview.currency)}</p>
+                    ) : null}
                     <p className="text-xl font-semibold text-primary">
                       {t("restaurantOrders.total")}: {preview ? formatRestaurantAmount(preview.total, preview.currency) : "—"}
                     </p>
                     <p className="text-xs text-muted-foreground">{t("restaurantPos.serverTotal")}</p>
                   </div>
                   {orderType === "dine_in" ? (
-                    <div className="grid gap-2">
-                      <Label htmlFor="restaurant-pos-service">{t("restaurantPos.servicePercent")}</Label>
-                      <Input id="restaurant-pos-service" inputMode="decimal" value={servicePercent} onChange={(event) => setServicePercent(event.target.value)} />
-                      <Button type="button" variant="outline" disabled={work.isPending || !cart} onClick={applyService}>
-                        {t("restaurantPos.applyService")}
-                      </Button>
-                      <p className="text-xs text-muted-foreground">{t("restaurantPos.payOnClose")}</p>
-                    </div>
+                    <p className="text-xs text-muted-foreground">{t("restaurantPos.payOnClose")}</p>
                   ) : null}
                   {access.can(RESTAURANT_POS_ADJUST) ? (
                     <div className="grid gap-2">
                       <Label htmlFor="restaurant-pos-discount">{t("restaurantPos.discount")}</Label>
                       <Input id="restaurant-pos-discount" inputMode="decimal" value={discountAmount} onChange={(event) => setDiscountAmount(event.target.value)} />
-                      <Label htmlFor="restaurant-pos-tax">{t("restaurantPos.taxPercent")}</Label>
-                      <Input id="restaurant-pos-tax" inputMode="decimal" value={taxPercent} onChange={(event) => setTaxPercent(event.target.value)} />
                       <Button type="button" variant="outline" disabled={work.isPending || !cart} onClick={applyAdjustments}>
-                        {t("restaurantPos.applyAdjustments")}
+                        {t("restaurantPos.applyDiscount")}
                       </Button>
                     </div>
                   ) : null}
@@ -1748,6 +1975,9 @@ export function RestaurantPosPage() {
                     </select>
                   </div>
                   )}
+                  {needsDelivery ? (
+                    <p className="text-xs text-muted-foreground">{t("restaurantPos.deliveryNeeded")}</p>
+                  ) : null}
                   <Button type="button" disabled={work.isPending || !preview || needsDelivery || offline || unsynced || (orderType === "dine_in" && cart?.orderType !== "dine_in")} onClick={confirm}>
                     {t("restaurantPos.confirm")}
                   </Button>
@@ -1794,15 +2024,16 @@ function ConfirmedOrder({
     onError: (error: Error) => showError(t("restaurantPos.terminalFailed"), error),
   });
 
-  const paymentKey = restaurantPaymentStatusLabelKey(order.payment_status);
+  const paymentKey = restaurantPaymentDisplayKey(order);
   return (
     <section className="grid gap-3 rounded-lg border border-primary p-4">
       <h2 className="text-lg font-semibold">
-        {t("restaurantPos.confirmedOrder", { number: restaurantDisplayNumber(order.display_number, order.order_number) })}
+        {t("restaurantPos.confirmedOrder", { number: restaurantDisplayNumber(order.display_number, order.order_number, order.display_date) })}
       </h2>
       <p className="text-sm text-muted-foreground">
         {order.order_number} · {formatRestaurantAmount(order.total, order.currency)}
         {" · "}
+        {order.payment_method ? `${t(`restaurantOps.paymentMethods.${order.payment_method}`)} · ` : null}
         {paymentKey ? t(paymentKey) : order.payment_status}
       </p>
 

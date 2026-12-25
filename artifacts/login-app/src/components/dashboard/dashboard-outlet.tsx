@@ -93,6 +93,9 @@ export function DashboardOutlet() {
               <Route path="/workspace/usage">
                 <Redirect to="/workspace" />
               </Route>
+              <Route path="/restaurant-crm-orders">
+                <Redirect to="/customers" />
+              </Route>
               <Route path="/notifications/:notificationId">
                 <Suspense fallback={<DashboardPageFallback />}>
                   <NotificationDetailPage />

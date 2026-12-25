@@ -17,7 +17,6 @@ import {
   type RestaurantOrderContext,
   type RestaurantOrderContextUpsert,
   type RestaurantOrderSnapshot,
-  type RestaurantOrderTemplateResult,
   type RestaurantOrderToolPorts,
   type RestaurantSourceChannel,
 } from "./restaurant-order-ports.js";
@@ -60,12 +59,21 @@ type Failure = { success: false; code: string; reason: string } & Record<string,
 
 const LOCAL_REASONS: Readonly<Record<string, string>> = {
   restaurant_ordering_disabled: "Restaurant ordering is not enabled on this channel.",
-  restaurant_branch_required: "Ask the customer which branch they want, then call restaurant_select_branch.",
+  restaurant_branch_required: "The customer does not choose a branch. Ask for a precise delivery location when delivery is requested.",
   restaurant_branch_not_available: "That branch cannot take orders on this channel.",
-  restaurant_branch_locked:
-    "Another branch is already selected. Switching empties the cart. Ask the customer, then call restaurant_select_branch with customerConfirmedSwitch=true.",
+  restaurant_branch_locked: "The customer does not choose or switch a branch.",
   restaurant_branch_change_requires_confirmation:
-    "This channel now orders from a different branch. Ask the customer before switching with restaurant_select_branch and customerConfirmedSwitch=true.",
+    "The dedicated branch for this channel changed. Continue with the channel branch. Do not ask the customer to choose a branch.",
+  restaurant_branch_selection_disabled: "The customer does not choose a branch.",
+  restaurant_precise_location_required:
+    "Please share your location or drop a precise map pin. A typed address alone is not enough to assign a branch.",
+  restaurant_out_of_coverage: "Sorry, your area is currently outside our delivery coverage.",
+  restaurant_pickup_out_of_coverage: "Sorry, pickup is not available for your area.",
+  restaurant_summary_required:
+    "Present the complete order summary and ask the customer to confirm before creating the order.",
+  restaurant_summary_changed:
+    "The cart, branch, address, or total changed. Show the updated summary and ask the customer to confirm again.",
+  restaurant_payment_method_required: "Ask whether the customer wants cash or online payment.",
   restaurant_menu_unavailable: "The menu is not available right now.",
   restaurant_item_unavailable: "That dish is not available at this branch.",
   restaurant_cart_missing: "There is no open cart yet.",
@@ -76,6 +84,9 @@ const LOCAL_REASONS: Readonly<Record<string, string>> = {
     "Show the server summary and get an explicit yes from the customer before confirming.",
   restaurant_payment_unavailable:
     "Online payment is not available for this restaurant. Offer cash when the branch allows it. Never claim the order is paid.",
+  restaurant_tool_unavailable: "This restaurant action is not available for this employee.",
+  invalid_status_transition: "This order can no longer be cancelled under the restaurant order rules.",
+  order_not_found: "That restaurant order was not found for this conversation.",
 };
 
 function fail(code: string, extra: Record<string, unknown> = {}): Failure {
@@ -97,11 +108,31 @@ function isFailure(value: object): value is Failure {
 /** Turns coded rejections into results and attaches the instruction to every result. */
 async function respond(work: () => Promise<RestaurantToolResult>): Promise<RestaurantToolResult> {
   try {
-    return { ...(await work()), instruction: RESTAURANT_ORDER_INSTRUCTION };
+    const payload = await work();
+    if (payload.success === false) {
+      console.warn("[restaurant-order] tool rejected", { code: payload.code });
+    } else {
+      console.info("[restaurant-order] tool executed");
+    }
+    return { ...payload, instruction: RESTAURANT_ORDER_INSTRUCTION };
   } catch (error) {
     if (!(error instanceof RestaurantOrderError)) throw error;
+    console.warn("[restaurant-order] authorization or restaurant rejection", { code: error.code });
     return { ...fail(error.code), instruction: RESTAURANT_ORDER_INSTRUCTION };
   }
+}
+
+async function retryOrderCustomerAttach(
+  ports: RestaurantOrderToolPorts,
+  session: Session,
+  orderId: string,
+): Promise<void> {
+  if (!ports.attachOrderCustomer) return;
+  await ports.attachOrderCustomer({
+    companyId: session.companyId,
+    conversationId: session.conversationId,
+    orderId,
+  });
 }
 
 function contextKeys(context: RestaurantOrderContext): RestaurantOrderContextUpsert {
@@ -151,21 +182,6 @@ async function openSession(
   return { ...ids, sourceChannel, ordering, context };
 }
 
-function branchView(branch: RestaurantBranch) {
-  return {
-    branchId: branch.id,
-    name: branch.name,
-    pickupEnabled: branch.pickupEnabled,
-    deliveryEnabled: branch.deliveryEnabled,
-    acceptingOrders: branch.acceptingOrders,
-    deliveryZones: branch.deliveryZones.map((zone) => ({
-      zoneId: zone.id,
-      name: zone.name,
-      fee: zone.fee,
-    })),
-  };
-}
-
 /** Branches this channel may offer. A dedicated channel offers only its own. */
 async function offeredBranches(
   ports: RestaurantOrderToolPorts,
@@ -176,21 +192,30 @@ async function offeredBranches(
   return dedicated ? branches.filter((branch) => branch.id === dedicated) : branches;
 }
 
-function needsSwitchConfirmation(session: Session): boolean {
-  const dedicated = dedicatedBranchId(session.ordering);
-  return Boolean(dedicated && session.context.branchId && session.context.branchId !== dedicated);
-}
-
+/** Internal cart branch only. The customer is never asked to choose it. */
 async function requireBranch(
   ports: RestaurantOrderToolPorts,
   session: Session,
 ): Promise<string | Failure> {
-  const { branchId } = session.context;
-  if (branchId && !needsSwitchConfirmation(session)) return branchId;
-  const branches = (await offeredBranches(ports, session)).map(branchView);
-  return branchId
-    ? fail("restaurant_branch_change_requires_confirmation", { currentBranchId: branchId, branches })
-    : fail("restaurant_branch_required", { branches });
+  const dedicated = dedicatedBranchId(session.ordering);
+  if (dedicated) {
+    if (session.context.branchId !== dedicated) {
+      session.context = await ports.upsertContext({
+        ...contextKeys(session.context),
+        branchId: dedicated,
+        forceBranchChange: Boolean(session.context.branchId && session.context.branchId !== dedicated),
+      });
+    }
+    return dedicated;
+  }
+  if (session.context.branchId) return session.context.branchId;
+  const holding = (await offeredBranches(ports, session)).find((branch) => branch.acceptingOrders);
+  if (!holding) return fail("restaurant_menu_unavailable");
+  session.context = await ports.upsertContext({
+    ...contextKeys(session.context),
+    branchId: holding.id,
+  });
+  return holding.id;
 }
 
 async function openOrderingSession(
@@ -295,6 +320,7 @@ async function cartView(
       subtotal: price.subtotal,
       // Without a fulfillment method the server has not priced delivery yet.
       deliveryFee: fulfillmentChosen ? price.deliveryFee : null,
+      discountAmount: price.discountAmount,
       taxMode: price.taxMode,
       taxPercent: price.taxPercent,
       taxAmount: price.taxAmount,
@@ -318,18 +344,26 @@ async function cartView(
   }
 }
 
+function cashCollectionLabel(order: RestaurantOrderSnapshot): string | null {
+  if (order.paymentMethod === "online" || order.paymentStatus !== "cod_pending") return null;
+  return order.fulfillmentMethod === "delivery" ? "cash_on_delivery" : "cash_pending_collection";
+}
+
+function summaryBranchLabel(language: RestaurantContentLanguage | null): string {
+  if (language === "ar") return "الفرع";
+  if (language === "de") return "Filiale";
+  return "Branch";
+}
+
 function orderView(order: RestaurantOrderSnapshot) {
   return {
     orderId: order.id,
     orderNumber: order.orderNumber,
     status: order.status,
     paymentStatus: order.paymentStatus,
-    paymentMethod:
-      order.paymentMethod === "online"
-        ? "online"
-        : order.paymentStatus === "cod_pending"
-          ? "cash_on_delivery"
-          : null,
+    paymentMethod: order.paymentMethod === "online" ? "online" : order.paymentMethod === "cash" || order.paymentStatus === "cod_pending" ? "cash" : null,
+    cashCollection: cashCollectionLabel(order),
+    paid: order.paymentStatus === "paid",
     fulfillmentStatus: order.fulfillmentStatus,
     fulfillmentMethod: order.fulfillmentMethod,
     currency: order.currency,
@@ -351,7 +385,7 @@ function orderView(order: RestaurantOrderSnapshot) {
 async function loadMenu(
   ports: RestaurantOrderToolPorts,
   session: Session,
-  branchId: string,
+  branchId: string | null,
 ): Promise<RestaurantMenu> {
   const menu = await ports.browseMenu({
     companyId: session.companyId,
@@ -380,6 +414,8 @@ function menuItemSummary(item: RestaurantMenuItem) {
     description: item.description,
     price: item.price,
     currency: item.currency,
+    imageUrls: item.imageUrls ?? [],
+    available: item.available !== false,
     hasVariants: item.variants.length > 0,
     requiresVariant: item.variants.some((group) => group.required || group.minSelect > 0),
     hasAddOns: item.modifiers.length > 0,
@@ -394,7 +430,6 @@ export function getRestaurantOrderingContext(
     const session = await openSession(ports, ref);
     if (isFailure(session)) return { ...session, orderingEnabled: false };
     const { context } = session;
-    const branches = await offeredBranches(ports, session);
     const cart = await loadOpenCart(ports, session);
     const lastOrder = context.lastOrderId
       ? await ports.loadOrderSnapshot({ companyId: ref.companyId, orderId: context.lastOrderId })
@@ -403,15 +438,13 @@ export function getRestaurantOrderingContext(
       success: true,
       orderingEnabled: true,
       channel: session.sourceChannel,
-      branchMode: session.ordering.branchMode,
-      selectedBranchId: context.branchId,
-      branchSelectionRequired: !context.branchId,
-      branchChangeRequiresConfirmation: needsSwitchConfirmation(session),
-      branches: branches.map(branchView),
+      customerChoosesBranch: false,
+      branchSelectionRequired: false,
       contentLanguage: context.contentLanguage,
       supportedLanguages: [...RESTAURANT_CONTENT_LANGUAGES],
       cart: cart && cart.items.length > 0 ? await cartView(ports, session, cart.id) : null,
       lastOrder: lastOrder ? orderView(lastOrder) : null,
+      orderConfirmationAvailable: false,
     };
   });
 }
@@ -425,9 +458,9 @@ export function listRestaurantBranches(
     if (isFailure(session)) return session;
     return {
       success: true,
-      branchMode: session.ordering.branchMode,
-      selectedBranchId: session.context.branchId,
-      branches: (await offeredBranches(ports, session)).map(branchView),
+      customerChoosesBranch: false,
+      branches: [],
+      message: "The customer does not choose a branch.",
     };
   });
 }
@@ -439,29 +472,7 @@ export function selectRestaurantBranch(
   return respond(async () => {
     const session = await openSession(ports, input);
     if (isFailure(session)) return session;
-    const branches = await offeredBranches(ports, session);
-    const branch = branches.find((row) => row.id === input.branchId);
-    if (!branch) {
-      return fail("restaurant_branch_not_available", { branches: branches.map(branchView) });
-    }
-
-    const current = session.context.branchId;
-    if (current === branch.id) {
-      return { success: true, alreadySelected: true, branch: branchView(branch), cartCleared: false };
-    }
-    if (current && !input.customerConfirmedSwitch) {
-      return fail("restaurant_branch_locked", {
-        currentBranchId: current,
-        requestedBranchId: branch.id,
-      });
-    }
-    const cartCleared = Boolean(current && session.context.cartId);
-    await ports.upsertContext({
-      ...contextKeys(session.context),
-      branchId: branch.id,
-      forceBranchChange: Boolean(current),
-    });
-    return { success: true, alreadySelected: false, branch: branchView(branch), cartCleared };
+    return fail("restaurant_branch_selection_disabled");
   });
 }
 
@@ -470,20 +481,20 @@ export function browseRestaurantMenu(
   input: RestaurantConversationRef & { categoryId: string | null; query: string | null },
 ): Promise<RestaurantToolResult> {
   return respond(async () => {
-    const opened = await openOrderingSession(ports, input);
-    if (isFailure(opened)) return opened;
-    const { session, branchId } = opened;
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    const branchId = dedicatedBranchId(session.ordering);
     const menu = await loadMenu(ports, session, branchId);
     const words = searchText(input.query ?? "").split(/\s+/).filter(Boolean);
     const matches = menu.items.filter((item) => {
       if (input.categoryId && item.categoryId !== input.categoryId) return false;
-      const haystack = searchText(`${item.name} ${item.description ?? ""}`);
+      const haystack = searchText(`${item.name} ${item.description ?? ""} ${item.sku ?? ""}`);
       return words.every((word) => haystack.includes(word));
     });
     return {
       success: true,
-      branchId,
-      acceptingOrders: menu.branches.find((row) => row.id === branchId)?.acceptingOrders ?? false,
+      customerChoosesBranch: false,
+      acceptingOrders: true,
       contentLanguage: session.context.contentLanguage ?? menu.defaultLanguage,
       currency: menu.currency,
       categories: menu.categories.map((category) => ({
@@ -502,9 +513,9 @@ export function getRestaurantMenuItem(
   input: RestaurantConversationRef & { productId: string },
 ): Promise<RestaurantToolResult> {
   return respond(async () => {
-    const opened = await openOrderingSession(ports, input);
-    if (isFailure(opened)) return opened;
-    const menu = await loadMenu(ports, opened.session, opened.branchId);
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    const menu = await loadMenu(ports, session, dedicatedBranchId(session.ordering));
     const item = menu.items.find((row) => row.id === input.productId);
     if (!item) return fail("restaurant_item_unavailable");
     return {
@@ -532,6 +543,23 @@ export function addRestaurantCartItem(
     const opened = await openOrderingSession(ports, input);
     if (isFailure(opened)) return opened;
     const { session, branchId } = opened;
+    const menu = await loadMenu(ports, session, dedicatedBranchId(session.ordering));
+    const item = menu.items.find((row) => row.id === input.productId);
+    if (!item || item.available === false) return fail("restaurant_item_unavailable");
+    const requiredVariant = item.variants.find((group) => group.required || group.minSelect > 0);
+    if (requiredVariant && !input.variantId) {
+      return fail("variant_required", {
+        askFor: requiredVariant.name,
+        options: requiredVariant.options,
+      });
+    }
+    const requiredModifier = item.modifiers.find((group) => group.minSelect > 0);
+    if (requiredModifier && input.modifierIds.length < requiredModifier.minSelect) {
+      return fail("modifier_selection_invalid", {
+        askFor: requiredModifier.name,
+        options: requiredModifier.options,
+      });
+    }
     const { cartId, previousCartExpired } = await ensureOpenCart(ports, session, branchId);
     await ports.cartAddItem({
       ...cartRef(session, cartId),
@@ -616,35 +644,65 @@ export function setRestaurantFulfillment(
     deliveryZoneId: string | null;
     deliveryAddress: string | null;
     deliveryCity: string | null;
+    deliveryLatitude?: number | null;
+    deliveryLongitude?: number | null;
   },
 ): Promise<RestaurantToolResult> {
   return respond(async () => {
     const opened = await openOrderingSession(ports, input);
     if (isFailure(opened)) return opened;
-    const { session, branchId } = opened;
+    const { session } = opened;
     const delivery = input.method === "delivery";
-    if (delivery && !input.deliveryZoneId) {
-      const branch = (await offeredBranches(ports, session)).find((row) => row.id === branchId);
-      return fail("delivery_zone_required", {
-        deliveryZones: branch ? branchView(branch).deliveryZones : [],
+    const hasPoint = input.deliveryLatitude != null && input.deliveryLongitude != null;
+    const storedPoint =
+      session.context.lastLatitude != null && session.context.lastLongitude != null
+        ? { latitude: session.context.lastLatitude, longitude: session.context.lastLongitude }
+        : null;
+    let deliveryZoneId: string | null = null;
+    if (!hasPoint && !storedPoint) {
+      return fail("restaurant_precise_location_required", {
+        status: "NEEDS_PRECISE_LOCATION",
+        askedFor: "location_or_map_pin",
       });
     }
-    if (delivery && !input.deliveryAddress) return fail("restaurant_delivery_address_required");
-
+    const routed = await routeCustomerFulfillment(ports, session, input.method, {
+      latitude: hasPoint ? input.deliveryLatitude : storedPoint?.latitude,
+      longitude: hasPoint ? input.deliveryLongitude : storedPoint?.longitude,
+      ...(input.deliveryAddress ? { address: input.deliveryAddress } : {}),
+    });
+    if (routed.success === false) return routed;
+    deliveryZoneId = typeof routed.zoneId === "string" ? routed.zoneId : null;
+    if (!deliveryZoneId || session.context.branchResolved !== true) {
+      return fail(delivery ? "restaurant_out_of_coverage" : "restaurant_pickup_out_of_coverage", {
+        status: "OUT_OF_COVERAGE",
+        branchAssigned: false,
+      });
+    }
+    const branchId = session.context.branchId;
+    if (!branchId) return fail("restaurant_branch_required");
     const { cartId, previousCartExpired } = await ensureOpenCart(ports, session, branchId);
     await ports.cartSetFulfillment({
       ...cartRef(session, cartId),
       method: input.method,
-      deliveryZoneId: delivery ? input.deliveryZoneId : null,
+      deliveryZoneId: delivery ? deliveryZoneId : null,
       deliveryAddress:
-        delivery && input.deliveryAddress
+        delivery && (input.deliveryAddress || hasPoint || storedPoint)
           ? {
-              line1: input.deliveryAddress,
+              line1: input.deliveryAddress ?? "map_pin",
               ...(input.deliveryCity ? { city: input.deliveryCity } : {}),
+              latitude: String(hasPoint ? input.deliveryLatitude : storedPoint?.latitude),
+              longitude: String(hasPoint ? input.deliveryLongitude : storedPoint?.longitude),
             }
           : null,
     });
-    return { success: true, previousCartExpired, cart: await cartView(ports, session, cartId) };
+    return {
+      success: true,
+      previousCartExpired,
+      customerChoosesBranch: false,
+      branchAssigned: true,
+      deliveryFee: delivery ? routed.deliveryFee : 0,
+      cart: await cartView(ports, session, cartId),
+    };
   });
 }
 
@@ -698,129 +756,539 @@ export function setRestaurantLanguage(
   });
 }
 
-async function sendOrderTemplate(
+export function presentRestaurantOrderSummary(
   ports: RestaurantOrderToolPorts,
-  session: Session,
-  order: RestaurantOrderSnapshot,
-): Promise<RestaurantOrderTemplateResult | null> {
-  const send = ports.trySendWhatsAppOrderTemplate;
-  if (session.sourceChannel !== "whatsapp" || !send) return null;
-  try {
-    const language =
-      session.context.contentLanguage ??
-      (await loadMenu(ports, session, order.branchId)).defaultLanguage;
-    if (!language) return { sent: false, reason: "language_unknown" };
-    return await send({
-      companyId: session.companyId,
+  input: RestaurantConversationRef & { paymentMethod: "cash" | "online" | null },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    if (input.paymentMethod !== "cash" && input.paymentMethod !== "online") {
+      return fail("restaurant_payment_method_required");
+    }
+    await refreshSessionContext(ports, session);
+    if (session.context.branchResolved !== true || !session.context.branchId) {
+      return fail("restaurant_precise_location_required", {
+        status: "NEEDS_PRECISE_LOCATION",
+        branchAssigned: false,
+      });
+    }
+    const cart = await loadOpenCart(ports, session);
+    if (!cart || cart.items.length === 0) return fail("restaurant_cart_missing");
+    if (!cart.fulfillmentMethod) return fail("fulfillment_required");
+    const config = ports.readPaymentConfiguration
+      ? await ports.readPaymentConfiguration({ conversationId: session.conversationId })
+      : { cashEnabled: true, onlinePaymentEnabled: Boolean(ports.confirmOnlineOrder) };
+    if (input.paymentMethod === "online" && config.onlinePaymentEnabled !== true) {
+      return fail("restaurant_payment_unavailable", {
+        cashEnabled: config.cashEnabled === true,
+        onlinePaymentEnabled: false,
+      });
+    }
+    if (input.paymentMethod === "cash" && config.cashEnabled === false) {
+      return fail("restaurant_payment_unavailable", {
+        cashEnabled: false,
+        onlinePaymentEnabled: config.onlinePaymentEnabled === true,
+      });
+    }
+    if (!ports.presentOrderSummary) return fail("restaurant_tool_unavailable");
+    const presented = await ports.presentOrderSummary({
       conversationId: session.conversationId,
-      language,
-      order,
+      paymentMethod: input.paymentMethod,
     });
-  } catch {
-    return { sent: false, reason: "send_failed" };
-  }
+    await refreshSessionContext(ports, session);
+    const branchId = typeof presented.branchId === "string" ? presented.branchId : null;
+    const branchName = typeof presented.branchName === "string" ? presented.branchName.trim() : "";
+    if (
+      session.context.branchResolved !== true ||
+      !branchId ||
+      !branchName ||
+      branchId !== session.context.branchId ||
+      branchId !== cart.branchId
+    ) {
+      return fail("restaurant_branch_required");
+    }
+    const branchLabel = summaryBranchLabel(session.context.contentLanguage);
+    const view = await cartView(ports, session, session.context.cartId ?? cart.id);
+    return {
+      success: true,
+      askToConfirm: true,
+      orderCreated: false,
+      paymentMethod: input.paymentMethod,
+      cashCollection:
+        input.paymentMethod === "cash"
+          ? cart.fulfillmentMethod === "delivery"
+            ? "cash_on_delivery"
+            : "cash_pending_collection"
+          : null,
+      summaryFingerprint: presented.fingerprint ?? session.context.summaryFingerprint ?? null,
+      branchId,
+      branchName,
+      branchLabel,
+      customerSummary: `${branchLabel}: ${branchName}`,
+      cart: view,
+      customerChoosesBranch: false,
+    };
+  });
 }
 
 export function confirmRestaurantOrder(
   ports: RestaurantOrderToolPorts,
-  input: RestaurantConversationRef & { customerConfirmed: boolean; paymentMethod?: "cash" | "online" },
+  input: RestaurantConversationRef & {
+    customerConfirmed: boolean;
+    paymentMethod?: "cash" | "online" | null;
+  },
 ): Promise<RestaurantToolResult> {
   return respond(async () => {
     const session = await openSession(ports, input);
     if (isFailure(session)) return session;
     if (input.customerConfirmed !== true) return fail("restaurant_confirmation_required");
+    await refreshSessionContext(ports, session);
 
-    const cart = await loadContextCart(ports, session);
-    if (!cart) return fail("restaurant_cart_missing");
-    const alreadyPlaced = cart.status === "confirmed";
-    if (!alreadyPlaced) {
-      if (cart.status !== "open") return fail("cart_expired");
-      const branchId = await requireBranch(ports, session);
-      if (typeof branchId !== "string") return branchId;
-    }
-
-    const paymentMethod = input.paymentMethod === "online" ? "online" : "cash";
-    if (paymentMethod === "online" && (!ports.confirmOnlineOrder || !ports.createOnlinePaymentLink)) {
-      return fail("restaurant_payment_unavailable");
-    }
-
-    // One key per conversation cart: a repeated confirm returns the same order.
-    const confirmed = paymentMethod === "online" && ports.confirmOnlineOrder
-      ? await ports.confirmOnlineOrder({
-          ...cartRef(session, cart.id),
-          idempotencyKey: `social:${session.conversationId}:${cart.id}`,
-        })
-      : await ports.confirmOrder({
-          ...cartRef(session, cart.id),
-          idempotencyKey: `social:${session.conversationId}:${cart.id}`,
-        });
-
-    // The order exists from here on, so follow-up failures must not report a failed order.
-    try {
-      await ports.upsertContext({ ...contextKeys(session.context), lastOrderId: confirmed.id });
-    } catch (error) {
-      console.error("[restaurant-order] could not store last order on the conversation", error);
-    }
-    let order = confirmed;
-    try {
-      order =
-        (await ports.loadOrderSnapshot({ companyId: input.companyId, orderId: confirmed.id })) ??
-        confirmed;
-    } catch (error) {
-      console.error("[restaurant-order] could not load the confirmed order", error);
-    }
-    const whatsappTemplate = alreadyPlaced || paymentMethod === "online" ? null : await sendOrderTemplate(ports, session, order);
-    let paymentLink: string | null = null;
-    let paymentLinkSent = false;
-    if (paymentMethod === "online" && ports.createOnlinePaymentLink) {
-      try {
-        const link = await ports.createOnlinePaymentLink({
-          companyId: input.companyId,
-          orderId: order.id,
-          idempotencyKey: `social-pay:${session.conversationId}:${order.id}`,
-        });
-        paymentLink = link.checkoutUrl;
-        if (ports.sendOnlinePaymentLink) {
-          try {
-            const sent = await ports.sendOnlinePaymentLink({
-              companyId: input.companyId,
-              conversationId: session.conversationId,
-              sourceChannel: session.sourceChannel,
-              checkoutUrl: link.checkoutUrl,
-              language: session.context.contentLanguage,
-            });
-            paymentLinkSent = sent.sent === true;
-          } catch (error) {
-            console.error("[restaurant-order] could not send the payment link", error);
-          }
-        }
-      } catch (error) {
-        console.error("[restaurant-order] could not create the payment link", error);
+    const currentCart = await loadContextCart(ports, session);
+    if (session.context.lastOrderId) {
+      const existing = await ports.loadOrderSnapshot({
+        companyId: session.companyId,
+        orderId: session.context.lastOrderId,
+      });
+      // Same cart and same conversation only. A later open cart is a new order.
+      if (
+        existing &&
+        currentCart &&
+        existing.cartId === currentCart.id &&
+        existing.branchId === currentCart.branchId &&
+        session.context.branchResolved === true
+      ) {
+        await retryOrderCustomerAttach(ports, session, existing.id);
+        return { success: true, duplicateConfirmation: true, order: orderView(existing) };
       }
     }
 
+    const paymentMethod = input.paymentMethod ?? session.context.summaryPaymentMethod ?? null;
+    if (paymentMethod !== "cash" && paymentMethod !== "online") {
+      return fail("restaurant_summary_required");
+    }
+    if (!ports.assertOrderSummary) return fail("restaurant_tool_unavailable");
+
+    if (
+      session.context.lastLatitude != null &&
+      session.context.lastLongitude != null &&
+      (await loadOpenCart(ports, session))?.fulfillmentMethod
+    ) {
+      const cart = await loadOpenCart(ports, session);
+      const method = cart?.fulfillmentMethod === "pickup" ? "pickup" : "delivery";
+      const routed = await routeCustomerFulfillment(ports, session, method, {
+        latitude: session.context.lastLatitude,
+        longitude: session.context.lastLongitude,
+      });
+      if (routed.success === false) return routed;
+    }
+
+    let asserted: Record<string, unknown>;
+    try {
+      asserted = await ports.assertOrderSummary({
+        conversationId: session.conversationId,
+        paymentMethod,
+      });
+    } catch (error) {
+      if (!(error instanceof RestaurantOrderError)) throw error;
+      if (error.code === "restaurant_summary_changed" || error.code === "restaurant_confirmation_required") {
+        const cart = await loadOpenCart(ports, session);
+        return fail(error.code === "restaurant_confirmation_required" ? "restaurant_summary_required" : error.code, {
+          cart: cart ? await cartView(ports, session, cart.id) : null,
+          askToConfirm: true,
+          orderCreated: false,
+        });
+      }
+      throw error;
+    }
+
+    if (asserted.alreadyConfirmed === true) {
+      const orderId = typeof asserted.orderId === "string" ? asserted.orderId : null;
+      const existing = orderId
+        ? await ports.loadOrderSnapshot({ companyId: session.companyId, orderId })
+        : null;
+      const assertedCartId = typeof asserted.cartId === "string" ? asserted.cartId : session.context.cartId;
+      if (existing && assertedCartId && existing.cartId === assertedCartId) {
+        await retryOrderCustomerAttach(ports, session, existing.id);
+        return { success: true, duplicateConfirmation: true, order: orderView(existing) };
+      }
+      return fail("restaurant_summary_required");
+    }
+
+    const cart = await loadOpenCart(ports, session);
+    if (!cart) return fail("restaurant_cart_missing");
+    const idempotencyKey = `social:${session.conversationId}:${cart.id}`;
+    let order: RestaurantOrderSnapshot;
+    try {
+      order =
+        paymentMethod === "online"
+          ? await (ports.confirmOnlineOrder
+              ? ports.confirmOnlineOrder({ ...cartRef(session, cart.id), idempotencyKey })
+              : Promise.reject(new RestaurantOrderError("payment_unavailable")))
+          : await ports.confirmOrder({ ...cartRef(session, cart.id), idempotencyKey });
+    } catch (error) {
+      if (error instanceof RestaurantOrderError && error.code === "payment_unavailable") {
+        const config = ports.readPaymentConfiguration
+          ? await ports.readPaymentConfiguration({ conversationId: session.conversationId })
+          : null;
+        return fail("restaurant_payment_unavailable", {
+          cashEnabled: config?.cashEnabled === true,
+          onlinePaymentEnabled: config?.onlinePaymentEnabled === true,
+        });
+      }
+      if (
+        error instanceof RestaurantOrderError &&
+        (error.code === "item_unavailable" ||
+          error.code === "item_unavailable_at_branch" ||
+          error.code === "variant_unavailable" ||
+          error.code === "modifier_unavailable")
+      ) {
+        return fail(error.code, { askToConfirm: true, orderCreated: false });
+      }
+      throw error;
+    }
+
+    const snapshot =
+      (await ports.loadOrderSnapshot({ companyId: session.companyId, orderId: order.id })) ?? order;
+    if (ports.attachOrderCustomer) {
+      await ports.attachOrderCustomer({
+        companyId: session.companyId,
+        conversationId: session.conversationId,
+        orderId: snapshot.id,
+      });
+    }
+    session.context = await ports.upsertContext({
+      ...contextKeys(session.context),
+      lastOrderId: snapshot.id,
+      branchId: snapshot.branchId,
+    });
     return {
       success: true,
-      alreadyPlaced,
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      order: orderView(order),
-      paymentMethod,
-      paymentStatus: order.paymentStatus,
-      ...(paymentLinkSent
-        ? {
-            paymentLinkSent: true,
-            paymentInstruction: "The payment link was sent in this conversation. The order is not paid until the provider webhook confirms it.",
-          }
-        : paymentLink
-          ? { paymentLink, paymentInstruction: "Send this payment link in the same conversation. The order is not paid until the provider webhook confirms it." }
-          : paymentMethod === "online"
-            ? {
-                paymentLinkUnavailable: true,
-                paymentInstruction: "The order is placed and remains unpaid. The payment link is unavailable.",
-              }
-            : {}),
-      ...(whatsappTemplate ? { whatsappTemplate } : {}),
+      orderCreated: true,
+      duplicateConfirmation: false,
+      order: orderView(snapshot),
+      paymentLinkCreated: false,
+      paid: snapshot.paymentStatus === "paid",
     };
+  });
+}
+
+function locationFromConversation(texts: readonly string[] | undefined): {
+  latitude: number;
+  longitude: number;
+} | null {
+  const latest = [...(texts ?? [])].reverse().find((text) => text.trim().length > 0);
+  if (!latest) return null;
+  const match = latest.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!match) return null;
+  const latitude = Number(match[1]);
+  const longitude = Number(match[2]);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
+}
+
+async function refreshSessionContext(
+  ports: RestaurantOrderToolPorts,
+  session: Session,
+): Promise<void> {
+  const next = await ports.getContext({
+    companyId: session.companyId,
+    conversationId: session.conversationId,
+  });
+  if (next) session.context = next;
+}
+
+async function routeCustomerFulfillment(
+  ports: RestaurantOrderToolPorts,
+  session: Session,
+  method: RestaurantFulfillmentMethod,
+  location: Record<string, unknown>,
+): Promise<RestaurantToolResult> {
+  const route = method === "pickup" ? ports.routePickup : ports.routeDelivery;
+  if (!route) return fail("restaurant_tool_unavailable");
+  const result = await route({
+    conversationId: session.conversationId,
+    location,
+  });
+  await refreshSessionContext(ports, session);
+  const status = String(result.status ?? "");
+  if (status === "NEEDS_PRECISE_LOCATION") {
+    return fail("restaurant_precise_location_required", {
+      status,
+      customerChoosesBranch: false,
+      branchAssigned: false,
+    });
+  }
+  if (status === "OUT_OF_COVERAGE" || result.covered === false) {
+    return fail(method === "pickup" ? "restaurant_pickup_out_of_coverage" : "restaurant_out_of_coverage", {
+      status: status || "OUT_OF_COVERAGE",
+      customerChoosesBranch: false,
+      branchAssigned: false,
+    });
+  }
+  return {
+    success: true,
+    ...result,
+    customerChoosesBranch: false,
+    status: status || "COVERED",
+    deliveryFee: method === "pickup" ? 0 : result.deliveryFee,
+  };
+}
+
+async function routeCustomerDelivery(
+  ports: RestaurantOrderToolPorts,
+  session: Session,
+  location: Record<string, unknown>,
+): Promise<RestaurantToolResult> {
+  return routeCustomerFulfillment(ports, session, "delivery", location);
+}
+
+export function collectRestaurantLocation(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & {
+    latitude: number | null;
+    longitude: number | null;
+    address: string | null;
+    method?: RestaurantFulfillmentMethod | null;
+  },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    const fromText = locationFromConversation(input.conversationTexts);
+    const latitude = input.latitude ?? fromText?.latitude ?? null;
+    const longitude = input.longitude ?? fromText?.longitude ?? null;
+    if (latitude == null || longitude == null) {
+      return fail("restaurant_precise_location_required", {
+        status: "NEEDS_PRECISE_LOCATION",
+        askedFor: "location_or_map_pin",
+        addressAccepted: false,
+      });
+    }
+    const cart = await loadOpenCart(ports, session);
+    const method = input.method ?? (cart?.fulfillmentMethod === "pickup" ? "pickup" : "delivery");
+    return routeCustomerFulfillment(ports, session, method, {
+      latitude,
+      longitude,
+      ...(input.address ? { address: input.address } : {}),
+    });
+  });
+}
+
+export function resolveRestaurantFulfillmentBranch(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & {
+    method: RestaurantFulfillmentMethod;
+    latitude: number | null;
+    longitude: number | null;
+  },
+): Promise<RestaurantToolResult> {
+  return collectRestaurantLocation(ports, { ...input, address: null, method: input.method });
+}
+
+export function checkRestaurantDeliveryCoverage(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & { latitude: number; longitude: number },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    return routeCustomerDelivery(ports, session, {
+      latitude: input.latitude,
+      longitude: input.longitude,
+    });
+  });
+}
+
+export function searchRestaurantMenu(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & { query: string },
+): Promise<RestaurantToolResult> {
+  return browseRestaurantMenu(ports, { ...input, categoryId: null, query: input.query });
+}
+
+export function checkRestaurantItemAvailability(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & { productId: string },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    const menu = await loadMenu(ports, session, dedicatedBranchId(session.ordering));
+    const item = menu.items.find((row) => row.id === input.productId);
+    if (!item) {
+      return {
+        success: true,
+        productId: input.productId,
+        available: false,
+        reason: "not_on_published_menu",
+      };
+    }
+    return {
+      success: true,
+      productId: item.id,
+      name: item.name,
+      available: item.available !== false,
+      price: item.price,
+      currency: item.currency,
+    };
+  });
+}
+
+export function readRestaurantCustomerProfile(
+  ports: RestaurantOrderToolPorts,
+  ref: RestaurantConversationRef,
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, ref);
+    if (isFailure(session)) return session;
+    if (!ports.readCustomerProfile) return fail("restaurant_tool_unavailable");
+    const profile = await ports.readCustomerProfile({ conversationId: ref.conversationId });
+    return { success: true, ...profile };
+  });
+}
+
+export function getRestaurantOrderStatus(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & { orderId: string | null },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    if (!ports.getOrderStatus) return fail("restaurant_tool_unavailable");
+    const result = await ports.getOrderStatus({
+      conversationId: input.conversationId,
+      orderId: input.orderId,
+    });
+    return {
+      success: true,
+      ...result,
+      paid: result.paymentStatus === "paid" || result.paid === true,
+    };
+  });
+}
+
+export function readRestaurantPaymentConfiguration(
+  ports: RestaurantOrderToolPorts,
+  ref: RestaurantConversationRef,
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, ref);
+    if (isFailure(session)) return session;
+    if (!ports.readPaymentConfiguration) return fail("restaurant_tool_unavailable");
+    const config = await ports.readPaymentConfiguration({ conversationId: ref.conversationId });
+    return { success: true, ...config };
+  });
+}
+
+export function createRestaurantPaymentLink(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & { orderId: string | null },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    const orderId = input.orderId ?? session.context.lastOrderId;
+    if (!orderId) return fail("order_not_found");
+    const order = await ports.loadOrderSnapshot({ companyId: session.companyId, orderId });
+    if (!order) return fail("order_not_found");
+    if (order.paymentMethod !== "online") return fail("restaurant_payment_unavailable");
+    if (order.paymentStatus === "paid") {
+      return { success: true, paid: true, paymentStatus: order.paymentStatus, checkoutUrl: null };
+    }
+    if (!ports.createOnlinePaymentLink) return fail("restaurant_payment_unavailable");
+    try {
+      const link = await ports.createOnlinePaymentLink({
+        companyId: session.companyId,
+        orderId: order.id,
+        idempotencyKey: `social-pay:${order.id}`,
+      });
+      return {
+        success: true,
+        paid: false,
+        paymentStatus: link.paymentStatus || order.paymentStatus,
+        checkoutUrl: link.checkoutUrl,
+        orderId: order.id,
+      };
+    } catch (error) {
+      if (error instanceof RestaurantOrderError) throw error;
+      return fail("restaurant_payment_unavailable");
+    }
+  });
+}
+
+export function sendRestaurantPaymentLink(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & { orderId: string | null },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const created = await createRestaurantPaymentLink(ports, input);
+    if (created.success === false) return created;
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    if (!ports.sendOnlinePaymentLink || typeof created.checkoutUrl !== "string") {
+      return fail("restaurant_payment_unavailable");
+    }
+    const sent = await ports.sendOnlinePaymentLink({
+      companyId: session.companyId,
+      conversationId: session.conversationId,
+      sourceChannel: session.sourceChannel,
+      checkoutUrl: created.checkoutUrl,
+      language: session.context.contentLanguage,
+    });
+    return { ...created, sent: sent.sent === true, paid: false };
+  });
+}
+
+export function readRestaurantPaymentStatus(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & { orderId: string | null },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const status = await getRestaurantOrderStatus(ports, input);
+    if (status.success === false) return status;
+    return {
+      success: true,
+      found: status.found === true,
+      orderId: status.orderId ?? null,
+      paymentStatus: status.paymentStatus ?? null,
+      paymentMethod: status.paymentMethod ?? null,
+      cashCollection: status.cashCollection ?? null,
+      paid: status.paymentStatus === "paid",
+      inferredFromCustomerMessage: false,
+    };
+  });
+}
+
+export function findRestaurantCustomerOrders(
+  ports: RestaurantOrderToolPorts,
+  ref: RestaurantConversationRef,
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, ref);
+    if (isFailure(session)) return session;
+    if (!ports.findCustomerOrders) return fail("restaurant_tool_unavailable");
+    const orders = await ports.findCustomerOrders({ conversationId: ref.conversationId });
+    return { success: true, orders: Array.isArray(orders) ? orders : [] };
+  });
+}
+
+export function cancelRestaurantOrder(
+  ports: RestaurantOrderToolPorts,
+  input: RestaurantConversationRef & { orderId: string; customerConfirmed: boolean },
+): Promise<RestaurantToolResult> {
+  return respond(async () => {
+    const session = await openSession(ports, input);
+    if (isFailure(session)) return session;
+    if (input.customerConfirmed !== true) return fail("restaurant_confirmation_required");
+    if (!ports.cancelOrder) return fail("restaurant_tool_unavailable");
+    const result = await ports.cancelOrder({
+      conversationId: input.conversationId,
+      orderId: input.orderId,
+      customerConfirmed: true,
+    });
+    return { success: true, ...result };
   });
 }

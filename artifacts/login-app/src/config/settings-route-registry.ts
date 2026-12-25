@@ -20,6 +20,7 @@ export type SettingsRouteId =
   | "ticket-sla"
   | "sales-follow-up"
   | "restaurant"
+  | "restaurant-notifications"
   | "platform-ai";
 
 export type SettingsRouteDefinition = {
@@ -34,6 +35,8 @@ export type SettingsRouteDefinition = {
    * Uses existing billing feature_definitions.code values only.
    */
   commercialFeatureCode?: string;
+  /** Keep the route for bookmarks without showing a separate settings nav item. */
+  hiddenFromNav?: boolean;
   Page: LazyExoticComponent<ComponentType>;
 };
 
@@ -201,6 +204,18 @@ export const SETTINGS_ROUTE_REGISTRY: readonly SettingsRouteDefinition[] = [
     ),
   },
   {
+    id: "restaurant-notifications",
+    nestedPath: "/restaurant/notifications",
+    titleKey: "dashboard.settings.nav.restaurant",
+    permission: "restaurant.settings.view",
+    commercialFeatureCode: "restaurants",
+    hiddenFromNav: true,
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/settings/restaurant-notifications-page"),
+      "SettingsRestaurantNotificationsPage",
+    ),
+  },
+  {
     id: "restaurant",
     nestedPath: "/restaurant",
     titleKey: "dashboard.settings.nav.restaurant",
@@ -232,6 +247,7 @@ export function settingsNavItems(
   commercialFeatureEnabled?: (featureCode: string) => boolean | undefined,
 ): readonly SettingsRouteDefinition[] {
   return SETTINGS_ROUTE_REGISTRY.filter((route) =>
-    isSettingsRoutePermitted(route, hasPermission, isSuperAdmin, commercialFeatureEnabled),
+    !("hiddenFromNav" in route && route.hiddenFromNav)
+    && isSettingsRoutePermitted(route, hasPermission, isSuperAdmin, commercialFeatureEnabled),
   );
 }

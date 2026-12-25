@@ -25,24 +25,28 @@ function evo(): WhatsAppTransport {
   };
 }
 
-function clientWith(active: string | null, rpcError: string | null, instanceName = "inst"): SupabaseClient {
+function clientWith(active: string | null, queryError: string | null, instanceName = "inst"): SupabaseClient {
+  const connection =
+    active === "evolution_api"
+      ? { provider_type: "evolution", enabled: true, is_default: true, connection_status: "connected" }
+      : active === "meta_cloud"
+        ? { provider_type: "meta_cloud", enabled: true, is_default: true, connection_status: "connected" }
+        : null;
   return {
-    async rpc() {
-      if (rpcError) return { data: null, error: { message: rpcError } };
-      return { data: active, error: null };
-    },
-    from() {
+    from(table: string) {
       return {
         select() {
-          return {
+          const query = {
             eq() {
-              return {
-                async maybeSingle() {
-                  return { data: { instance_name: instanceName }, error: null };
-                },
-              };
+              return query;
+            },
+            async maybeSingle() {
+              if (queryError) return { data: null, error: { message: queryError } };
+              if (table === "company_whatsapp_connections") return { data: connection, error: null };
+              return { data: { instance_name: instanceName }, error: null };
             },
           };
+          return query;
         },
       };
     },
@@ -73,7 +77,7 @@ describe("resolveCompanyWhatsAppTransport — login-app fail closed", () => {
     assert.equal(evoCreated, 0);
   });
 
-  it("RPC failure does not create Meta transport", async () => {
+  it("connection lookup failure does not create Meta transport", async () => {
     let metaCreated = 0;
     await assert.rejects(
       () =>
@@ -123,7 +127,7 @@ describe("resolveCompanyWhatsAppTransport — login-app fail closed", () => {
         }),
       (error: unknown) =>
         error instanceof CompanyWhatsAppProviderResolutionError &&
-        /No active WhatsApp provider/i.test(error.message),
+        /No connected default WhatsApp connection/i.test(error.message),
     );
     assert.equal(metaCreated, 0);
     assert.equal(evoCreated, 0);

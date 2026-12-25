@@ -24,6 +24,21 @@ export type AiEmployeeCapabilityFeatureCode =
   | "opportunities"
   | "restaurants";
 
+/** Feature codes the employee tools step must resolve through `is_feature_enabled`. */
+export const AI_EMPLOYEE_CAPABILITY_FEATURE_CODES = [
+  "ai_employee",
+  "customers",
+  "bookings",
+  "ticketing",
+  "ai_ticketing",
+  "leads",
+  "finance",
+  "omnichannel",
+  "workflow_automation",
+  "opportunities",
+  "restaurants",
+] as const satisfies readonly AiEmployeeCapabilityFeatureCode[];
+
 /**
  * Sales demo scheduling tools.
  * Commercially entitled when `ai_employee` is on AND (`bookings` OR `opportunities`) —
@@ -184,6 +199,20 @@ const TOOL_CAPABILITY_GROUP: Readonly<Record<string, AiEmployeeCapabilityGroupId
   restaurant_set_guest_contact: "restaurants",
   restaurant_set_language: "restaurants",
   restaurant_confirm_order: "restaurants",
+  restaurant_check_delivery_coverage: "restaurants",
+  restaurant_get_order_status: "restaurants",
+  restaurant_find_customer_orders: "restaurants",
+  restaurant_cancel_order: "restaurants",
+  restaurant_search_menu: "restaurants",
+  restaurant_check_item_availability: "restaurants",
+  restaurant_collect_location: "restaurants",
+  restaurant_read_customer_profile: "restaurants",
+  restaurant_resolve_fulfillment_branch: "restaurants",
+  restaurant_present_order_summary: "restaurants",
+  restaurant_read_payment_configuration: "restaurants",
+  restaurant_create_payment_link: "restaurants",
+  restaurant_send_payment_link: "restaurants",
+  restaurant_read_payment_status: "restaurants",
 };
 
 export const CAPABILITY_GROUP_ORDER: readonly AiEmployeeCapabilityGroupId[] = [

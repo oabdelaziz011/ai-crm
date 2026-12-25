@@ -288,19 +288,23 @@ export function fetchWhatsAppCompanyTemplates(companyId: string) {
   return getWhatsAppApi<WhatsAppTemplatesListResponse>("/whatsapp/templates", { companyId });
 }
 
-export function syncWhatsAppCompanyTemplates(companyId: string) {
-  return postWhatsAppApi<WhatsAppTemplatesSyncResponse>("/whatsapp/templates/sync", { companyId });
+export function syncWhatsAppCompanyTemplates(companyId: string, options?: { languageCode?: string }) {
+  return postWhatsAppApi<WhatsAppTemplatesSyncResponse>("/whatsapp/templates/sync", {
+    companyId,
+    ...(options?.languageCode ? { languageCode: options.languageCode } : {}),
+  });
 }
 
 export function provisionWhatsAppCompanyTemplates(
   companyId: string,
-  options?: { purposes?: string[] },
+  options?: { purposes?: string[]; languageCode?: string },
 ) {
   const purposes =
     options?.purposes?.map((p) => String(p).trim()).filter(Boolean) ?? undefined;
   return postWhatsAppApi<WhatsAppTemplatesProvisionResponse>("/whatsapp/templates/provision", {
     companyId,
     ...(purposes && purposes.length > 0 ? { purposes } : {}),
+    ...(options?.languageCode ? { languageCode: options.languageCode } : {}),
   });
 }
 

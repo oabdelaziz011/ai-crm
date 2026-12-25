@@ -15,7 +15,7 @@ import {
   readWebsiteSections,
   sanitizeWebsiteContent,
 } from "../src/lib/website/website-model.ts";
-import { parseRestaurantWebsiteMenu, parseRestaurantWebsitePricing } from "../src/lib/website/restaurant-website-menu.ts";
+import { parseRestaurantWebsiteMenu, parseRestaurantWebsiteOrder, parseRestaurantWebsitePricing } from "../src/lib/website/restaurant-website-menu.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
@@ -77,6 +77,12 @@ describe("restaurant website phase 5", () => {
     assert.match(ui, /priceRestaurantWebsiteCart/);
     assert.match(ui, /confirmRestaurantWebsiteCheckout/);
     assert.doesNotMatch(ui, /website_public_products/);
+    assert.doesNotMatch(ui, /chooseBranch|showBranchPicker/);
+    assert.match(ui, /restaurant_website|createRestaurantWebsiteCart/);
+    assert.match(ui, /kitchenProgress/);
+    assert.match(ui, /deliveryProgress/);
+    assert.match(ui, /websiteRestaurant\.refresh/);
+    assert.match(ui, /searchParams\.delete\("token"\)/);
     assert.doesNotMatch(ui, /price\s*\+\s*|priceDelta\s*\+|lineSubtotal\s*\+/);
     const editor = read("artifacts/login-app/src/lib/website/website-editor-state.ts");
     assert.match(editor, /"restaurant"/);
@@ -102,6 +108,18 @@ describe("restaurant website phase 5", () => {
     assert.equal(pricing?.total, 50);
     assert.equal(pricing?.deliveryFee, 10);
     assert.equal(pricing?.items[0]?.lineSubtotal, 40);
+    const tracked = parseRestaurantWebsiteOrder({
+      orderNumber: "R-100",
+      kitchenProgress: "preparing",
+      deliveryProgress: "assigned",
+      guestPhone: "01000000000",
+      driverPhone: "201000000099",
+      items: [],
+    });
+    assert.equal(tracked?.kitchenProgress, "preparing");
+    assert.equal(tracked?.deliveryProgress, "assigned");
+    assert.equal(JSON.stringify(tracked).includes("01000000000"), false);
+    assert.equal(JSON.stringify(tracked).includes("201000000099"), false);
   });
 
   it("keeps restaurant copy aligned in en, ar, and de", () => {

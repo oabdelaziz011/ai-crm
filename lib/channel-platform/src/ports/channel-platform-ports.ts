@@ -199,6 +199,8 @@ export type ChannelCustomerIdentityPort = {
     senderExternalId: string | null | undefined;
     /** Optional trustworthy display name (WhatsApp profile / email From name). */
     senderDisplayName?: string | null;
+    /** Company channel used to decide whether restaurant ordering defers customer creation. */
+    companyChannelId?: string | null;
   }): Promise<{
     status: "known" | "unknown" | "ambiguous" | "unsupported_channel" | "invalid_sender";
     customerId: string | null;

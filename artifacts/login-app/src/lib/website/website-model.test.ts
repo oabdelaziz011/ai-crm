@@ -260,7 +260,7 @@ describe("website studio content", () => {
     assert.equal(content.restaurant.layout, "list");
     assert.equal(content.restaurant.showPrices, false);
     assert.equal(content.restaurant.showImages, true);
-    assert.equal(content.restaurant.showBranchPicker, true);
+    assert.equal(content.restaurant.showBranchPicker, false);
     assert.deepEqual(Object.keys(content.restaurant).sort(), ["layout", "showBranchPicker", "showImages", "showPrices"]);
     assert.equal(content.order.includes("restaurant"), true);
   });

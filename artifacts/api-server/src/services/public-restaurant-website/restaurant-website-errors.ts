@@ -14,6 +14,8 @@ const ERROR_STATUS: Record<string, number> = {
   delivery_disabled: 409,
   delivery_zone_inactive: 400,
   delivery_zone_required: 400,
+  delivery_area_uncovered: 400,
+  delivery_location_required: 400,
   duplicate_modifier: 400,
   fulfillment_required: 400,
   idempotency_key_reused: 409,

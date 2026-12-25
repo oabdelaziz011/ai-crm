@@ -112,7 +112,17 @@ export type RestaurantDeliveryZoneRow = {
   delivery_fee: number | string;
   is_active: boolean;
   sort_order: number;
+  coverage_priority?: number | null;
 };
+
+/** Empty input means 0. Rejects negatives and non-integers. Lower numbers win. */
+export function parseRestaurantZonePriority(value: string): number | null {
+  const text = value.trim();
+  if (text === "") return 0;
+  if (!/^\d+$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
 
 export type RestaurantCartRow = {
   id: string;
@@ -154,6 +164,9 @@ export type RestaurantCartPriceSnapshot = {
 export type RestaurantBranchOption = {
   id: string;
   name: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  timezone?: string | null;
 };
 
 const ORDER_STATUS_NEXT: Record<RestaurantOrderStatus, readonly RestaurantOrderStatus[]> = {
@@ -248,6 +261,19 @@ export function restaurantPaymentStatusLabelKey(status: string): string | null {
   return isRestaurantPaymentStatus(status) ? `restaurantOrders.payments.${status}` : null;
 }
 
+export function restaurantPaymentDisplayKey(order: {
+  payment_status: string;
+  payment_method?: string | null;
+  order_type?: string | null;
+  fulfillment_method?: string | null;
+}): string | null {
+  if (order.payment_status === "cod_pending" && (order.payment_method ?? "cash") === "cash") {
+    const delivery = order.order_type === "delivery" || order.fulfillment_method === "delivery";
+    return delivery ? "restaurantOrders.payments.cod_pending" : "restaurantOrders.payments.cash_pending";
+  }
+  return restaurantPaymentStatusLabelKey(order.payment_status);
+}
+
 export function restaurantFulfillmentMethodLabelKey(method: string | null | undefined): string | null {
   if (method === "pickup" || method === "delivery" || method === "dine_in") {
     return `restaurantOrders.methods.${method}`;
@@ -278,6 +304,9 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["delivery_disabled", "deliveryDisabled"],
   ["delivery_zone_required", "zoneRequired"],
   ["delivery_zone_inactive", "zoneInactive"],
+  ["delivery_area_uncovered", "areaUncovered"],
+  ["delivery_location_required", "locationRequired"],
+  ["invalid_coverage", "invalidCoverage"],
   ["invalid_delivery_address", "invalidAddress"],
   ["cart_not_open", "cartNotOpen"],
   ["cart_expired", "cartExpired"],
@@ -294,6 +323,9 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["payment_not_cod_pending", "notCod"],
   ["order_not_found", "orderNotFound"],
   ["invalid_status_transition", "invalidStatus"],
+  ["delivery_assignment_required", "assignmentRequired"],
+  ["delivery_not_delivered", "deliveryNotDelivered"],
+  ["delivery_not_out", "deliveryNotOut"],
   ["variant_required", "variantRequired"],
   ["company_required", "companyRequired"],
   ["_forbidden", "forbidden"],

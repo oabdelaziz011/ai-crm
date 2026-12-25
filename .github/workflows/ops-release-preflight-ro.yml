@@ -1,0 +1,215 @@
+name: Ops release preflight RO
+
+# Read-only Production identity, schema, backup, and webhook inspection.
+# Never prints secrets, connection strings, or env values.
+# Never checks out /opt/valueor, never invokes deploy/rollback, never mutates the database.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type release-preflight-ro
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    if: github.event.inputs.confirm == 'release-preflight-ro'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 10
+    steps:
+      - name: Read-only release preflight
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "user=$(whoami)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          echo "=== api process identity ==="
+          systemctl show valueor-api.service -p MainPID -p ActiveState -p FragmentPath -p DropInPaths -p WorkingDirectory -p ExecStart --no-pager || true
+          PID="$(systemctl show -p MainPID --value valueor-api.service 2>/dev/null || true)"
+          echo "main_pid=${PID:-missing}"
+          if [[ -n "${PID:-}" && "${PID}" != "0" ]]; then
+            echo "proc_cwd=$(readlink -f "/proc/${PID}/cwd" 2>/dev/null || echo unreadable)"
+            echo "proc_exe=$(readlink -f "/proc/${PID}/exe" 2>/dev/null || echo unreadable)"
+            if [[ -r "/proc/${PID}/cmdline" ]]; then
+              tr '\0' ' ' < "/proc/${PID}/cmdline"
+              echo
+            else
+              echo "proc_cmdline=unreadable"
+            fi
+            if [[ -r "/proc/${PID}/environ" ]]; then
+              python3 - <<'PY' "$PID"
+          import os, sys
+          pid = sys.argv[1]
+          raw = open(f"/proc/{pid}/environ", "rb").read().split(b"\0")
+          wanted = {
+            b"WEBHOOK_BUILD_COMMIT",
+            b"VALUEOR_BUILD_COMMIT",
+            b"NODE_ENV",
+            b"VALUEOR_ENV",
+          }
+          found = {k.decode(): None for k in wanted}
+          for item in raw:
+            if b"=" not in item:
+              continue
+            k, v = item.split(b"=", 1)
+            if k in wanted:
+              found[k.decode()] = v.decode(errors="replace")
+          for key in sorted(found):
+            val = found[key]
+            if val is None:
+              print(f"environ_{key}=missing")
+            elif key in ("NODE_ENV", "VALUEOR_ENV"):
+              print(f"environ_{key}={val}")
+            else:
+              print(f"environ_{key}_present={'yes' if val else 'empty'} len={len(val)}")
+          PY
+            else
+              echo "proc_environ=unreadable"
+            fi
+          fi
+
+          echo "=== release pointers ==="
+          echo "api_current=$(readlink -f /opt/valueor-current 2>/dev/null || echo missing)"
+          echo "fe_current=$(readlink -f /var/www/valueor 2>/dev/null || echo missing)"
+          ls -la /opt/valueor-current /var/www/valueor 2>&1 || true
+          if [[ -r /opt/valueor-current/RELEASE_SHA ]]; then
+            echo "api_release_sha=$(tr -d '[:space:]' </opt/valueor-current/RELEASE_SHA)"
+          else
+            echo "api_release_sha=unreadable_or_missing"
+            ls -l /opt/valueor-current/RELEASE_SHA 2>&1 || true
+          fi
+          if [[ -r /opt/valueor-current/RELEASE_MANIFEST.txt ]]; then
+            echo "=== api RELEASE_MANIFEST ==="
+            cat /opt/valueor-current/RELEASE_MANIFEST.txt
+          else
+            echo "api_release_manifest=unreadable_or_missing"
+          fi
+          if [[ -r /var/www/valueor/version.json ]]; then
+            echo "fe_version_json=$(tr -d '\n' </var/www/valueor/version.json)"
+          fi
+          echo "=== api releases ==="
+          ls -1 /opt/valueor-releases 2>&1 | tail -n 20 || true
+          echo "=== drop-in names ==="
+          ls -la /etc/systemd/system/valueor-api.service.d 2>&1 || true
+          if [[ -r /etc/systemd/system/valueor-api.service.d/50-release.conf ]]; then
+            grep -E 'WorkingDirectory|ExecStart' /etc/systemd/system/valueor-api.service.d/50-release.conf || true
+          else
+            echo "dropin_50_release=unreadable_or_missing"
+          fi
+          if [[ -r /etc/valueor/api-safe-start.sh ]]; then
+            grep -E 'exec /usr/bin/node .*start-api.mjs' /etc/valueor/api-safe-start.sh || true
+          else
+            echo "api_safe_start=unreadable_or_missing"
+          fi
+          if [[ -r /var/lib/valueor/deploy-state.json ]]; then
+            python3 - <<'PY'
+          import json
+          data = json.load(open("/var/lib/valueor/deploy-state.json", encoding="utf-8"))
+          for key in sorted(data):
+            if any(tok in key.lower() for tok in ("secret", "key", "token", "password", "url")):
+              continue
+            print(f"deploy_state_{key}={data[key]}")
+          PY
+          else
+            echo "deploy_state=unreadable_or_missing"
+          fi
+
+          echo "=== local api status identity ==="
+          curl -sS --max-time 8 http://127.0.0.1:3001/api/status | python3 -c 'import json,sys; j=json.load(sys.stdin); print("local_status="+str(j.get("status"))); print("local_commit="+str((j.get("build") or {}).get("commit"))); print("local_nodeEnv="+str((j.get("build") or {}).get("nodeEnv"))); print("local_uptime="+str(j.get("uptimeSec")))' || true
+
+          echo "=== docker db containers ==="
+          docker ps --format 'name={{.Names}} image={{.Image}} status={{.Status}}' 2>&1 | head -n 40 || true
+
+          echo "=== schema inspection via local docker postgres ==="
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' 2>/dev/null | awk 'tolower($2) ~ /(^|_)db($|_)/ {print $1; exit}')"
+          echo "db_cid=${DB_CID:-missing}"
+          if [[ -n "${DB_CID:-}" ]]; then
+            docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
+              select 'schema_migrations_max=' || coalesce(max(version),'none') from supabase_migrations.schema_migrations;
+              select 'schema_migrations_count=' || count(*)::text from supabase_migrations.schema_migrations;
+            " || echo "schema_migrations_query=failed"
+            docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
+              select version from supabase_migrations.schema_migrations
+              where version in (
+                '500','502','532','533','534','535','536','537','538','539','540',
+                '541','542','543','544','545','546','547','548','549','550','551',
+                '552','553','554','555','556','557','589','590'
+              )
+              order by version;
+            " || echo "target_versions_query=failed"
+            docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
+              select 'table_' || table_name || '=' || 'present'
+              from information_schema.tables
+              where table_schema='public'
+                and table_name in (
+                  'restaurant_settings','restaurant_menus','restaurant_menu_items',
+                  'restaurant_orders','restaurant_order_items','restaurant_branches',
+                  'notifications'
+                )
+              order by table_name;
+            " || echo "restaurant_tables_query=failed"
+            docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
+              select 'auth_sessions_col_' || column_name || '=present'
+              from information_schema.columns
+              where table_schema='app_runtime' and table_name='auth_sessions'
+                and column_name in ('successor_session_id','replay_ciphertext','replay_expires_at')
+              order by column_name;
+            " || echo "auth_sessions_cols_query=failed"
+            docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
+              select 'policy_' || polname || '=present'
+              from pg_policy
+              where polrelid = 'public.notifications'::regclass
+              order by polname;
+            " || echo "notification_policies_query=failed"
+          fi
+
+          echo "=== backup inventory ==="
+          for d in /opt/valueor-supabase/backups /var/backups/valueor /var/backups/valueor/deploys; do
+            echo "backup_dir=$d"
+            if [[ -d "$d" ]]; then
+              ls -lah "$d" 2>&1 | head -n 40 || true
+            else
+              echo "missing"
+            fi
+          done
+          systemctl is-enabled valueor-selfhost-nightly-dump.timer 2>&1 || true
+          systemctl is-active valueor-selfhost-nightly-dump.timer 2>&1 || true
+          systemctl list-timers valueor-selfhost-nightly-dump.timer --no-pager 2>&1 || true
+
+          echo "=== webhook journal signals ==="
+          if journalctl -u valueor-api.service --since "48 hours ago" --no-pager -n 5 >/dev/null 2>&1; then
+            echo "journal_readable=yes"
+            journalctl -u valueor-api.service --since "48 hours ago" --no-pager \
+              | grep -E 'Instagram webhook processing failed|Messenger webhook processing failed|webhook_processing_failed|invalid_signature' \
+              | tail -n 80 \
+              | sed -E 's/(access_token|token|secret|authorization|password)["=: ]+[^" ,}]+/\1=[redacted]/gi' || true
+          else
+            echo "journal_readable=no"
+          fi
+
+          echo "=== first party secret presence via process env only ==="
+          if [[ -n "${PID:-}" && "${PID}" != "0" && -r "/proc/${PID}/environ" ]]; then
+            python3 - <<'PY' "$PID"
+          import sys
+          pid = sys.argv[1]
+          raw = open(f"/proc/{pid}/environ", "rb").read().split(b"\0")
+          found = None
+          for item in raw:
+            if item.startswith(b"FIRST_PARTY_AUTH_SECRET="):
+              found = item.split(b"=", 1)[1]
+              break
+          if found is None:
+            print("FIRST_PARTY_AUTH_SECRET=missing")
+          else:
+            print("FIRST_PARTY_AUTH_SECRET=" + ("set" if found else "empty"))
+            print("FIRST_PARTY_AUTH_SECRET_len=" + str(len(found)))
+          PY
+          else
+            echo "FIRST_PARTY_AUTH_SECRET=unreadable"
+          fi
+
+          echo "release_preflight_ro=done"

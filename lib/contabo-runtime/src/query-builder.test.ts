@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bindRpcParameter, compileDataQuery, compileRpc, parseSelect } from "./query-builder.js";
-import { resolveEmbedForeignKey, resolveReverseEmbedForeignKey } from "./data-executor.js";
+import {
+  expandParentSelectForEmbeds,
+  projectEmbeddedSelect,
+  resolveEmbedForeignKey,
+  resolveReverseEmbedForeignKey,
+} from "./data-executor.js";
 import { assertStorageAccess } from "./storage-access.js";
 import { parseRealtimePayload } from "./realtime-listen.js";
 
@@ -18,6 +23,34 @@ describe("contabo query compiler", () => {
     assert.equal(
       resolveEmbedForeignKey({ channel_id: "ch-1" }, { relation: "communication_channels", foreignKey: null }),
       "channel_id",
+    );
+    assert.equal(
+      resolveEmbedForeignKey(
+        { company_id: "co-1", is_enabled: true },
+        { relation: "communication_channels", foreignKey: null },
+      ),
+      "channel_id",
+    );
+    const conversationSelect = {
+      table: "company_channels",
+      action: "select" as const,
+      columns: "company_id, is_enabled, communication_channels(key)",
+    };
+    const conversationEmbeds = parseSelect(conversationSelect.columns).embeds;
+    assert.equal(expandParentSelectForEmbeds(conversationSelect, conversationEmbeds).columns, "*");
+    assert.deepEqual(
+      projectEmbeddedSelect(
+        [{
+          id: "cc-1",
+          company_id: "co-1",
+          channel_id: "ch-1",
+          is_enabled: true,
+          communication_channels: { key: "instagram" },
+        }],
+        conversationSelect.columns,
+        conversationEmbeds,
+      ),
+      [{ company_id: "co-1", is_enabled: true, communication_channels: { key: "instagram" } }],
     );
     assert.equal(
       resolveEmbedForeignKey({ branch_id: "br-1" }, { relation: "branches", foreignKey: null }),

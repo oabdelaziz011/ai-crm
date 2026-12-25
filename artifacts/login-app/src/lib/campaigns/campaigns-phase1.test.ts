@@ -199,6 +199,15 @@ function createHarness(options?: {
         return chain;
       }
 
+      if (table === "company_whatsapp_settings") {
+        const chain: Record<string, unknown> = {};
+        const self = () => chain;
+        chain.select = self;
+        chain.eq = self;
+        chain.maybeSingle = async () => ({ data: { template_bindings: {} }, error: null });
+        return chain;
+      }
+
       if (table === "company_channels") {
         const chain: Record<string, unknown> = {};
         const self = () => chain;

@@ -24,6 +24,20 @@ describe("contabo query compiler", () => {
       "branch_id",
     );
     assert.equal(
+      resolveEmbedForeignKey(
+        { id: "conn-1", provider_id: "prov-1" },
+        { relation: "ai_provider_definitions", foreignKey: null },
+      ),
+      "provider_id",
+    );
+    assert.equal(
+      resolveEmbedForeignKey(
+        { id: "conn-1", provider_id: "prov-1" },
+        { relation: "ai_provider_definitions", foreignKey: "provider_id" },
+      ),
+      "provider_id",
+    );
+    assert.equal(
       resolveReverseEmbedForeignKey(
         "companies",
         { id: "co-1" },
@@ -158,6 +172,35 @@ describe("contabo query compiler", () => {
     );
     assert.equal(bound.values[1], JSON.stringify(items));
     assert.equal(bindRpcParameter([], "jsonb"), "[]");
+    const toolWrite = compileDataQuery(
+      {
+        table: "ai_employees",
+        action: "update",
+        values: {
+          allowed_tool_keys: ["knowledge_search", "search_customer"],
+          allowed_skill_ids: ["11111111-1111-4111-8111-111111111111"],
+          runtime_configuration: { retryCount: 2 },
+        },
+        filters: [{ op: "eq", column: "id", value: "emp-1" }],
+      },
+      {
+        allowed_tool_keys: "jsonb",
+        allowed_skill_ids: "_uuid",
+        runtime_configuration: "jsonb",
+      },
+    );
+    assert.equal(toolWrite.values[0], JSON.stringify(["knowledge_search", "search_customer"]));
+    assert.deepEqual(toolWrite.values[1], ["11111111-1111-4111-8111-111111111111"]);
+    assert.equal(toolWrite.values[2], JSON.stringify({ retryCount: 2 }));
+    const emptyTools = compileDataQuery(
+      {
+        table: "ai_employees",
+        action: "insert",
+        values: { allowed_tool_keys: [], tags: [] },
+      },
+      { allowed_tool_keys: "jsonb", tags: "jsonb" },
+    );
+    assert.deepEqual(emptyTools.values, ["[]", "[]"]);
     assert.equal(bindRpcParameter(JSON.stringify(items), "jsonb"), JSON.stringify(items));
     assert.deepEqual(bindRpcParameter(["card", "cash"], "text[]"), ["card", "cash"]);
     assert.deepEqual(bindRpcParameter(["11111111-1111-4111-8111-111111111111"], "uuid[]"), [

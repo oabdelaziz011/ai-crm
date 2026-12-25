@@ -73,8 +73,16 @@ export class AiEmployeeRegistryService {
       resolveAiEmployeeInternalName(values.name, values.displayName),
     );
     const knowledgeNames = await this.resolveKnowledgeNames(companyId, values.knowledgeSourceIds);
-    const row = await this.repository.create(formValuesToInsert(companyId, values, knowledgeNames, actorId));
-    return mapAiEmployeeRow(row);
+    try {
+      const row = await this.repository.create(formValuesToInsert(companyId, values, knowledgeNames, actorId));
+      return mapAiEmployeeRow(row);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (/duplicate key|idx_ai_employees_company_name_active/i.test(message)) {
+        throw new AiEmployeeRegistryError(resolveAiEmployeeInternalName(values.name, values.displayName), "duplicate_name");
+      }
+      throw error;
+    }
   }
 
   async update(
@@ -158,7 +166,7 @@ export class AiEmployeeRegistryService {
     }
     const existing = await this.repository.getByName(companyId, normalized, excludeId);
     if (existing) {
-      throw new AiEmployeeRegistryError("An AI Employee with this name already exists", "duplicate_name");
+      throw new AiEmployeeRegistryError(existing.display_name || existing.name, "duplicate_name");
     }
   }
 

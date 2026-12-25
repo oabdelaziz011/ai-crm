@@ -199,7 +199,7 @@ async function resolveWebChatChannel(client: SupabaseClient, companyId: string) 
 async function resolveProviderConnection(client: SupabaseClient, companyId: string) {
   const { data, error } = await client
     .from("ai_provider_connections")
-    .select("id, is_default, is_enabled, configuration, ai_provider_definition:ai_provider_definitions(key)")
+    .select("id, is_default, is_enabled, configuration, ai_provider_definition:ai_provider_definitions!provider_id(key)")
     .eq("company_id", companyId)
     .eq("is_enabled", true)
     .is("deleted_at", null)

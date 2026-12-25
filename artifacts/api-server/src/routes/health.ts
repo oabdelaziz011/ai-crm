@@ -4,18 +4,10 @@ import { getWebhookPlatform } from "../platform/create-webhook-platform.js";
 import { WEBHOOK_RUNTIME_FEATURES } from "../platform/create-webhook-automation-services.js";
 
 import { getMetricsSnapshot } from "../middleware/metrics.js";
+import { readBuildIdentity } from "../lib/build-identity.js";
 import { logger } from "../lib/logger.js";
-import { execSync } from "node:child_process";
 
 const router: IRouter = Router();
-
-function readGitCommit(): string | null {
-  try {
-    return execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
-  } catch {
-    return process.env.WEBHOOK_BUILD_COMMIT ?? null;
-  }
-}
 
 function livenessPayload() {
   return HealthCheckResponse.parse({ status: "ok" });
@@ -61,13 +53,15 @@ async function readinessPayload() {
   const dataReady = checks.database === "ok";
 
   const healthy = dataReady && checks.platform === "ok";
+  const build = readBuildIdentity();
 
   return {
     status: healthy ? "ready" : "not_ready",
     checks,
     workers: workerFlags,
     build: {
-      commit: readGitCommit(),
+      commit: build.commit,
+      source: build.source,
       nodeEnv: process.env.NODE_ENV ?? "development",
     },
     webhookRuntime: WEBHOOK_RUNTIME_FEATURES,

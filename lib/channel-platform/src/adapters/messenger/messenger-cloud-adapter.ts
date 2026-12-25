@@ -50,7 +50,9 @@ export class MessengerCloudAdapter implements ChannelAdapterPort {
 
   parseWebhookEvents(ctx: ChannelAdapterContext, rawPayload: Record<string, unknown>): WebhookEnvelopeDto[] {
     const events = parseMetaMessagingWebhookEvents(rawPayload, "page");
-    return mapMetaMessagingEventsToEnvelopes(ctx, this.channelKey, events, "pageId");
+    return mapMetaMessagingEventsToEnvelopes(ctx, this.channelKey, events, "pageId").map((envelope) =>
+      markUnsupportedMessengerEnvelope(envelope),
+    );
   }
 
   parseWebhook(ctx: ChannelAdapterContext, rawPayload: Record<string, unknown>): WebhookEnvelopeDto {
@@ -239,6 +241,20 @@ export class MessengerCloudAdapter implements ChannelAdapterPort {
 
     return { text, attachments };
   }
+}
+
+function markUnsupportedMessengerEnvelope(envelope: WebhookEnvelopeDto): WebhookEnvelopeDto {
+  if (envelope.eventType !== "message.received") return envelope;
+  if (envelope.payload.postback) return envelope;
+
+  const message = envelope.payload.message as MessengerWebhookMessage | undefined;
+  if (!message) return envelope;
+
+  const text = message.text?.trim() ?? "";
+  const hasMediaUrl = (message.attachments ?? []).some((attachment) => Boolean(attachment.payload?.url?.trim()));
+  if (text || hasMediaUrl) return envelope;
+
+  return { ...envelope, eventType: "message.unsupported" };
 }
 
 export function createMessengerCloudAdapter(options?: MessengerCloudAdapterOptions): MessengerCloudAdapter {

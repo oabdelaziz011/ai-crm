@@ -127,8 +127,18 @@ export class ChannelRouter {
     }
 
     if (envelopes.length === 0) {
-      // Malformed WhatsApp events are acknowledged so Meta does not retry them forever.
-      if (request.channelKey === "whatsapp") {
+      // Meta retries non-2xx webhook deliveries. WhatsApp already acknowledges
+      // unroutable events; Instagram and Messenger must do the same for
+      // watermark-only reads, echoes, deletions, and other non-message payloads.
+      if (
+        request.channelKey === "whatsapp" ||
+        request.channelKey === "instagram" ||
+        request.channelKey === "messenger"
+      ) {
+        request.trace?.step("webhook.diag", {
+          stage: "router.no_routable_events",
+          channelKey: request.channelKey,
+        });
         return { kind: "ignored", reason: "no_routable_events" };
       }
       throw new ValidationError(`${request.channelKey} webhook payload did not contain routable events.`);

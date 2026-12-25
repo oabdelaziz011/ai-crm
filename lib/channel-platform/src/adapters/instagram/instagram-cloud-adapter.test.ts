@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ValidationError } from "../../errors.js";
 import { createContext, createTestEnvironment } from "../../test-utils.js";
 import { createMessengerCloudAdapter } from "../messenger/messenger-cloud-adapter.js";
 import { createWhatsAppCloudAdapter } from "../whatsapp/whatsapp-cloud-adapter.js";
@@ -257,7 +256,7 @@ describe("WhatsApp and Messenger inbound mapping remain unchanged", () => {
     assert.equal(normalized.text, "Hello from WhatsApp");
   });
 
-  it("still treats Messenger empty generic templates as inbound message.received", async () => {
+  it("acknowledges Messenger empty generic templates without throwing a validation 500", async () => {
     const adapter = createMessengerCloudAdapter();
     const payload = instagramMessagingPayload(
       {
@@ -272,12 +271,8 @@ describe("WhatsApp and Messenger inbound mapping remain unchanged", () => {
       "page",
     );
 
-    const envelope = adapter.parseWebhook!(messengerCtx, payload);
-    assert.equal(envelope.eventType, "message.received");
-
-    const normalized = adapter.normalizeInbound(messengerCtx, envelope.payload);
-    assert.equal(normalized.text, "");
-    assert.equal(normalized.attachments.length, 0);
+    const envelopes = adapter.parseWebhookEvents!(messengerCtx, payload);
+    assert.equal(envelopes[0]?.eventType, "message.unsupported");
 
     const env = createTestEnvironment({
       companyChannel: {
@@ -292,18 +287,19 @@ describe("WhatsApp and Messenger inbound mapping remain unchanged", () => {
       adapters: [createMessengerCloudAdapter()],
     });
 
-    await assert.rejects(
-      () =>
-        env.router.routeWebhook(createContext(), {
-          companyId: "company-1",
-          companyChannelId: env.companyChannel.id,
-          channelKey: "messenger",
-          rawPayload: payload,
-        }),
-      (error: unknown) =>
-        error instanceof ValidationError &&
-        error.message === "Inbound message must include text, media, or an interactive reply.",
-    );
+    const response = await env.router.routeWebhook(createContext(), {
+      companyId: "company-1",
+      companyChannelId: env.companyChannel.id,
+      channelKey: "messenger",
+      rawPayload: payload,
+    });
+
+    assert.equal(response.kind, "ignored");
+    if (response.kind === "ignored") {
+      assert.equal(response.reason, "unsupported_event_type:message.unsupported");
+    }
+    assert.equal(env.incomingMessages.length, 0);
+    assert.equal(env.inboundEvents.length, 0);
   });
 });
 

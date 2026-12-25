@@ -72,8 +72,10 @@ describe("contabo runtime foundation", () => {
     assert.equal(auth.verifyAccessToken(session.accessToken)?.sub, "user-1");
     const refreshed = await auth.refresh(session.refreshToken);
     assert.notEqual(refreshed.refreshToken, session.refreshToken);
-    await assert.rejects(() => auth.refresh(session.refreshToken), /invalid_refresh_token/);
+    const replayed = await auth.refresh(session.refreshToken);
+    assert.equal(replayed.refreshToken, refreshed.refreshToken);
     await auth.logout(refreshed.refreshToken);
+    await assert.rejects(() => auth.refresh(session.refreshToken), /invalid_refresh_token/);
     await assert.rejects(() => auth.refresh(refreshed.refreshToken), /invalid_refresh_token/);
     assert.equal(await auth.resolveActiveAccessToken(refreshed.accessToken), null);
   });

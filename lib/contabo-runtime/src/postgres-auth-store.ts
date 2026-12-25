@@ -113,7 +113,8 @@ export class PostgresAuthStore implements FirstPartyAuthStore {
 
   async findSessionById(sessionId: string): Promise<AuthSessionRecord | null> {
     const result = await this.client.query(
-      `select id, user_id, refresh_token_hash, company_id, expires_at, revoked_at
+      `select id, user_id, refresh_token_hash, company_id, expires_at, revoked_at,
+              successor_session_id, replay_ciphertext, replay_expires_at
          from app_runtime.auth_sessions
         where id = $1
         limit 1`,
@@ -128,12 +129,16 @@ export class PostgresAuthStore implements FirstPartyAuthStore {
       companyId: row.company_id ? String(row.company_id) : null,
       expiresAt: String(row.expires_at),
       revokedAt: row.revoked_at ? String(row.revoked_at) : null,
+      successorSessionId: row.successor_session_id ? String(row.successor_session_id) : null,
+      replayCiphertext: row.replay_ciphertext ? String(row.replay_ciphertext) : null,
+      replayExpiresAt: row.replay_expires_at ? String(row.replay_expires_at) : null,
     };
   }
 
   async findSessionByRefreshHash(hash: string): Promise<AuthSessionRecord | null> {
     const result = await this.client.query(
-      `select id, user_id, refresh_token_hash, company_id, expires_at, revoked_at
+      `select id, user_id, refresh_token_hash, company_id, expires_at, revoked_at,
+              successor_session_id, replay_ciphertext, replay_expires_at
          from app_runtime.auth_sessions
         where refresh_token_hash = $1
         limit 1`,
@@ -148,6 +153,9 @@ export class PostgresAuthStore implements FirstPartyAuthStore {
       companyId: row.company_id ? String(row.company_id) : null,
       expiresAt: String(row.expires_at),
       revokedAt: row.revoked_at ? String(row.revoked_at) : null,
+      successorSessionId: row.successor_session_id ? String(row.successor_session_id) : null,
+      replayCiphertext: row.replay_ciphertext ? String(row.replay_ciphertext) : null,
+      replayExpiresAt: row.replay_expires_at ? String(row.replay_expires_at) : null,
     };
   }
 
@@ -160,8 +168,40 @@ export class PostgresAuthStore implements FirstPartyAuthStore {
 
   async revokeUserSessions(userId: string): Promise<void> {
     await this.client.query(
-      `update app_runtime.auth_sessions set revoked_at = now() where user_id = $1 and revoked_at is null`,
+      `update app_runtime.auth_sessions
+          set revoked_at = coalesce(revoked_at, now()),
+              replay_ciphertext = null,
+              replay_expires_at = null
+        where user_id = $1`,
       [userId],
+    );
+  }
+
+  async claimSessionRotation(
+    sessionId: string,
+    replay: { successorSessionId: string; replayCiphertext: string; replayExpiresAt: string },
+  ): Promise<boolean> {
+    const result = await this.client.query(
+      `update app_runtime.auth_sessions
+          set revoked_at = now(),
+              successor_session_id = $2,
+              replay_ciphertext = $3,
+              replay_expires_at = $4
+        where id = $1
+          and revoked_at is null
+        returning id`,
+      [sessionId, replay.successorSessionId, replay.replayCiphertext, replay.replayExpiresAt],
+    );
+    return result.rows.length > 0;
+  }
+
+  async clearSessionReplay(sessionId: string): Promise<void> {
+    await this.client.query(
+      `update app_runtime.auth_sessions
+          set replay_ciphertext = null,
+              replay_expires_at = null
+        where id = $1`,
+      [sessionId],
     );
   }
 

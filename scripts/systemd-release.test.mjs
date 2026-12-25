@@ -192,6 +192,11 @@ describe("production path guards", () => {
     assert.ok(/\.replace-frontend-only\b/.test(feReplace.text));
     assert.ok(/confirm\s*==\s*'replace-frontend'/.test(feReplace.text));
     assert.ok(/github\.ref\s*==\s*'refs\/heads\/main'/.test(feReplace.text));
+    assert.ok(!/\bdefault:\s*"?[0-9a-f]{40}"?/.test(feReplace.text));
+    assert.ok(!/artifact_run_id:[\s\S]*?default:/.test(feReplace.text));
+    const feReadonly = workflows.find((item) => item.name === "contabo-fe-readonly-verify.yml");
+    assert.ok(feReadonly, "contabo-fe-readonly-verify.yml must exist for FE identity checks");
+    assert.ok(!/\bdefault:\s*"?[0-9a-f]{40}"?/.test(feReadonly.text));
     const fullReplace = workflows.find((item) => item.name === "ops-contabo-full-replace.yml");
     assert.ok(fullReplace, "ops-contabo-full-replace.yml must stay a gated Contabo install");
     assert.ok(/\.skip-env-validate\b/.test(fullReplace.text));
@@ -212,6 +217,42 @@ describe("production path guards", () => {
       (item) => /\bVPS_SSH_KEY\b/.test(item.text) || (/\bscp\b/.test(item.text) && /\bVPS_HOST\b/.test(item.text)),
     );
     assert.deepEqual(sshPublish.map((item) => item.name), []);
+  });
+
+  it("rejects stale frontend SHA and artifact defaults on Contabo replace workflows", () => {
+    const stale = [
+      "name: Contabo FE replace",
+      "on:",
+      "  workflow_dispatch:",
+      "    inputs:",
+      "      tooling_sha:",
+      "        required: true",
+      "      frontend_sha:",
+      "        required: true",
+      "        default: \"12040da1d3bfbed06b77c11f32c8fe98602fe4ec\"",
+      "      artifact_run_id:",
+      "        required: true",
+      "        default: \"45280105283\"",
+      "      confirm:",
+      "        required: true",
+      "jobs:",
+      "  replace:",
+      "    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm == 'replace-frontend'",
+      "    runs-on: [self-hosted, linux, x64, valueor-production]",
+      "    steps:",
+      "      - run: printf '%s\\n' replace > .replace-frontend-only",
+      "      - run: sudo -n /usr/local/sbin/valueor-prod-deploy \"$TOOLING_SHA\" \"$INCOMING\"",
+    ].join("\n");
+    const problems = githubWorkflowProductionEntryProblems([
+      {
+        name: "vps-deploy.yml",
+        text: readFileSync(join(root, ".github/workflows/vps-deploy.yml"), "utf8"),
+      },
+      { name: "contabo-fe-replace.yml", text: stale },
+    ]);
+    assert.ok(problems.some((problem) => /frontend_sha must not have a default/.test(problem)));
+    assert.ok(problems.some((problem) => /artifact_run_id must not have a default/.test(problem)));
+    assert.ok(problems.some((problem) => /must not hardcode a release SHA/.test(problem)));
   });
 
   it("detects a bypass frontend SSH publish workflow", () => {

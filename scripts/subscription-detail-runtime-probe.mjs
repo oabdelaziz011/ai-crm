@@ -18,6 +18,14 @@ const SUPABASE_KEY = supabaseConfig?.key;
 const PASSWORD = "DemoVault2026!";
 const PLATFORM_EMAIL = "demo-platform@vaultos.local";
 
+function demoAdminEmailForCompany(company) {
+  const name = String(company?.name ?? "");
+  if (/\bAlpha\b/i.test(name)) return "demo-alpha-admin@vaultos.local";
+  if (/\bBeta\b/i.test(name)) return "demo-beta-admin@vaultos.local";
+  if (/\bGamma\b/i.test(name)) return "demo-gamma-admin@vaultos.local";
+  return null;
+}
+
 const TIMELINE_EVENT_TYPES = new Set([
   "subscription_created",
   "invoice_generated",
@@ -128,14 +136,34 @@ async function probeCompany(client, company, prefix) {
     else pass(`${prefix} audit (backend filter)`, `${rows.length} rows, total=${audit?.total ?? 0}`);
   }
 
-  const { count, error: notErr } = await client
+  const adminEmail = demoAdminEmailForCompany(company);
+  if (!adminEmail) {
+    fail(`${prefix} notifications`, "no demo company admin mapping");
+    return;
+  }
+
+  const adminClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error: adminAuthError } = await adminClient.auth.signInWithPassword({
+    email: adminEmail,
+    password: PASSWORD,
+  });
+  if (adminAuthError) {
+    fail(`${prefix} notifications admin auth`, adminAuthError.message);
+    return;
+  }
+
+  const { count, error: notErr } = await adminClient
     .from("notifications")
     .select("id", { count: "exact", head: true })
     .eq("company_id", companyId);
 
+  await adminClient.auth.signOut();
+
   if (notErr) fail(`${prefix} notifications`, notErr.message);
   else if ((count ?? 0) < 6) fail(`${prefix} notifications`, `only ${count ?? 0} rows (expected ≥6)`);
-  else pass(`${prefix} notifications`, `${count} rows`);
+  else pass(`${prefix} notifications`, `${count} rows as ${adminEmail}`);
 }
 
 async function main() {

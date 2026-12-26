@@ -13,6 +13,7 @@ import { isDevSecretPlaceholder } from "./lib/production-runtime.mjs";
 import { vpsProcessProblems } from "./lib/vps-runtime.mjs";
 import {
   COMPOSE_TOPOLOGY,
+  FIRST_PARTY_CONTABO_TOPOLOGY,
   PRODUCTION_TOPOLOGY,
   SELFHOST_SUPABASE_TOPOLOGY,
   githubWorkflowProductionEntryProblems,
@@ -243,15 +244,26 @@ export function caddyUsesLetsEncryptEmail(env) {
  */
 export function serverEnvProblems(env, options = {}) {
   const topology = String(options.topology || COMPOSE_TOPOLOGY);
-  const selfhost = topology === SELFHOST_SUPABASE_TOPOLOGY;
+  const firstParty = topology === FIRST_PARTY_CONTABO_TOPOLOGY;
+  const selfhost = topology === SELFHOST_SUPABASE_TOPOLOGY || firstParty;
   const problems = vpsProcessProblems(env, { topology });
-  for (const key of REQUIRED_RUNTIME_SECRETS) {
+  const requiredSecrets = firstParty
+    ? ["SESSION_SECRET", "INTERNAL_API_KEY", "FIRST_PARTY_AUTH_SECRET"]
+    : REQUIRED_RUNTIME_SECRETS;
+  for (const key of requiredSecrets) {
     if (!String(env[key] ?? "").trim()) problems.push(`${key} must be set on the server.`);
     else if (isDevSecretPlaceholder(env[key])) problems.push(`${key} is a development placeholder.`);
   }
   const supabaseUrl = String(env.SUPABASE_URL ?? "");
   const viteSupabaseUrl = String(env.VITE_SUPABASE_URL ?? "");
-  if (selfhost) {
+  if (firstParty) {
+    if (/\.supabase\.co/i.test(supabaseUrl) || /\.supabase\.co/i.test(viteSupabaseUrl)) {
+      problems.push("first-party-contabo topology must not point SUPABASE_URL/VITE_SUPABASE_URL at *.supabase.co.");
+    }
+    if (!String(env.DATABASE_URL ?? "").trim()) {
+      problems.push("DATABASE_URL must be set on the server.");
+    }
+  } else if (selfhost) {
     if (!/^https:\/\//i.test(supabaseUrl)) {
       problems.push("SUPABASE_URL must be https for selfhost-supabase topology.");
     }
@@ -274,7 +286,11 @@ export function serverEnvProblems(env, options = {}) {
   }
   // ALERT_WEBHOOK_URL is optional (structured logs via emitAlert; no webhook sink wired).
   // Contabo production uses Cloudflare Origin Certificates behind Nginx — never require ACME_EMAIL.
-  if (topology !== PRODUCTION_TOPOLOGY && topology !== SELFHOST_SUPABASE_TOPOLOGY) {
+  if (
+    topology !== PRODUCTION_TOPOLOGY &&
+    topology !== SELFHOST_SUPABASE_TOPOLOGY &&
+    topology !== FIRST_PARTY_CONTABO_TOPOLOGY
+  ) {
     if (caddyUsesLetsEncryptEmail(env) && !String(env.ACME_EMAIL ?? "").includes("@")) {
       problems.push("ACME_EMAIL must be set when CADDYFILE uses Let's Encrypt (default Caddyfile).");
     }
@@ -306,9 +322,12 @@ if (isMain) {
   if (
     topology !== COMPOSE_TOPOLOGY &&
     topology !== PRODUCTION_TOPOLOGY &&
-    topology !== SELFHOST_SUPABASE_TOPOLOGY
+    topology !== SELFHOST_SUPABASE_TOPOLOGY &&
+    topology !== FIRST_PARTY_CONTABO_TOPOLOGY
   ) {
-    console.error(`Unsupported --topology ${topology}. Use nginx-systemd, compose, or selfhost-supabase.`);
+    console.error(
+      `Unsupported --topology ${topology}. Use nginx-systemd, compose, selfhost-supabase, or first-party-contabo.`,
+    );
     process.exit(2);
   }
   if (envFlag === -1) {

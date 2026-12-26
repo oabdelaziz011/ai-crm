@@ -186,7 +186,7 @@ jobs:
             " > "$INV_FILE"; then
               python3 - "$INV_FILE" <<'PY'
           import sys
-          expected = ["500", "502", "532"] + [str(v) for v in range(533, 596)]
+          expected = ["500", "502", "532"] + [str(v) for v in range(533, 597)]
           allowed = set(expected + ["501"] + [str(v) for v in range(503, 532)])
           path = sys.argv[1]
           rows = []
@@ -206,7 +206,7 @@ jobs:
                   names[version].add(name)
           print("inventory_evidence=verified")
           print("inventory_accessible=yes")
-          print("applied_versions=" + ",".join(version for version, _ in rows if version.isdigit() and 500 <= int(version) <= 595))
+          print("applied_versions=" + ",".join(version for version, _ in rows if version.isdigit() and 500 <= int(version) <= 596))
           missing = [version for version in expected if version not in counts]
           unexpected = sorted(
               [version for version in counts if version.isdigit() and len(version) <= 4 and int(version) >= 500 and version not in allowed],

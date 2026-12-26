@@ -139,7 +139,7 @@ export function createSupabasePromptBuildReader(client: SupabaseClient): PromptB
 }
 
 export function createSupabaseProviderConnectionReader(client: SupabaseClient): ProviderConnectionReader {
-  const SELECT = "*, ai_provider_definition:ai_provider_definitions(key)";
+  const SELECT = "*, ai_provider_definition:ai_provider_definitions!provider_id(key)";
 
   return {
     async findById(id: string): Promise<ProviderConnectionSnapshot | null> {

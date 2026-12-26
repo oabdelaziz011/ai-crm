@@ -1,4 +1,4 @@
-import { assertIdentifier, compileDataQuery, compileRpc, type DataQueryRequest } from "./query-builder.js";
+import { assertIdentifier, compileDataQuery, compileRpc, parseSelect, type DataQueryRequest } from "./query-builder.js";
 import { tenantContextSql, type TenantQueryContext } from "./tenant-context.js";
 import type { SqlClient } from "./postgres-auth-store.js";
 
@@ -161,8 +161,11 @@ export function resolveEmbedForeignKey(
   if (embed.foreignKey && (!row || embed.foreignKey in row)) return embed.foreignKey;
   const guessed = singularForeignKey(embed.relation);
   if (row && guessed in row) return guessed;
-  // company_channels.channel_id references communication_channels.id
-  if (embed.relation === "communication_channels" && row && "channel_id" in row) return "channel_id";
+  // company_channels.channel_id references communication_channels.id.
+  // Callers often omit channel_id from the select list; the parent fetch must still resolve it.
+  if (embed.relation === "communication_channels") return "channel_id";
+  // ai_provider_connections.provider_id references ai_provider_definitions.id
+  if (embed.relation === "ai_provider_definitions" && row && "provider_id" in row) return "provider_id";
   if (embed.foreignKey) return embed.foreignKey;
   if (row && `${embed.relation}_id` in row) return `${embed.relation}_id`;
   return guessed;
@@ -186,6 +189,23 @@ function embedColumnsWithForeignKey(columns: string, foreignKey: string): string
   const selected = columns.split(",").map((column) => column.trim()).filter(Boolean);
   if (selected.includes(foreignKey)) return columns;
   return `${columns}, ${foreignKey}`;
+}
+
+async function loadTableColumnTypes(client: SqlClient, table: string): Promise<Record<string, string>> {
+  const result = await client.query(
+    `select column_name, udt_name
+       from information_schema.columns
+      where table_schema = 'public'
+        and table_name = $1`,
+    [table],
+  );
+  const types: Record<string, string> = {};
+  for (const row of result.rows) {
+    const name = String(row.column_name ?? "");
+    const udt = String(row.udt_name ?? "");
+    if (name) types[name] = udt;
+  }
+  return types;
 }
 
 async function childHasColumn(client: SqlClient, table: string, column: string): Promise<boolean> {
@@ -250,7 +270,7 @@ async function attachEmbeds(
     const compiled = compileDataQuery({
       table: embed.relation,
       action: "select",
-      columns: embed.columns,
+      columns: embedColumnsWithForeignKey(embed.columns, "id"),
       filters: [{ op: "in", column: "id", value: ids }],
     });
     const related = await client.query(compiled.sql, compiled.values);
@@ -260,6 +280,38 @@ async function attachEmbeds(
     }
   }
   return embedInnerFilter(next, embeds);
+}
+
+/** Parent selects that embed relations must load id and belongs-to keys even when callers omit them. */
+export function expandParentSelectForEmbeds(request: DataQueryRequest, embeds: CompiledEmbed[]): DataQueryRequest {
+  if (embeds.length === 0) return request;
+  const parsed = parseSelect(request.columns);
+  if (parsed.columns.includes("*")) return request;
+  return { ...request, columns: "*" };
+}
+
+type CompiledEmbed = ReturnType<typeof compileDataQuery>["embeds"][number];
+
+/** Restore the caller-facing column list after an internal parent select expansion. */
+export function projectEmbeddedSelect(
+  rows: Array<Record<string, unknown>>,
+  columns: string | undefined,
+  embeds: CompiledEmbed[],
+): Array<Record<string, unknown>> {
+  const parsed = parseSelect(columns);
+  if (parsed.columns.includes("*") || embeds.length === 0) return rows;
+  const keep = new Set(parsed.columns);
+  for (const embed of embeds) {
+    keep.add(embed.relation);
+    if (embed.alias) keep.add(embed.alias);
+  }
+  return rows.map((row) => {
+    const projected: Record<string, unknown> = {};
+    for (const key of keep) {
+      if (key in row) projected[key] = row[key];
+    }
+    return projected;
+  });
 }
 
 function embedInnerFilter(
@@ -282,11 +334,17 @@ export async function executeDataQuery(
   context: TenantQueryContext | null,
 ): Promise<{ data: unknown; error: { message: string } | null; count: number | null }> {
   try {
-    const compiled = compileDataQuery(request);
+    const compiledMeta = compileDataQuery(request);
+    const parentRequest = expandParentSelectForEmbeds(request, compiledMeta.embeds);
     const rows = await withTenant(pool, context, async (client) => {
+      const columnTypes = parentRequest.action === "select" || parentRequest.action === "delete"
+        ? {}
+        : await loadTableColumnTypes(client, parentRequest.table);
+      const compiled = compileDataQuery(parentRequest, columnTypes);
       const result = await client.query(compiled.sql, compiled.values);
       if (request.count === "exact" && request.head === true) return result.rows;
-      const dataRows = await attachEmbeds(client, result.rows, compiled.embeds, request.table);
+      const attached = await attachEmbeds(client, result.rows, compiledMeta.embeds, request.table);
+      const dataRows = projectEmbeddedSelect(attached, request.columns, compiledMeta.embeds);
       if (request.count !== "exact") return dataRows;
       const countQuery = compileDataQuery({ ...request, head: true });
       const counted = await client.query(countQuery.sql, countQuery.values);

@@ -653,7 +653,7 @@ export function createSupabaseConversationRepository(client: SupabaseClient): Co
     async resolveCompanyChannel(companyChannelId: string) {
       const { data, error } = await client
         .from("company_channels")
-        .select("company_id, is_enabled, communication_channels(key)")
+        .select("company_id, channel_id, is_enabled, communication_channels(id, key)")
         .eq("id", companyChannelId)
         .is("deleted_at", null)
         .maybeSingle();

@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bindRpcParameter, compileDataQuery, compileRpc, parseSelect } from "./query-builder.js";
-import { resolveEmbedForeignKey, resolveReverseEmbedForeignKey } from "./data-executor.js";
+import {
+  executeDataQuery,
+  expandParentSelectForEmbeds,
+  projectEmbeddedSelect,
+  resolveEmbedForeignKey,
+  resolveReverseEmbedForeignKey,
+  type SqlPool,
+} from "./data-executor.js";
 import { assertStorageAccess } from "./storage-access.js";
 import { parseRealtimePayload } from "./realtime-listen.js";
 
@@ -20,8 +27,50 @@ describe("contabo query compiler", () => {
       "channel_id",
     );
     assert.equal(
+      resolveEmbedForeignKey(
+        { company_id: "co-1", is_enabled: true },
+        { relation: "communication_channels", foreignKey: null },
+      ),
+      "channel_id",
+    );
+    const conversationSelect = {
+      table: "company_channels",
+      action: "select" as const,
+      columns: "company_id, is_enabled, communication_channels(key)",
+    };
+    const conversationEmbeds = parseSelect(conversationSelect.columns).embeds;
+    assert.equal(expandParentSelectForEmbeds(conversationSelect, conversationEmbeds).columns, "*");
+    assert.deepEqual(
+      projectEmbeddedSelect(
+        [{
+          id: "cc-1",
+          company_id: "co-1",
+          channel_id: "ch-1",
+          is_enabled: true,
+          communication_channels: { key: "instagram" },
+        }],
+        conversationSelect.columns,
+        conversationEmbeds,
+      ),
+      [{ company_id: "co-1", is_enabled: true, communication_channels: { key: "instagram" } }],
+    );
+    assert.equal(
       resolveEmbedForeignKey({ branch_id: "br-1" }, { relation: "branches", foreignKey: null }),
       "branch_id",
+    );
+    assert.equal(
+      resolveEmbedForeignKey(
+        { id: "conn-1", provider_id: "prov-1" },
+        { relation: "ai_provider_definitions", foreignKey: null },
+      ),
+      "provider_id",
+    );
+    assert.equal(
+      resolveEmbedForeignKey(
+        { id: "conn-1", provider_id: "prov-1" },
+        { relation: "ai_provider_definitions", foreignKey: "provider_id" },
+      ),
+      "provider_id",
     );
     assert.equal(
       resolveReverseEmbedForeignKey(
@@ -158,6 +207,35 @@ describe("contabo query compiler", () => {
     );
     assert.equal(bound.values[1], JSON.stringify(items));
     assert.equal(bindRpcParameter([], "jsonb"), "[]");
+    const toolWrite = compileDataQuery(
+      {
+        table: "ai_employees",
+        action: "update",
+        values: {
+          allowed_tool_keys: ["knowledge_search", "search_customer"],
+          allowed_skill_ids: ["11111111-1111-4111-8111-111111111111"],
+          runtime_configuration: { retryCount: 2 },
+        },
+        filters: [{ op: "eq", column: "id", value: "emp-1" }],
+      },
+      {
+        allowed_tool_keys: "jsonb",
+        allowed_skill_ids: "_uuid",
+        runtime_configuration: "jsonb",
+      },
+    );
+    assert.equal(toolWrite.values[0], JSON.stringify(["knowledge_search", "search_customer"]));
+    assert.deepEqual(toolWrite.values[1], ["11111111-1111-4111-8111-111111111111"]);
+    assert.equal(toolWrite.values[2], JSON.stringify({ retryCount: 2 }));
+    const emptyTools = compileDataQuery(
+      {
+        table: "ai_employees",
+        action: "insert",
+        values: { allowed_tool_keys: [], tags: [] },
+      },
+      { allowed_tool_keys: "jsonb", tags: "jsonb" },
+    );
+    assert.deepEqual(emptyTools.values, ["[]", "[]"]);
     assert.equal(bindRpcParameter(JSON.stringify(items), "jsonb"), JSON.stringify(items));
     assert.deepEqual(bindRpcParameter(["card", "cash"], "text[]"), ["card", "cash"]);
     assert.deepEqual(bindRpcParameter(["11111111-1111-4111-8111-111111111111"], "uuid[]"), [
@@ -209,5 +287,133 @@ describe("contabo query compiler", () => {
     }));
     assert.equal(event?.recordId, "note-1");
     assert.equal(parseRealtimePayload("{"), null);
+  });
+
+  it("executes channel embeds, jsonb writes, and their combined path without leaking parent keys", async () => {
+    const queries: Array<{ sql: string; values?: unknown[] }> = [];
+    const pool: SqlPool = {
+      async connect() {
+        return {
+          async query(sql: string, values?: unknown[]) {
+            queries.push({ sql, values });
+            const text = sql.replace(/\s+/g, " ").trim().toLowerCase();
+            if (text === "begin" || text === "commit" || text === "rollback" || text.startsWith("set local role")) {
+              return { rows: [] };
+            }
+            if (text.includes("set_config(")) return { rows: [{}] };
+            if (text.includes("information_schema.columns") && text.includes("column_name =")) {
+              return { rows: [] };
+            }
+            if (text.includes("information_schema.columns")) {
+              return {
+                rows: [
+                  { column_name: "allowed_tool_keys", udt_name: "jsonb" },
+                  { column_name: "runtime_configuration", udt_name: "jsonb" },
+                ],
+              };
+            }
+            if (text.includes('from public."company_channels"')) {
+              return {
+                rows: [{
+                  id: "cc-1",
+                  company_id: "co-1",
+                  channel_id: "ch-1",
+                  is_enabled: false,
+                  communication_channels: undefined,
+                }],
+              };
+            }
+            if (text.includes('from public."communication_channels"')) {
+              return { rows: [{ id: "ch-1", key: "instagram" }] };
+            }
+            if (text.includes('from public."ai_provider_connections"')) {
+              return { rows: [{ id: "conn-1", provider_id: "prov-1" }] };
+            }
+            if (text.includes('from public."ai_provider_definitions"')) {
+              return { rows: [{ id: "prov-1", key: "openai" }] };
+            }
+            if (text.startsWith("update public.\"ai_employees\"")) {
+              return { rows: [{ id: "emp-1", allowed_tool_keys: ["knowledge_search"] }] };
+            }
+            return { rows: [] };
+          },
+          release() {},
+        };
+      },
+    };
+    const context = {
+      userId: "user-1",
+      role: "authenticated" as const,
+      companyId: "co-1",
+      isSuperAdmin: false,
+    };
+
+    const channel = await executeDataQuery(
+      pool,
+      {
+        table: "company_channels",
+        action: "select",
+        columns: "company_id, is_enabled, communication_channels(key)",
+        filters: [{ op: "eq", column: "company_id", value: "co-1" }],
+      },
+      context,
+    );
+    assert.equal(channel.error, null);
+    assert.deepEqual(channel.data, [{
+      company_id: "co-1",
+      is_enabled: false,
+      communication_channels: { id: "ch-1", key: "instagram" },
+    }]);
+    assert.equal(
+      queries.some((entry) => /select \* from public\."company_channels"/i.test(entry.sql)),
+      true,
+    );
+    assert.equal(
+      queries.some((entry) => entry.sql.includes('from public."communication_channels"') && (entry.values ?? []).includes("ch-1")),
+      true,
+    );
+
+    const provider = await executeDataQuery(
+      pool,
+      {
+        table: "ai_provider_connections",
+        action: "select",
+        columns: "id, ai_provider_definitions(key)",
+      },
+      context,
+    );
+    assert.equal(provider.error, null);
+    assert.deepEqual(provider.data, [{
+      id: "conn-1",
+      ai_provider_definitions: { id: "prov-1", key: "openai" },
+    }]);
+
+    const written = await executeDataQuery(
+      pool,
+      {
+        table: "ai_employees",
+        action: "update",
+        values: {
+          allowed_tool_keys: ["knowledge_search"],
+          runtime_configuration: { retryCount: 2 },
+        },
+        filters: [{ op: "eq", column: "id", value: "emp-1" }],
+        columns: "id, allowed_tool_keys",
+      },
+      context,
+    );
+    assert.equal(written.error, null);
+    const update = queries.find((entry) => entry.sql.toLowerCase().startsWith("update public.\"ai_employees\""));
+    assert.ok(update);
+    assert.equal(update?.values?.[0], JSON.stringify(["knowledge_search"]));
+    assert.equal(update?.values?.[1], JSON.stringify({ retryCount: 2 }));
+    assert.equal(
+      queries.some((entry) => entry.sql.toLowerCase().includes("set local role authenticated")),
+      true,
+    );
+    assert.equal(
+      queries.some((entry) => (entry.values ?? []).includes("co-1")),
+      true,
+    );
   });
 });

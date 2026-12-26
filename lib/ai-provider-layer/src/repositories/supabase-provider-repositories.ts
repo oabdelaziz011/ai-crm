@@ -16,7 +16,7 @@ import { AIProviderConnectionNotFoundError } from "../errors.js";
 const DEFINITIONS_TABLE = "ai_provider_definitions";
 const CONNECTIONS_TABLE = "ai_provider_connections";
 const SELECT_WITH_PROVIDER =
-  "*, ai_provider_definition:ai_provider_definitions(id, key, display_name, description, icon, supports_generate, supports_classify, supports_embed, supports_streaming, configuration_schema, default_configuration, is_active, version, created_at, updated_at)";
+  "*, ai_provider_definition:ai_provider_definitions!provider_id(id, key, display_name, description, icon, supports_generate, supports_classify, supports_embed, supports_streaming, configuration_schema, default_configuration, is_active, version, created_at, updated_at)";
 
 function mapDefinition(row: Record<string, unknown>): AIProviderDefinitionRecord {
   return {

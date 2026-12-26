@@ -205,9 +205,13 @@ function compileOr(expression: string | undefined, values: unknown[]): string | 
   return clauses.length ? `(${clauses.join(" or ")})` : null;
 }
 
-export function compileDataQuery(request: DataQueryRequest): CompiledQuery {
+export function compileDataQuery(
+  request: DataQueryRequest,
+  columnTypes: Record<string, string> = {},
+): CompiledQuery {
   const table = quoteIdent(request.table);
   const values: unknown[] = [];
+  const bindColumn = (column: string, value: unknown) => bindRpcParameter(value ?? null, columnTypes[column]);
   const parsed = parseSelect(request.columns);
   const selectSql = parsed.columns.includes("*")
     ? "*"
@@ -246,7 +250,7 @@ export function compileDataQuery(request: DataQueryRequest): CompiledQuery {
     const columns = Object.keys(rows[0] ?? {}).map((column) => assertIdentifier(column, "column"));
     const tuples = rows.map((row) => {
       const placeholders = columns.map((column) => {
-        values.push(row[column] ?? null);
+        values.push(bindColumn(column, row[column]));
         return `$${values.length}`;
       });
       return `(${placeholders.join(", ")})`;
@@ -265,7 +269,7 @@ export function compileDataQuery(request: DataQueryRequest): CompiledQuery {
     const patch = Array.isArray(request.values) ? request.values[0] : request.values;
     if (!patch) throw new Error("missing_values");
     const assignments = Object.keys(patch).map((column) => {
-      values.push(patch[column] ?? null);
+      values.push(bindColumn(column, patch[column]));
       return `${quoteIdent(column)} = $${values.length}`;
     });
     const { where: updateWhere, whereSql } = compileWhere();

@@ -10,8 +10,23 @@ import { aiEmployeesTrace } from "@/lib/ai-employees/debug/ai-employees-trace";
 const PAGE_SIZE = 25;
 
 function readStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === "string");
+  if (typeof value === "string") {
+    try {
+      return readStringArray(JSON.parse(value));
+    } catch {
+      return [];
+    }
+  }
+  if (Array.isArray(value)) {
+    return value.filter((entry): entry is string => typeof entry === "string");
+  }
+  // Older Contabo writes stored an empty JS array as the jsonb object `{}`.
+  if (value && typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).filter(
+      (entry): entry is string => typeof entry === "string",
+    );
+  }
+  return [];
 }
 
 function readUuidArray(value: unknown): string[] {
@@ -147,11 +162,12 @@ export class AiEmployeeRepository {
   }
 
   async getByName(companyId: string, name: string, excludeId?: string): Promise<AiEmployeeDbRow | null> {
+    const escaped = name.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
     let query = this.client
       .from("ai_employees")
       .select("*")
       .eq("company_id", companyId)
-      .ilike("name", name)
+      .ilike("name", escaped)
       .is("deleted_at", null);
 
     if (excludeId) {

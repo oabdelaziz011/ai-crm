@@ -79,8 +79,14 @@ jobs:
             docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "$1"
           }
           rehearsal_scalar() {
-            docker exec -i "${DB_CID}" psql -U postgres -d "${REHEARSAL_DB}" -v ON_ERROR_STOP=1 -Atc "$1"
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d valueor_restore_rehearsal -v ON_ERROR_STOP=1 -Atc "$1"
           }
+          db_exists() {
+            prod_scalar "select count(*)::text from pg_database where datname='valueor_restore_rehearsal'"
+          }
+
+          echo "=== leftover rehearsal check ==="
+          echo "rehearsal_exists_before=$(db_exists)"
 
           echo "=== production baseline ==="
           PROD_MAX="$(prod_scalar "select coalesce(max(version),'none') from supabase_migrations.schema_migrations")"
@@ -98,6 +104,7 @@ jobs:
           echo "prod_notification_write=$(prod_scalar "select case when exists(select 1 from public.permissions where code='notification.write') then 'present' else 'missing' end")"
           echo "prod_restaurant_settings=$(prod_scalar "select case when to_regclass('public.restaurant_settings') is null then 'missing' else 'present' end")"
           echo "prod_db_bytes=$(prod_scalar "select pg_database_size('postgres')::text")"
+          echo "restore_role_superuser=$(docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -Atc "select rolsuper::text from pg_roles where rolname='supabase_admin'")"
 
           echo "=== disk ==="
           df -Pk / /opt /var | awk 'NR==1 || /^\/dev\// {print}'
@@ -115,11 +122,13 @@ jobs:
             exit 7
           fi
           echo "rehearsal_db=${REHEARSAL_DB}"
+          echo "restore_role=supabase_admin"
 
           cleanup() {
             docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "select pg_terminate_backend(pid) from pg_stat_activity where datname='valueor_restore_rehearsal' and pid <> pg_backend_pid();" >/dev/null || true
             docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists valueor_restore_rehearsal;" >/dev/null || true
             docker exec -i "${DB_CID}" rm -f /tmp/valueor-restore-verify.dump || true
+            rm -f /tmp/valueor-restore-verify.out /tmp/valueor-restore-verify.err /tmp/valueor-restore-verify.errors || true
           }
           trap cleanup EXIT
 
@@ -127,58 +136,91 @@ jobs:
           docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists valueor_restore_rehearsal;"
           docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "create database valueor_restore_rehearsal;"
           echo "rehearsal_created=yes"
+          echo "rehearsal_exists_after_create=$(db_exists)"
+          if [[ "$(db_exists)" != "1" ]]; then
+            echo "restore_verified=no"
+            exit 7
+          fi
+          PROD_NAME_CHECK="$(prod_scalar "select current_database()")"
+          echo "production_database=${PROD_NAME_CHECK}"
+          if [[ "${PROD_NAME_CHECK}" != "postgres" ]]; then
+            echo "refusing: production database identity changed"
+            exit 7
+          fi
 
           echo "=== isolated restore ==="
           set +e
-          docker exec -i "${DB_CID}" pg_restore -U postgres -d valueor_restore_rehearsal --no-owner --no-acl /tmp/valueor-restore-verify.dump > /tmp/valueor-restore-verify.out 2> /tmp/valueor-restore-verify.err
+          docker exec -i "${DB_CID}" pg_restore -U supabase_admin -d valueor_restore_rehearsal --no-owner --no-acl --exit-on-error /tmp/valueor-restore-verify.dump > /tmp/valueor-restore-verify.out 2> /tmp/valueor-restore-verify.err
           RESTORE_CODE=$?
           set -e
           echo "pg_restore_exit=${RESTORE_CODE}"
           echo "pg_restore_stderr_lines=$(wc -l < /tmp/valueor-restore-verify.err | tr -d ' ')"
-          if [[ -s /tmp/valueor-restore-verify.err ]]; then
-            echo "=== pg_restore stderr sample ==="
-            sed -E 's/(password|secret|token|key)=[^[:space:]]+/\1=[redacted]/gi' /tmp/valueor-restore-verify.err | head -n 40
-          fi
-          rm -f /tmp/valueor-restore-verify.out /tmp/valueor-restore-verify.err
-          if [[ "${RESTORE_CODE}" -ne 0 ]]; then
-            echo "restore_verified=no"
-            exit 8
+          grep -E '^(pg_restore: error:|ERROR:)' /tmp/valueor-restore-verify.err \
+            | sed -E 's/(password|secret|token|key)=[^[:space:]]+/\1=[redacted]/gi' \
+            | sort | uniq -c | sort -nr > /tmp/valueor-restore-verify.errors || true
+          echo "pg_restore_distinct_errors=$(wc -l < /tmp/valueor-restore-verify.errors | tr -d ' ')"
+          if [[ -s /tmp/valueor-restore-verify.errors ]]; then
+            echo "=== pg_restore distinct errors ==="
+            head -n 30 /tmp/valueor-restore-verify.errors || true
           fi
 
-          REST_MAX="$(rehearsal_scalar "select coalesce(max(version),'none') from supabase_migrations.schema_migrations")"
-          REST_COUNT="$(rehearsal_scalar "select count(*)::text from supabase_migrations.schema_migrations")"
-          REST_TABLES="$(rehearsal_scalar "select count(*)::text from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")"
-          REST_COMPANIES="$(rehearsal_scalar "select count(*)::text from public.companies")"
-          REST_USERS="$(rehearsal_scalar "select count(*)::text from auth.users")"
-          echo "restored_schema_migrations_max=${REST_MAX}"
-          echo "restored_schema_migrations_count=${REST_COUNT}"
-          echo "restored_public_tables=${REST_TABLES}"
-          echo "restored_companies=${REST_COMPANIES}"
-          echo "restored_auth_users=${REST_USERS}"
-
-          MATCH=yes
-          [[ "${REST_MAX}" == "${PROD_MAX}" ]] || MATCH=no
-          [[ "${REST_COUNT}" == "${PROD_COUNT}" ]] || MATCH=no
-          [[ "${REST_TABLES}" == "${PROD_TABLES}" ]] || MATCH=no
-          [[ "${REST_COMPANIES}" == "${PROD_COMPANIES}" ]] || MATCH=no
-          [[ "${REST_USERS}" == "${PROD_USERS}" ]] || MATCH=no
-          echo "restored_matches_production=${MATCH}"
+          REST_OK=no
+          if [[ "$(db_exists)" == "1" ]]; then
+            set +e
+            REST_MAX="$(rehearsal_scalar "select coalesce(max(version),'none') from supabase_migrations.schema_migrations")"
+            REST_COUNT="$(rehearsal_scalar "select count(*)::text from supabase_migrations.schema_migrations")"
+            REST_TABLES="$(rehearsal_scalar "select count(*)::text from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")"
+            REST_COMPANIES="$(rehearsal_scalar "select count(*)::text from public.companies")"
+            REST_USERS="$(rehearsal_scalar "select count(*)::text from auth.users")"
+            REST_QUERY=$?
+            set -e
+            echo "restored_query_exit=${REST_QUERY}"
+            if [[ "${REST_QUERY}" -eq 0 ]]; then
+              echo "restored_schema_migrations_max=${REST_MAX}"
+              echo "restored_schema_migrations_count=${REST_COUNT}"
+              echo "restored_public_tables=${REST_TABLES}"
+              echo "restored_companies=${REST_COMPANIES}"
+              echo "restored_auth_users=${REST_USERS}"
+              MATCH=yes
+              [[ "${REST_MAX}" == "${PROD_MAX}" ]] || MATCH=no
+              [[ "${REST_COUNT}" == "${PROD_COUNT}" ]] || MATCH=no
+              [[ "${REST_TABLES}" == "${PROD_TABLES}" ]] || MATCH=no
+              [[ "${REST_COMPANIES}" == "${PROD_COMPANIES}" ]] || MATCH=no
+              [[ "${REST_USERS}" == "${PROD_USERS}" ]] || MATCH=no
+              echo "restored_matches_production=${MATCH}"
+              if [[ "${RESTORE_CODE}" -eq 0 && "${MATCH}" == "yes" ]]; then
+                REST_OK=yes
+              fi
+            fi
+          fi
 
           AFTER_MAX="$(prod_scalar "select coalesce(max(version),'none') from supabase_migrations.schema_migrations")"
           AFTER_COUNT="$(prod_scalar "select count(*)::text from supabase_migrations.schema_migrations")"
           AFTER_COMPANIES="$(prod_scalar "select count(*)::text from public.companies")"
+          AFTER_USERS="$(prod_scalar "select count(*)::text from auth.users")"
           echo "prod_after_schema_migrations_max=${AFTER_MAX}"
           echo "prod_after_schema_migrations_count=${AFTER_COUNT}"
           echo "prod_after_companies=${AFTER_COMPANIES}"
-          if [[ "${AFTER_MAX}" != "${PROD_MAX}" || "${AFTER_COUNT}" != "${PROD_COUNT}" || "${AFTER_COMPANIES}" != "${PROD_COMPANIES}" ]]; then
+          echo "prod_after_auth_users=${AFTER_USERS}"
+          if [[ "${AFTER_MAX}" != "${PROD_MAX}" || "${AFTER_COUNT}" != "${PROD_COUNT}" || "${AFTER_COMPANIES}" != "${PROD_COMPANIES}" || "${AFTER_USERS}" != "${PROD_USERS}" ]]; then
             echo "production_unchanged=no"
             exit 9
           fi
           echo "production_unchanged=yes"
 
-          if [[ "${MATCH}" != "yes" ]]; then
+          cleanup
+          trap - EXIT
+          echo "rehearsal_exists_after_drop=$(db_exists)"
+          if [[ "$(db_exists)" != "0" ]]; then
+            echo "rehearsal_dropped=no"
             echo "restore_verified=no"
-            exit 10
+            exit 11
+          fi
+          echo "rehearsal_dropped=yes"
+
+          if [[ "${REST_OK}" != "yes" ]]; then
+            echo "restore_verified=no"
+            exit 8
           fi
           echo "restore_verified=yes"
           echo "isolated_restore_verify=done"

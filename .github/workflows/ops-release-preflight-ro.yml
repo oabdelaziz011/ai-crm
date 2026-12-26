@@ -121,23 +121,23 @@ jobs:
           echo "=== local api status identity ==="
           if curl -sS --max-time 8 http://127.0.0.1:3001/api/status -o /tmp/valueor-api-status.json; then
             python3 - <<'PY'
-import json
-try:
-    j = json.load(open("/tmp/valueor-api-status.json", encoding="utf-8"))
-except Exception:
-    print("api_identity_evidence=unavailable")
-    raise SystemExit(0)
-build = j.get("build") or {}
-print("api_identity_evidence=verified")
-print("local_status=" + str(j.get("status")))
-print("local_commit=" + str(build.get("commit")))
-print("local_nodeEnv=" + str(build.get("nodeEnv")))
-print("local_uptime=" + str(j.get("uptimeSec")))
-if build.get("commit") in (None, "", "null"):
-    print("local_commit_evidence=unavailable")
-else:
-    print("local_commit_evidence=verified")
-PY
+          import json
+          try:
+              j = json.load(open("/tmp/valueor-api-status.json", encoding="utf-8"))
+          except Exception:
+              print("api_identity_evidence=unavailable")
+              raise SystemExit(0)
+          build = j.get("build") or {}
+          print("api_identity_evidence=verified")
+          print("local_status=" + str(j.get("status")))
+          print("local_commit=" + str(build.get("commit")))
+          print("local_nodeEnv=" + str(build.get("nodeEnv")))
+          print("local_uptime=" + str(j.get("uptimeSec")))
+          if build.get("commit") in (None, "", "null"):
+              print("local_commit_evidence=unavailable")
+          else:
+              print("local_commit_evidence=verified")
+          PY
           else
             echo "api_identity_evidence=unavailable"
             echo "local_status=unreachable"
@@ -173,50 +173,50 @@ PY
               order by version;
             " > "$INV_FILE"; then
               python3 - "$INV_FILE" <<'PY'
-import sys
-expected = ["500", "502", "532"] + [str(v) for v in range(533, 592)]
-allowed = set(expected + ["501"] + [str(v) for v in range(503, 532)])
-path = sys.argv[1]
-rows = []
-with open(path, encoding="utf-8") as handle:
-    for line in handle:
-        line = line.rstrip("\n")
-        if not line:
-            continue
-        version, _, name = line.partition("\t")
-        rows.append((version.strip(), name.strip()))
-counts = {}
-names = {}
-for version, name in rows:
-    counts[version] = counts.get(version, 0) + 1
-    names.setdefault(version, set())
-    if name:
-        names[version].add(name)
-print("inventory_evidence=verified")
-print("inventory_accessible=yes")
-print("applied_versions=" + ",".join(version for version, _ in rows if version.isdigit() and 500 <= int(version) <= 591))
-missing = [version for version in expected if version not in counts]
-unexpected = sorted(
-    [version for version in counts if version.isdigit() and len(version) <= 4 and int(version) >= 500 and version not in allowed],
-    key=lambda item: int(item),
-)
-duplicates = [f"{version}x{count}" for version, count in sorted(counts.items(), key=lambda item: item[0]) if count > 1]
-out_of_order = []
-for index, version in enumerate(expected):
-    if version in counts:
-        continue
-    if any(later in counts for later in expected[index + 1 :]):
-        out_of_order.append(version)
-inconsistent = [version for version, values in names.items() if len(values) > 1]
-print("inventory_missing=" + (",".join(missing) if missing else "none"))
-print("inventory_unexpected=" + (",".join(unexpected) if unexpected else "none"))
-print("inventory_duplicates=" + (",".join(duplicates) if duplicates else "none"))
-print("inventory_out_of_order=" + (",".join(out_of_order) if out_of_order else "none"))
-print("inventory_inconsistent=" + (",".join(inconsistent) if inconsistent else "none"))
-print("inventory_verification=" + ("failed" if missing or unexpected or duplicates or out_of_order or inconsistent else "passed"))
-for version in expected:
-    print(f"version_{version}=" + ("present" if version in counts else "missing"))
-PY
+          import sys
+          expected = ["500", "502", "532"] + [str(v) for v in range(533, 596)]
+          allowed = set(expected + ["501"] + [str(v) for v in range(503, 532)])
+          path = sys.argv[1]
+          rows = []
+          with open(path, encoding="utf-8") as handle:
+              for line in handle:
+                  line = line.rstrip("\n")
+                  if not line:
+                      continue
+                  version, _, name = line.partition("\t")
+                  rows.append((version.strip(), name.strip()))
+          counts = {}
+          names = {}
+          for version, name in rows:
+              counts[version] = counts.get(version, 0) + 1
+              names.setdefault(version, set())
+              if name:
+                  names[version].add(name)
+          print("inventory_evidence=verified")
+          print("inventory_accessible=yes")
+          print("applied_versions=" + ",".join(version for version, _ in rows if version.isdigit() and 500 <= int(version) <= 595))
+          missing = [version for version in expected if version not in counts]
+          unexpected = sorted(
+              [version for version in counts if version.isdigit() and len(version) <= 4 and int(version) >= 500 and version not in allowed],
+              key=lambda item: int(item),
+          )
+          duplicates = [f"{version}x{count}" for version, count in sorted(counts.items(), key=lambda item: item[0]) if count > 1]
+          out_of_order = []
+          for index, version in enumerate(expected):
+              if version in counts:
+                  continue
+              if any(later in counts for later in expected[index + 1 :]):
+                  out_of_order.append(version)
+          inconsistent = [version for version, values in names.items() if len(values) > 1]
+          print("inventory_missing=" + (",".join(missing) if missing else "none"))
+          print("inventory_unexpected=" + (",".join(unexpected) if unexpected else "none"))
+          print("inventory_duplicates=" + (",".join(duplicates) if duplicates else "none"))
+          print("inventory_out_of_order=" + (",".join(out_of_order) if out_of_order else "none"))
+          print("inventory_inconsistent=" + (",".join(inconsistent) if inconsistent else "none"))
+          print("inventory_verification=" + ("failed" if missing or unexpected or duplicates or out_of_order or inconsistent else "passed"))
+          for version in expected:
+              print(f"version_{version}=" + ("present" if version in counts else "missing"))
+          PY
             else
               echo "inventory_evidence=unavailable"
               echo "inventory_accessible=no"

@@ -7,7 +7,7 @@ export const EXPECTED_VERSIONS = [
   "500",
   "502",
   "532",
-  ...Array.from({ length: 591 - 533 + 1 }, (_, index) => String(533 + index)),
+  ...Array.from({ length: 595 - 533 + 1 }, (_, index) => String(533 + index)),
 ];
 
 /** Historical versions that may already be applied and are not release-window gaps. */

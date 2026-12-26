@@ -211,7 +211,8 @@ function assertFrontendArtifactHasRolloutMarkers(frontendSrc) {
 }
 
 function writeReleaseMetadata(releaseDir, sha, kind, extra = {}) {
-  writeFileSync(join(releaseDir, "RELEASE_SHA"), `${sha}\n`, { mode: 0o640 });
+  // World-readable: the API process runs as valueor and must report this non-secret SHA.
+  writeFileSync(join(releaseDir, "RELEASE_SHA"), `${sha}\n`, { mode: 0o644 });
   const manifest = [
     `topology=${PRODUCTION_TOPOLOGY}`,
     `kind=${kind}`,

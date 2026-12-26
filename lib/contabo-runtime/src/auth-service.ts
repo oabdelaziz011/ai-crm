@@ -1,4 +1,5 @@
 import { createEmailToken, createRefreshToken, hashOpaqueToken, issueAccessToken, verifyAccessToken } from "./tokens.js";
+import { decryptRefreshReplay, encryptRefreshReplay } from "./refresh-replay-crypto.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { sendTransactionalEmail, type MailerConfig, type MailSendResult } from "./resend-mailer.js";
 import { renderAuthEmail } from "./auth-email-templates.js";
@@ -35,7 +36,12 @@ export type AuthSessionRecord = {
   companyId: string | null;
   expiresAt: string;
   revokedAt: string | null;
+  successorSessionId?: string | null;
+  replayCiphertext?: string | null;
+  replayExpiresAt?: string | null;
 };
+
+export const REFRESH_REPLAY_WINDOW_MS = 30_000;
 
 export type AuthEmailTokenRecord = {
   purpose: "verification" | "password_reset" | "invitation";
@@ -66,6 +72,11 @@ export interface FirstPartyAuthStore {
   findSessionByRefreshHash(hash: string): Promise<AuthSessionRecord | null>;
   revokeSession(sessionId: string): Promise<void>;
   revokeUserSessions(userId: string): Promise<void>;
+  claimSessionRotation?(
+    sessionId: string,
+    replay: { successorSessionId: string; replayCiphertext: string; replayExpiresAt: string },
+  ): Promise<boolean>;
+  clearSessionReplay?(sessionId: string): Promise<void>;
   insertEmailToken(token: AuthEmailTokenRecord): Promise<void>;
   invalidateOutstandingEmailTokens(userId: string, purpose: AuthEmailTokenRecord["purpose"]): Promise<void>;
   consumeEmailToken(purpose: AuthEmailTokenRecord["purpose"], tokenHash: string): Promise<AuthEmailTokenRecord | null>;
@@ -204,23 +215,96 @@ export class FirstPartyAuthService {
 
   async refresh(refreshToken: string): Promise<AuthTokens> {
     const session = await this.store.findSessionByRefreshHash(hashOpaqueToken(refreshToken));
-    if (!session || session.revokedAt || Date.parse(session.expiresAt) <= this.now()) {
+    if (!session || Date.parse(session.expiresAt) <= this.now()) {
       throw new Error("invalid_refresh_token");
+    }
+    if (session.revokedAt) {
+      return this.replayRefresh(session);
     }
     const user = await this.store.findUserById(session.userId);
     if (!accountUsable(user, this.now())) throw new Error("invalid_refresh_token");
     const access = await this.evaluateAccess(user);
     if (!access.allowed) {
-      await this.store.revokeSession(session.id);
+      await this.revokeSessionAndReplay(session.id);
       throw new Error("email_not_confirmed");
     }
-    await this.store.revokeSession(session.id);
-    return this.issueSession(user, access);
+    if (!this.store.claimSessionRotation) {
+      throw new Error("refresh_replay_unavailable");
+    }
+    const issued = await this.issueSession(user, access);
+    const successorSessionId = verifyAccessToken(this.secret, issued.accessToken)?.sessionId;
+    if (!successorSessionId) {
+      throw new Error("invalid_refresh_token");
+    }
+    let ciphertext: string;
+    try {
+      ciphertext = encryptRefreshReplay(this.secret, session.id, {
+        ...issued,
+        successorSessionId,
+      });
+    } catch {
+      await this.store.revokeSession(successorSessionId);
+      throw new Error("refresh_replay_encrypt_failed");
+    }
+    const replayExpiresAt = new Date(this.now() + REFRESH_REPLAY_WINDOW_MS).toISOString();
+    const claimed = await this.store.claimSessionRotation(session.id, {
+      successorSessionId,
+      replayCiphertext: ciphertext,
+      replayExpiresAt,
+    });
+    if (!claimed) {
+      await this.store.revokeSession(successorSessionId);
+      const latest = await this.store.findSessionById(session.id);
+      if (!latest) throw new Error("invalid_refresh_token");
+      return this.replayRefresh(latest);
+    }
+    return issued;
   }
 
   async logout(refreshToken: string): Promise<void> {
     const session = await this.store.findSessionByRefreshHash(hashOpaqueToken(refreshToken));
-    if (session) await this.store.revokeSession(session.id);
+    if (!session) return;
+    await this.revokeSessionAndReplay(session.id);
+    if (session.successorSessionId) await this.revokeSessionAndReplay(session.successorSessionId);
+  }
+
+  private async replayRefresh(session: AuthSessionRecord): Promise<AuthTokens> {
+    if (!session.replayCiphertext || !session.replayExpiresAt || Date.parse(session.replayExpiresAt) <= this.now()) {
+      throw new Error("invalid_refresh_token");
+    }
+    let payload;
+    try {
+      payload = decryptRefreshReplay(this.secret, session.id, session.replayCiphertext);
+    } catch {
+      throw new Error("invalid_refresh_token");
+    }
+    const successor = await this.store.findSessionById(payload.successorSessionId);
+    if (!successor || successor.revokedAt || Date.parse(successor.expiresAt) <= this.now()) {
+      await this.store.clearSessionReplay?.(session.id);
+      throw new Error("invalid_refresh_token");
+    }
+    if (successor.userId !== session.userId) throw new Error("invalid_refresh_token");
+    const user = await this.store.findUserById(session.userId);
+    if (!accountUsable(user, this.now())) throw new Error("invalid_refresh_token");
+    const access = await this.evaluateAccess(user);
+    if (!access.allowed) {
+      await this.revokeSessionAndReplay(session.id);
+      await this.revokeSessionAndReplay(successor.id);
+      throw new Error("email_not_confirmed");
+    }
+    return {
+      accessToken: payload.accessToken,
+      refreshToken: payload.refreshToken,
+      expiresIn: payload.expiresIn,
+      user: payload.user,
+      verificationRequired: payload.verificationRequired,
+      graceEndsAt: payload.graceEndsAt,
+    };
+  }
+
+  private async revokeSessionAndReplay(sessionId: string): Promise<void> {
+    await this.store.revokeSession(sessionId);
+    await this.store.clearSessionReplay?.(sessionId);
   }
 
   async requestPasswordReset(email: string): Promise<MailSendResult> {

@@ -29,6 +29,7 @@ export { CompanyRealtimeHub, realtimeNotifyPayload, type RealtimeEvent } from ".
 export { assertCompanyAccess, tenantContextSql, type TenantQueryContext } from "./tenant-context.js";
 export {
   FirstPartyAuthService,
+  REFRESH_REPLAY_WINDOW_MS,
   VERIFICATION_RESEND_COOLDOWN_MS,
   type AuthTokens,
   type AuthUserRecord,
@@ -37,6 +38,11 @@ export {
   type ResendVerificationResult,
 } from "./auth-service.js";
 export { MemoryAuthStore } from "./memory-auth-store.js";
+export {
+  decryptRefreshReplay,
+  encryptRefreshReplay,
+  type RefreshReplayPayload,
+} from "./refresh-replay-crypto.js";
 export {
   normalizePendingCompanyOnboarding,
   type PendingCompanyOnboardingRecord,

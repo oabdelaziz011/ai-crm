@@ -5,10 +5,14 @@ import {
   REALTIME_CHANNEL,
   attachListenNotify,
   tenantContextSql,
-  type RealtimeEvent,
 } from "@workspace/contabo-runtime";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { resolveActiveFirstPartyClaims } from "../lib/first-party-session.js";
+import {
+  authorizeRealtimeEvent,
+  minimizeRealtimeEvent,
+  type RealtimePermissionChecker,
+} from "../platform/realtime-event-authorization.js";
 
 const router: IRouter = Router();
 
@@ -16,8 +20,24 @@ router.use(confineToPathPrefixes("/realtime"));
 
 const hub = new CompanyRealtimeHub();
 let listening = false;
+let listenClient: {
+  query: (sql: string) => Promise<unknown>;
+  on: (event: string, listener: (message: { channel?: string; payload?: string }) => void) => void;
+  release: (err?: Error) => void;
+} | null = null;
 
-const CONVERSATION_REALTIME_TABLES = new Set(["conversations", "conversation_messages"]);
+export async function stopRealtimeListener(): Promise<void> {
+  const client = listenClient;
+  listenClient = null;
+  listening = false;
+  if (!client) return;
+  try {
+    await client.query(`unlisten ${REALTIME_CHANNEL}`);
+  } catch {
+    // The connection may already be closed.
+  }
+  client.release();
+}
 
 async function ensureListener(): Promise<void> {
   if (listening) return;
@@ -34,81 +54,83 @@ async function ensureListener(): Promise<void> {
     client.release(error instanceof Error ? error : undefined);
     throw error;
   }
+  listenClient = client;
   const handle = attachListenNotify(hub, () => undefined);
   client.on("notification", (message) => {
     if (message.channel === REALTIME_CHANNEL && message.payload) handle(message.payload);
   });
   client.on("error", (error) => {
     listening = false;
+    listenClient = null;
     client.release(error instanceof Error ? error : undefined);
   });
 }
 
-/**
- * Drop conversation / message bodies the subscriber cannot SELECT under
- * Phase 6D (`conversation_visible_to_caller` / `can_read_conversation`).
- * Company membership alone must not stream other agents' threads.
- */
-async function mayDeliverConversationRealtime(input: {
-  userId: string;
-  companyId: string;
-  isSuperAdmin: boolean;
-  event: RealtimeEvent;
-}): Promise<boolean> {
-  if (!CONVERSATION_REALTIME_TABLES.has(input.event.table)) {
-    return true;
-  }
-  if (input.isSuperAdmin) {
-    return true;
-  }
+const LOOKUP_SQL: Record<string, string> = {
+  notifications: "select to_jsonb(t) as row from public.notifications t where id = $1::uuid",
+  customers: "select to_jsonb(t) as row from public.customers t where id = $1::uuid",
+  conversations: "select to_jsonb(t) as row from public.conversations t where id = $1::uuid",
+  conversation_messages: "select to_jsonb(t) as row from public.conversation_messages t where id = $1::uuid",
+  channel_sessions: "select to_jsonb(t) as row from public.channel_sessions t where id = $1::uuid",
+  agent_presence: "select to_jsonb(t) as row from public.agent_presence t where id = $1::uuid",
+  leads: "select to_jsonb(t) as row from public.leads t where id = $1::uuid",
+  lead_stages: "select to_jsonb(t) as row from public.lead_stages t where id = $1::uuid",
+  opportunities: "select to_jsonb(t) as row from public.opportunities t where id = $1::uuid",
+  opportunity_history: "select to_jsonb(t) as row from public.opportunity_history t where id = $1::uuid",
+  opportunity_stages: "select to_jsonb(t) as row from public.opportunity_stages t where id = $1::uuid",
+  scheduling_bookings: "select to_jsonb(t) as row from public.scheduling_bookings t where id = $1::uuid",
+  invoices: "select to_jsonb(t) as row from public.invoices t where id = $1::uuid",
+  entity_activities: "select to_jsonb(t) as row from public.entity_activities t where id = $1::uuid",
+};
 
+async function withSubscriberContext<T>(
+  identity: { userId: string; companyId: string; isSuperAdmin: boolean },
+  run: (checker: RealtimePermissionChecker) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query("begin");
     await client.query("set local role authenticated");
     const settings = tenantContextSql({
-      userId: input.userId,
+      userId: identity.userId,
       role: "authenticated",
-      companyId: input.companyId,
-      isSuperAdmin: false,
+      companyId: identity.companyId,
+      isSuperAdmin: identity.isSuperAdmin,
     });
     await client.query(settings.sql, settings.values);
-
-    let conversationId: string | null = null;
-    if (input.event.table === "conversations") {
-      conversationId = input.event.recordId;
-    } else {
-      const row = (input.event.new ?? input.event.old) as Record<string, unknown> | null | undefined;
-      const fromPayload = row?.conversation_id;
-      conversationId = typeof fromPayload === "string" ? fromPayload : null;
-      if (!conversationId) {
-        const lookup = await client.query(
-          `select conversation_id::text as cid from public.conversation_messages where id = $1::uuid`,
-          [input.event.recordId],
+    const checker: RealtimePermissionChecker = {
+      async hasCompanyPermission(companyId, permission) {
+        const result = await client.query(
+          "select public.company_has_permission($1::uuid, $2) as ok",
+          [companyId, permission],
         );
-        const cid = (lookup.rows[0] as { cid?: string | null } | undefined)?.cid;
-        conversationId = typeof cid === "string" ? cid : null;
-      }
-    }
-
-    if (!conversationId) {
-      await client.query("rollback");
-      return false;
-    }
-
-    const result = await client.query(
-      `select public.can_read_conversation($1::uuid) as ok`,
-      [conversationId],
-    );
+        return (result.rows[0] as { ok?: boolean } | undefined)?.ok === true;
+      },
+      async canReadConversation(conversationId) {
+        const result = await client.query(
+          "select public.can_read_conversation($1::uuid) as ok",
+          [conversationId],
+        );
+        return (result.rows[0] as { ok?: boolean } | undefined)?.ok === true;
+      },
+      async loadRow(table, recordId) {
+        const sql = LOOKUP_SQL[table];
+        if (!sql) return null;
+        const result = await client.query(sql, [recordId]);
+        const row = (result.rows[0] as { row?: Record<string, unknown> } | undefined)?.row;
+        return row && typeof row === "object" ? row : null;
+      },
+    };
+    const value = await run(checker);
     await client.query("commit");
-    return (result.rows[0] as { ok?: boolean } | undefined)?.ok === true;
+    return value;
   } catch {
     try {
       await client.query("rollback");
     } catch {
       // ignore rollback errors
     }
-    return false;
+    throw new Error("realtime_authorization_failed");
   } finally {
     (client as { release?: () => void }).release?.();
   }
@@ -118,8 +140,8 @@ router.get("/realtime/stream", async (req, res): Promise<void> => {
   const header = req.header("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : String(req.query.access_token ?? "");
   const claims = token ? await resolveActiveFirstPartyClaims(token) : null;
-  const companyId = String(req.query.companyId ?? claims?.companyId ?? "").trim();
-  if (!claims || !companyId) {
+  const requestedCompanyId = String(req.query.companyId ?? "").trim();
+  if (!claims) {
     res.status(401).json({ error: "authentication_required" });
     return;
   }
@@ -129,7 +151,19 @@ router.get("/realtime/stream", async (req, res): Promise<void> => {
   );
   const row = profile.rows[0] as { company_id?: string | null; is_super_admin?: boolean } | undefined;
   const isSuperAdmin = row?.is_super_admin === true;
-  if (!isSuperAdmin && row?.company_id !== companyId) {
+  const profileCompanyId = typeof row?.company_id === "string" ? row.company_id : "";
+  const companyId = isSuperAdmin
+    ? (requestedCompanyId || profileCompanyId || String(claims.companyId ?? "")).trim()
+    : profileCompanyId;
+  if (!companyId) {
+    res.status(403).json({ error: "forbidden" });
+    return;
+  }
+  if (!isSuperAdmin && requestedCompanyId && requestedCompanyId !== companyId) {
+    res.status(403).json({ error: "forbidden" });
+    return;
+  }
+  if (!isSuperAdmin && claims.companyId && claims.companyId !== companyId) {
     res.status(403).json({ error: "forbidden" });
     return;
   }
@@ -140,22 +174,46 @@ router.get("/realtime/stream", async (req, res): Promise<void> => {
   res.flushHeaders?.();
   const unsubscribe = hub.subscribe(companyId, (event) => {
     void (async () => {
-      const allowed = await mayDeliverConversationRealtime({
-        userId: claims.sub,
-        companyId,
-        isSuperAdmin,
-        event,
-      });
+      const identity = { userId: claims.sub, companyId: profileCompanyId || companyId, isSuperAdmin };
+      let allowed = false;
+      try {
+        allowed = await withSubscriberContext(identity, (checker) =>
+          authorizeRealtimeEvent(identity, companyId, event, checker),
+        );
+      } catch {
+        allowed = false;
+      }
       if (!allowed) return;
       if (res.writableEnded) return;
-      res.write(`data: ${JSON.stringify(event)}\n\n`);
+      res.write(`data: ${JSON.stringify(minimizeRealtimeEvent(event))}\n\n`);
     })();
   });
   const heartbeat = setInterval(() => {
-    res.write(`event: ping\ndata: ${Date.now()}\n\n`);
+    void (async () => {
+      const active = token ? await resolveActiveFirstPartyClaims(token) : null;
+      if (!active || res.writableEnded) {
+        clearInterval(heartbeat);
+        clearInterval(authWatch);
+        unsubscribe();
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      res.write(`event: ping\ndata: ${Date.now()}\n\n`);
+    })();
   }, 15000);
+  const authWatch = setInterval(() => {
+    void (async () => {
+      const active = token ? await resolveActiveFirstPartyClaims(token) : null;
+      if (active || res.writableEnded) return;
+      clearInterval(heartbeat);
+      clearInterval(authWatch);
+      unsubscribe();
+      res.end();
+    })();
+  }, 5000);
   req.on("close", () => {
     clearInterval(heartbeat);
+    clearInterval(authWatch);
     unsubscribe();
   });
 });

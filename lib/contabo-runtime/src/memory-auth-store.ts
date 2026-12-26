@@ -86,13 +86,37 @@ export class MemoryAuthStore implements FirstPartyAuthStore {
 
   async revokeSession(sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
-    if (session) session.revokedAt = new Date().toISOString();
+    if (session && !session.revokedAt) session.revokedAt = new Date().toISOString();
   }
 
   async revokeUserSessions(userId: string): Promise<void> {
     for (const session of this.sessions.values()) {
       if (session.userId === userId && !session.revokedAt) session.revokedAt = new Date().toISOString();
+      if (session.userId === userId) {
+        session.replayCiphertext = null;
+        session.replayExpiresAt = null;
+      }
     }
+  }
+
+  async claimSessionRotation(
+    sessionId: string,
+    replay: { successorSessionId: string; replayCiphertext: string; replayExpiresAt: string },
+  ): Promise<boolean> {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.revokedAt) return false;
+    session.revokedAt = new Date().toISOString();
+    session.successorSessionId = replay.successorSessionId;
+    session.replayCiphertext = replay.replayCiphertext;
+    session.replayExpiresAt = replay.replayExpiresAt;
+    return true;
+  }
+
+  async clearSessionReplay(sessionId: string): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    session.replayCiphertext = null;
+    session.replayExpiresAt = null;
   }
 
   async insertEmailToken(token: AuthEmailTokenRecord): Promise<void> {

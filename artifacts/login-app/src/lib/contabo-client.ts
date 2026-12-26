@@ -1,5 +1,11 @@
 import { accessTokenNeedsRefresh } from "./auth/access-token-expiry";
+import { apiFetch, timeoutForAuthorizedUrl } from "./auth/api-fetch";
 import { hydrateFirstPartySessionUser } from "./auth/first-party-session-user";
+import {
+  refreshResponseIsComplete,
+  shouldKeepSessionAfterRefreshFailure,
+} from "./auth/session-refresh-policy";
+import { createSharedRealtimeHub, type RealtimeBinding } from "./contabo-realtime-hub";
 
 type AuthListener = (event: string, session: ContaboSession | null) => void;
 
@@ -31,9 +37,13 @@ type QueryResult = { data: unknown; error: { message: string } | null; count: nu
 const SESSION_KEY = "valueor.first-party.session";
 const RECOVERY_KEY = "valueor.first-party.recovery";
 
-function isAuthRateLimited(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "status" in error
-    && Number((error as { status?: number }).status) === 429;
+function channelFilterMatches(filter: string | undefined, payload: Record<string, unknown>): boolean {
+  if (!filter) return true;
+  const match = /^([A-Za-z_][A-Za-z0-9_]*)=eq\.(.+)$/.exec(filter);
+  if (!match) return true;
+  const row = (payload.new ?? payload.old) as Record<string, unknown> | null;
+  if (!row || !(match[1] in row)) return true;
+  return String(row[match[1]] ?? "") === match[2];
 }
 
 function apiOrigin(): string {
@@ -246,6 +256,17 @@ export function createContaboBrowserClient() {
   let session = readStoredSession();
   const listeners = new Set<AuthListener>();
   let realtimeToken = session?.access_token ?? null;
+  let realtimeCompanyHint = "";
+  const realtimeHub = createSharedRealtimeHub({
+    getUrl: () => {
+      const stored = readStoredSession();
+      const token = stored?.access_token ?? realtimeToken ?? session?.access_token ?? "";
+      if (!token) return null;
+      const companyId = companyIdFromAccessToken(token) || realtimeCompanyHint;
+      if (!companyId) return null;
+      return `${apiOrigin()}/api/realtime/stream?companyId=${encodeURIComponent(companyId)}&access_token=${encodeURIComponent(token)}`;
+    },
+  });
   let refreshInFlight: Promise<{
     data: { session: ContaboSession | null };
     error: { message: string } | null;
@@ -255,15 +276,27 @@ export function createContaboBrowserClient() {
     for (const listener of listeners) listener(event, next);
   };
 
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (event) => {
+      if (event.key !== SESSION_KEY) return;
+      const next = readStoredSession();
+      session = next;
+      realtimeToken = next?.access_token ?? null;
+      realtimeHub.reconnect();
+      emit(next ? "TOKEN_REFRESHED" : "SIGNED_OUT", next);
+    });
+  }
+
   const persist = (next: ContaboSession | null, event: string) => {
     session = next;
     realtimeToken = next?.access_token ?? null;
     writeStoredSession(next);
+    realtimeHub.reconnect();
     emit(event, next);
   };
 
   async function postAuth<T>(path: string, body: unknown, token?: string | null): Promise<T> {
-    const response = await fetch(`${apiOrigin()}/api/first-party/${path}`, {
+    const response = await apiFetch(`${apiOrigin()}/api/first-party/${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -271,7 +304,14 @@ export function createContaboBrowserClient() {
       },
       body: JSON.stringify(body),
     });
-    const payload = await response.json() as T & { error?: string };
+    let payload: T & { error?: string };
+    try {
+      payload = await response.json() as T & { error?: string };
+    } catch {
+      const error = new Error("malformed_auth_response") as Error & { status?: number };
+      error.status = response.ok ? 0 : response.status;
+      throw error;
+    }
     if (!response.ok) {
       const error = new Error(payload.error ?? "auth_failed") as Error & { status?: number };
       error.status = response.status;
@@ -280,21 +320,30 @@ export function createContaboBrowserClient() {
     return payload;
   }
 
+  function adoptStoredSession(): ContaboSession | null {
+    const stored = readStoredSession();
+    if (!stored) return null;
+    session = stored;
+    realtimeToken = stored.access_token;
+    return stored;
+  }
+
   const auth = {
     async getSession() {
       if (session && accessTokenNeedsRefresh(session.expires_at)) {
         try {
           await auth.refreshSession();
         } catch (error) {
-          if (!isAuthRateLimited(error)) persist(null, "SIGNED_OUT");
+          if (!shouldKeepSessionAfterRefreshFailure(error)) persist(null, "SIGNED_OUT");
+          else adoptStoredSession();
         }
       }
       if (session?.access_token?.startsWith("v1.")) {
         try {
-          const response = await fetch(`${apiOrigin()}/api/first-party/session`, {
+          const response = await apiFetch(`${apiOrigin()}/api/first-party/session`, {
             headers: { Authorization: `Bearer ${session.access_token}` },
           });
-          if (response.status === 401) {
+          if (response.status === 401 || response.status === 403) {
             persist(null, "SIGNED_OUT");
           } else if ((response.ok || response.status === 304) && session) {
             const payload = response.ok
@@ -424,30 +473,68 @@ export function createContaboBrowserClient() {
     },
     async refreshSession() {
       if (refreshInFlight) return refreshInFlight;
-      if (!session?.refresh_token) return { data: { session: null }, error: { message: "Auth session missing" } };
-      const refreshToken = session.refresh_token;
-      const previousUser = session.user;
-      refreshInFlight = (async () => {
-        const payload = await postAuth<{
-          accessToken: string;
-          refreshToken: string;
-          expiresIn: number;
-          user: { id: string; email: string; companyId?: string | null; isSuperAdmin?: boolean };
-          verificationRequired?: boolean;
-          graceEndsAt?: string | null;
-        }>("refresh", { refreshToken });
-        const next = toSession({
-          ...payload,
-          user: {
-            ...payload.user,
-            // Keep super-admin bit across refresh when API omits it on the token body.
-            isSuperAdmin: payload.user.isSuperAdmin === true || previousUser?.isSuperAdmin === true,
-            companyId: payload.user.companyId ?? previousUser?.companyId ?? null,
-          },
-        });
-        persist(next, "TOKEN_REFRESHED");
-        return { data: { session: next }, error: null };
-      })();
+      const run = async () => {
+        const previousRefresh = session?.refresh_token ?? null;
+        const stored = adoptStoredSession() ?? session;
+        if (
+          previousRefresh
+          && stored?.refresh_token
+          && stored.refresh_token !== previousRefresh
+          && stored.access_token
+          && !accessTokenNeedsRefresh(stored.expires_at)
+        ) {
+          return { data: { session: stored }, error: null };
+        }
+        if (!session?.refresh_token) return { data: { session: null }, error: { message: "Auth session missing" } };
+        const refreshToken = session.refresh_token;
+        const previousUser = session.user;
+        try {
+          const payload = await postAuth<{
+            accessToken: string;
+            refreshToken: string;
+            expiresIn: number;
+            user: { id: string; email: string; companyId?: string | null; isSuperAdmin?: boolean };
+            verificationRequired?: boolean;
+            graceEndsAt?: string | null;
+          }>("refresh", { refreshToken });
+          if (!refreshResponseIsComplete(payload)) {
+            const error = new Error("malformed_auth_response") as Error & { status?: number };
+            error.status = 0;
+            throw error;
+          }
+          const latest = readStoredSession();
+          if (latest?.refresh_token && latest.refresh_token !== refreshToken && latest.refresh_token !== payload.refreshToken) {
+            session = latest;
+            realtimeToken = latest.access_token;
+            return { data: { session: latest }, error: null };
+          }
+          const next = toSession({
+            ...payload,
+            user: {
+              ...payload.user,
+              // Keep super-admin bit across refresh when API omits it on the token body.
+              isSuperAdmin: payload.user.isSuperAdmin === true || previousUser?.isSuperAdmin === true,
+              companyId: payload.user.companyId ?? previousUser?.companyId ?? null,
+            },
+          });
+          persist(next, "TOKEN_REFRESHED");
+          return { data: { session: next }, error: null };
+        } catch (error) {
+          const latest = readStoredSession();
+          if (latest?.refresh_token && latest.refresh_token !== refreshToken) {
+            session = latest;
+            realtimeToken = latest.access_token;
+            return { data: { session: latest }, error: null };
+          }
+          throw error;
+        }
+      };
+      const withLock = async () => {
+        const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+        if (!locks?.request) return run();
+        return locks.request("valueor.first-party.refresh", run);
+      };
+      refreshInFlight = withLock();
       try {
         return await refreshInFlight;
       } finally {
@@ -543,7 +630,7 @@ export function createContaboBrowserClient() {
       try {
         await auth.refreshSession();
       } catch (error) {
-        if (!isAuthRateLimited(error)) {
+        if (!shouldKeepSessionAfterRefreshFailure(error)) {
           persist(null, "SIGNED_OUT");
           return null;
         }
@@ -557,7 +644,7 @@ export function createContaboBrowserClient() {
     const headers = new Headers(init.headers);
     if (token) headers.set("Authorization", `Bearer ${token}`);
     else headers.delete("Authorization");
-    const response = await fetch(input, { ...init, headers });
+    const response = await apiFetch(input, { ...init, headers }, timeoutForAuthorizedUrl(input));
     if (response.status === 401 && !forceRefresh && session?.refresh_token) {
       return authorizedFetch(input, init, true);
     }
@@ -626,51 +713,34 @@ export function createContaboBrowserClient() {
   };
 
   function channel(name: string) {
-    const bindings: Array<{ table?: string; filter?: string; callback: (payload: Record<string, unknown>) => void }> = [];
-    let source: EventSource | null = null;
+    const bindings: RealtimeBinding[] = [];
+    let stop: (() => void) | null = null;
     const api = {
       on(_event: string, filter: { table?: string; filter?: string }, callback: (payload: Record<string, unknown>) => void) {
-        bindings.push({ table: filter.table, filter: filter.filter, callback });
+        bindings.push({
+          table: filter.table,
+          callback: (payload) => {
+            if (!channelFilterMatches(filter.filter, payload)) return;
+            callback(payload);
+          },
+        });
         return api;
       },
       subscribe(callback?: (status: string) => void) {
         const token = realtimeToken ?? session?.access_token ?? "";
-        const companyId = companyIdFromAccessToken(token)
+        realtimeCompanyHint = companyIdFromAccessToken(token)
           || name.match(/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i)?.[0]
-          || "";
-        const url = `${apiOrigin()}/api/realtime/stream?companyId=${encodeURIComponent(companyId)}&access_token=${encodeURIComponent(token)}`;
-        source = new EventSource(url);
-        source.onopen = () => callback?.("SUBSCRIBED");
-        source.onerror = () => callback?.("CHANNEL_ERROR");
-        source.onmessage = (message) => {
-          try {
-            const event = JSON.parse(message.data) as {
-              table: string;
-              type: string;
-              recordId: string;
-              companyId: string;
-              new?: Record<string, unknown> | null;
-              old?: Record<string, unknown> | null;
-            };
-            for (const binding of bindings) {
-              if (binding.table && binding.table !== event.table) continue;
-              binding.callback({
-                eventType: event.type,
-                new: event.new ?? { id: event.recordId, company_id: event.companyId },
-                old: event.old ?? null,
-                schema: "public",
-                table: event.table,
-              });
-            }
-          } catch {
-            /* ignore malformed events */
-          }
-        };
+          || realtimeCompanyHint;
+        stop?.();
+        stop = realtimeHub.subscribe({
+          bindings,
+          onStatus: callback,
+        });
         return api;
       },
       unsubscribe() {
-        source?.close();
-        source = null;
+        stop?.();
+        stop = null;
       },
     };
     return api;
@@ -682,6 +752,7 @@ export function createContaboBrowserClient() {
     realtime: {
       setAuth(token: string) {
         realtimeToken = token;
+        realtimeHub.reconnect();
       },
     },
     from(table: string) {

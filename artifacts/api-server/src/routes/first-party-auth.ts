@@ -119,6 +119,10 @@ router.post("/first-party/refresh", async (req, res): Promise<void> => {
     res.json(await auth.refresh(String(req.body?.refreshToken ?? "")));
   } catch (error) {
     const message = error instanceof Error ? error.message : "invalid_refresh_token";
+    if (message === "refresh_replay_encrypt_failed" || message === "refresh_replay_unavailable") {
+      res.status(503).json({ error: "refresh_unavailable" });
+      return;
+    }
     res.status(message === "email_not_confirmed" ? 403 : 401).json({
       error: message === "email_not_confirmed" ? "email_not_confirmed" : "invalid_refresh_token",
     });

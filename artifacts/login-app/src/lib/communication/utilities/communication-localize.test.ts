@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import {
   isCommunicationEventOrTemplateKey,
   localizeCommunicationChannel,
@@ -23,23 +24,23 @@ const t = (key: string) => catalog[key] ?? key;
 
 describe("communication-localize", () => {
   it("localizes channels including in_app", () => {
-    expect(localizeCommunicationChannel(t, "in_app")).toBe("In-app notification");
-    expect(localizeCommunicationChannel(t, "whatsapp")).toBe("WhatsApp");
+    assert.equal(localizeCommunicationChannel(t, "in_app"), "In-app notification");
+    assert.equal(localizeCommunicationChannel(t, "whatsapp"), "WhatsApp");
   });
 
   it("localizes statuses", () => {
-    expect(localizeCommunicationStatus(t, "queued")).toBe("Queued");
-    expect(localizeCommunicationStatus(t, "failed")).toBe("Failed");
+    assert.equal(localizeCommunicationStatus(t, "queued"), "Queued");
+    assert.equal(localizeCommunicationStatus(t, "failed"), "Failed");
   });
 
   it("localizes template and notification event keys", () => {
-    expect(localizeCommunicationTemplate(t, "customer_created")).toBe("Customer created");
-    expect(localizeCommunicationTemplate(t, "booking_created")).toBe("Booking Created");
+    assert.equal(localizeCommunicationTemplate(t, "customer_created"), "Customer created");
+    assert.equal(localizeCommunicationTemplate(t, "booking_created"), "Booking Created");
   });
 
   it("treats event keys as internal recipients", () => {
-    expect(isCommunicationEventOrTemplateKey("customer_created")).toBe(true);
-    expect(localizeCommunicationRecipient(t, "customer_created", "")).toBe("Internal / system");
-    expect(resolveDisplayTemplateKey("", "customer_created")).toBe("customer_created");
+    assert.equal(isCommunicationEventOrTemplateKey("customer_created"), true);
+    assert.equal(localizeCommunicationRecipient(t, "customer_created", ""), "Internal / system");
+    assert.equal(resolveDisplayTemplateKey("", "customer_created"), "customer_created");
   });
 });

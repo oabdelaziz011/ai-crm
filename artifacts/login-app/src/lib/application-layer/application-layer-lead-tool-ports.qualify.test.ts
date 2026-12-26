@@ -16,6 +16,20 @@ function portContext(overrides?: { companyId?: string; permissions?: Set<string>
   };
 }
 
+function leadQueries(lead: Record<string, unknown> | null = qualifiedLead()) {
+  return {
+    async getLead() {
+      return { lead };
+    },
+    async getLeadByConversation() {
+      return { lead: null };
+    },
+    async getLeadByCustomer() {
+      return { lead: null };
+    },
+  };
+}
+
 function qualifiedLead(overrides?: Record<string, unknown>) {
   return {
     id: "lead-1",
@@ -82,7 +96,7 @@ describe("createApplicationLayerLeadToolPorts.qualifyLead (P0)", () => {
           };
         },
       },
-      queries: {},
+      queries: leadQueries(),
     };
     const ports = createApplicationLayerLeadToolPorts(portContext(), {} as never, {
       platform: platform as never,
@@ -121,7 +135,7 @@ describe("createApplicationLayerLeadToolPorts.qualifyLead (P0)", () => {
           };
         },
       },
-      queries: {},
+      queries: leadQueries(),
     };
     const ports = createApplicationLayerLeadToolPorts(portContext(), {} as never, {
       platform: platform as never,
@@ -185,7 +199,7 @@ describe("createApplicationLayerLeadToolPorts.qualifyLead (P0)", () => {
               return { lead: qualifiedLead() };
             },
           },
-          queries: {},
+          queries: leadQueries(),
         } as never,
         applicationServices: { lead: {} } as never,
       },
@@ -214,7 +228,7 @@ describe("createApplicationLayerLeadToolPorts.qualifyLead (P0)", () => {
             };
           },
         },
-        queries: {},
+        queries: leadQueries(qualifiedLead({ score: 77 })),
       } as never,
       applicationServices: { lead: {} } as never,
     });
@@ -243,25 +257,34 @@ describe("createApplicationLayerLeadToolPorts.qualifyLead (P0)", () => {
             throw new Error("Lead not found: lead-missing");
           },
         },
-        queries: {},
+        queries: leadQueries(null),
       } as never,
       applicationServices: { lead: {} } as never,
     });
     const tools = createLeadAgentTools(ports);
     await assert.rejects(
       () =>
-        tools.qualify_lead!.execute(
-          {
-            companyId: "company-a",
-            userId: "user-1",
-            conversationId: "conv-1",
-            conversationState: "waiting_user",
-            isSuperAdmin: false,
-            hasPermission: () => true,
-          },
-          { leadId: "lead-missing" },
-        ),
+        ports.qualifyLead({
+          companyId: "company-a",
+          userId: "user-1",
+          leadId: "lead-missing",
+          conversationId: "conv-1",
+        }),
       /Lead not found/,
     );
+    const missing = await tools.qualify_lead!.execute(
+      {
+        companyId: "company-a",
+        userId: "user-1",
+        conversationId: "conv-1",
+        conversationState: "waiting_user",
+        isSuperAdmin: false,
+        hasPermission: () => true,
+      },
+      { leadId: "lead-missing" },
+    );
+    assert.equal(missing.success, false);
+    assert.equal(missing.qualificationApplied, false);
+    assert.notEqual(missing.lead?.isQualified, true);
   });
 });

@@ -100,16 +100,14 @@ describe("lookup-backed list node webhook runtime", () => {
     assert.equal(sections[0]?.rows[0]?.title, ACTIVE_SERVICE.name);
   });
 
-  it("returns no options with anon client and resolveListNodeSections throws", async () => {
+  it("returns no options with anon client and resolveListNodeSections returns an empty catalog", async () => {
     const anonClient = createMockSupabaseClient("anon");
     const lookupOptions = createLookupOptionsPort(anonClient);
 
     const rows = await fetchLookupOptions(COMPANY_ID, listLookupConfig, anonClient);
     assert.equal(rows.length, 0);
 
-    await assert.rejects(
-      () => resolveListNodeSections(listNode, COMPANY_ID, lookupOptions, {}),
-      /Lookup-backed list node returned no options\./,
-    );
+    const sections = await resolveListNodeSections(listNode, COMPANY_ID, lookupOptions, {});
+    assert.equal(sections.length, 0);
   });
 });

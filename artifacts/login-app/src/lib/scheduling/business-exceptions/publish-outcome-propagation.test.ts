@@ -202,7 +202,10 @@ describe("apology service uses propagated publishOutcome", () => {
           select: () => ({
             eq: () => ({
               eq: () => ({
-                maybeSingle: async () => ({ data: { phone: "+966500000001" }, error: null }),
+                maybeSingle: async () => ({
+                  data: { phone: "+966500000001", phone_e164: "+966500000001" },
+                  error: null,
+                }),
               }),
             }),
           }),

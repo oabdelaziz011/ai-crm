@@ -141,7 +141,7 @@ describe("email signature color preview wiring", () => {
     );
     assert.match(panel, /SignatureFieldColorControl/);
     assert.match(panel, /patchSignatureColor/);
-    assert.match(panel, /renderEmailSignatureHtml\(email\.signature\)/);
+    assert.match(panel, /renderEmailSignatureHtml\(signature\)/);
     assert.doesNotMatch(panel, /\[&_a\]:text-foreground/);
     assert.doesNotMatch(panel, /Signature Color/);
     const composer = readFileSync(

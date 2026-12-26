@@ -70,7 +70,9 @@ describe("wizard / hook source contract for stable idempotency", () => {
     assert.ok(wizardSrc.includes("getOrCreateCampaignSubmissionIdempotencyKey"));
     assert.ok(wizardSrc.includes("submissionIdempotencyKey"));
     assert.ok(wizardSrc.includes("clearCampaignSubmissionIdempotencyKey"));
-    assert.ok(!wizardSrc.includes("crypto.randomUUID()"));
+    assert.doesNotMatch(wizardSrc, /idempotencyKey:\s*crypto\.randomUUID\(\)/);
+    assert.doesNotMatch(wizardSrc, /submissionIdempotencyKey\s*=\s*crypto\.randomUUID\(\)/);
+    assert.match(wizardSrc, /id: crypto\.randomUUID\(\)/);
     assert.ok(hooksSrc.includes("idempotencyKey: input.idempotencyKey"));
     assert.ok(hooksSrc.includes("service.execute(ctx, { idempotencyKey: input.idempotencyKey })"));
   });

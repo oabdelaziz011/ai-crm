@@ -39,9 +39,11 @@ describe("Phase 1 security and Assist regression", () => {
     assert.equal(result.ok, false);
   });
 
-  it("Home Ask AI opens Guide surface; Ctrl/K Assist path remains distinct", () => {
+  it("Home Ask AI opens the AI chat workspace; Ctrl/K Assist path remains distinct", () => {
     const home = readFileSync(join(here, "../../../pages/dashboard/home-page.tsx"), "utf8");
-    assert.match(home, /requestOpenFloatingAi\(\{\s*surface:\s*"guide"\s*\}\)/);
+    assert.match(home, /onAskAi=\{canAskAi \? \(\) => setLocation\("\/ai-chat"\) : undefined\}/);
+    assert.match(home, /canAskAi = isSuperAdmin \|\| hasPermission\("ai_chat\.view"\)/);
+    assert.doesNotMatch(home, /setCopilotOpen\(true\)/);
 
     const launcher = readFileSync(
       join(here, "../../../components/floating-ai/floating-ai-launcher.tsx"),

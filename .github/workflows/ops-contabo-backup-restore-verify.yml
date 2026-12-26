@@ -1,0 +1,184 @@
+name: Ops Contabo backup restore verify
+
+# Restores the newest self-host dump into a temporary database only.
+# Never restores over the Production database named postgres.
+# Never prints secrets, connection strings, or row contents.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type restore-verify-isolated
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event.inputs.confirm == 'restore-verify-isolated'
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 25
+    steps:
+      - name: Isolated restore verification
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "user=$(whoami)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+
+          BACKUP_DIR=/opt/valueor-supabase/backups
+          NEWEST_DUMP="$(ls -1t "${BACKUP_DIR}"/selfhost-*.dump 2>/dev/null | head -n 1 || true)"
+          echo "newest_dump=${NEWEST_DUMP:-missing}"
+          if [[ -z "${NEWEST_DUMP}" || ! -r "${NEWEST_DUMP}" ]]; then
+            echo "dump_readable=no"
+            exit 3
+          fi
+          echo "dump_readable=yes"
+          stat -c 'dump_bytes=%s dump_mtime=%y' "${NEWEST_DUMP}"
+          if [[ ! -r "${NEWEST_DUMP}.sha256" ]]; then
+            echo "dump_checksum=missing"
+            exit 3
+          fi
+          (cd "${BACKUP_DIR}" && sha256sum -c "$(basename "${NEWEST_DUMP}.sha256")")
+          echo "dump_checksum=ok"
+
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          DB_NAME=""
+          if [[ -n "${DB_CID:-}" ]]; then
+            DB_NAME="$(docker inspect -f '{{.Name}}' "${DB_CID}" | sed 's#^/##')"
+          fi
+          echo "db_cid=${DB_CID:-missing}"
+          echo "db_name=${DB_NAME:-missing}"
+          if [[ "${DB_NAME}" != "supabase-db" ]]; then
+            echo "refusing: supabase-db container not found"
+            exit 4
+          fi
+
+          echo "=== dump readability ==="
+          docker cp "${NEWEST_DUMP}" "${DB_CID}:/tmp/valueor-restore-verify.dump"
+          set +e
+          docker exec -i "${DB_CID}" pg_restore --list /tmp/valueor-restore-verify.dump > /tmp/valueor-restore-verify.list
+          LIST_CODE=$?
+          set -e
+          echo "pg_restore_list_exit=${LIST_CODE}"
+          if [[ "${LIST_CODE}" -ne 0 ]]; then
+            echo "dump_list_readable=no"
+            docker exec -i "${DB_CID}" rm -f /tmp/valueor-restore-verify.dump || true
+            exit 5
+          fi
+          echo "dump_list_readable=yes"
+          echo "dump_toc_lines=$(wc -l < /tmp/valueor-restore-verify.list | tr -d ' ')"
+          rm -f /tmp/valueor-restore-verify.list
+
+          prod_scalar() {
+            docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "$1"
+          }
+          rehearsal_scalar() {
+            docker exec -i "${DB_CID}" psql -U postgres -d "${REHEARSAL_DB}" -v ON_ERROR_STOP=1 -Atc "$1"
+          }
+
+          echo "=== production baseline ==="
+          PROD_MAX="$(prod_scalar "select coalesce(max(version),'none') from supabase_migrations.schema_migrations")"
+          PROD_COUNT="$(prod_scalar "select count(*)::text from supabase_migrations.schema_migrations")"
+          PROD_TABLES="$(prod_scalar "select count(*)::text from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")"
+          PROD_COMPANIES="$(prod_scalar "select count(*)::text from public.companies")"
+          PROD_USERS="$(prod_scalar "select count(*)::text from auth.users")"
+          echo "prod_schema_migrations_max=${PROD_MAX}"
+          echo "prod_schema_migrations_count=${PROD_COUNT}"
+          echo "prod_public_tables=${PROD_TABLES}"
+          echo "prod_companies=${PROD_COMPANIES}"
+          echo "prod_auth_users=${PROD_USERS}"
+          echo "prod_auth_sessions=$(prod_scalar "select case when to_regclass('app_runtime.auth_sessions') is null then 'missing' else 'present' end")"
+          echo "prod_notification_read=$(prod_scalar "select case when exists(select 1 from public.permissions where code='notification.read') then 'present' else 'missing' end")"
+          echo "prod_notification_write=$(prod_scalar "select case when exists(select 1 from public.permissions where code='notification.write') then 'present' else 'missing' end")"
+          echo "prod_restaurant_settings=$(prod_scalar "select case when to_regclass('public.restaurant_settings') is null then 'missing' else 'present' end")"
+          echo "prod_db_bytes=$(prod_scalar "select pg_database_size('postgres')::text")"
+
+          echo "=== disk ==="
+          df -Pk / /opt /var | awk 'NR==1 || /^\/dev\// {print}'
+          FREE_KB="$(df -Pk /opt | awk 'NR==2 {print $4}')"
+          echo "opt_free_kb=${FREE_KB}"
+          if [[ -z "${FREE_KB}" || "${FREE_KB}" -lt 2097152 ]]; then
+            echo "refusing: less than 2 GiB free on /opt"
+            docker exec -i "${DB_CID}" rm -f /tmp/valueor-restore-verify.dump || true
+            exit 6
+          fi
+
+          REHEARSAL_DB=valueor_restore_rehearsal
+          if [[ "${REHEARSAL_DB}" == "postgres" ]]; then
+            echo "refusing: rehearsal database name is production"
+            exit 7
+          fi
+          echo "rehearsal_db=${REHEARSAL_DB}"
+
+          cleanup() {
+            docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "select pg_terminate_backend(pid) from pg_stat_activity where datname='valueor_restore_rehearsal' and pid <> pg_backend_pid();" >/dev/null || true
+            docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists valueor_restore_rehearsal;" >/dev/null || true
+            docker exec -i "${DB_CID}" rm -f /tmp/valueor-restore-verify.dump || true
+          }
+          trap cleanup EXIT
+
+          docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "select pg_terminate_backend(pid) from pg_stat_activity where datname='valueor_restore_rehearsal' and pid <> pg_backend_pid();" >/dev/null || true
+          docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists valueor_restore_rehearsal;"
+          docker exec -i "${DB_CID}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "create database valueor_restore_rehearsal;"
+          echo "rehearsal_created=yes"
+
+          echo "=== isolated restore ==="
+          set +e
+          docker exec -i "${DB_CID}" pg_restore -U postgres -d valueor_restore_rehearsal --no-owner --no-acl /tmp/valueor-restore-verify.dump > /tmp/valueor-restore-verify.out 2> /tmp/valueor-restore-verify.err
+          RESTORE_CODE=$?
+          set -e
+          echo "pg_restore_exit=${RESTORE_CODE}"
+          echo "pg_restore_stderr_lines=$(wc -l < /tmp/valueor-restore-verify.err | tr -d ' ')"
+          if [[ -s /tmp/valueor-restore-verify.err ]]; then
+            echo "=== pg_restore stderr sample ==="
+            sed -E 's/(password|secret|token|key)=[^[:space:]]+/\1=[redacted]/gi' /tmp/valueor-restore-verify.err | head -n 40
+          fi
+          rm -f /tmp/valueor-restore-verify.out /tmp/valueor-restore-verify.err
+          if [[ "${RESTORE_CODE}" -ne 0 ]]; then
+            echo "restore_verified=no"
+            exit 8
+          fi
+
+          REST_MAX="$(rehearsal_scalar "select coalesce(max(version),'none') from supabase_migrations.schema_migrations")"
+          REST_COUNT="$(rehearsal_scalar "select count(*)::text from supabase_migrations.schema_migrations")"
+          REST_TABLES="$(rehearsal_scalar "select count(*)::text from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")"
+          REST_COMPANIES="$(rehearsal_scalar "select count(*)::text from public.companies")"
+          REST_USERS="$(rehearsal_scalar "select count(*)::text from auth.users")"
+          echo "restored_schema_migrations_max=${REST_MAX}"
+          echo "restored_schema_migrations_count=${REST_COUNT}"
+          echo "restored_public_tables=${REST_TABLES}"
+          echo "restored_companies=${REST_COMPANIES}"
+          echo "restored_auth_users=${REST_USERS}"
+
+          MATCH=yes
+          [[ "${REST_MAX}" == "${PROD_MAX}" ]] || MATCH=no
+          [[ "${REST_COUNT}" == "${PROD_COUNT}" ]] || MATCH=no
+          [[ "${REST_TABLES}" == "${PROD_TABLES}" ]] || MATCH=no
+          [[ "${REST_COMPANIES}" == "${PROD_COMPANIES}" ]] || MATCH=no
+          [[ "${REST_USERS}" == "${PROD_USERS}" ]] || MATCH=no
+          echo "restored_matches_production=${MATCH}"
+
+          AFTER_MAX="$(prod_scalar "select coalesce(max(version),'none') from supabase_migrations.schema_migrations")"
+          AFTER_COUNT="$(prod_scalar "select count(*)::text from supabase_migrations.schema_migrations")"
+          AFTER_COMPANIES="$(prod_scalar "select count(*)::text from public.companies")"
+          echo "prod_after_schema_migrations_max=${AFTER_MAX}"
+          echo "prod_after_schema_migrations_count=${AFTER_COUNT}"
+          echo "prod_after_companies=${AFTER_COMPANIES}"
+          if [[ "${AFTER_MAX}" != "${PROD_MAX}" || "${AFTER_COUNT}" != "${PROD_COUNT}" || "${AFTER_COMPANIES}" != "${PROD_COMPANIES}" ]]; then
+            echo "production_unchanged=no"
+            exit 9
+          fi
+          echo "production_unchanged=yes"
+
+          if [[ "${MATCH}" != "yes" ]]; then
+            echo "restore_verified=no"
+            exit 10
+          fi
+          echo "restore_verified=yes"
+          echo "isolated_restore_verify=done"

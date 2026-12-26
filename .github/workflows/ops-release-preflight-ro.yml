@@ -119,7 +119,30 @@ jobs:
           fi
 
           echo "=== local api status identity ==="
-          curl -sS --max-time 8 http://127.0.0.1:3001/api/status | python3 -c 'import json,sys; j=json.load(sys.stdin); print("local_status="+str(j.get("status"))); print("local_commit="+str((j.get("build") or {}).get("commit"))); print("local_nodeEnv="+str((j.get("build") or {}).get("nodeEnv"))); print("local_uptime="+str(j.get("uptimeSec")))' || true
+          if curl -sS --max-time 8 http://127.0.0.1:3001/api/status -o /tmp/valueor-api-status.json; then
+            python3 - <<'PY'
+import json
+try:
+    j = json.load(open("/tmp/valueor-api-status.json", encoding="utf-8"))
+except Exception:
+    print("api_identity_evidence=unavailable")
+    raise SystemExit(0)
+build = j.get("build") or {}
+print("api_identity_evidence=verified")
+print("local_status=" + str(j.get("status")))
+print("local_commit=" + str(build.get("commit")))
+print("local_nodeEnv=" + str(build.get("nodeEnv")))
+print("local_uptime=" + str(j.get("uptimeSec")))
+if build.get("commit") in (None, "", "null"):
+    print("local_commit_evidence=unavailable")
+else:
+    print("local_commit_evidence=verified")
+PY
+          else
+            echo "api_identity_evidence=unavailable"
+            echo "local_status=unreachable"
+          fi
+          rm -f /tmp/valueor-api-status.json
 
           echo "=== docker db containers ==="
           docker ps --format 'name={{.Names}} image={{.Image}} status={{.Status}}' 2>&1 | head -n 40 || true
@@ -133,20 +156,75 @@ jobs:
             DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' 2>/dev/null | awk 'tolower($2) ~ /(^|[-_])db($|[-_])/ {print $1; exit}')"
           fi
           echo "db_cid=${DB_CID:-missing}"
-          if [[ -n "${DB_CID:-}" ]]; then
+          if [[ -z "${DB_CID:-}" ]]; then
+            echo "inventory_evidence=unavailable"
+            echo "inventory_accessible=no"
+            echo "inventory_unavailable_reason=db_container_missing"
+            echo "inventory_verification=unavailable"
+          else
             docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
               select 'schema_migrations_max=' || coalesce(max(version),'none') from supabase_migrations.schema_migrations;
               select 'schema_migrations_count=' || count(*)::text from supabase_migrations.schema_migrations;
             " || echo "schema_migrations_query=failed"
-            docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
-              select version from supabase_migrations.schema_migrations
-              where version in (
-                '500','502','532','533','534','535','536','537','538','539','540',
-                '541','542','543','544','545','546','547','548','549','550','551',
-                '552','553','554','555','556','557','589','590'
-              )
+            INV_FILE="$(mktemp)"
+            if docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
+              select version || E'\t' || coalesce(name,'')
+              from supabase_migrations.schema_migrations
               order by version;
-            " || echo "target_versions_query=failed"
+            " > "$INV_FILE"; then
+              python3 - "$INV_FILE" <<'PY'
+import sys
+expected = ["500", "502", "532"] + [str(v) for v in range(533, 592)]
+allowed = set(expected + ["501"] + [str(v) for v in range(503, 532)])
+path = sys.argv[1]
+rows = []
+with open(path, encoding="utf-8") as handle:
+    for line in handle:
+        line = line.rstrip("\n")
+        if not line:
+            continue
+        version, _, name = line.partition("\t")
+        rows.append((version.strip(), name.strip()))
+counts = {}
+names = {}
+for version, name in rows:
+    counts[version] = counts.get(version, 0) + 1
+    names.setdefault(version, set())
+    if name:
+        names[version].add(name)
+print("inventory_evidence=verified")
+print("inventory_accessible=yes")
+print("applied_versions=" + ",".join(version for version, _ in rows if version.isdigit() and 500 <= int(version) <= 591))
+missing = [version for version in expected if version not in counts]
+unexpected = sorted(
+    [version for version in counts if version.isdigit() and len(version) <= 4 and int(version) >= 500 and version not in allowed],
+    key=lambda item: int(item),
+)
+duplicates = [f"{version}x{count}" for version, count in sorted(counts.items(), key=lambda item: item[0]) if count > 1]
+out_of_order = []
+for index, version in enumerate(expected):
+    if version in counts:
+        continue
+    if any(later in counts for later in expected[index + 1 :]):
+        out_of_order.append(version)
+inconsistent = [version for version, values in names.items() if len(values) > 1]
+print("inventory_missing=" + (",".join(missing) if missing else "none"))
+print("inventory_unexpected=" + (",".join(unexpected) if unexpected else "none"))
+print("inventory_duplicates=" + (",".join(duplicates) if duplicates else "none"))
+print("inventory_out_of_order=" + (",".join(out_of_order) if out_of_order else "none"))
+print("inventory_inconsistent=" + (",".join(inconsistent) if inconsistent else "none"))
+print("inventory_verification=" + ("failed" if missing or unexpected or duplicates or out_of_order or inconsistent else "passed"))
+for version in expected:
+    print(f"version_{version}=" + ("present" if version in counts else "missing"))
+PY
+            else
+              echo "inventory_evidence=unavailable"
+              echo "inventory_accessible=no"
+              echo "inventory_unavailable_reason=schema_migrations_query_failed"
+              echo "inventory_verification=unavailable"
+              echo "target_versions_query=failed"
+            fi
+            rm -f "$INV_FILE"
             docker exec -i "$DB_CID" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "
               select 'table_' || table_name || '=' || 'present'
               from information_schema.tables

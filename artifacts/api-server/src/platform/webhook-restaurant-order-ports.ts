@@ -93,14 +93,49 @@ export function createWebhookRestaurantOrderPorts(client: SupabaseClient): Resta
         const { resolveApprovedCompanyWhatsAppTemplate } = await import(
           "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-company-templates.js"
         );
-        const languageCode = TEMPLATE_LANGUAGE_CODES[input.language];
-        // With a language given, the lookup never returns another language's template.
-        const template = await resolveApprovedCompanyWhatsAppTemplate(client, {
-          companyId: input.companyId,
-          purpose: TEMPLATE_PURPOSE,
-          languageCode,
-        });
-        if (!template) return { sent: false, reason: "template_not_approved" };
+        const { listCompanyWhatsAppTemplates } = await import(
+          "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-company-templates.js"
+        );
+        const {
+          metaLanguageCodeForNotificationLanguage,
+          resolveApprovedNotificationLanguage,
+        } = await import(
+          "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-notification-language.js"
+        );
+        const { getActiveWhatsAppProvider } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
+        const { renderPurposeTemplateText } = await import(
+          "@login-app/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates.js"
+        );
+        const { resolveNotificationLanguagePreference } = await import(
+          "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-notification-language.js"
+        );
+        const activeProvider = await getActiveWhatsAppProvider(client, input.companyId);
+        const templates = await listCompanyWhatsAppTemplates(client, input.companyId);
+        const language = activeProvider === "evolution_api"
+          ? (resolveNotificationLanguagePreference({
+              preferredLanguage: input.language,
+              restaurantDefaultLanguage: input.language,
+            })[0] ?? "en")
+          : resolveApprovedNotificationLanguage({
+              preferredLanguage: input.language,
+              restaurantDefaultLanguage: input.language,
+              approvedLanguages: templates
+                .filter((row) => row.purposeKey === TEMPLATE_PURPOSE && row.metaStatus === "APPROVED")
+                .map((row) => row.languageCode),
+            });
+        if (!language) return { sent: false, reason: "template_not_approved" };
+        const languageCode = metaLanguageCodeForNotificationLanguage(language);
+        if (activeProvider === "meta_cloud") {
+          // With a language given, the lookup never returns another language's template.
+          const template = await resolveApprovedCompanyWhatsAppTemplate(client, {
+            companyId: input.companyId,
+            purpose: TEMPLATE_PURPOSE,
+            languageCode,
+          });
+          if (!template) return { sent: false, reason: "template_not_approved" };
+        } else if (activeProvider !== "evolution_api") {
+          return { sent: false, reason: "whatsapp_provider_unavailable" };
+        }
 
         const recipient = await loadConversationSender(client, input);
         if (!recipient) return { sent: false, reason: "recipient_unknown" };
@@ -115,19 +150,22 @@ export function createWebhookRestaurantOrderPorts(client: SupabaseClient): Resta
         const transport = await resolveWhatsAppProviderTransport(client, input.companyId, undefined, {
           workflowKey: "notification",
         });
-        const renderer = WhatsAppRenderer.fromI18n(i18next.getFixedT(input.language, "common"));
+        const renderer = WhatsAppRenderer.fromI18n(i18next.getFixedT(language, "common"));
         const provider = createWhatsAppProvider(client, transport, renderer, {
           whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
         });
+        const params = {
+          orderNumber: input.order.orderNumber,
+          totalAmount: `${input.order.total.toFixed(2)} ${input.order.currency}`,
+        };
         const result = await provider.sendPurposeTemplate(
           input.companyId,
           recipient,
           TEMPLATE_PURPOSE,
-          {
-            orderNumber: input.order.orderNumber,
-            totalAmount: `${input.order.total.toFixed(2)} ${input.order.currency}`,
-          },
-          { languageCode },
+          params,
+          activeProvider === "evolution_api"
+            ? { languageCode, freeformText: renderPurposeTemplateText(TEMPLATE_PURPOSE, language, params) }
+            : { languageCode },
         );
         return { sent: true, messageId: result.messageId ?? null };
       } catch (error) {

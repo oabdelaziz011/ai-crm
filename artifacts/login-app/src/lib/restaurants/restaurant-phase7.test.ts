@@ -50,9 +50,14 @@ const receipt: RestaurantReceiptPayload = {
 describe("restaurant phase 7 helpers", () => {
   it("shows the branch display number and keeps served for dine-in only", () => {
     assert.equal(restaurantDisplayNumber(12, "R-1"), "#12");
+    assert.equal(restaurantDisplayNumber(12, "R-1", "2026-12-23"), "#12 · 23/12/2026");
+    const shifted = new Date("2026-12-22T22:00:00.000Z");
+    const shiftedLabel = `${String(shifted.getDate()).padStart(2, "0")}/${String(shifted.getMonth() + 1).padStart(2, "0")}/${shifted.getFullYear()}`;
+    assert.equal(restaurantDisplayNumber(1, "R-1", "2026-12-22T22:00:00.000Z"), `#1 · ${shiftedLabel}`);
     assert.deepEqual(restaurantKitchenNextStatuses("ready", "dine_in"), ["served", "completed"]);
     assert.deepEqual(restaurantKitchenNextStatuses("ready", "takeaway"), ["completed"]);
     assert.equal(restaurantOpsErrorKey("table_occupied"), "restaurantOps.errors.tableOccupied");
+    assert.equal(restaurantOpsErrorKey("paymob_hmac_secret_missing"), "restaurantOps.errors.paymobHmacMissing");
   });
 
   it("prints Arabic receipts right to left and does not mark cash pending as paid", () => {
@@ -64,7 +69,8 @@ describe("restaurant phase 7 helpers", () => {
       paper: "80mm",
     });
     assert.match(html, /dir="rtl"/);
-    assert.match(html, /cod_pending/);
+    assert.match(html, /cash_pending/);
+    assert.doesNotMatch(html, /cod_pending/);
     assert.doesNotMatch(html, /class="paid"/);
     const paid = buildRestaurantReceiptHtml({
       ...receipt,

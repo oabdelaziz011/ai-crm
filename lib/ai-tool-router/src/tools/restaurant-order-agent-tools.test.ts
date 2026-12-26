@@ -17,6 +17,7 @@ import {
   type RestaurantSourceChannel,
 } from "./restaurant-order-ports.js";
 import { RESTAURANT_ORDER_TOOL_KEYS } from "./restaurant-order-tool-definitions.js";
+import { detectRestaurantContentLanguage } from "./restaurant-order-from-conversation.js";
 import type { ToolExecutionContext } from "./tool-contract.js";
 
 const COMPANY = "company-1";
@@ -98,10 +99,60 @@ function createFakeServer(options: FakeOptions = {}) {
       lines,
       subtotal,
       deliveryFee,
+      discountAmount: 0,
       taxMode: "exclusive",
       taxPercent: 14,
       taxAmount: 7.77,
       total: subtotal + deliveryFee + 7.77,
+    };
+  }
+
+  function clearSummary(conversationId: string) {
+    const current = contexts.get(conversationId);
+    if (current) contexts.set(conversationId, { ...current, summaryFingerprint: null, summaryPaymentMethod: null });
+  }
+
+  function routeFake(conversationId: string, location: Record<string, unknown>, method: "pickup" | "delivery") {
+    const latitude = Number(location.latitude);
+    const longitude = Number(location.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      return { status: "NEEDS_PRECISE_LOCATION", covered: false, branchAssigned: false };
+    }
+    const covered = latitude > 30 && latitude < 30.1 && longitude > 31 && longitude < 31.4;
+    if (!covered) {
+      return { status: "OUT_OF_COVERAGE", covered: false, branchAssigned: false, deliveryFee: method === "pickup" ? 0 : undefined };
+    }
+    const current = contexts.get(conversationId);
+    if (current) {
+      const branchChanged = current.branchId !== "branch-nasr" || current.fulfillmentZoneId !== "zone-1";
+      contexts.set(conversationId, {
+        ...current,
+        branchId: "branch-nasr",
+        branchResolved: true,
+        fulfillmentZoneId: "zone-1",
+        lastLatitude: latitude,
+        lastLongitude: longitude,
+        summaryFingerprint: branchChanged ? null : current.summaryFingerprint,
+        summaryPaymentMethod: branchChanged ? null : current.summaryPaymentMethod,
+      });
+      if (current.cartId) {
+        const cart = carts.get(current.cartId);
+        if (cart) {
+          cart.branchId = "branch-nasr";
+          if (method === "delivery") cart.deliveryZoneId = "zone-1";
+        }
+      }
+    }
+    return {
+      status: "COVERED",
+      covered: true,
+      branchId: "branch-nasr",
+      zoneId: "zone-1",
+      zoneName: "Zone 1",
+      deliveryFee: method === "pickup" ? 0 : 25,
+      currency: "EGP",
+      branchAssigned: true,
+      customerChoosesBranch: false,
     };
   }
 
@@ -129,7 +180,7 @@ function createFakeServer(options: FakeOptions = {}) {
       const branchChanged = Boolean(
         current?.branchId && input.branchId && current.branchId !== input.branchId,
       );
-      if (branchChanged && !input.forceBranchChange) {
+      if (branchChanged && !input.forceBranchChange && current?.branchResolved) {
         throw new RestaurantOrderError("restaurant_social_branch_locked");
       }
       const next: RestaurantOrderContext = {
@@ -142,6 +193,18 @@ function createFakeServer(options: FakeOptions = {}) {
         cartId: input.cartId ?? (branchChanged ? null : (current?.cartId ?? null)),
         contentLanguage: input.contentLanguage ?? current?.contentLanguage ?? null,
         lastOrderId: input.lastOrderId ?? current?.lastOrderId ?? null,
+        branchResolved: current?.branchResolved ?? false,
+        fulfillmentZoneId: current?.fulfillmentZoneId ?? null,
+        summaryFingerprint:
+          branchChanged || (input.cartId != null && input.cartId !== current?.cartId)
+            ? null
+            : (current?.summaryFingerprint ?? null),
+        summaryPaymentMethod:
+          branchChanged || (input.cartId != null && input.cartId !== current?.cartId)
+            ? null
+            : (current?.summaryPaymentMethod ?? null),
+        lastLatitude: current?.lastLatitude ?? null,
+        lastLongitude: current?.lastLongitude ?? null,
       };
       contexts.set(input.conversationId, next);
       return { ...next };
@@ -189,7 +252,15 @@ function createFakeServer(options: FakeOptions = {}) {
             price: 40,
             currency: "EGP",
             variants: [],
-            modifiers: [],
+            modifiers: [
+              {
+                id: "spice",
+                name: "Spice",
+                minSelect: 1,
+                maxSelect: 1,
+                options: [{ id: "mild", name: "Mild", price: 0 }],
+              },
+            ],
           },
         ],
       };
@@ -225,10 +296,11 @@ function createFakeServer(options: FakeOptions = {}) {
         quantity: input.quantity,
         variantId: input.variantId,
         modifierIds: input.modifierIds,
-        specialInstructions: input.specialInstructions,
-        itemNotes: null,
-      });
-    },
+      specialInstructions: input.specialInstructions,
+      itemNotes: null,
+    });
+    clearSummary(CONVERSATION);
+  },
     async cartUpdateItem(input) {
       const item = cartOf(input.cartId, input.sessionKey).items.find((row) => row.id === input.itemId);
       assert.ok(item);
@@ -236,16 +308,19 @@ function createFakeServer(options: FakeOptions = {}) {
       item.variantId = input.variantId;
       item.modifierIds = input.modifierIds;
       item.specialInstructions = input.specialInstructions;
+      clearSummary(CONVERSATION);
     },
     async cartRemoveItem(input) {
       const cart = cartOf(input.cartId, input.sessionKey);
       cart.items = cart.items.filter((row) => row.id !== input.itemId);
+      clearSummary(CONVERSATION);
     },
     async cartSetFulfillment(input) {
       const cart = cartOf(input.cartId, input.sessionKey);
       cart.fulfillmentMethod = input.method;
       cart.deliveryZoneId = input.deliveryZoneId;
       cart.deliveryAddress = input.deliveryAddress;
+      clearSummary(CONVERSATION);
     },
     async cartSetGuestContact(input) {
       cartOf(input.cartId, input.sessionKey).guestContact = input.contact;
@@ -263,9 +338,11 @@ function createFakeServer(options: FakeOptions = {}) {
       const order: RestaurantOrderSnapshot = {
         id: nextId("order"),
         orderNumber: "R-0001",
+        cartId: cart.id,
         branchId: cart.branchId,
         status: "placed",
         paymentStatus: "cod_pending",
+        paymentMethod: "cash",
         fulfillmentStatus: "pending",
         fulfillmentMethod: cart.fulfillmentMethod,
         currency: price.currency,
@@ -292,6 +369,7 @@ function createFakeServer(options: FakeOptions = {}) {
             const order: RestaurantOrderSnapshot = {
               id: nextId("order"),
               orderNumber: "R-0002",
+              cartId: cart.id,
               branchId: cart.branchId,
               status: "placed",
               paymentStatus: "pending",
@@ -322,6 +400,93 @@ function createFakeServer(options: FakeOptions = {}) {
       : {}),
     async loadOrderSnapshot({ orderId }) {
       return orders.get(orderId) ?? null;
+    },
+    async attachOrderCustomer({ orderId }) {
+      const order = orders.get(orderId);
+      if (!order) return { linked: false, customerId: null, reason: "order_not_found" };
+      return { linked: true, customerId: "customer-1", created: true };
+    },
+    async routeDelivery({ conversationId, location }) {
+      return routeFake(conversationId, location, "delivery");
+    },
+    async routePickup({ conversationId, location }) {
+      return routeFake(conversationId, location, "pickup");
+    },
+    async presentOrderSummary({ conversationId, paymentMethod }) {
+      const current = contexts.get(conversationId);
+      const cart = current?.cartId ? carts.get(current.cartId) : null;
+      if (!current?.branchResolved || !cart) throw new RestaurantOrderError("restaurant_branch_required");
+      const fingerprint = JSON.stringify({
+        branchId: cart.branchId,
+        fulfillment: cart.fulfillmentMethod,
+        address: cart.deliveryAddress,
+        items: cart.items,
+        paymentMethod,
+        total: priced(cart).total,
+      });
+      contexts.set(conversationId, {
+        ...current,
+        summaryFingerprint: fingerprint,
+        summaryPaymentMethod: paymentMethod,
+      });
+      const branch = BRANCHES.find((row) => row.id === cart.branchId);
+      return {
+        fingerprint,
+        paymentMethod,
+        branchResolved: true,
+        branchId: cart.branchId,
+        branchName: branch?.name ?? "",
+      };
+    },
+    async assertOrderSummary({ conversationId, paymentMethod }) {
+      const current = contexts.get(conversationId);
+      const confirmedCart = current?.cartId ? carts.get(current.cartId) : null;
+      const previous = current?.lastOrderId ? orders.get(current.lastOrderId) : null;
+      if (previous && confirmedCart && previous.cartId === confirmedCart.id) {
+        return { alreadyConfirmed: true, orderId: previous.id, cartId: confirmedCart.id };
+      }
+      const cart = current?.cartId ? carts.get(current.cartId) : null;
+      if (!current?.summaryFingerprint) throw new RestaurantOrderError("restaurant_confirmation_required");
+      if (!cart || current.summaryPaymentMethod !== paymentMethod) {
+        throw new RestaurantOrderError("restaurant_summary_changed");
+      }
+      const fingerprint = JSON.stringify({
+        branchId: cart.branchId,
+        fulfillment: cart.fulfillmentMethod,
+        address: cart.deliveryAddress,
+        items: cart.items,
+        paymentMethod,
+        total: priced(cart).total,
+      });
+      if (fingerprint !== current.summaryFingerprint) {
+        contexts.set(conversationId, { ...current, summaryFingerprint: null, summaryPaymentMethod: null });
+        throw new RestaurantOrderError("restaurant_summary_changed");
+      }
+      return { alreadyConfirmed: false, fingerprint };
+    },
+    async readPaymentConfiguration() {
+      return {
+        cashEnabled: true,
+        onlinePaymentEnabled: options.onlinePayments === true,
+        merchantVerified: options.onlinePayments === true,
+      };
+    },
+    async readCustomerProfile() {
+      return { found: true, customerId: "customer-1", name: "Mona", phone: "01000000000", email: null };
+    },
+    async getOrderStatus({ orderId }) {
+      const order = orderId ? orders.get(orderId) : [...orders.values()][0];
+      if (!order) return { found: false };
+      return { found: true, orderId: order.id, orderNumber: order.orderNumber, status: order.status, currency: order.currency, total: order.total };
+    },
+    async findCustomerOrders() {
+      return [...orders.values()].map((order) => ({ orderId: order.id, orderNumber: order.orderNumber, status: order.status }));
+    },
+    async cancelOrder({ orderId, customerConfirmed }) {
+      const order = orders.get(orderId);
+      if (!order || !customerConfirmed) return { cancelled: false };
+      order.status = "cancelled";
+      return { cancelled: true, orderId, status: "cancelled" };
     },
     async trySendWhatsAppOrderTemplate({ language }) {
       calls.templates.push(language);
@@ -381,7 +546,6 @@ const dedicated = (branchId: string): RestaurantChannelOrdering => ({
 });
 
 async function cartWithBurger(h: ReturnType<typeof harness>): Promise<Result> {
-  await h.call("restaurant_select_branch", { branchId: "branch-nasr" });
   return h.call("restaurant_cart_add_item", {
     productId: "burger",
     quantity: 2,
@@ -410,7 +574,7 @@ describe("restaurant ordering tools: channel and branch", () => {
     const h = harness({ ordering: dedicated("branch-maadi") });
     const result = await h.call("restaurant_browse_menu");
     assert.equal(result.success, true);
-    assert.equal(result.branchId, "branch-maadi");
+    assert.equal(result.customerChoosesBranch, false);
     assert.equal(h.context()?.branchId, "branch-maadi");
     assert.match(h.context()!.sessionKey, /^[0-9a-f]{64}$/);
 
@@ -418,55 +582,50 @@ describe("restaurant ordering tools: channel and branch", () => {
       branchId: "branch-nasr",
       customerConfirmedSwitch: true,
     });
-    assert.equal(other.code, "restaurant_branch_not_available");
+    assert.equal(other.code, "restaurant_branch_selection_disabled");
     assert.equal(h.context()?.branchId, "branch-maadi");
   });
 
-  it("requires a branch choice on a shared channel", async () => {
+  it("does not ask the customer to choose a branch on a shared channel", async () => {
     const h = harness();
-    const blocked = await h.call("restaurant_cart_add_item", { productId: "burger" });
-    assert.equal(blocked.code, "restaurant_branch_required");
-    assert.equal(blocked.branches.length, 2);
-    assert.equal(h.calls.cartCreate.length, 0);
-
-    const selected = await h.call("restaurant_select_branch", { branchId: "branch-nasr" });
-    assert.equal(selected.success, true);
     const menu = await h.call("restaurant_browse_menu", { query: "كشري" });
+    assert.equal(menu.success, true);
+    assert.equal(menu.customerChoosesBranch, false);
     assert.deepEqual(
       menu.items.map((item: Result) => item.productId),
       ["koshari"],
     );
+    const added = await h.call("restaurant_cart_add_item", { productId: "koshari", modifierIds: ["mild"] });
+    assert.equal(added.success, true);
+    assert.equal(h.calls.cartCreate.length, 1);
   });
 
-  it("never switches branch silently", async () => {
+  it("rejects customer branch selection", async () => {
     const h = harness();
     await cartWithBurger(h);
     const cartId = h.context()!.cartId;
-
+    const listed = await h.call("restaurant_list_branches");
+    assert.equal(listed.customerChoosesBranch, false);
+    assert.deepEqual(listed.branches, []);
     const locked = await h.call("restaurant_select_branch", { branchId: "branch-maadi" });
-    assert.equal(locked.code, "restaurant_branch_locked");
-    assert.equal(h.context()?.branchId, "branch-nasr");
+    assert.equal(locked.code, "restaurant_branch_selection_disabled");
     assert.equal(h.context()?.cartId, cartId);
-    assert.ok(h.calls.upsert.every((call) => !call.forceBranchChange));
-
-    const switched = await h.call("restaurant_select_branch", {
-      branchId: "branch-maadi",
-      customerConfirmedSwitch: true,
-    });
-    assert.equal(switched.success, true);
-    assert.equal(switched.cartCleared, true);
-    assert.equal(h.context()?.branchId, "branch-maadi");
-    assert.equal(h.context()?.cartId, null);
   });
 
-  it("asks before moving to a changed dedicated branch", async () => {
+  it("moves a dedicated channel to its configured branch without asking the customer", async () => {
     const h = harness({ ordering: dedicated("branch-nasr") });
-    await h.call("restaurant_cart_add_item", { productId: "burger" });
+    await h.call("restaurant_cart_add_item", {
+      productId: "burger",
+      variantId: "large",
+    });
     h.setOrdering(dedicated("branch-maadi"));
 
-    const result = await h.call("restaurant_cart_add_item", { productId: "burger" });
-    assert.equal(result.code, "restaurant_branch_change_requires_confirmation");
-    assert.equal(h.context()?.branchId, "branch-nasr");
+    const result = await h.call("restaurant_cart_add_item", {
+      productId: "burger",
+      variantId: "large",
+    });
+    assert.equal(result.success, true);
+    assert.equal(h.context()?.branchId, "branch-maadi");
   });
 });
 
@@ -486,7 +645,9 @@ describe("restaurant ordering tools: cart and language", () => {
       assert.equal(h.context()?.cartId, before.id);
       assert.deepEqual(h.carts.get(before.id)!.items, before.items);
     }
-    await h.call("restaurant_cart_add_item", { productId: "koshari" });
+    const missingModifier = await h.call("restaurant_cart_add_item", { productId: "koshari" });
+    assert.equal(missingModifier.code, "modifier_selection_invalid");
+    await h.call("restaurant_cart_add_item", { productId: "koshari", modifierIds: ["mild"] });
     assert.equal(h.calls.cartCreate.length, 1);
     assert.equal(h.carts.get(before.id)!.items.length, 2);
     assert.equal(h.context()?.sessionKey, sessionKey);
@@ -507,7 +668,6 @@ describe("restaurant ordering tools: cart and language", () => {
 
   it("passes variants and add-ons through add, update and remove", async () => {
     const h = harness();
-    await h.call("restaurant_select_branch", { branchId: "branch-nasr" });
     const detail = await h.call("restaurant_get_menu_item", { productId: "burger" });
     assert.equal(detail.item.requiresVariant, true);
     assert.equal(detail.item.variantGroups[0].options[0].id, "large");
@@ -550,29 +710,34 @@ describe("restaurant ordering tools: cart and language", () => {
     assert.equal(missing.code, "restaurant_item_unavailable");
   });
 
-  it("requires a zone and address for delivery, and hides the fee until then", async () => {
+  it("requires a precise location for delivery and hides the fee until then", async () => {
     const h = harness();
     const added = await cartWithBurger(h);
     assert.equal(added.cart.deliveryFee, null);
     assert.equal(added.cart.totalIsFinal, false);
 
-    const noZone = await h.call("restaurant_set_fulfillment", { method: "delivery" });
-    assert.equal(noZone.code, "delivery_zone_required");
-    assert.equal(noZone.deliveryZones[0].zoneId, "zone-1");
+    const noPin = await h.call("restaurant_set_fulfillment", { method: "delivery" });
+    assert.equal(noPin.code, "restaurant_precise_location_required");
+    assert.equal(noPin.status, "NEEDS_PRECISE_LOCATION");
 
-    const noAddress = await h.call("restaurant_set_fulfillment", {
+    const outside = await h.call("restaurant_set_fulfillment", {
       method: "delivery",
-      deliveryZoneId: "zone-1",
+      deliveryLatitude: 29.9,
+      deliveryLongitude: 31.2,
+      deliveryAddress: "Outside",
     });
-    assert.equal(noAddress.code, "restaurant_delivery_address_required");
+    assert.equal(outside.code, "restaurant_out_of_coverage");
+    assert.equal(outside.branchAssigned, false);
 
     const set = await h.call("restaurant_set_fulfillment", {
       method: "delivery",
-      deliveryZoneId: "zone-1",
+      deliveryLatitude: 30.05,
+      deliveryLongitude: 31.23,
       deliveryAddress: "12 Tahrir St",
       deliveryCity: "Cairo",
     });
-    assert.deepEqual(set.cart.deliveryAddress, { line1: "12 Tahrir St", city: "Cairo" });
+    assert.equal(set.success, true);
+    assert.equal(set.customerChoosesBranch, false);
     assert.equal(set.cart.deliveryFee, 25);
     assert.equal(set.cart.totalIsFinal, true);
   });
@@ -592,7 +757,11 @@ describe("restaurant ordering tools: cart and language", () => {
 describe("restaurant ordering tools: confirmation", () => {
   async function readyCart(h: ReturnType<typeof harness>) {
     await cartWithBurger(h);
-    await h.call("restaurant_set_fulfillment", { method: "pickup" });
+    await h.call("restaurant_set_fulfillment", {
+      method: "pickup",
+      deliveryLatitude: 30.05,
+      deliveryLongitude: 31.23,
+    });
   }
 
   it("will not confirm without an explicit yes", async () => {
@@ -605,111 +774,186 @@ describe("restaurant ordering tools: confirmation", () => {
     assert.equal(h.orders.size, 0);
   });
 
-  it("confirms a cash on delivery order with server totals", async () => {
-    const h = harness();
+  it("does not create an order before the summary is presented and confirmed", async () => {
+    const h = harness({ onlinePayments: true });
     await readyCart(h);
     const summary = await h.call("restaurant_cart_summary");
     assert.equal(summary.cart.lines[0].unitPrice, SERVER_UNIT_PRICE);
     assert.equal(summary.cart.total, SERVER_UNIT_PRICE * 2 + 7.77);
+    assert.equal(summary.cart.discountAmount, 0);
 
-    const cartId = h.context()!.cartId!;
-    const result = await h.call("restaurant_confirm_order", { customerConfirmed: true });
+    const premature = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
+    assert.equal(premature.success, false);
+    assert.equal(premature.code, "restaurant_summary_required");
+    assert.equal(h.orders.size, 0);
+
+    const presented = await h.call("restaurant_present_order_summary", { paymentMethod: "cash" });
+    assert.equal(presented.success, true);
+    assert.equal(presented.askToConfirm, true);
+    assert.equal(presented.orderCreated, false);
+    assert.equal(presented.cashCollection, "cash_pending_collection");
+    assert.equal(presented.branchId, "branch-nasr");
+    assert.equal(presented.branchName, "Nasr City");
+    assert.equal(presented.branchLabel, "Branch");
+    assert.equal(presented.customerSummary, "Branch: Nasr City");
+    assert.equal(h.orders.size, 0);
+
+    const result = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
     assert.equal(result.success, true);
-    assert.equal(result.alreadyPlaced, false);
-    assert.equal(result.orderNumber, "R-0001");
-    assert.equal(result.order.paymentMethod, "cash_on_delivery");
     assert.equal(result.order.paymentStatus, "cod_pending");
-    assert.equal(result.order.total, summary.cart.total);
-    assert.deepEqual(h.calls.idempotencyKeys, [`social:${CONVERSATION}:${cartId}`]);
-    assert.equal(h.context()?.lastOrderId, result.orderId);
-    assert.deepEqual(result.whatsappTemplate, { sent: true, messageId: "wamid-1" });
-    assert.deepEqual(h.calls.templates, ["ar"]);
-  });
-
-  it("returns the same order when confirmed twice", async () => {
-    const h = harness();
-    await readyCart(h);
-    const first = await h.call("restaurant_confirm_order", { customerConfirmed: true });
-    const second = await h.call("restaurant_confirm_order", { customerConfirmed: true });
-    assert.equal(second.success, true);
-    assert.equal(second.alreadyPlaced, true);
-    assert.equal(second.orderId, first.orderId);
+    assert.equal(result.order.cashCollection, "cash_pending_collection");
+    assert.equal(result.order.paid, false);
+    assert.equal(result.order.deliveryFee, 0);
     assert.equal(h.orders.size, 1);
-    assert.equal(h.calls.idempotencyKeys[0], h.calls.idempotencyKeys[1]);
-    assert.equal(h.calls.templates.length, 1);
+    assert.equal(h.calls.paymentLinks.length, 0);
+    assert.equal(h.calls.templates.length, 0);
+
+    const duplicate = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
+    assert.equal(duplicate.success, true);
+    assert.equal(duplicate.duplicateConfirmation, true);
+    assert.equal(h.orders.size, 1);
   });
 
-  it("starts a new cart after an order was placed", async () => {
+  it("includes the resolved branch in Arabic, English, and German summaries", async () => {
+    const cases = [
+      { language: "en", label: "Branch", text: "I want a burger" },
+      { language: "ar", label: "الفرع", text: "من فضلك برجر" },
+      { language: "de", label: "Filiale", text: "Ich möchte bitte einen Burger" },
+    ];
+    for (const sample of cases) {
+      const h = harness();
+      await h.call("restaurant_set_language", { language: sample.language });
+      await readyCart(h);
+      const presented = await h.call(
+        "restaurant_present_order_summary",
+        { paymentMethod: "cash" },
+        { trustedConversationTexts: [sample.text] },
+      );
+      assert.equal(presented.success, true);
+      assert.equal(presented.branchName, "Nasr City");
+      assert.equal(presented.branchLabel, sample.label);
+      assert.equal(presented.customerSummary, `${sample.label}: Nasr City`);
+      assert.equal(presented.customerChoosesBranch, false);
+    }
+  });
+
+  it("requires a new summary before confirming a later cart in the same conversation", async () => {
     const h = harness();
     await readyCart(h);
-    await h.call("restaurant_confirm_order", { customerConfirmed: true });
-    const result = await h.call("restaurant_cart_add_item", { productId: "koshari" });
-    assert.equal(result.success, true);
-    assert.equal(result.previousCartExpired, false);
-    assert.equal(h.calls.cartCreate.length, 2);
-  });
+    await h.call("restaurant_present_order_summary", { paymentMethod: "cash" });
+    const first = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
+    assert.equal(first.success, true);
+    const firstOrderId = first.order.orderId;
 
-  it("keeps the order successful when the template is not approved in that language", async () => {
-    const h = harness({ templateApproved: false });
-    await h.call("restaurant_set_language", { language: "de" });
-    await readyCart(h);
-    const result = await h.call("restaurant_confirm_order", { customerConfirmed: true });
-    assert.equal(result.success, true);
-    assert.deepEqual(result.whatsappTemplate, { sent: false, reason: "template_not_approved" });
-    assert.deepEqual(h.calls.templates, ["de"]);
-  });
-
-  it("sends no WhatsApp template on Messenger", async () => {
-    const h = harness({ channel: "messenger" });
-    await readyCart(h);
-    const result = await h.call("restaurant_confirm_order", { customerConfirmed: true });
-    assert.equal(result.success, true);
-    assert.equal(result.whatsappTemplate, undefined);
-    assert.equal(h.calls.templates.length, 0);
-  });
-
-  it("keeps an online order unpaid and sends the payment link in the same conversation", async () => {
-    const blocked = harness();
-    await readyCart(blocked);
-    const unavailable = await blocked.call("restaurant_confirm_order", {
-      customerConfirmed: true,
-      paymentMethod: "online",
+    await h.call("restaurant_cart_add_item", { productId: "burger", quantity: 1, variantId: "large" });
+    await h.call("restaurant_set_fulfillment", {
+      method: "pickup",
+      deliveryLatitude: 30.05,
+      deliveryLongitude: 31.23,
     });
-    assert.equal(unavailable.success, false);
-    assert.equal(unavailable.code, "restaurant_payment_unavailable");
-    assert.equal(blocked.orders.size, 0);
+    const premature = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
+    assert.equal(premature.success, false);
+    assert.equal(premature.code, "restaurant_summary_required");
+    assert.equal(h.orders.size, 1);
 
+    const presented = await h.call("restaurant_present_order_summary", { paymentMethod: "cash" });
+    assert.equal(presented.success, true);
+    assert.equal(presented.branchName, "Nasr City");
+    const second = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
+    assert.equal(second.success, true);
+    assert.notEqual(second.order.orderId, firstOrderId);
+    assert.equal(h.orders.size, 2);
+
+    const retry = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
+    assert.equal(retry.duplicateConfirmation, true);
+    assert.equal(retry.order.orderId, second.order.orderId);
+    assert.equal(h.orders.size, 2);
+  });
+
+  it("requires a new confirmation after the cart changes", async () => {
+    const h = harness();
+    await readyCart(h);
+    await h.call("restaurant_present_order_summary", { paymentMethod: "cash" });
+    const lineId = [...h.carts.values()][0]!.items[0]!.id;
+    await h.call("restaurant_cart_update_item", { itemId: lineId, quantity: 3 });
+    const changed = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
+    assert.equal(changed.success, false);
+    assert.equal(changed.code, "restaurant_summary_required");
+    assert.equal(h.orders.size, 0);
+  });
+
+  it("creates an unpaid online order and a payment link without marking it paid", async () => {
     const h = harness({ onlinePayments: true });
     await readyCart(h);
-    const result = await h.call("restaurant_confirm_order", {
-      customerConfirmed: true,
-      paymentMethod: "online",
-    });
-    assert.equal(result.success, true);
-    assert.equal(result.paymentMethod, "online");
-    assert.equal(result.paymentStatus, "pending");
-    assert.equal(result.order.paymentStatus, "pending");
-    assert.equal(result.paymentLink, undefined);
-    assert.equal(result.paymentLinkSent, true);
-    assert.match(String(result.paymentInstruction), /not paid until/);
-    assert.equal(result.whatsappTemplate, undefined);
-    assert.deepEqual(h.calls.paymentLinks, [{
-      conversationId: CONVERSATION,
-      checkoutUrl: "https://pay.example/checkout/order-2",
-    }]);
-    assert.equal(h.calls.templates.length, 0);
+    await h.call("restaurant_present_order_summary", { paymentMethod: "online" });
+    const created = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "online" });
+    assert.equal(created.success, true);
+    assert.equal(created.order.paymentStatus, "pending");
+    assert.equal(created.order.paid, false);
+    const link = await h.call("restaurant_create_payment_link", { orderId: created.order.orderId });
+    assert.equal(link.success, true);
+    assert.equal(link.paid, false);
+    assert.match(String(link.checkoutUrl), /^https:\/\/pay\.example/);
+    const sent = await h.call("restaurant_send_payment_link", { orderId: created.order.orderId });
+    assert.equal(sent.sent, true);
+    const status = await h.call("restaurant_read_payment_status", { orderId: created.order.orderId });
+    assert.equal(status.paid, false);
+    assert.equal(status.inferredFromCustomerMessage, false);
+  });
 
-    const failedLink = harness({ onlinePayments: true, paymentLinkFails: true });
-    await readyCart(failedLink);
-    const placed = await failedLink.call("restaurant_confirm_order", {
-      customerConfirmed: true,
-      paymentMethod: "online",
+  it("keeps a cash delivery order unpaid as cash on delivery", async () => {
+    const h = harness();
+    await cartWithBurger(h);
+    await h.call("restaurant_set_fulfillment", {
+      method: "delivery",
+      deliveryLatitude: 30.05,
+      deliveryLongitude: 31.23,
+      deliveryAddress: "12 Tahrir St",
     });
-    assert.equal(placed.success, true);
-    assert.equal(placed.paymentStatus, "pending");
-    assert.equal(placed.paymentLinkUnavailable, true);
-    assert.equal(placed.paymentLink, undefined);
-    assert.equal(failedLink.orders.size, 1);
+    const presented = await h.call("restaurant_present_order_summary", { paymentMethod: "cash" });
+    assert.equal(presented.cashCollection, "cash_on_delivery");
+    assert.equal(presented.cart.deliveryFee, 25);
+    const created = await h.call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
+    assert.equal(created.order.cashCollection, "cash_on_delivery");
+    assert.equal(created.order.paymentStatus, "cod_pending");
+    assert.equal(created.order.paid, false);
+    assert.equal(created.order.deliveryFee, 25);
+  });
+
+  it("offers cash when the merchant account is missing", async () => {
+    const h = harness({ onlinePayments: false });
+    await readyCart(h);
+    const config = await h.call("restaurant_read_payment_configuration");
+    assert.equal(config.onlinePaymentEnabled, false);
+    assert.equal(config.cashEnabled, true);
+    const online = await h.call("restaurant_present_order_summary", { paymentMethod: "online" });
+    assert.equal(online.code, "restaurant_payment_unavailable");
+    assert.equal(h.orders.size, 0);
+  });
+});
+
+describe("restaurant ordering tools: pickup and delivery routing", () => {
+  it("requires a precise location for pickup and does not charge a delivery fee", async () => {
+    const h = harness();
+    await cartWithBurger(h);
+    const missing = await h.call("restaurant_set_fulfillment", { method: "pickup" });
+    assert.equal(missing.code, "restaurant_precise_location_required");
+    const outside = await h.call("restaurant_resolve_fulfillment_branch", {
+      method: "pickup",
+      latitude: 29.9,
+      longitude: 31.2,
+    });
+    assert.equal(outside.code, "restaurant_pickup_out_of_coverage");
+    const set = await h.call("restaurant_set_fulfillment", {
+      method: "pickup",
+      deliveryLatitude: 30.05,
+      deliveryLongitude: 31.23,
+    });
+    assert.equal(set.success, true);
+    assert.equal(set.customerChoosesBranch, false);
+    assert.equal(set.cart.deliveryFee, 0);
+    assert.equal(h.context()?.branchId, "branch-nasr");
+    assert.equal(h.context()?.branchResolved, true);
   });
 });
 
@@ -817,5 +1061,46 @@ describe("restaurant ordering Supabase adapter", () => {
       unknown.ports.cartPrice(ref),
       (error) => !(error instanceof RestaurantOrderError),
     );
+  });
+});
+
+describe("restaurant online order scenarios", () => {
+  it("detects Arabic dialects, English and German from the latest customer message", () => {
+    assert.equal(detectRestaurantContentLanguage(["عايز بيتزا من فضلك"]), "ar");
+    assert.equal(detectRestaurantContentLanguage(["I want a pizza"]), "en");
+    assert.equal(detectRestaurantContentLanguage(["Ich möchte eine Pizza bestellen"]), "de");
+    assert.equal(detectRestaurantContentLanguage(["I want pizza", "عايز ألغي الطلب"]), "ar");
+  });
+
+  it("routes delivery from a precise location and keeps the cart across messages", async () => {
+    const h = harness();
+    const outside = await h.call("restaurant_check_delivery_coverage", { latitude: 29.9, longitude: 31.2 });
+    assert.equal(outside.success, false);
+    assert.equal(outside.code, "restaurant_out_of_coverage");
+    const inside = await h.call("restaurant_collect_location", { latitude: 30.05, longitude: 31.23 });
+    assert.equal(inside.success, true);
+    assert.equal(inside.status, "COVERED");
+    assert.equal(inside.deliveryFee, 25);
+    assert.equal(inside.customerChoosesBranch, false);
+
+    const missingSize = await h.call("restaurant_cart_add_item", { productId: "burger", quantity: 1 });
+    assert.equal(missingSize.code, "variant_required");
+    await h.call("restaurant_cart_add_item", { productId: "burger", quantity: 1, variantId: "large" });
+    const summary = await h.call("restaurant_cart_summary");
+    assert.equal(summary.cart.lines.length, 1);
+    const retry = await h.call("restaurant_cart_summary");
+    assert.equal(retry.cart.lines.length, 1);
+    assert.equal(h.calls.cartCreate.length, 1);
+
+    const search = await h.call("restaurant_search_menu", { query: "Burger" });
+    assert.equal(search.items[0].productId, "burger");
+    const availability = await h.call("restaurant_check_item_availability", { productId: "missing" });
+    assert.equal(availability.available, false);
+    const profile = await h.call("restaurant_read_customer_profile");
+    assert.equal(profile.found, true);
+    assert.equal(profile.name, "Mona");
+
+    const addressOnly = await h.call("restaurant_collect_location", { address: "12 Tahrir" });
+    assert.equal(addressOnly.code, "restaurant_precise_location_required");
   });
 });

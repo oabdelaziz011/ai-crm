@@ -18,6 +18,7 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAppointmentReminderSettings } from "./appointment-reminder-settings.js";
 import { resolveCompanyWhatsAppConnection } from "./whatsapp-connections/whatsapp-connection-service.js";
+import { isCompanyFeatureEnabled } from "../lib/require-company-feature.js";
 
 const E164_RE = /^\+[1-9]\d{7,14}$/;
 const TEST_COOLDOWN_MS = 60_000;
@@ -239,6 +240,13 @@ export async function sendAppointmentReminderControlledTest(
       new Error("A controlled reminder test was sent recently. Wait before sending another test to avoid duplicates."),
       { statusCode: 429, code: "test_send_cooldown" },
     );
+  }
+
+  if (!(await isCompanyFeatureEnabled(companyId, "whatsapp_channel"))) {
+    throw Object.assign(new Error("whatsapp_channel is not entitled for this company."), {
+      statusCode: 403,
+      code: "FEATURE_NOT_ENTITLED",
+    });
   }
 
   const connection = await resolveCompanyWhatsAppConnection(client, companyId, {

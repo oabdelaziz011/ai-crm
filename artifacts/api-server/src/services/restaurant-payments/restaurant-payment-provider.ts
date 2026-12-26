@@ -72,7 +72,15 @@ export type RestaurantProviderPaymentEvent = {
 
 export type RestaurantWebhookVerification =
   /** `event: null` is an authentic or irrelevant delivery that changes nothing. */
-  | { ok: true; event: RestaurantProviderPaymentEvent | null }
+  | {
+      ok: true;
+      event: RestaurantProviderPaymentEvent | null;
+      /** Signed failed refund child. Does not change the original capture by itself. */
+      refundFailure?: {
+        providerTxnRef: string;
+        amount: number | null;
+      } | null;
+    }
   | { ok: false; reason: "invalid_signature" | "invalid_payload" | "missing_secret" };
 
 export type RestaurantRefundRequest = {

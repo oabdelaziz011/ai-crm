@@ -15,11 +15,28 @@ import {
  * Real provider pairing requires a physical WhatsApp scan (documented separately).
  */
 
+type ConnectionRow = {
+  id: string;
+  company_id: string;
+  provider_type: "meta_cloud" | "evolution";
+  phone_number: string | null;
+  provider_account_id: string;
+  connection_status: "connected" | "connecting" | "disconnected" | "error";
+  enabled: boolean;
+  is_default: boolean;
+  webhook_configured: boolean;
+  last_verified_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 type Store = {
   settings: EvolutionWhatsAppSettingsRow | null;
   activeProvider: "meta_cloud" | "evolution_api" | "none";
   metaCredentialsIntact: boolean;
   channelId: string;
+  connections: ConnectionRow[];
 };
 
 function createChainable(result: { data: unknown; error: null }) {
@@ -99,24 +116,22 @@ function createFakeClient(store: Store): SupabaseClient {
           select() {
             return {
               eq() {
+                const channelRows = [
+                  {
+                    id: store.channelId,
+                    is_enabled: true,
+                    provider: "evolution_api",
+                    configuration: {},
+                    communication_channel: { key: "whatsapp" },
+                  },
+                ];
                 return {
                   is() {
                     return {
                       order() {
                         return {
                           limit() {
-                            return Promise.resolve({
-                              data: [
-                                {
-                                  id: store.channelId,
-                                  is_enabled: true,
-                                  provider: "evolution_api",
-                                  configuration: {},
-                                  communication_channel: { key: "whatsapp" },
-                                },
-                              ],
-                              error: null,
-                            });
+                            return Promise.resolve({ data: channelRows, error: null });
                           },
                           async maybeSingle() {
                             return { data: { id: store.channelId }, error: null };
@@ -124,11 +139,12 @@ function createFakeClient(store: Store): SupabaseClient {
                         };
                       },
                       limit() {
-                        return {
-                          async maybeSingle() {
-                            return { data: { id: store.channelId }, error: null };
-                          },
-                        };
+                        const result = Promise.resolve({ data: channelRows, error: null }) as Promise<{
+                          data: typeof channelRows;
+                          error: null;
+                        }> & { maybeSingle?: () => Promise<{ data: { id: string }; error: null }> };
+                        result.maybeSingle = async () => ({ data: { id: store.channelId }, error: null });
+                        return result;
                       },
                     };
                   },
@@ -137,11 +153,15 @@ function createFakeClient(store: Store): SupabaseClient {
             };
           },
           update() {
-            return {
+            const updateChain = {
               eq() {
-                return Promise.resolve({ error: null });
+                return updateChain;
+              },
+              then(resolve: (value: { error: null }) => unknown) {
+                return Promise.resolve({ error: null }).then(resolve);
               },
             };
+            return updateChain;
           },
           insert() {
             return {
@@ -158,6 +178,105 @@ function createFakeClient(store: Store): SupabaseClient {
       }
       if (table === "communication_channels") {
         return createChainable({ data: { id: "catalog-wa" }, error: null });
+      }
+      if (table === "company_whatsapp_settings") {
+        // Disconnect must not invent a connected Meta default from this fake.
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  async maybeSingle() {
+                    return { data: null, error: null };
+                  },
+                };
+              },
+            };
+          },
+        };
+      }
+      if (table === "company_whatsapp_workflow_routes") {
+        return createChainable({ data: [], error: null });
+      }
+      if (table === "company_whatsapp_connections") {
+        const filters: Record<string, string> = {};
+        const chain = {
+          select() {
+            return chain;
+          },
+          eq(column: string, value: string) {
+            filters[column] = value;
+            return chain;
+          },
+          order() {
+            return Promise.resolve({
+              data: store.connections.filter((row) => !filters.company_id || row.company_id === filters.company_id),
+              error: null,
+            });
+          },
+          async maybeSingle() {
+            const row = store.connections.find((item) =>
+              (!filters.company_id || item.company_id === filters.company_id)
+              && (!filters.provider_type || item.provider_type === filters.provider_type)
+              && (!filters.provider_account_id || item.provider_account_id === filters.provider_account_id)
+              && (!filters.id || item.id === filters.id),
+            );
+            return {
+              data: row ? { id: row.id, is_default: row.is_default, phone_number: row.phone_number } : null,
+              error: null,
+            };
+          },
+          update(patch: Record<string, unknown>) {
+            return {
+              eq(column: string, value: string) {
+                filters[column] = value;
+                return {
+                  eq(nextColumn: string, nextValue: string) {
+                    filters[nextColumn] = nextValue;
+                    for (const row of store.connections) {
+                      if (
+                        (!filters.id || row.id === filters.id)
+                        && (!filters.company_id || row.company_id === filters.company_id)
+                      ) {
+                        Object.assign(row, patch);
+                      }
+                    }
+                    return Promise.resolve({ error: null });
+                  },
+                  then(resolve: (value: { error: null }) => unknown) {
+                    for (const row of store.connections) {
+                      if (!filters.id || row.id === filters.id) Object.assign(row, patch);
+                    }
+                    return Promise.resolve({ error: null }).then(resolve);
+                  },
+                };
+              },
+            };
+          },
+          insert(row: Record<string, unknown>) {
+            const created: ConnectionRow = {
+              id: `conn-${store.connections.length + 1}`,
+              company_id: String(row.company_id),
+              provider_type: row.provider_type === "evolution" ? "evolution" : "meta_cloud",
+              phone_number: typeof row.phone_number === "string" ? row.phone_number : null,
+              provider_account_id: String(row.provider_account_id ?? ""),
+              connection_status:
+                row.connection_status === "connected" || row.connection_status === "connecting" || row.connection_status === "error"
+                  ? row.connection_status
+                  : "disconnected",
+              enabled: row.enabled === true,
+              is_default: row.is_default === true,
+              webhook_configured: row.webhook_configured === true,
+              last_verified_at: null,
+              last_error: typeof row.last_error === "string" ? row.last_error : null,
+              created_at: "2026-12-24T00:00:00.000Z",
+              updated_at: "2026-12-24T00:00:00.000Z",
+            };
+            store.connections.push(created);
+            return Promise.resolve({ error: null });
+          },
+        };
+        return chain;
       }
       throw new Error(`unexpected table ${table}`);
     },
@@ -221,6 +340,7 @@ describe("Evolution WhatsApp QR lifecycle (mocked)", () => {
       activeProvider: "meta_cloud",
       metaCredentialsIntact: true,
       channelId: "ch-evo-1",
+      connections: [],
     };
     const result = await connectEvolutionWhatsApp({
       client: createFakeClient(store),
@@ -256,6 +376,7 @@ describe("Evolution WhatsApp QR lifecycle (mocked)", () => {
       activeProvider: "evolution_api",
       metaCredentialsIntact: true,
       channelId: "ch-evo-1",
+      connections: [],
     };
     const status = await getEvolutionWhatsAppStatus({
       client: createFakeClient(store),
@@ -286,6 +407,7 @@ describe("Evolution WhatsApp QR lifecycle (mocked)", () => {
       activeProvider: "evolution_api",
       metaCredentialsIntact: true,
       channelId: "ch-evo-1",
+      connections: [],
     };
     await disconnectEvolutionWhatsApp({
       client: createFakeClient(store),
@@ -319,6 +441,7 @@ describe("Evolution WhatsApp QR lifecycle (mocked)", () => {
       activeProvider: "evolution_api",
       metaCredentialsIntact: true,
       channelId: "ch-evo-1",
+      connections: [],
     };
     const client = createFakeClient(store);
     await setActiveWhatsAppProvider(client, "company-a", "meta_cloud");

@@ -29,8 +29,14 @@ describe("whatsapp template routes (security contracts)", () => {
   });
 
   it("gates list/sync/provision with commercial feature and settings.edit", () => {
+    const listIdx = source.indexOf('router.get("/whatsapp/templates"');
+    assert.ok(listIdx >= 0);
+    const listSlice = source.slice(listIdx, listIdx + 1800);
+    assert.match(listSlice, /assertRouteCommercialFeature\(companyId, "whatsapp_channel"\)/);
+    assert.match(listSlice, /WHATSAPP_SETTINGS_MANAGE_PERMISSION|settings\.edit/);
+    assert.match(listSlice, /requireRequestCompanyPermission/);
+
     for (const marker of [
-      'router.get("/whatsapp/templates"',
       'router.post("/whatsapp/templates/sync"',
       'router.post("/whatsapp/templates/provision"',
     ]) {
@@ -39,8 +45,18 @@ describe("whatsapp template routes (security contracts)", () => {
       const slice = source.slice(idx, idx + 1800);
       assert.match(slice, /assertRouteCommercialFeature\(companyId, "whatsapp_channel"\)/);
       assert.match(slice, /WHATSAPP_SETTINGS_MANAGE_PERMISSION|settings\.edit/);
-      assert.match(slice, /requireRequestCompanyPermission/);
+      assert.match(slice, /requireRequestAnyCompanyPermission/);
+      assert.match(slice, /restaurant\.settings\.manage/);
     }
+  });
+
+  it("limits restaurant-only template provisioning to restaurant notification purposes", () => {
+    const idx = source.indexOf('router.post("/whatsapp/templates/provision"');
+    assert.ok(idx >= 0);
+    const slice = source.slice(idx, idx + 4200);
+    assert.match(slice, /restaurantNotificationLibraryPurposes/);
+    assert.match(slice, /Restaurant template provisioning is limited to restaurant notification purposes/);
+    assert.match(slice, /isCompanyPermissionAuthorized/);
   });
 
   it("uses template-admin credential loader (not outbound enabled gate) for sync/provision", () => {

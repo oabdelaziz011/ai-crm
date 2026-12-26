@@ -1204,6 +1204,7 @@ export class InboundMessagePipeline {
       const trustedChannelIdentity = await this.resolveAndBindTrustedChannelCustomer({
         companyId: request.companyId,
         channelKey: request.channelKey,
+        companyChannelId: request.companyChannelId,
         conversationId: session.conversation_id,
         senderExternalId: normalized.senderExternalId,
         senderDisplayName: readInboundSenderDisplayName(normalized.metadata),
@@ -2843,6 +2844,7 @@ export class InboundMessagePipeline {
   private async resolveAndBindTrustedChannelCustomer(input: {
     companyId: string;
     channelKey: string;
+    companyChannelId?: string | null;
     conversationId: string;
     senderExternalId: string | null | undefined;
     senderDisplayName?: string | null;
@@ -2874,6 +2876,7 @@ export class InboundMessagePipeline {
       channelKey: input.channelKey,
       senderExternalId: input.senderExternalId,
       senderDisplayName: input.senderDisplayName,
+      companyChannelId: input.companyChannelId,
     });
 
     input.trace?.step("webhook.channel_identity", {

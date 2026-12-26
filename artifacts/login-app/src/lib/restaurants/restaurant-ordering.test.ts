@@ -13,7 +13,9 @@ import {
   restaurantOrderStatusTransitions,
   restaurantOrderingAccessDenied,
   restaurantOrderingErrorKey,
+  restaurantPaymentDisplayKey,
   restaurantPaymentStatusLabelKey,
+  parseRestaurantZonePriority,
   restaurantTaxModeLabelKey,
 } from "./restaurant-ordering.ts";
 
@@ -52,6 +54,9 @@ describe("restaurant ordering helpers", () => {
     assert.equal(restaurantOrderStatusLabelKey("out_for_delivery"), "restaurantOrders.statuses.out_for_delivery");
     assert.equal(restaurantFulfillmentStatusLabelKey("ready_for_pickup"), "restaurantOrders.statuses.ready_for_pickup");
     assert.equal(restaurantPaymentStatusLabelKey("cod_pending"), "restaurantOrders.payments.cod_pending");
+    assert.equal(restaurantPaymentDisplayKey({ payment_status: "cod_pending", payment_method: "cash", order_type: "takeaway" }), "restaurantOrders.payments.cash_pending");
+    assert.equal(restaurantPaymentDisplayKey({ payment_status: "cod_pending", payment_method: "cash", order_type: "delivery" }), "restaurantOrders.payments.cod_pending");
+    assert.equal(restaurantPaymentDisplayKey({ payment_status: "paid", payment_method: "cash", order_type: "takeaway" }), "restaurantOrders.payments.paid");
     assert.equal(restaurantOrderStatusLabelKey("shipped"), null);
     assert.equal(restaurantTaxModeLabelKey(null), "restaurantOrders.taxModes.none");
     assert.equal(restaurantTaxModeLabelKey("exclusive"), "restaurantOrders.taxModes.exclusive");
@@ -99,5 +104,14 @@ describe("restaurant ordering helpers", () => {
     assert.equal(restaurantDisplayedPriceChanged(null, "10.00"), false);
     assert.equal(restaurantAddressText({ line1: "12 Nile", notes: "  " }), "12 Nile");
     assert.equal(restaurantAddressText(null), null);
+  });
+
+  it("parses coverage priority as a non-negative integer", () => {
+    assert.equal(parseRestaurantZonePriority(""), 0);
+    assert.equal(parseRestaurantZonePriority("0"), 0);
+    assert.equal(parseRestaurantZonePriority("3"), 3);
+    assert.equal(parseRestaurantZonePriority("-1"), null);
+    assert.equal(parseRestaurantZonePriority("1.5"), null);
+    assert.equal(parseRestaurantZonePriority("high"), null);
   });
 });

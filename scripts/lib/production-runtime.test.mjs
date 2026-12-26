@@ -40,6 +40,16 @@ describe("production runtime", () => {
     assert.equal(env.SESSION_SECRET, undefined);
     assert.equal(env.INTERNAL_API_KEY, undefined);
   });
+  it("rejects WEBHOOK_REQUIRE_SIGNATURE=false in production", () => {
+    const problems = productionRuntimeProblems({
+      ...ready,
+      WEBHOOK_REQUIRE_SIGNATURE: "false",
+    });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /WEBHOOK_REQUIRE_SIGNATURE/);
+    assert.equal(problems[0].includes("false"), false);
+  });
+
   it("keeps the billing lifecycle worker off until it is confirmed", () => {
     const problems = productionRuntimeProblems({
       ...ready,

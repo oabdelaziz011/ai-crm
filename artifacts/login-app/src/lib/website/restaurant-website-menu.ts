@@ -4,6 +4,8 @@ export type RestaurantWebsiteBranch = {
   id: string;
   name: string;
   address: string | null;
+  latitude: number | null;
+  longitude: number | null;
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   acceptingOrders: boolean;
@@ -14,6 +16,8 @@ export type RestaurantWebsiteZone = {
   id: string;
   name: string;
   fee: number | null;
+  coverageKind: string | null;
+  coverage: unknown;
 };
 
 export type RestaurantWebsiteCategory = {
@@ -117,6 +121,8 @@ export type RestaurantWebsiteOrder = {
   paymentMethod: string | null;
   transactionRef: string | null;
   fulfillmentMethod: string | null;
+  kitchenProgress: string | null;
+  deliveryProgress: string | null;
   branchName: string | null;
   createdAt: string | null;
   currency: string | null;
@@ -195,12 +201,22 @@ export function parseRestaurantWebsiteMenu(value: unknown): RestaurantWebsiteMen
       const zoneId = text(item?.id, 80);
       const zoneName = text(item?.name, 160);
       if (!item || !zoneId || !zoneName) return [];
-      return [{ id: zoneId, name: zoneName, fee: money(item.fee) }];
+      return [{
+        id: zoneId,
+        name: zoneName,
+        fee: money(item.fee),
+        coverageKind: text(item.coverageKind ?? item.coverage_kind, 20) || null,
+        coverage: item.coverage ?? null,
+      }];
     }).slice(0, 40);
+    const latitude = Number(branch.latitude);
+    const longitude = Number(branch.longitude);
     return [{
       id,
       name,
       address: text(branch.address, 300) || null,
+      latitude: Number.isFinite(latitude) ? latitude : null,
+      longitude: Number.isFinite(longitude) ? longitude : null,
       pickupEnabled: flag(branch.pickupEnabled),
       deliveryEnabled: flag(branch.deliveryEnabled),
       acceptingOrders: flag(branch.acceptingOrders),
@@ -354,6 +370,8 @@ export function parseRestaurantWebsiteOrder(value: unknown): RestaurantWebsiteOr
     paymentMethod: text(row.paymentMethod ?? row.payment_method, 20) || null,
     transactionRef: receiptAvailable ? text(row.transactionRef ?? row.transaction_ref, 120) || null : null,
     fulfillmentMethod: text(row.fulfillmentMethod ?? row.fulfillment_method, 20) || null,
+    kitchenProgress: text(row.kitchenProgress ?? row.kitchen_progress, 40) || null,
+    deliveryProgress: text(row.deliveryProgress ?? row.delivery_progress, 40) || null,
     branchName: text(row.branchName ?? row.branch_name, 160) || null,
     createdAt: text(row.createdAt ?? row.created_at, 40) || null,
     currency: text(row.currency, 8) || null,

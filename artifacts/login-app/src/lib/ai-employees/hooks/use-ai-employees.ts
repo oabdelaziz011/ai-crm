@@ -11,8 +11,16 @@ import {
 import { getAiEmployeeServices } from "@/lib/ai-employees/browser-services";
 import { assertAiEmployeeSafeToDelete } from "@/lib/ai-employees/services/assert-ai-employee-safe-to-archive";
 import { AiEmployeeRegistryError } from "@/lib/ai-employees/services";
+import { AI_EMPLOYEE_CAPABILITY_FEATURE_CODES } from "@/lib/ai-employees/utilities/ai-employee-capability-catalog";
+import {
+  bindCompanyFeatureEntitlementClient,
+  hasCompanyFeature,
+} from "@/lib/billing/company-feature-entitlement-service";
+import i18n from "@/i18n";
 import type { AiEmployeeFormValues, AiEmployeeListFilter } from "@/lib/ai-employees/types";
 import { supabase } from "@/lib/supabase";
+
+bindCompanyFeatureEntitlementClient(supabase);
 
 const services = getAiEmployeeServices();
 
@@ -48,6 +56,28 @@ export function useAiEmployeeToolOptions() {
     queryKey: aiEmployeeToolsKey(),
     staleTime: 60_000,
     queryFn: () => services.registry.listToolOptions(),
+  });
+}
+
+/**
+ * Tool assignment follows the commercial source of truth.
+ * `get_company_entitlements` needs billing view and fails closed for editors who can still manage agents.
+ */
+export function useAiEmployeeCapabilityFeatures(companyId: string | null) {
+  return useQuery({
+    queryKey: ["ai-employees", "capability-features", companyId] as const,
+    enabled: Boolean(companyId),
+    staleTime: 30_000,
+    queryFn: async (): Promise<string[]> => {
+      if (!companyId) return [];
+      const resolved = await Promise.all(
+        AI_EMPLOYEE_CAPABILITY_FEATURE_CODES.map(async (code) => {
+          const enabled = await hasCompanyFeature(companyId, code);
+          return enabled ? code : null;
+        }),
+      );
+      return resolved.filter((code): code is (typeof AI_EMPLOYEE_CAPABILITY_FEATURE_CODES)[number] => Boolean(code));
+    },
   });
 }
 
@@ -123,6 +153,9 @@ export function formatAiEmployeeError(error: unknown): string {
     }
     if (error.code === "invalid_state") {
       return error.message;
+    }
+    if (error.code === "duplicate_name") {
+      return i18n.t("aiEmployees.errors.duplicateName", { name: error.message, ns: "common" });
     }
     return error.message;
   }

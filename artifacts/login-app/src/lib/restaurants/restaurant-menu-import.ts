@@ -54,6 +54,7 @@ export type RestaurantMenuImportItemDraft = {
   client_id: string;
   name: string;
   description: string | null;
+  item_number: string | null;
   base_price: number | null;
   price_missing: boolean;
   confidence: RestaurantMenuImportConfidence;
@@ -221,6 +222,7 @@ function normalizeItem(raw: unknown, index: number): RestaurantMenuImportItemDra
       : newClientId(`item${index}`),
     name,
     description: typeof row.description === "string" ? row.description.trim() || null : null,
+    item_number: typeof row.item_number === "string" ? row.item_number.trim() || null : null,
     base_price: basePrice,
     price_missing: priceMissing,
     confidence,

@@ -80,6 +80,21 @@ describe("environment isolation", () => {
     assert.doesNotThrow(() => assertProductionEnvironmentSafety({ VALUEOR_ENV: "local", SUPABASE_URL: "http://127.0.0.1:54321" }));
   });
 
+  it("rejects WEBHOOK_REQUIRE_SIGNATURE=false for production, including Contabo topology", () => {
+    assert.throws(
+      () => assertProductionEnvironmentSafety({
+        VALUEOR_ENV: "production",
+        SUPABASE_URL: recordedProductionSupabaseOrigin(),
+        WEBHOOK_REQUIRE_SIGNATURE: "false",
+      }),
+      /WEBHOOK_REQUIRE_SIGNATURE cannot disable signature verification/,
+    );
+    assert.doesNotThrow(() => assertProductionEnvironmentSafety({
+      VALUEOR_ENV: "local",
+      WEBHOOK_REQUIRE_SIGNATURE: "false",
+    }));
+  });
+
   it("accepts Contabo selfhost-supabase production topology and rejects hosted cloud for it", () => {
     assert.equal(isSelfhostSupabaseTopology({ VALUEOR_TOPOLOGY: "selfhost-supabase" }), true);
     assert.equal(isSelfhostSupabaseTopology({ VALUEOR_TOPOLOGY: "first-party-contabo" }), false);

@@ -278,6 +278,8 @@ describe("restaurant payment flows (mocked)", () => {
     });
     const result = await service.verifyAccount({ companyId: COMPANY_A });
     assert.equal(result.verified, false);
+    assert.equal(typeof result.error, "string");
+    assert.equal(result.error?.includes(`key-${COMPANY_A}`), false);
     const mark = calls.find((call) => call.name === "restaurant_payment_account_mark_verified");
     assert.equal(mark?.args.p_ok, false);
     assert.equal(mark?.args.p_expected_updated_at, "2026-12-22T00:00:00.123456+00:00");
@@ -329,6 +331,44 @@ describe("restaurant payment flows (mocked)", () => {
     assert.equal(sent[0]?.body.amount_cents, "1000");
   });
 
+  it("fails a pending refund when Paymob sends a signed failed refund callback", async () => {
+    const refund: Row = {
+      id: "55555555-5555-4555-8555-555555555555",
+      company_id: COMPANY_A,
+      attempt_id: ATTEMPT,
+      method: "online",
+      status: "pending",
+      amount: "10.00",
+      currency: "EGP",
+      provider_refund_ref: null,
+    };
+    const { db, calls } = fakeDb(
+      {
+        restaurant_payment_credentials_for_provider: credentialsRpc,
+        restaurant_payment_refund_complete: (args) => ({ ...refund, status: args.p_success ? "succeeded" : "failed" }),
+      },
+      { restaurant_payment_refunds: [refund] },
+    );
+    const service = createRestaurantPaymentService({ db });
+    const outcome = await service.handleWebhook({
+      provider: "paymob",
+      companyId: COMPANY_A,
+      ...signed(transaction({
+        id: 501,
+        amount_cents: 1000,
+        has_parent_transaction: true,
+        success: false,
+        is_refunded: false,
+        is_capture: false,
+      }), `hmac-${COMPANY_A}`),
+    });
+    assert.equal(outcome.httpStatus, 200);
+    assert.equal(outcome.body.reason, "refund_failed");
+    const complete = calls.find((call) => call.name === "restaurant_payment_refund_complete");
+    assert.equal(complete?.args.p_success, false);
+    assert.equal(complete?.args.p_refund_id, refund.id);
+  });
+
   it("sends a receipt only to the conversation that placed that order", async () => {
     const tables = (orderOver: Row, contextOver: Row = {}) => ({
       restaurant_orders: [
@@ -352,6 +392,8 @@ describe("restaurant payment flows (mocked)", () => {
         },
       ],
       restaurant_carts: [{ id: CART, company_id: COMPANY_A, session_key: "session-own" }],
+      conversations: [{ id: CONVERSATION, company_id: COMPANY_A, deleted_at: null }],
+      restaurant_settings: [{ company_id: COMPANY_A, customer_order_notifications_enabled: true }],
       channel_sessions: [
         {
           company_id: COMPANY_A,
@@ -359,13 +401,25 @@ describe("restaurant payment flows (mocked)", () => {
           channel_key: "whatsapp",
           company_channel_id: "channel-1",
           external_thread_id: "customer-thread",
+          last_inbound_at: new Date().toISOString(),
         },
       ],
     });
     const sent: RestaurantReceiptMessage[] = [];
+    const claimed = new Set<string>();
     const run = (rows: Record<string, Row[]>, companyId = COMPANY_A) =>
       createRestaurantReceiptSender({
-        db: fakeDb({}, rows).db,
+        db: fakeDb({
+          restaurant_payment_receipt_claim: () => {
+            const key = `${companyId}:${ORDER}`;
+            if (claimed.has(key) && rows.restaurant_orders?.[0]?.source_channel === "whatsapp" && companyId === COMPANY_A) {
+              return { claimed: false, reason: "already_sent" };
+            }
+            claimed.add(key);
+            return { claimed: true, id: "note-1" };
+          },
+          restaurant_order_customer_notification_mark: () => null,
+        }, rows).db,
         dispatch: async (message) => void sent.push(message),
       })({ companyId, orderId: ORDER });
 
@@ -376,6 +430,8 @@ describe("restaurant payment flows (mocked)", () => {
     assert.equal((await run(tables({}, { session_key: "someone-else" }))).sent, false);
     assert.equal((await run(tables({ payment_status: "pending" }))).sent, false);
     assert.equal((await run(tables({}), COMPANY_B)).sent, false);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(await run(tables({})), { sent: false, reason: "already_sent" });
     assert.equal(sent.length, 1);
   });
 

@@ -25,6 +25,7 @@ const SELECT_CLASS = "h-10 rounded-md border bg-background px-3";
 export type RestaurantMenuImportItemEdit = {
   name: string;
   description: string | null;
+  itemNumber: string | null;
   basePrice: number | null;
   categoryId: string;
   imageUrl: string | null;
@@ -291,6 +292,7 @@ export function RestaurantMenuImportItemEditor({
   const { t, i18n } = useTranslation("common");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [itemNumber, setItemNumber] = useState("");
   const [price, setPrice] = useState("");
   const [nextCategoryId, setNextCategoryId] = useState("");
   const [images, setImages] = useState<string[]>([]);
@@ -303,6 +305,7 @@ export function RestaurantMenuImportItemEditor({
     if (!item) return;
     setName(item.name);
     setDescription(item.description ?? "");
+    setItemNumber(item.item_number ?? "");
     setPrice(priceText);
     setNextCategoryId(categoryId);
     setImages(item.image_url ? [item.image_url] : []);
@@ -335,6 +338,10 @@ export function RestaurantMenuImportItemEditor({
             <div className="grid gap-2">
               <Label htmlFor="import-edit-description">{t("restaurantMenu.description")}</Label>
               <Textarea id="import-edit-description" value={description} onChange={(event) => setDescription(event.target.value)} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="import-edit-item-number">{t("restaurantMenu.itemNumber")}</Label>
+              <Input id="import-edit-item-number" value={itemNumber} onChange={(event) => setItemNumber(event.target.value)} />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="import-edit-price">{t("restaurantMenu.price")}</Label>
@@ -389,6 +396,7 @@ export function RestaurantMenuImportItemEditor({
               onSave({
                 name: name.trim(),
                 description: description.trim() ? description : null,
+                itemNumber: itemNumber.trim() ? itemNumber.trim() : null,
                 basePrice: parsed,
                 categoryId: nextCategoryId,
                 imageUrl: images[0] ?? null,

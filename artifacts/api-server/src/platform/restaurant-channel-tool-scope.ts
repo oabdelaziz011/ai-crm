@@ -4,7 +4,6 @@
  * channels stay unchanged. Commercial entitlement still requires the restaurants feature.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { RESTAURANT_ORDER_TOOL_KEYS } from "@workspace/ai-tool-router";
 import {
   attachAgentEmployeeExecutionContext,
   readAgentEmployeeExecutionContext,
@@ -46,12 +45,9 @@ export async function restaurantOrderingEnabledForConversation(
   return featureOn === true;
 }
 
+/** Restaurant tools stay limited to the keys granted on the AI employee. */
 export function mergeRestaurantToolKeys(allowedToolKeys: readonly string[]): string[] {
-  const next = [...allowedToolKeys];
-  for (const key of RESTAURANT_ORDER_TOOL_KEYS) {
-    if (!next.includes(key)) next.push(key);
-  }
-  return next;
+  return [...new Set(allowedToolKeys)];
 }
 
 export function applyRestaurantToolsToPageContext(

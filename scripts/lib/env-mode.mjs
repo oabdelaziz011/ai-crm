@@ -336,6 +336,13 @@ export function assertProductionEnvironmentSafety(env) {
   const mode = resolveValueorEnv(env.VALUEOR_ENV);
   if (mode !== VALUEOR_ENV_PRODUCTION) return;
 
+  const webhookSignatureFlag = String(env.WEBHOOK_REQUIRE_SIGNATURE ?? "").trim().toLowerCase();
+  if (webhookSignatureFlag === "false" || webhookSignatureFlag === "0" || webhookSignatureFlag === "no" || webhookSignatureFlag === "off") {
+    throw new Error(
+      "PRODUCTION ENVIRONMENT SAFETY CHECK FAILED: WEBHOOK_REQUIRE_SIGNATURE cannot disable signature verification in production.",
+    );
+  }
+
   // Live Contabo first-party: reject hosted cloud + require loopback Postgres.
   // Do not constrain SUPABASE_URL to the cutover gateway shapes (Kong may be docker-local).
   if (isFirstPartyContaboTopology(env)) {

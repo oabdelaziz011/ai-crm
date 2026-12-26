@@ -87,6 +87,15 @@ function toContext(value: unknown): RestaurantOrderContext | null {
     cartId: nullableStr(row.cart_id),
     contentLanguage: contentLanguage(row.content_language),
     lastOrderId: nullableStr(row.last_order_id),
+    branchResolved: row.branch_resolved === true,
+    fulfillmentZoneId: nullableStr(row.fulfillment_zone_id),
+    summaryFingerprint: nullableStr(row.summary_fingerprint),
+    summaryPaymentMethod:
+      row.summary_payment_method === "online" || row.summary_payment_method === "cash"
+        ? row.summary_payment_method
+        : null,
+    lastLatitude: row.last_latitude == null ? null : num(row.last_latitude),
+    lastLongitude: row.last_longitude == null ? null : num(row.last_longitude),
   };
 }
 
@@ -123,6 +132,9 @@ function toMenu(value: unknown): RestaurantMenu | null {
       description: nullableStr(item.description),
       price: num(item.price),
       currency: str(item.currency),
+      imageUrls: Array.isArray(item.imageUrls) ? item.imageUrls.map(str).filter(Boolean) : [],
+      available: item.availableAtBranch !== false,
+      sku: nullableStr(item.sku),
       variants: asRows(item.variants).map((group) => ({
         id: str(group.id),
         name: str(group.name),
@@ -203,18 +215,22 @@ function toOrder(order: Row, items: Row[]): RestaurantOrderSnapshot {
   return {
     id: str(order.id),
     orderNumber: str(order.order_number),
+    cartId: str(order.cart_id),
     branchId: str(order.branch_id),
     status: str(order.status),
     paymentStatus: str(order.payment_status),
     fulfillmentStatus: str(order.fulfillment_status),
-    fulfillmentMethod: fulfillmentMethod(order.fulfillment_method) ?? "pickup",
+    fulfillmentMethod:
+      order.fulfillment_method === "dine_in"
+        ? "dine_in"
+        : (fulfillmentMethod(order.fulfillment_method) ?? "pickup"),
+    paymentMethod: nullableStr(order.payment_method),
     currency: str(order.currency).trim(),
     subtotal: num(order.subtotal),
     deliveryFee: num(order.delivery_fee),
     taxAmount: num(order.tax_amount),
     total: num(order.total),
     items: items.map(toLine),
-    paymentMethod: nullableStr(order.payment_method),
   };
 }
 
@@ -426,6 +442,7 @@ export function createSupabaseRestaurantOrderToolPorts(
         lines: asRows(price.items).map(toLine),
         subtotal: num(price.subtotal),
         deliveryFee: num(price.delivery_fee),
+        discountAmount: num(price.discount_amount),
         taxMode: nullableStr(price.tax_mode),
         taxPercent: num(price.tax_percent),
         taxAmount: num(price.tax_amount),
@@ -468,11 +485,91 @@ export function createSupabaseRestaurantOrderToolPorts(
       ? { sendOnlinePaymentLink: options.sendOnlinePaymentLink }
       : {}),
 
+    async attachOrderCustomer({ conversationId, orderId }) {
+      const result = asRow(await rpc("restaurant_social_attach_customer", {
+        p_conversation_id: conversationId,
+        p_order_id: orderId,
+      }));
+      return {
+        linked: result?.linked === true,
+        customerId: nullableStr(result?.customerId),
+        created: result?.created === true,
+        ...(nullableStr(result?.reason) ? { reason: nullableStr(result?.reason)! } : {}),
+      };
+    },
+
+    async routeDelivery({ conversationId, location }) {
+      return asRow(await rpc("restaurant_social_route_delivery", {
+        p_conversation_id: conversationId,
+        p_location: location,
+      })) ?? { status: "NEEDS_PRECISE_LOCATION", covered: false, branchAssigned: false };
+    },
+
+    async routePickup({ conversationId, location }) {
+      return asRow(await rpc("restaurant_social_route_pickup", {
+        p_conversation_id: conversationId,
+        p_location: location,
+      })) ?? { status: "NEEDS_PRECISE_LOCATION", covered: false, branchAssigned: false, deliveryFee: 0 };
+    },
+
+    async presentOrderSummary({ conversationId, paymentMethod }) {
+      return asRow(await rpc("restaurant_social_present_summary", {
+        p_conversation_id: conversationId,
+        p_payment_method: paymentMethod,
+      })) ?? {};
+    },
+
+    async assertOrderSummary({ conversationId, paymentMethod }) {
+      return asRow(await rpc("restaurant_social_assert_summary", {
+        p_conversation_id: conversationId,
+        p_payment_method: paymentMethod,
+      })) ?? {};
+    },
+
+    async readPaymentConfiguration({ conversationId }) {
+      return asRow(await rpc("restaurant_social_payment_configuration", {
+        p_conversation_id: conversationId,
+      })) ?? { cashEnabled: false, onlinePaymentEnabled: false, merchantVerified: false };
+    },
+
+    async readCustomerProfile({ conversationId }) {
+      return asRow(await rpc("restaurant_social_read_customer_profile", {
+        p_conversation_id: conversationId,
+      })) ?? { found: false };
+    },
+
+    async checkDeliveryCoverage({ conversationId, latitude, longitude }) {
+      return asRow(await rpc("restaurant_social_route_delivery", {
+        p_conversation_id: conversationId,
+        p_location: { latitude, longitude },
+      })) ?? { covered: false, status: "NEEDS_PRECISE_LOCATION", branchAssigned: false };
+    },
+
+    async getOrderStatus({ conversationId, orderId }) {
+      return asRow(await rpc("restaurant_social_order_status", {
+        p_conversation_id: conversationId,
+        p_order_id: orderId,
+      })) ?? { found: false };
+    },
+
+    async findCustomerOrders({ conversationId }) {
+      const data = await rpc("restaurant_social_customer_orders", { p_conversation_id: conversationId });
+      return Array.isArray(data) ? data : [];
+    },
+
+    async cancelOrder({ conversationId, orderId, customerConfirmed }) {
+      return asRow(await rpc("restaurant_social_cancel_order", {
+        p_conversation_id: conversationId,
+        p_order_id: orderId,
+        p_customer_confirmed: customerConfirmed,
+      })) ?? { cancelled: false };
+    },
+
     async loadOrderSnapshot({ companyId, orderId }) {
       const { data: order, error } = await client
         .from("restaurant_orders")
         .select(
-          "id, order_number, branch_id, status, payment_status, payment_method, fulfillment_status, fulfillment_method, currency, subtotal, delivery_fee, tax_amount, total",
+          "id, order_number, cart_id, branch_id, status, payment_status, payment_method, fulfillment_status, fulfillment_method, currency, subtotal, delivery_fee, tax_amount, total",
         )
         .eq("company_id", companyId)
         .eq("id", orderId)

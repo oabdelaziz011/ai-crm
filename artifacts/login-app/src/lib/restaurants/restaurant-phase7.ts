@@ -85,7 +85,10 @@ export type RestaurantKitchenTicket = {
   order_id: string;
   order_number: string;
   display_number: number;
+  display_date?: string | null;
   order_type: string;
+  order_status?: string;
+  delivery_status?: string | null;
   source_channel: string;
   table_name: string | null;
   created_at: string;
@@ -99,9 +102,11 @@ export type RestaurantDriverRow = {
   id: string;
   name: string;
   phone: string;
+  whatsapp_opt_in?: boolean;
   is_active: boolean;
   is_available: boolean;
   max_active_orders: number;
+  max_orders_per_trip: number;
   quota: number | null;
   quota_used: number;
   branch_ids: string[];
@@ -117,6 +122,7 @@ export type RestaurantReceiptPayload = {
     id: string;
     order_number: string;
     display_number: number | null;
+    display_date?: string | null;
     order_type: string;
     source_channel: string;
     table_name: string | null;
@@ -197,7 +203,7 @@ function known<T extends string>(list: readonly T[], value: string | null | unde
 }
 
 export function restaurantOrderTypeLabelKey(value: string | null | undefined): string | null {
-  return known(RESTAURANT_ORDER_TYPES, value) ? `restaurantOps.orderTypes.${value}` : null;
+  return known(RESTAURANT_ORDER_TYPES, value) ? `restaurantPos.orderTypes.${value}` : null;
 }
 
 export function restaurantSourceChannelLabelKey(value: string | null | undefined): string | null {
@@ -208,12 +214,27 @@ export function restaurantPaymentMethodLabelKey(value: string | null | undefined
   return known(RESTAURANT_PAYMENT_METHODS, value) ? `restaurantOps.paymentMethods.${value}` : null;
 }
 
-/** "#12" for the short counter number, or the order reference when a row has none. */
+/** Short counter number with its business date, or the order reference when a row has none. */
 export function restaurantDisplayNumber(
   displayNumber: number | null | undefined,
   orderNumber: string,
+  displayDate?: string | null,
 ): string {
-  return displayNumber == null ? orderNumber : `#${displayNumber}`;
+  if (displayNumber == null) return orderNumber;
+  const label = restaurantDisplayDateLabel(displayDate);
+  return label ? `#${displayNumber} · ${label}` : `#${displayNumber}`;
+}
+
+/** Postgres dates can arrive as a calendar day or as local midnight in UTC. */
+function restaurantDisplayDateLabel(displayDate: string | null | undefined): string | null {
+  const value = displayDate?.trim() ?? "";
+  const plain = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (plain) return `${plain[3]}/${plain[2]}/${plain[1]}`;
+  const parsed = new Date(value);
+  if (!value || Number.isNaN(parsed.getTime())) return null;
+  const day = String(parsed.getDate()).padStart(2, "0");
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  return `${day}/${month}/${parsed.getFullYear()}`;
 }
 
 export function formatRestaurantAmount(value: unknown, currency = ""): string {
@@ -246,9 +267,19 @@ export function readRestaurantKitchenQueue(data: unknown): RestaurantKitchenTick
 export function restaurantKitchenNextStatuses(status: string, orderType?: string | null): string[] {
   if (status === "new") return ["preparing"];
   if (status === "preparing") return ["ready"];
+  if (status === "ready" && orderType === "delivery") return ["out_for_delivery"];
   if (status === "ready") return orderType === "dine_in" ? ["served", "completed"] : ["completed"];
   if (status === "served") return ["completed"];
+  if (status === "out_for_delivery") return ["completed"];
   return [];
+}
+
+export function restaurantKitchenColumn(ticket: { status: string; order_status?: string; delivery_status?: string | null }): string {
+  if (ticket.status === "out_for_delivery" || ticket.order_status === "out_for_delivery" || ticket.delivery_status === "out_for_delivery") {
+    return "out_for_delivery";
+  }
+  if (ticket.status === "served") return "ready";
+  return ticket.status;
 }
 
 export function restaurantDeliveryNextStatuses(status: string | null | undefined): string[] {
@@ -275,7 +306,14 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["invalid_capacity", "invalidCapacity"],
   ["invalid_name", "invalidName"],
   ["invalid_phone", "invalidPhone"],
+  ["customer_name_required", "customerNameRequired"],
+  ["customer_phone_required", "customerPhoneRequired"],
+  ["customer_address_required", "customerAddressRequired"],
+  ["customer_phone_taken", "customerPhoneTaken"],
   ["invalid_max_active_orders", "invalidNumber"],
+  ["invalid_max_orders_per_trip", "invalidNumber"],
+  ["invalid_trip_settings", "invalidNumber"],
+  ["branch_required", "branchRequired"],
   ["invalid_quota", "invalidNumber"],
   ["invalid_quantity", "invalidNumber"],
   ["invalid_kitchen_target", "invalidNumber"],
@@ -283,10 +321,20 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["delivery_disabled", "deliveryDisabled"],
   ["delivery_zone_required", "zoneRequired"],
   ["delivery_zone_inactive", "zoneInactive"],
+  ["delivery_area_uncovered", "areaUncovered"],
+  ["delivery_location_required", "locationRequired"],
+  ["invalid_coverage", "invalidCoverage"],
   ["merchant_account_not_verified", "merchantNotVerified"],
   ["merchant_account_incomplete", "merchantIncomplete"],
   ["public_config_contains_secret", "publicConfigRejected"],
   ["sandbox_live_not_allowed", "sandboxLive"],
+  ["paymob_hmac_secret_missing", "paymobHmacMissing"],
+  ["paymob_hmac_secret_invalid", "paymobHmacInvalid"],
+  ["paymob_card_method_required", "paymobCardRequired"],
+  ["paymob_mode_invalid", "paymobModeInvalid"],
+  ["paymob_api_key_missing", "paymobApiKeyMissing"],
+  ["paymob_auth_failed", "paymobAuthFailed"],
+  ["paymob_verification_failed", "paymobVerifyFailed"],
   ["invalid_payment_methods", "invalidMethods"],
   ["payment_unavailable", "paymentUnavailable"],
   ["payment_required", "paymentRequired"],
@@ -316,6 +364,9 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["no_active_assignment", "noAssignment"],
   ["reassign_reason_required", "reasonRequired"],
   ["order_not_ready", "orderNotReady"],
+  ["delivery_assignment_required", "assignmentRequired"],
+  ["delivery_not_out", "deliveryNotOut"],
+  ["delivery_not_delivered", "deliveryNotDelivered"],
   ["order_already_delivered", "orderClosed"],
   ["order_closed", "orderClosed"],
   ["order_cancelled", "orderClosed"],

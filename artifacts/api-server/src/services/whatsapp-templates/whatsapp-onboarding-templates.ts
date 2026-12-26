@@ -590,6 +590,17 @@ export async function provisionCompanyTransactionalTemplates(
   const { provisionCompanyWhatsAppTemplates } = await import(
     "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-template-provisioning"
   );
+  const { WHATSAPP_TRANSACTIONAL_PURPOSES } = await import(
+    "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-company-templates"
+  );
+  const { WHATSAPP_MODULE_OPTIONAL_PURPOSES } = await import(
+    "@login-app/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates"
+  );
+  // Restaurant purposes are submitted only by the restaurant notification workflow
+  // after the matching events are enabled. Sales Journey purposes stay on this path.
+  const purposes = WHATSAPP_TRANSACTIONAL_PURPOSES.filter(
+    (purpose) => !WHATSAPP_MODULE_OPTIONAL_PURPOSES.includes(purpose),
+  );
   for (const languageCode of ["en_US", "ar", "de"]) {
     await provisionCompanyWhatsAppTemplates(client, {
       companyId,
@@ -597,6 +608,7 @@ export async function provisionCompanyTransactionalTemplates(
       businessAccountId: loaded.credentials.businessAccountId,
       apiVersion: loaded.credentials.apiVersion,
       languageCode,
+      purposes,
     });
   }
 }
@@ -616,6 +628,10 @@ export async function provisionCompanyTemplatesAfterConnect(
       console.warn("[whatsapp.template-provision]", { companyId, provider, error: result.error });
     }
     await provisionCompanyTransactionalTemplates(client, companyId);
+    const { reconcileRestaurantNotificationTemplates } = await import(
+      "../restaurant-notifications/restaurant-notification-template-reconcile.js"
+    );
+    await reconcileRestaurantNotificationTemplates(client, companyId);
   } catch (error) {
     // Connection success must not fail because template preparation is pending.
     console.warn("[whatsapp.template-provision]", {

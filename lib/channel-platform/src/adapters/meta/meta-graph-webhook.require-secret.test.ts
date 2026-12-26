@@ -56,6 +56,30 @@ describe("verifyMetaWebhookSignature requireSecret semantics", () => {
     );
   });
 
+  it("production: rejects a missing company secret", async () => {
+    assert.equal(
+      await verifyMetaWebhookSignature({
+        signatureHeader: "sha256=abc",
+        rawBody: "{}",
+        appSecret: null,
+        requireSecret: true,
+      }),
+      false,
+    );
+  });
+
+  it("production: rejects a malformed signature header", async () => {
+    assert.equal(
+      await verifyMetaWebhookSignature({
+        signatureHeader: "sha1=abc",
+        rawBody: "{}",
+        appSecret: "secret",
+        requireSecret: true,
+      }),
+      false,
+    );
+  });
+
   it("accepts matching HMAC regardless of requireSecret", async () => {
     const secret = "matching-secret";
     const body = '{"ok":true}';

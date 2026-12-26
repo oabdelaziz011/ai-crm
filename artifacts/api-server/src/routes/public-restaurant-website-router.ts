@@ -139,6 +139,12 @@ export function createPublicRestaurantWebsiteRouter(options: {
     res.status(200).json({ order });
   }));
 
+  router.post("/order/track", run(async (req, res) => {
+    const body = asRecord(req.body);
+    const order = await options.service.track(body.slug, body.orderRef, body.token);
+    res.status(200).json({ order });
+  }));
+
   router.use((req, res) => {
     sendError(res, new RestaurantWebsiteError(404, "website_unavailable"));
   });

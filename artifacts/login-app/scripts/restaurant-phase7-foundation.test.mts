@@ -86,7 +86,17 @@ describe("restaurant phase 7 wiring", () => {
     assert.match(read("artifacts/api-server/src/services/restaurant-payments/paymob-restaurant-payment-provider.ts"), /hmac/i);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_pos_menu/);
     assert.doesNotMatch(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_delivery_zone_list/);
-    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-drivers-page.tsx"), /restaurant_delivery_queue/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-drivers-page.tsx"), /restaurant_delivery_trip_list/);
+    assert.doesNotMatch(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-drivers-page.tsx"), /restaurant_delivery_dispatch_tick/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-drivers-page.tsx"), /restaurant_delivery_trip_list/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-kitchen-page.tsx"), /overflow-y-auto/);
+    assert.match(read("supabase/migrations/560_restaurant_delivery_trip_dispatch.sql"), /restaurant_delivery_trips/);
+    assert.match(read("supabase/migrations/561_restaurant_delivery_dispatch_worker.sql"), /restaurant_delivery_dispatch_worker_tick/);
+    assert.match(read("supabase/migrations/574_restaurant_kitchen_cancelled_status.sql"), /kitchen_status = 'cancelled'/);
+    assert.match(read("supabase/migrations/574_restaurant_kitchen_cancelled_status.sql"), /'cancelled'/);
+    assert.match(read("supabase/migrations/561_restaurant_delivery_dispatch_worker.sql"), /max_orders_per_trip/);
+    assert.match(read("artifacts/api-server/src/services/restaurant-delivery-dispatch-worker.ts"), /restaurant_delivery_dispatch_worker_tick/);
+    assert.match(read("artifacts/api-server/src/index.ts"), /startRestaurantDeliveryDispatchWorker/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-orders-page.tsx"), /refundRestaurantOrder/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-orders-page.tsx"), /restaurant_payment_refund_balance/);
     assert.doesNotMatch(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-orders-page.tsx"), /useState\(String\(total\)\)/);
@@ -94,6 +104,9 @@ describe("restaurant phase 7 wiring", () => {
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_pos_add_items_to_open_order/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /p_order_type: type/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_pos_customer_search/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_pos_customer_create/);
+    assert.match(read("supabase/migrations/558_restaurant_pos_customer_create.sql"), /delivery_address/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-customer-panel.tsx"), /restaurantPos.saveCustomer/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-item-card.tsx"), /onIncrease/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-item-card.tsx"), /onExtraQuantity/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant-pos-order-type/);
@@ -115,11 +128,26 @@ describe("restaurant phase 7 wiring", () => {
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-board.tsx"), /onDiscardDraft/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-orders-page.tsx"), /OrderStatusMenu/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-tables-page.tsx"), /occupancyFilter/);
-    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_pos_cart_set_service/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /occupancy === "vacant"/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_pos_fee_settings/);
+    assert.doesNotMatch(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant-pos-tax/);
+    assert.doesNotMatch(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant-pos-service/);
+    assert.match(read("supabase/migrations/559_restaurant_settings_fees_kitchen_delivery.sql"), /restaurant_pos_fee_settings/);
+    assert.match(read("supabase/migrations/559_restaurant_settings_fees_kitchen_delivery.sql"), /out_for_delivery/);
+    assert.match(read("supabase/migrations/574_restaurant_kitchen_cancelled_status.sql"), /kitchen_status = 'cancelled'/);
+    assert.match(read("supabase/migrations/574_restaurant_kitchen_cancelled_status.sql"), /'cancelled'/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-kitchen-page.tsx"), /out_for_delivery/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-settings-page.tsx"), /p_tax_enabled/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-settings-page.tsx"), /RestaurantBranchWorkspace/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-branch-workspace.tsx"), /restaurant_branch_profile_save/);
+    assert.match(read("supabase/migrations/562_restaurant_branch_workspace.sql"), /restaurant_delivery_coverage_resolve/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-tables-page.tsx"), /restaurant_table_settle/);
     assert.match(read("artifacts/login-app/src/components/customer-workspace/tabs/workspace-restaurant-orders-tab.tsx"), /restaurant_customer_orders/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant_pos_cart_set_adjustments/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /printPrompt/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /applyDeliveryDetails/);
+    assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /restaurant-pos-guest-name/);
+    assert.match(read("artifacts/login-app/src/lib/restaurants/restaurant-print.ts"), /restaurantPrint.deliveryDetails/);
     assert.match(read("artifacts/login-app/src/pages/dashboard/restaurants/restaurant-pos-page.tsx"), /syncLocalDraft/);
     assert.match(read("artifacts/login-app/src/lib/restaurants/restaurant-pos-drafts.ts"), /restaurant-pos-drafts:/);
   });
@@ -127,7 +155,7 @@ describe("restaurant phase 7 wiring", () => {
   it("calls only RPCs that the restaurant migrations define", () => {
     const migrations = resolve(root, "supabase/migrations");
     const sql = readdirSync(migrations)
-      .filter((name) => /^5(3[3-9]|[45]\d)_restaurant/.test(name))
+      .filter((name) => /^5(3[3-9]|[4-8]\d)_restaurant/.test(name))
       .map((name) => readFileSync(resolve(migrations, name), "utf8"))
       .join("\n");
     const pages = "artifacts/login-app/src/pages/dashboard/restaurants";

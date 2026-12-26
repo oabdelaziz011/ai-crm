@@ -65,7 +65,7 @@ export function CompanyBranchesTab() {
   const { t } = useTranslation("common");
   const { toast } = useToast();
   const qc = useQueryClient();
-  const { company } = useAuth();
+  const { company, isSuperAdmin } = useAuth();
   const { bundle, permissions } = useCompanyWorkspace();
   const companyId = bundle?.companyId ?? null;
   const companyPortalUrl = registrationSuccessLoginUrl(company?.subdomain) ?? null;
@@ -89,7 +89,7 @@ export function CompanyBranchesTab() {
   const [dependencyMessage, setDependencyMessage] = useState<string | null>(null);
 
   const occupancyQuery = useCompanyResourceOccupancy(companyId, Boolean(companyId));
-  const canAddBranch = occupancyQuery.isLoading ? false : occupancyAllowsCreate(occupancyQuery.data?.branches);
+  const canAddBranch = occupancyQuery.isLoading ? false : isSuperAdmin || occupancyAllowsCreate(occupancyQuery.data?.branches);
   const createBranch = useCreateBranch(companyId);
   const updateBranch = useUpdateBranch(companyId, editing?.id ?? null);
   const deactivateBranch = useDeactivateBranch(companyId);

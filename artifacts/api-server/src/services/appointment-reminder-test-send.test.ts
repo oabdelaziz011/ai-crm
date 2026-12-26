@@ -83,6 +83,12 @@ describe("appointment reminder controlled test-send", () => {
     assert.match(route, /test-send/);
     assert.match(service, /Production reminders remain disabled/i);
     assert.match(service, /test_recipient_customer/);
+    assert.match(service, /FEATURE_NOT_ENTITLED/);
+    assert.match(service, /whatsapp_channel/);
+    const worker = readFileSync(new URL("./appointment-reminder-worker.ts", import.meta.url), "utf8");
+    const entitlement = worker.indexOf('isCompanyFeatureEnabled(companyId, "whatsapp_channel")');
+    const send = worker.indexOf("await resolveCompanyWhatsAppConnection");
+    assert.ok(entitlement > 0 && send > entitlement);
     assert.doesNotMatch(service, /VALUEOR_COMPANY_ID/);
     assert.doesNotMatch(service, /test_send_company_forbidden/);
     assert.doesNotMatch(service, /APPOINTMENT_REMINDER_ALLOW_SEND\s*=\s*true/);

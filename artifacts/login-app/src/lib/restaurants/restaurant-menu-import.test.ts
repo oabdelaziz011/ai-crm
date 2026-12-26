@@ -171,6 +171,11 @@ describe("restaurant menu import normalization (no live provider)", () => {
     assert.equal(kept.categories.length, 1);
     assert.equal(kept.categories[0]?.items[0]?.name, "Tea");
     assert.equal(kept.categories[0]?.items[0]?.base_price, null);
+    assert.equal(kept.categories[0]?.items[0]?.item_number, null);
+    const numbered = normalizeRestaurantMenuImportExtraction({
+      categories: [{ name: "Mains", items: [{ name: "Soup", item_number: "12", base_price: 8 }] }],
+    });
+    assert.equal(numbered.categories[0]?.items[0]?.item_number, "12");
     assert.equal(kept.source_language, "en");
   });
 

@@ -58,6 +58,9 @@ function fakeClient(): SupabaseClient {
         is() {
           return builder;
         },
+        neq() {
+          return builder;
+        },
         in() {
           return builder;
         },

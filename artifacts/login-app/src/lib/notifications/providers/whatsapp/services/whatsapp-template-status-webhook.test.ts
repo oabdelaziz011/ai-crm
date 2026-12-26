@@ -126,7 +126,41 @@ function createClient(opts: {
           },
         };
       }
+      if (table === "company_whatsapp_template_status_history") {
+        return {
+          insert() {
+            return Promise.resolve({ error: null });
+          },
+        };
+      }
       return {
+        select() {
+          const filters: Record<string, string> = {};
+          const api = {
+            eq(col: string, value: string) {
+              filters[col] = value;
+              return api;
+            },
+            then(
+              resolve: (value: { data: Array<Record<string, unknown>>; error: null }) => unknown,
+            ) {
+              return Promise.resolve({
+                data: [
+                  {
+                    id: "1",
+                    purpose_key: "order_confirmed",
+                    language_code: filters.language_code ?? "en_US",
+                    meta_template_name: "valueor_order_confirmed",
+                    meta_template_id: filters.meta_template_id ?? "tpl-9",
+                    meta_status: "PENDING",
+                  },
+                ],
+                error: null,
+              }).then(resolve);
+            },
+          };
+          return api;
+        },
         update(payload: Record<string, unknown>) {
           const filters: Record<string, string> = {};
           const api = {
@@ -134,10 +168,15 @@ function createClient(opts: {
               filters[col] = value;
               return api;
             },
+            in(col: string, values: string[]) {
+              filters[col] = values.join(",");
+              return api;
+            },
             select() {
               if (
                 opts.failUpdateOnTemplateId &&
-                filters.meta_template_id === opts.failUpdateOnTemplateId
+                (filters.meta_template_id === opts.failUpdateOnTemplateId ||
+                  payload.meta_template_id === opts.failUpdateOnTemplateId)
               ) {
                 return Promise.resolve({
                   data: null,

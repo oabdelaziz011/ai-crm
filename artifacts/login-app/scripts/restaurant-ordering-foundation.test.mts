@@ -28,6 +28,8 @@ const settingsSql = read("supabase/migrations/533_restaurant_settings_foundation
 const refundBalanceSql = read("supabase/migrations/547_restaurant_payment_refund_balance.sql");
 const posAccessSql = read("supabase/migrations/543_restaurant_pos_access.sql");
 const cashierSql = read("supabase/migrations/554_restaurant_pos_service_table_settle.sql");
+const deliveryTripSql = read("supabase/migrations/560_restaurant_delivery_trip_dispatch.sql");
+const coverageSql = read("supabase/migrations/563_restaurant_branch_coverage_clients.sql");
 const ORDER_PERMISSIONS = ["restaurant.orders.view", "restaurant.orders.manage"];
 const PAGE_RPCS = [
   "restaurant_order_list",
@@ -44,6 +46,8 @@ const PAGE_RPCS = [
   "restaurant_order_confirm",
   "restaurant_payment_refund_balance",
   "restaurant_pos_menu",
+  "restaurant_delivery_trip_list",
+  "restaurant_delivery_coverage_resolve",
 ];
 
 describe("restaurant ordering phase 4 wiring", () => {
@@ -117,7 +121,7 @@ describe("restaurant ordering phase 4 wiring", () => {
     assert.deepEqual([...called].sort(), [...PAGE_RPCS].sort());
     for (const name of called) {
       assert.match(
-        `${settingsSql}\n${orderingSql}\n${posAccessSql}\n${refundBalanceSql}\n${cashierSql}`,
+        `${settingsSql}\n${orderingSql}\n${posAccessSql}\n${refundBalanceSql}\n${cashierSql}\n${deliveryTripSql}\n${coverageSql}`,
         new RegExp(`create or replace function public\\.${name}\\(`),
         name,
       );

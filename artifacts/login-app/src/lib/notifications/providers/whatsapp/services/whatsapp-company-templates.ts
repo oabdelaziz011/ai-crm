@@ -429,59 +429,81 @@ export async function applyMetaTemplateStatusUpdateForCompany(
     ...(input.metaTemplateId ? { meta_template_id: String(input.metaTemplateId) } : {}),
   };
 
+  const languageCode = input.languageCode
+    ? normalizeWhatsAppTemplateLanguage(String(input.languageCode))
+    : null;
+  if (!input.metaTemplateId && (!input.metaTemplateName || !languageCode)) {
+    // Name-only updates would change every language of that template.
+    return { updated: 0 };
+  }
+
+  let lookup = client
+    .from("company_whatsapp_templates")
+    .select("id, purpose_key, language_code, meta_template_name, meta_template_id, meta_status")
+    .eq("company_id", companyId);
   if (input.metaTemplateId) {
-    const { data, error } = await client
+    lookup = lookup.eq("meta_template_id", String(input.metaTemplateId));
+  } else {
+    lookup = lookup
+      .eq("meta_template_name", String(input.metaTemplateName).trim())
+      .eq("language_code", languageCode);
+  }
+  const existing = await lookup;
+  if (existing.error) {
+    throwIfMissingTable(existing.error);
+    throw new Error(existing.error.message);
+  }
+  const rows = (existing.data ?? []) as Array<{
+    id?: string;
+    purpose_key?: string | null;
+    language_code?: string | null;
+    meta_template_name?: string | null;
+    meta_template_id?: string | null;
+    meta_status?: string | null;
+  }>;
+  if (rows.length === 0) return { updated: 0 };
+
+  const ids = rows.map((row) => String(row.id ?? "")).filter(Boolean);
+  let update = client.from("company_whatsapp_templates").update(patch).eq("company_id", companyId);
+  update = ids.length === 1 ? update.eq("id", ids[0]) : update.in("id", ids);
+  let updated = await update.select("id");
+  if (updated.error && /status_reason|status_changed_at|schema cache/i.test(updated.error.message)) {
+    let retry = client
       .from("company_whatsapp_templates")
-      .update(patch)
-      .eq("company_id", companyId)
-      .eq("meta_template_id", String(input.metaTemplateId))
-      .select("id");
-    if (error && /status_reason|status_changed_at|schema cache/i.test(error.message)) {
-      const retry = await client
-        .from("company_whatsapp_templates")
-        .update({
-          meta_status: status,
-          last_synced_at: syncedAt,
-          last_error: null,
-          last_error_code: null,
-          updated_at: syncedAt,
-          ...(input.metaTemplateId ? { meta_template_id: String(input.metaTemplateId) } : {}),
-        })
-        .eq("company_id", companyId)
-        .eq("meta_template_id", String(input.metaTemplateId))
-        .select("id");
-      if (retry.error) {
-        throwIfMissingTable(retry.error);
-        throw new Error(retry.error.message);
-      }
-      return { updated: (retry.data ?? []).length };
-    }
-    if (error) {
-      throwIfMissingTable(error);
-      throw new Error(error.message);
-    }
-    return { updated: (data ?? []).length };
+      .update({
+        meta_status: status,
+        last_synced_at: syncedAt,
+        last_error: null,
+        last_error_code: null,
+        updated_at: syncedAt,
+        ...(input.metaTemplateId ? { meta_template_id: String(input.metaTemplateId) } : {}),
+      })
+      .eq("company_id", companyId);
+    retry = ids.length === 1 ? retry.eq("id", ids[0]) : retry.in("id", ids);
+    updated = await retry.select("id");
+  }
+  if (updated.error) {
+    throwIfMissingTable(updated.error);
+    throw new Error(updated.error.message);
   }
 
-  if (input.metaTemplateName) {
-    let chain = client
-      .from("company_whatsapp_templates")
-      .update(patch)
-      .eq("company_id", companyId)
-      .eq("meta_template_name", String(input.metaTemplateName).trim());
-    if (input.languageCode) {
-      chain = chain.eq(
-        "language_code",
-        normalizeWhatsAppTemplateLanguage(String(input.languageCode)),
-      );
-    }
-    const { data, error } = await chain.select("id");
-    if (error) {
-      throwIfMissingTable(error);
-      throw new Error(error.message);
-    }
-    return { updated: (data ?? []).length };
+  for (const row of rows) {
+    const purposeKey = String(row.purpose_key ?? "").trim();
+    const rowLanguage = String(row.language_code ?? languageCode ?? "").trim();
+    const templateName = String(row.meta_template_name ?? input.metaTemplateName ?? "").trim();
+    if (!purposeKey || !rowLanguage || !templateName) continue;
+    if (row.meta_status === status) continue;
+    await recordCompanyWhatsAppTemplateStatusChange(client, {
+      companyId,
+      purposeKey,
+      languageCode: rowLanguage,
+      metaTemplateName: templateName,
+      metaTemplateId: row.meta_template_id ?? input.metaTemplateId ?? null,
+      fromStatus: row.meta_status ?? null,
+      toStatus: status,
+      reason: describeWhatsAppTemplateLifecycle(status, templateName).reason,
+      source: "webhook",
+    });
   }
-
-  return { updated: 0 };
+  return { updated: (updated.data ?? []).length };
 }

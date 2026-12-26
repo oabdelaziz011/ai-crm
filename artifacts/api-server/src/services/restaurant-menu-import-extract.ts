@@ -37,6 +37,7 @@ const SYSTEM_PROMPT = [
   "    \"items\": [{",
   "      \"name\": string,",
   "      \"description\": string | null,",
+  "      \"item_number\": string | null,",
   "      \"base_price\": number | null,",
   "      \"confidence\": \"high\" | \"low\" | \"missing\" | \"ambiguous\",",
   "      \"variants\": [{ \"group_name\": string, \"options\": [{ \"name\": string, \"price_delta\": number | null, \"confidence\": \"high\" | \"low\" | \"missing\" | \"ambiguous\" }] }],",

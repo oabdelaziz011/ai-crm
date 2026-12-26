@@ -62,6 +62,7 @@ describe("notification email renderer", () => {
       invoiceNumber: "INV-1001",
     });
     assert.equal(rendered.subject, "Invoice INV-1001 is ready");
-    assert.match(rendered.text, /Invoice INV-1001/);
+    assert.match(rendered.text, /invoice INV-1001/);
+    assert.doesNotMatch(rendered.text, /2d27f7fb-c15e-4d60-84e9-1793f36f2172/);
   });
 });

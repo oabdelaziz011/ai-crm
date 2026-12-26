@@ -10,6 +10,9 @@ function createFakeClient() {
   const client = {
     from(_table: string) {
       return {
+        insert() {
+          return Promise.resolve({ error: null });
+        },
         upsert(payload: Row) {
           const companyId = String(payload.company_id);
           const list = rowsByCompany.get(companyId) ?? [];

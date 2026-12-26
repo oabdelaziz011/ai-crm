@@ -52,6 +52,10 @@ router.get("/whatsapp/onboarding", async (req, res, next) => {
       const provisioned = await provisionCompanyOnboardingTemplates(client, companyId, { submitMissing: true });
       provisionError = provisioned.error;
       await provisionCompanyTransactionalTemplates(client, companyId);
+      const { reconcileRestaurantNotificationTemplates } = await import(
+        "../services/restaurant-notifications/restaurant-notification-template-reconcile.js"
+      );
+      await reconcileRestaurantNotificationTemplates(client, companyId).catch(() => undefined);
     } catch (error) {
       provisionError = error instanceof Error ? error.message : "Template provisioning failed.";
       try {
@@ -109,6 +113,10 @@ router.post("/whatsapp/onboarding/sync", async (req, res, next) => {
       throw new HttpError(400, result.error, "whatsapp_credentials_invalid");
     }
     await provisionCompanyTransactionalTemplates(client, companyId).catch(() => undefined);
+    const { reconcileRestaurantNotificationTemplates } = await import(
+      "../services/restaurant-notifications/restaurant-notification-template-reconcile.js"
+    );
+    await reconcileRestaurantNotificationTemplates(client, companyId).catch(() => undefined);
     const readiness = await evaluateAppointmentReminderReadiness(client, companyId);
     res.json({ result, readiness });
   } catch (error) {
@@ -132,6 +140,10 @@ router.post("/whatsapp/onboarding/prepare", async (req, res, next) => {
       throw new HttpError(400, result.error, "whatsapp_credentials_invalid");
     }
     await provisionCompanyTransactionalTemplates(client, companyId).catch(() => undefined);
+    const { reconcileRestaurantNotificationTemplates } = await import(
+      "../services/restaurant-notifications/restaurant-notification-template-reconcile.js"
+    );
+    await reconcileRestaurantNotificationTemplates(client, companyId).catch(() => undefined);
     const readiness = await evaluateAppointmentReminderReadiness(client, companyId);
     res.json({ result, readiness });
   } catch (error) {

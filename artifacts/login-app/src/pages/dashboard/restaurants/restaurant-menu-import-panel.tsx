@@ -720,6 +720,7 @@ export function RestaurantMenuImportPanel({
             ...entry,
             name: edit.name || entry.name,
             description: edit.description,
+            item_number: edit.itemNumber,
             base_price: edit.basePrice,
             price_missing: !priced,
             confirmed: entry.confirmed && priced,

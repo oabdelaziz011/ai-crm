@@ -83,6 +83,12 @@ export function startWhatsAppTemplateSyncWorker(): WhatsAppTemplateSyncWorkerHan
           await provisionCompanyTransactionalTemplates(client, companyId).catch((transactionalError: unknown) => {
             logger.warn({ err: transactionalError, companyId }, "WhatsApp transactional template provisioning failed");
           });
+          const { reconcileRestaurantNotificationTemplates } = await import(
+            "../restaurant-notifications/restaurant-notification-template-reconcile.js"
+          );
+          await reconcileRestaurantNotificationTemplates(client, companyId).catch((restaurantError: unknown) => {
+            logger.warn({ err: restaurantError, companyId }, "Restaurant notification template reconcile failed");
+          });
         } catch (syncError) {
           logger.warn({ err: syncError, companyId }, "WhatsApp template provisioning sync failed");
         }

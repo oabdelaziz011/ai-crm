@@ -8,13 +8,37 @@ export function useCompanyResourceOccupancy(companyId: string | null, enabled = 
   return useQuery({
     queryKey: [...COMPANY_RESOURCE_OCCUPANCY_KEY, companyId],
     enabled: enabled && Boolean(companyId),
+    retry: 4,
+    retryDelay: (attempt) => Math.min(800 * 2 ** attempt, 4_000),
+    refetchOnWindowFocus: true,
     queryFn: async (): Promise<CompanyResourceOccupancy | null> => {
       if (!companyId) return null;
-      const { data, error } = await supabase.rpc("get_company_resource_occupancy_v1", {
-        p_company_id: companyId,
-      });
-      if (error) throw new Error(error.message);
-      return (data as CompanyResourceOccupancy | null) ?? null;
+      let lastError: unknown;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const timeout = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("restaurant_request_timeout")), 12_000);
+          });
+          const { data, error } = await Promise.race([
+            supabase.rpc("get_company_resource_occupancy_v1", {
+              p_company_id: companyId,
+            }),
+            timeout,
+          ]);
+          if (error) throw new Error(error.message);
+          return (data as CompanyResourceOccupancy | null) ?? null;
+        } catch (error) {
+          lastError = error;
+          const message = error instanceof Error ? error.message : String(error);
+          const transient = /restaurant_request_timeout|failed to fetch|networkerror|abort|timeout/i.test(message);
+          if (!transient || attempt === 2) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+      throw lastError instanceof Error ? lastError : new Error("restaurant_request_timeout");
     },
   });
 }

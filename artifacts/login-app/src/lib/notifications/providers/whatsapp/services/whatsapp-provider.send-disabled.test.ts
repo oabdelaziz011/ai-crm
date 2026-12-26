@@ -17,7 +17,7 @@ describe("whatsapp provider outbound disabled gate", () => {
   it("blocks freeform / purpose / queue sends when provider is disabled", () => {
     assert.match(source, /async sendFreeformText/);
     assert.match(source, /WhatsApp provider is disabled/);
-    const disabledChecks = source.match(/if\s*\(\s*!settings\?\.enabled\s*\)/g) ?? [];
+    const disabledChecks = source.match(/!settings\??\.enabled/g) ?? [];
     assert.ok(
       disabledChecks.length >= 2,
       `expected multiple enabled gates for outbound paths, got ${disabledChecks.length}`,

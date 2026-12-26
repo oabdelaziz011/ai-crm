@@ -1,5 +1,8 @@
 import type { TFunction } from "i18next";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createPlatformAIProviderServices } from "@workspace/platform-ai-provider";
+import { supabase } from "@/lib/supabase";
 import { BookOpen, ChevronDown, ExternalLink, Pencil, Sparkles, Workflow } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "wouter";
@@ -17,8 +20,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useCompanyEntitlements } from "@/hooks/billing/use-company-entitlements";
-import { useAiProviderConnectionsAdmin } from "@/hooks/use-ai-provider-connections-admin";
+import { useAiEmployeeCapabilityFeatures } from "@/lib/ai-employees/hooks/use-ai-employees";
+import { useAiProviderConnectionsAdmin, useAiProviderTypes } from "@/hooks/use-ai-provider-connections-admin";
 import { useActiveAutomationFlows } from "@/hooks/channels/use-channel-workflow-binding";
 import type { AiEmployeeRuntimeConfiguration } from "@/lib/ai-employees/adapters";
 import { ChannelRoutingTagsField } from "@/lib/ai-employees/components/channel-routing-tags-field";
@@ -125,15 +128,28 @@ export function AiEmployeeFormSections({
     error: connectionsError,
     refetch: refetchConnections,
   } = useAiProviderConnectionsAdmin(companyId);
-  const { data: entitlements = [], isLoading: entitlementsLoading } = useCompanyEntitlements(
-    companyId,
-    Boolean(companyId),
-  );
-
-  const enabledFeatureCodes = useMemo(
-    () => entitlements.filter((row) => row.enabled).map((row) => row.feature_code),
-    [entitlements],
-  );
+  const { data: providerTypes = [], isLoading: providerTypesLoading } = useAiProviderTypes();
+  const platformProviderQuery = useQuery({
+    queryKey: ["ensure-platform-provider", companyId, "openai"],
+    enabled: Boolean(companyId),
+    staleTime: 60_000,
+    queryFn: async () => {
+      const services = createPlatformAIProviderServices(supabase);
+      const readiness = await services.platform.getProviderReadiness("openai");
+      if (!readiness.ready) return readiness;
+      await services.platform.ensureCompanyProviderConnection(companyId!, "openai");
+      return readiness;
+    },
+  });
+  useEffect(() => {
+    if (!platformProviderQuery.isSuccess) return;
+    void refetchConnections();
+  }, [platformProviderQuery.isSuccess, platformProviderQuery.dataUpdatedAt, refetchConnections]);
+  const {
+    data: enabledFeatureCodes = [],
+    isLoading: entitlementsLoading,
+    isError: entitlementsFailed,
+  } = useAiEmployeeCapabilityFeatures(companyId);
 
   const webhookFacing = useMemo(
     () => isWebhookFacingEmployee(values.tags),
@@ -174,7 +190,8 @@ export function AiEmployeeFormSections({
     >();
 
     for (const connection of enabled) {
-      const key = connection.ai_provider_definition?.key?.trim();
+      const key = connection.ai_provider_definition?.key?.trim()
+        || providerTypes.find((type) => type.id === connection.provider_id)?.key?.trim();
       if (!key) continue;
 
       const existing = byKey.get(key);
@@ -199,7 +216,11 @@ export function AiEmployeeFormSections({
     // If a key has duplicates and no marked default, use pickDefaultConnection label.
     for (const [key, option] of byKey) {
       if (option.isDefault) continue;
-      const group = enabled.filter((c) => c.ai_provider_definition?.key === key);
+      const group = enabled.filter((connection) => {
+        const connectionKey = connection.ai_provider_definition?.key?.trim()
+          || providerTypes.find((type) => type.id === connection.provider_id)?.key?.trim();
+        return connectionKey === key;
+      });
       const preferred = pickDefaultConnection(group);
       if (preferred) {
         option.label = preferred.display_name;
@@ -207,7 +228,7 @@ export function AiEmployeeFormSections({
     }
 
     return [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label));
-  }, [connections]);
+  }, [connections, providerTypes]);
 
   if (step === "general" || step === "edit") {
     return (
@@ -454,7 +475,7 @@ export function AiEmployeeFormSections({
           </Select>
         </Field>
         <p className="text-sm text-muted-foreground">{t("aiEmployees.form.providerHint")}</p>
-        {connectionsLoading ? (
+        {connectionsLoading || platformProviderQuery.isLoading || providerTypesLoading ? (
           <p className="text-sm text-muted-foreground">
             {t("aiEmployees.form.providerConnectionsLoading")}
           </p>
@@ -471,7 +492,9 @@ export function AiEmployeeFormSections({
           </div>
         ) : providerOptions.length === 0 ? (
           <p className="rounded-xl border border-dashed border-amber-500/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
-            {t("aiEmployees.form.noProviderConnections")}
+            {platformProviderQuery.data && platformProviderQuery.data.ready === false
+              ? t("aiEmployees.form.platformProviderNotReady")
+              : t("aiEmployees.form.noProviderConnections")}
           </p>
         ) : null}
       </div>
@@ -737,13 +760,19 @@ export function AiEmployeeFormSections({
           </div>
         </div>
 
-        {!aiEmployeeEnabled && !entitlementsLoading ? (
+        {entitlementsFailed ? (
+          <p className="rounded-xl border border-dashed border-border/70 px-4 py-6 text-center text-sm text-muted-foreground">
+            {t("aiEmployees.form.toolsEntitlementsFailed")}
+          </p>
+        ) : null}
+
+        {!entitlementsFailed && !aiEmployeeEnabled && !entitlementsLoading ? (
           <p className="rounded-xl border border-dashed border-border/70 px-4 py-6 text-center text-sm text-muted-foreground">
             {t("aiEmployees.form.toolsAiEmployeeRequired")}
           </p>
         ) : null}
 
-        {aiEmployeeEnabled && availableTools.length === 0 && !entitlementsLoading ? (
+        {!entitlementsFailed && aiEmployeeEnabled && availableTools.length === 0 && !entitlementsLoading ? (
           <p className="rounded-xl border border-dashed border-border/70 px-4 py-6 text-center text-sm text-muted-foreground">
             {t("aiEmployees.form.toolsEmptyEntitled")}
           </p>

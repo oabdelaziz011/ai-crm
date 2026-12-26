@@ -9,6 +9,7 @@ import {
   normalizeMetaChannelExternalId,
   isMetaChannelPlaceholderCustomerName,
   resolveOrCreateCustomerFromInbound,
+  resolveTrustedChannelCustomer,
 } from "@workspace/ai-tool-router";
 import type { ChannelCustomerIdentityPort } from "@workspace/channel-platform";
 
@@ -155,7 +156,57 @@ export function createWebhookChannelCustomerIdentityPort(
         return { status: "not_found" as const };
       };
 
-      const resolved = await resolveOrCreateCustomerFromInbound({
+      const restaurantChannel = await restaurantOrderingDefersCustomerCreate(client, {
+        companyId,
+        channelKey: input.channelKey,
+        companyChannelId: input.companyChannelId,
+      });
+
+      const identityInput = {
+        companyId,
+        channelKey: input.channelKey,
+        senderExternalId: input.senderExternalId,
+        senderDisplayName: input.senderDisplayName,
+        findByPhone: async (phone: string) => {
+          const result = await customerService.findCustomer({
+            companyId,
+            userId: actorUserId,
+            lookupBy: "phone",
+            lookupValue: phone,
+          });
+          return mapFindResult(result);
+        },
+        findByPhoneE164: async (phoneE164: string) => {
+          const result = await customerService.findCustomer({
+            companyId,
+            userId: actorUserId,
+            lookupBy: "phone_e164",
+            lookupValue: phoneE164,
+          });
+          return mapFindResult(result);
+        },
+        findByEmail: async (email: string) => {
+          const result = await customerService.findCustomer({
+            companyId,
+            userId: actorUserId,
+            lookupBy: "email",
+            lookupValue: email,
+          });
+          return mapFindResult(result);
+        },
+        findByChannelExternalId: async ({ channelKey, externalId }: { channelKey: "messenger" | "instagram"; externalId: string }) => {
+          const result = await findByChannelExternalId({
+            companyId,
+            channelKey,
+            externalId,
+          });
+          return mapFindResult(result);
+        },
+      };
+
+      const resolved = restaurantChannel
+        ? { ...(await resolveTrustedChannelCustomer(identityInput)), created: false }
+        : await resolveOrCreateCustomerFromInbound({
         companyId,
         channelKey: input.channelKey,
         senderExternalId: input.senderExternalId,
@@ -342,4 +393,30 @@ export function createWebhookChannelCustomerIdentityPort(
       };
     },
   };
+}
+
+/**
+ * Restaurant social channels keep an interested prospect as a Lead until an order exists.
+ * Existing trusted customers are still resolved. Lookup failures fall back to the prior create path.
+ */
+async function restaurantOrderingDefersCustomerCreate(
+  client: SupabaseClient,
+  input: { companyId: string; channelKey: string; companyChannelId?: string | null },
+): Promise<boolean> {
+  const channelKey = input.channelKey.trim().toLowerCase();
+  const companyChannelId = typeof input.companyChannelId === "string" ? input.companyChannelId.trim() : "";
+  if (!companyChannelId) return false;
+  if (channelKey !== "whatsapp" && channelKey !== "messenger" && channelKey !== "instagram") return false;
+
+  const { data, error } = await client
+    .from("restaurant_channel_ordering")
+    .select("enabled")
+    .eq("company_id", input.companyId)
+    .eq("company_channel_id", companyChannelId)
+    .maybeSingle();
+  if (error) {
+    console.error("[webhook-channel-customer-identity] restaurant ordering lookup failed", error.message);
+    return false;
+  }
+  return data?.enabled === true;
 }

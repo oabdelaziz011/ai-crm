@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Link, useLocation } from "wouter";
+import { Instagram, MessageCircle, MessagesSquare } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DashboardCard } from "@/components/dashboard/ui";
@@ -13,11 +15,11 @@ import { useAuth } from "@/context/auth-context";
 import { useCompanyPermissionAuth } from "@/hooks/billing/use-company-permission-auth";
 import { useCompanyResourceOccupancy } from "@/hooks/billing/use-company-resource-occupancy";
 import { useToast } from "@/hooks/use-toast";
-import { occupancyAllowsCreate } from "@/lib/billing/company-resource-limits";
-import { BranchFormDialog } from "@/lib/company/branches/components/branch-form-dialog";
-import { useCreateBranch } from "@/lib/company/branches/hooks/use-branches";
-import { formatBranchError } from "@/lib/company/branches/hooks";
-import type { BranchFormSchema } from "@/lib/company/branches/validators";
+import { occupancyAllowsCreate, occupancyDisplayUsed } from "@/lib/billing/company-resource-limits";
+import { RestaurantBranchWorkspace } from "./restaurant-branch-workspace";
+import { RestaurantDeliveryDashboard } from "./restaurant-delivery-dashboard";
+import { RestaurantDeliveryDetails } from "./restaurant-delivery-details";
+import { RestaurantNotificationsPage } from "./restaurant-notifications-page";
 import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { supabase } from "@/lib/supabase";
 import { RESTAURANT_CURRENCIES, RestaurantPageFrame } from "./restaurant-ui";
@@ -28,6 +30,8 @@ import {
   RESTAURANT_CONTENT_LANGUAGES,
   RESTAURANT_SETTINGS_MANAGE,
   RESTAURANT_WEEKDAYS,
+  isRestaurantNotificationsLocation,
+  restaurantSettingsTabHref,
   type RestaurantBranchSettingsRow,
   type RestaurantHours,
   type RestaurantSettingsRow,
@@ -36,6 +40,7 @@ import {
   isRestaurantBranchMode,
   readRestaurantChannelOrderingRows,
   RESTAURANT_BRANCH_MODES,
+  RESTAURANT_SOCIAL_CHANNEL_KEYS,
   restaurantChannelOrderingDraft,
   restaurantChannelOrderingErrorCode,
   restaurantChannelOrderingSaveArgs,
@@ -43,8 +48,8 @@ import {
   type RestaurantChannelOrderingRow,
 } from "@/lib/restaurants/restaurant-social-ordering";
 import { restaurantRpcRows } from "@/lib/restaurants/restaurant-menu";
-import { restaurantOpsErrorKey } from "@/lib/restaurants/restaurant-phase7";
-import type { RestaurantDeliveryZoneRow } from "@/lib/restaurants/restaurant-ordering";
+import { RESTAURANT_DELIVERY_ASSIGN, restaurantOpsErrorKey } from "@/lib/restaurants/restaurant-phase7";
+import { parseRestaurantZonePriority, type RestaurantDeliveryZoneRow } from "@/lib/restaurants/restaurant-ordering";
 import {
   RESTAURANT_ORDERS_MANAGE,
   RESTAURANT_ORDERS_VIEW,
@@ -67,14 +72,27 @@ export function RestaurantSettingsPage() {
   const { t, i18n } = useTranslation("common");
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { company } = useAuth();
+  const { company, isSuperAdmin } = useAuth();
   const companyId = company?.id ?? null;
   const companyPortalUrl = registrationSuccessLoginUrl(company?.subdomain) ?? null;
   const [branchModalOpen, setBranchModalOpen] = useState(false);
-  const [branchSaving, setBranchSaving] = useState(false);
-  const createBranch = useCreateBranch(companyId);
+  const [location, setLocation] = useLocation();
+  const [settingsTab, setSettingsTab] = useState(() =>
+    isRestaurantNotificationsLocation(location) ? "notifications" : "activity",
+  );
+  useEffect(() => {
+    if (isRestaurantNotificationsLocation(location)) {
+      setSettingsTab("notifications");
+      return;
+    }
+    setSettingsTab((current) => (current === "notifications" ? "activity" : current));
+  }, [location]);
   const occupancyQuery = useCompanyResourceOccupancy(companyId);
-  const canAddBranch = occupancyQuery.isLoading ? false : occupancyAllowsCreate(occupancyQuery.data?.branches ?? null);
+  const branchOccupancy = occupancyQuery.data?.branches ?? null;
+  const canAddBranch = occupancyQuery.isLoading ? false : isSuperAdmin || occupancyAllowsCreate(branchOccupancy);
+  const branchUsed = branchOccupancy ? occupancyDisplayUsed(branchOccupancy) : null;
+  const branchMax = branchOccupancy?.max_allowed ?? null;
+  const branchOverLimit = Boolean(branchOccupancy?.is_over_limit);
   const { hasCompanyPermission, isReady } = useCompanyPermissionAuth();
   const canView = hasCompanyPermission("restaurant.settings.view") || hasCompanyPermission(RESTAURANT_SETTINGS_MANAGE);
   const canManage = hasCompanyPermission(RESTAURANT_SETTINGS_MANAGE);
@@ -86,7 +104,7 @@ export function RestaurantSettingsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurant_settings")
-        .select("company_id, enabled, business_type, default_currency, default_content_language, tax_mode, tax_percent, cart_ttl_minutes, description, ordering_instructions, status")
+        .select("company_id, enabled, business_type, default_currency, default_content_language, tax_mode, tax_percent, tax_enabled, service_enabled, service_percent, cart_ttl_minutes, description, ordering_instructions, status")
         .eq("company_id", companyId)
         .maybeSingle();
       if (error) throw new Error(error.message);
@@ -97,10 +115,13 @@ export function RestaurantSettingsPage() {
   const branchesQuery = useQuery({
     queryKey: [SETTINGS_KEY, "branches", companyId],
     enabled: Boolean(companyId),
+    refetchOnMount: "always",
+    retry: 4,
+    retryDelay: (attempt) => Math.min(800 * 2 ** attempt, 4_000),
+    refetchOnWindowFocus: true,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("restaurant_accessible_branches");
-      if (error) throw new Error(error.message);
-      return restaurantRpcRows<BranchRow>(data);
+      const { callRestaurantRpc } = await import("./restaurant-ops-shared");
+      return restaurantRpcRows<BranchRow>(await callRestaurantRpc("restaurant_accessible_branches"));
     },
   });
 
@@ -121,8 +142,11 @@ export function RestaurantSettingsPage() {
   const [businessType, setBusinessType] = useState<"restaurant" | "cafe">("restaurant");
   const [currency, setCurrency] = useState("");
   const [language, setLanguage] = useState("");
+  const [taxEnabled, setTaxEnabled] = useState(false);
   const [taxMode, setTaxMode] = useState("");
   const [taxPercent, setTaxPercent] = useState("0");
+  const [serviceEnabled, setServiceEnabled] = useState(false);
+  const [servicePercent, setServicePercent] = useState("0");
   const [cartTtl, setCartTtl] = useState("");
   const [description, setDescription] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -133,8 +157,11 @@ export function RestaurantSettingsPage() {
     setBusinessType(row?.business_type === "cafe" ? "cafe" : "restaurant");
     setCurrency(row?.default_currency ?? "");
     setLanguage(row?.default_content_language ?? "");
+    setTaxEnabled(row?.tax_enabled === true);
     setTaxMode(row?.tax_mode ?? "");
     setTaxPercent(String(row?.tax_percent ?? 0));
+    setServiceEnabled(row?.service_enabled === true);
+    setServicePercent(String(row?.service_percent ?? 0));
     setCartTtl(row?.cart_ttl_minutes == null ? "" : String(row.cart_ttl_minutes));
     setDescription(row?.description ?? "");
     setInstructions(row?.ordering_instructions ?? "");
@@ -146,6 +173,13 @@ export function RestaurantSettingsPage() {
     return map;
   }, [branchSettingsQuery.data]);
 
+  const kitchenSaveRef = useRef<(() => Promise<void>) | null>(null);
+  const [kitchenReady, setKitchenReady] = useState(false);
+  const onKitchenSaveReady = useCallback((save: (() => Promise<void>) | null, ready: boolean) => {
+    kitchenSaveRef.current = save;
+    setKitchenReady(ready);
+  }, []);
+
   const saveSettings = useMutation({
     mutationFn: async () => {
       const ttl = cartTtl.trim() ? Number(cartTtl) : null;
@@ -154,20 +188,25 @@ export function RestaurantSettingsPage() {
         p_business_type: businessType,
         p_default_currency: currency.trim() || null,
         p_default_content_language: language || null,
-        p_tax_mode: taxMode || null,
-        p_tax_percent: Number(taxPercent),
+        p_tax_mode: taxEnabled ? taxMode || null : null,
+        p_tax_percent: taxEnabled ? Number(taxPercent) : 0,
+        p_tax_enabled: taxEnabled,
+        p_service_enabled: serviceEnabled,
+        p_service_percent: serviceEnabled ? Number(servicePercent) : 0,
         p_cart_ttl_minutes: ttl,
         p_description: description,
         p_ordering_instructions: instructions,
       });
       if (error) throw new Error(error.message);
+      if (kitchenSaveRef.current) await kitchenSaveRef.current();
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [SETTINGS_KEY, companyId] });
       toast({ title: t("restaurantSettings.saved") });
     },
     onError: (error: Error) => {
-      toast({ title: t("restaurantSettings.saveFailed"), description: error.message, variant: "destructive" });
+      const key = restaurantOpsErrorKey(error.message);
+      toast({ title: t("restaurantSettings.saveFailed"), description: key ? t(key) : error.message, variant: "destructive" });
     },
   });
 
@@ -197,24 +236,6 @@ export function RestaurantSettingsPage() {
     ? [currency, ...RESTAURANT_CURRENCIES]
     : [...RESTAURANT_CURRENCIES];
 
-  const handleCreateBranch = async (values: BranchFormSchema) => {
-    setBranchSaving(true);
-    try {
-      await createBranch.mutateAsync(values);
-      await queryClient.invalidateQueries({ queryKey: [SETTINGS_KEY, "branches", companyId] });
-      toast({ title: t("branches.created") });
-      setBranchModalOpen(false);
-    } catch (submitError) {
-      toast({
-        variant: "destructive",
-        title: t("branches.errors.title"),
-        description: formatBranchError(submitError),
-      });
-    } finally {
-      setBranchSaving(false);
-    }
-  };
-
   return (
     <RestaurantPageFrame>
     <DashboardCard className="overflow-hidden">
@@ -227,33 +248,46 @@ export function RestaurantSettingsPage() {
         <Alert variant="destructive"><AlertDescription>{settingsQuery.error.message}</AlertDescription></Alert>
       ) : null}
 
-      <Tabs defaultValue="activity" dir={i18n.dir()}>
-        <TabsList className="mb-4 flex h-auto w-full flex-wrap justify-start gap-1 bg-transparent p-0">
-          <TabsTrigger value="activity">{t("restaurantSettings.tabs.activity")}</TabsTrigger>
-          <TabsTrigger value="branches">{t("restaurantSettings.tabs.branches")}</TabsTrigger>
-          <TabsTrigger value="channels">{t("restaurantSettings.tabs.channels")}</TabsTrigger>
-          {canViewZones ? <TabsTrigger value="delivery">{t("restaurantSettings.tabs.delivery")}</TabsTrigger> : null}
+      <Tabs
+        value={settingsTab}
+        onValueChange={(value) => {
+          setSettingsTab(value);
+          const next = restaurantSettingsTabHref(location, value);
+          if (location !== next) setLocation(next);
+        }}
+        dir={i18n.dir()}
+      >
+        <TabsList className={`mb-5 grid h-auto w-full grid-cols-2 gap-2 rounded-2xl bg-muted/50 p-1.5 ${canViewZones ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
+          <TabsTrigger className="rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm" value="activity">{t("restaurantSettings.tabs.activity")}</TabsTrigger>
+          <TabsTrigger className="rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm" value="branches">{t("restaurantSettings.tabs.branches")}</TabsTrigger>
+          <TabsTrigger className="rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm" value="channels">{t("restaurantSettings.tabs.channels")}</TabsTrigger>
+          {canViewZones ? <TabsTrigger className="rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm" value="delivery">{t("restaurantSettings.tabs.delivery")}</TabsTrigger> : null}
+          <TabsTrigger className="rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm" value="notifications">{t("restaurantSettings.tabs.notifications")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="activity" className="grid gap-5">
-      <section className="grid gap-4">
-        <div className="flex items-center justify-between gap-4">
+        <TabsContent value="activity" className="grid gap-4">
+      <section className="grid gap-4 rounded-2xl border border-border/60 bg-card p-4">
+        <div>
+          <h3 className="text-sm font-semibold">{t("restaurantSettings.activityIdentity")}</h3>
+          <p className="mt-1 text-xs text-muted-foreground">{t("restaurantSettings.activityIdentityHint")}</p>
+        </div>
+        <div className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 px-3 py-3">
           <Label htmlFor="restaurant-enabled">{t("restaurantSettings.enabled")}</Label>
           <Switch id="restaurant-enabled" checked={enabled} disabled={!canManage} onCheckedChange={setEnabled} />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="restaurant-type">{t("restaurantSettings.businessType")}</Label>
-          <select
-            id="restaurant-type"
-            className="h-10 rounded-md border bg-background px-3"
-            value={businessType}
-            disabled={!canManage}
-            onChange={(event) => setBusinessType(event.target.value === "cafe" ? "cafe" : "restaurant")}
-          >
-            <option value="restaurant">{t("restaurantSettings.restaurant")}</option>
-            <option value="cafe">{t("restaurantSettings.cafe")}</option>
-          </select>
-        </div>
-        <div className="grid gap-2 md:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-2">
+            <Label htmlFor="restaurant-type">{t("restaurantSettings.businessType")}</Label>
+            <select
+              id="restaurant-type"
+              className="h-10 rounded-md border bg-background px-3"
+              value={businessType}
+              disabled={!canManage}
+              onChange={(event) => setBusinessType(event.target.value === "cafe" ? "cafe" : "restaurant")}
+            >
+              <option value="restaurant">{t("restaurantSettings.restaurant")}</option>
+              <option value="cafe">{t("restaurantSettings.cafe")}</option>
+            </select>
+          </div>
           <div className="grid gap-2">
             <Label htmlFor="restaurant-currency">{t("restaurantSettings.currency")}</Label>
             <select
@@ -286,29 +320,54 @@ export function RestaurantSettingsPage() {
             </select>
           </div>
         </div>
-        <div className="grid gap-2 md:grid-cols-3">
-          <div className="grid gap-2">
-            <Label htmlFor="restaurant-tax-mode">{t("restaurantSettings.taxMode")}</Label>
-            <select
-              id="restaurant-tax-mode"
-              className="h-10 rounded-md border bg-background px-3"
-              value={taxMode}
-              disabled={!canManage}
-              onChange={(event) => setTaxMode(event.target.value)}
-            >
-              <option value="">{t("restaurantSettings.taxModeUnset")}</option>
-              <option value="inclusive">{t("restaurantSettings.taxInclusive")}</option>
-              <option value="exclusive">{t("restaurantSettings.taxExclusive")}</option>
-            </select>
+      </section>
+      <section className="grid gap-4 rounded-2xl border border-border/60 bg-card p-4">
+        <div>
+          <h3 className="text-sm font-semibold">{t("restaurantSettings.feesTitle")}</h3>
+          <p className="mt-1 text-xs text-muted-foreground">{t("restaurantSettings.feesHint")}</p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-3 rounded-xl border border-border/50 p-3">
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="restaurant-tax-enabled">{t("restaurantSettings.taxEnabled")}</Label>
+              <Switch id="restaurant-tax-enabled" checked={taxEnabled} disabled={!canManage} onCheckedChange={setTaxEnabled} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="restaurant-tax-mode">{t("restaurantSettings.taxMode")}</Label>
+              <select
+                id="restaurant-tax-mode"
+                className="h-10 rounded-md border bg-background px-3"
+                value={taxMode}
+                disabled={!canManage || !taxEnabled}
+                onChange={(event) => setTaxMode(event.target.value)}
+              >
+                <option value="">{t("restaurantSettings.taxModeUnset")}</option>
+                <option value="inclusive">{t("restaurantSettings.taxInclusive")}</option>
+                <option value="exclusive">{t("restaurantSettings.taxExclusive")}</option>
+              </select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="restaurant-tax">{t("restaurantSettings.taxPercent")}</Label>
+              <Input id="restaurant-tax" value={taxPercent} disabled={!canManage || !taxEnabled} onChange={(event) => setTaxPercent(event.target.value)} />
+            </div>
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="restaurant-tax">{t("restaurantSettings.taxPercent")}</Label>
-            <Input id="restaurant-tax" value={taxPercent} disabled={!canManage} onChange={(event) => setTaxPercent(event.target.value)} />
+          <div className="grid gap-3 rounded-xl border border-border/50 p-3">
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="restaurant-service-enabled">{t("restaurantSettings.serviceEnabled")}</Label>
+              <Switch id="restaurant-service-enabled" checked={serviceEnabled} disabled={!canManage} onCheckedChange={setServiceEnabled} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="restaurant-service">{t("restaurantSettings.servicePercent")}</Label>
+              <Input id="restaurant-service" value={servicePercent} disabled={!canManage || !serviceEnabled} onChange={(event) => setServicePercent(event.target.value)} />
+            </div>
+            <p className="text-xs text-muted-foreground">{t("restaurantSettings.serviceHint")}</p>
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="restaurant-ttl">{t("restaurantSettings.cartTtl")}</Label>
-            <Input id="restaurant-ttl" value={cartTtl} disabled={!canManage} onChange={(event) => setCartTtl(event.target.value)} />
-          </div>
+        </div>
+      </section>
+      <section className="grid gap-4 rounded-2xl border border-border/60 bg-card p-4">
+        <div className="grid gap-2">
+          <Label htmlFor="restaurant-ttl">{t("restaurantSettings.cartTtl")}</Label>
+          <Input id="restaurant-ttl" value={cartTtl} disabled={!canManage} onChange={(event) => setCartTtl(event.target.value)} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="restaurant-description">{t("restaurantSettings.description")}</Label>
@@ -318,46 +377,55 @@ export function RestaurantSettingsPage() {
           <Label htmlFor="restaurant-instructions">{t("restaurantSettings.orderingInstructions")}</Label>
           <Textarea id="restaurant-instructions" value={instructions} disabled={!canManage} onChange={(event) => setInstructions(event.target.value)} />
         </div>
-        {canManage ? (
-          <Button type="button" disabled={saveSettings.isPending} onClick={() => saveSettings.mutate()}>
-            {t("restaurantSettings.save")}
-          </Button>
-        ) : (
+        {!canManage ? (
           <p className="text-sm text-muted-foreground">{t("restaurantSettings.readOnly")}</p>
-        )}
+        ) : null}
       </section>
 
-      <KitchenSettingsSection companyId={companyId} canManage={canManage} />
+      <KitchenSettingsSection
+        companyId={companyId}
+        canManage={canManage}
+        onSaveReady={onKitchenSaveReady}
+      />
+      {canManage ? (
+        <Button type="button" disabled={saveSettings.isPending || !kitchenReady} onClick={() => saveSettings.mutate()}>
+          {t("restaurantSettings.save")}
+        </Button>
+      ) : null}
         </TabsContent>
         <TabsContent value="branches" className="grid gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">{t("restaurantSettings.branchesHint")}</p>
-          {canManage ? (
-            <Button
-              type="button"
-              disabled={!canAddBranch}
-              title={!canAddBranch && !occupancyQuery.isLoading ? t("branches.occupancy.overLimit") : undefined}
-              onClick={() => setBranchModalOpen(true)}
-            >
-              {t("restaurantSettings.addBranch")}
-            </Button>
-          ) : null}
-        </div>
-        {canManage && !canAddBranch && !occupancyQuery.isLoading ? (
-          <p className="text-sm text-destructive">{t("branches.occupancy.overLimit")}</p>
+        {occupancyQuery.isLoading ? <p className="text-sm text-muted-foreground">{t("restaurantOps.loading")}</p> : null}
+        {branchesQuery.error ? (
+          <Alert variant="destructive"><AlertDescription>{branchesQuery.error.message === "restaurant_request_timeout" ? t("restaurantBranch.loadFailed") : branchesQuery.error.message}</AlertDescription></Alert>
         ) : null}
-        {(branchesQuery.data ?? []).map((branch) => (
-          <BranchSettingsCard
-            key={branch.id}
-            branch={branch}
-            settings={branchSettings.get(branch.id) ?? null}
-            canManage={canManage}
-            onSaved={async () => {
-              await queryClient.invalidateQueries({ queryKey: [SETTINGS_KEY, "branch-settings", companyId] });
-              await queryClient.invalidateQueries({ queryKey: [SETTINGS_KEY, "branches", companyId] });
-            }}
-          />
-        ))}
+        {occupancyQuery.error ? (
+          <Alert variant="destructive"><AlertDescription>{occupancyQuery.error.message === "restaurant_request_timeout" ? t("restaurantBranch.loadFailed") : occupancyQuery.error.message}</AlertDescription></Alert>
+        ) : null}
+        {branchUsed != null ? (
+          <p className="text-sm text-muted-foreground">
+            {branchMax == null
+              ? t("branches.occupancy.unlimitedUsage", { used: branchUsed })
+              : t("branches.occupancy.usage", { used: branchUsed, max: branchMax })}
+          </p>
+        ) : null}
+        {canManage && !occupancyQuery.isLoading && !occupancyAllowsCreate(branchOccupancy) ? (
+          <p className={`text-sm ${isSuperAdmin ? "text-muted-foreground" : "text-destructive"}`}>
+            {isSuperAdmin
+              ? t("branches.occupancy.superAdminCanAdd")
+              : branchOverLimit
+                ? t("branches.occupancy.overLimit")
+                : t("branches.occupancy.atLimit", { used: branchUsed ?? 0, max: branchMax ?? 0 })}
+          </p>
+        ) : null}
+        <RestaurantBranchWorkspace
+          companyId={companyId}
+          companyCurrency={currency}
+          canManage={canManage}
+          canAddBranch={canAddBranch}
+          createOpen={branchModalOpen}
+          onCreateOpenChange={setBranchModalOpen}
+          seedBranches={branchesQuery.data ?? []}
+        />
         </TabsContent>
         <TabsContent value="channels">
       <SocialOrderingSection
@@ -368,28 +436,41 @@ export function RestaurantSettingsPage() {
       />
         </TabsContent>
         {canViewZones ? (
-          <TabsContent value="delivery">
-            <DeliveryZonesSection companyId={companyId} branches={branchesQuery.data ?? []} />
+          <TabsContent value="delivery" className="grid gap-4">
+            <RestaurantDeliveryDetails
+              companyId={companyId}
+              branches={branchesQuery.data ?? []}
+              companyCurrency={currency}
+              canManage={hasCompanyPermission(RESTAURANT_ORDERS_MANAGE)}
+              onOpenBranches={() => setSettingsTab("branches")}
+            />
+            <RestaurantDeliveryDashboard
+              companyId={companyId}
+              branches={branchesQuery.data ?? []}
+              canAssign={hasCompanyPermission(RESTAURANT_DELIVERY_ASSIGN)}
+            />
           </TabsContent>
         ) : null}
+        <TabsContent value="notifications" className="grid gap-4">
+          <RestaurantNotificationsPage embedded />
+        </TabsContent>
       </Tabs>
       </div>
     </DashboardCard>
-    <BranchFormDialog
-      open={branchModalOpen}
-      onClose={() => setBranchModalOpen(false)}
-      branch={null}
-      onSubmit={handleCreateBranch}
-      isSaving={branchSaving}
-      companyPortalUrl={companyPortalUrl}
-    />
     </RestaurantPageFrame>
   );
 }
 
-function KitchenSettingsSection({ companyId, canManage }: { companyId: string; canManage: boolean }) {
+function KitchenSettingsSection({
+  companyId,
+  canManage,
+  onSaveReady,
+}: {
+  companyId: string;
+  canManage: boolean;
+  onSaveReady: (save: (() => Promise<void>) | null, ready: boolean) => void;
+}) {
   const { t } = useTranslation("common");
-  const { toast } = useToast();
   const queryClient = useQueryClient();
   const queryKey = [SETTINGS_KEY, "kitchen", companyId];
   const [reset, setReset] = useState<"daily" | "never">("daily");
@@ -413,29 +494,20 @@ function KitchenSettingsSection({ companyId, canManage }: { companyId: string; c
     setTarget(String(kitchenQuery.data?.kitchen_target_minutes ?? 20));
   }, [kitchenQuery.data]);
 
-  const save = useMutation({
-    mutationFn: async () => {
+  const validTarget = /^\d+$/.test(target) && Number(target) >= 1 && Number(target) <= 1440;
+
+  useEffect(() => {
+    onSaveReady(async () => {
+      if (!validTarget) throw new Error(t("restaurantSettings.kitchen.invalidTarget"));
       const { error } = await supabase.rpc("restaurant_pos_settings_save", {
         p_sequence_reset: reset,
         p_kitchen_target_minutes: Number(target),
       });
       if (error) throw new Error(error.message);
-    },
-    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey });
-      toast({ title: t("restaurantSettings.kitchen.saved") });
-    },
-    onError: (error: Error) => {
-      const key = restaurantOpsErrorKey(error.message);
-      toast({
-        title: t("restaurantSettings.saveFailed"),
-        description: key ? t(key) : error.message,
-        variant: "destructive",
-      });
-    },
-  });
-
-  const validTarget = /^\d+$/.test(target) && Number(target) >= 1 && Number(target) <= 1440;
+    }, validTarget);
+    return () => onSaveReady(null, false);
+  }, [onSaveReady, queryClient, queryKey, reset, t, target, validTarget]);
 
   return (
     <section className="grid gap-4 rounded-lg border p-4">
@@ -468,11 +540,6 @@ function KitchenSettingsSection({ companyId, canManage }: { companyId: string; c
           </select>
         </div>
       </div>
-      {canManage ? (
-        <Button type="button" disabled={save.isPending || !validTarget} onClick={() => save.mutate()}>
-          {t("restaurantSettings.kitchen.save")}
-        </Button>
-      ) : null}
     </section>
   );
 }
@@ -501,12 +568,29 @@ function SocialOrderingSection({
     },
   });
 
+  const rows = channelsQuery.data ?? [];
+  const channelIcons = {
+    whatsapp: MessageCircle,
+    messenger: MessagesSquare,
+    instagram: Instagram,
+  };
+  const channelTones = {
+    whatsapp: "bg-emerald-50 text-emerald-700",
+    messenger: "bg-sky-50 text-sky-700",
+    instagram: "bg-rose-50 text-rose-700",
+  };
+
   return (
-    <section className="grid gap-4">
-      <h2 className="text-lg font-semibold">{t("restaurantSettings.socialOrdering.title")}</h2>
-      <p className="text-sm text-muted-foreground">{t("restaurantSettings.socialOrdering.hint")}</p>
+    <section className="grid gap-5">
+      <div className="overflow-hidden rounded-3xl border border-border/60 bg-gradient-to-br from-primary/10 via-card to-card p-5 shadow-sm md:p-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{t("restaurantSettings.tabs.channels")}</p>
+        <h2 className="mt-2 text-2xl font-semibold tracking-tight">{t("restaurantSettings.socialOrdering.title")}</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{t("restaurantSettings.socialOrdering.hint")}</p>
+      </div>
       {channelsQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground">{t("restaurantSettings.socialOrdering.loading")}</p>
+        <div className="grid gap-4 lg:grid-cols-3">
+          {[0, 1, 2].map((item) => <div key={item} className="h-40 animate-pulse rounded-3xl border border-border/60 bg-muted/40" />)}
+        </div>
       ) : null}
       {channelsQuery.error ? (
         <Alert variant="destructive">
@@ -515,21 +599,55 @@ function SocialOrderingSection({
           </AlertDescription>
         </Alert>
       ) : null}
-      {channelsQuery.data?.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("restaurantSettings.socialOrdering.empty")}</p>
+      {channelsQuery.isSuccess && rows.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border/70 bg-card px-6 py-8 text-center">
+          <p className="text-base font-semibold">{t("restaurantSettings.socialOrdering.emptyTitle")}</p>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">{t("restaurantSettings.socialOrdering.empty")}</p>
+          <Button type="button" className="mt-4" asChild>
+            <Link href="~/dashboard/channels">{t("restaurantSettings.socialOrdering.openChannels")}</Link>
+          </Button>
+        </div>
       ) : null}
-      {(channelsQuery.data ?? []).map((row) => (
-        <ChannelOrderingCard
-          key={row.company_channel_id}
-          row={row}
-          branches={branches}
-          branchesLoaded={branchesLoaded}
-          canManage={canManage}
-          onSaved={async () => {
-            await queryClient.invalidateQueries({ queryKey });
-          }}
-        />
-      ))}
+      {channelsQuery.isSuccess ? (
+        <div className="grid gap-4">
+          {RESTAURANT_SOCIAL_CHANNEL_KEYS.map((channelKey) => {
+            const channelRows = rows.filter((row) => row.channel_key === channelKey);
+            const Icon = channelIcons[channelKey];
+            return (
+              <section key={channelKey} className="grid gap-3 rounded-3xl border border-border/60 bg-card p-5 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className={`rounded-2xl p-2 ${channelTones[channelKey]}`}>
+                      <Icon className="size-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold">{t(`restaurantSettings.socialOrdering.channels.${channelKey}`)}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{t(`restaurantSettings.socialOrdering.channelHints.${channelKey}`)}</p>
+                    </div>
+                  </div>
+                  <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${channelRows.length > 0 ? "bg-emerald-50 text-emerald-800 ring-emerald-200" : "bg-muted text-muted-foreground ring-border"}`}>
+                    {channelRows.length > 0 ? t("restaurantSettings.socialOrdering.connected") : t("restaurantSettings.socialOrdering.notConnected")}
+                  </span>
+                </div>
+                {channelRows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("restaurantSettings.socialOrdering.notConnectedHint")}</p>
+                ) : channelRows.map((row) => (
+                  <ChannelOrderingCard
+                    key={row.company_channel_id}
+                    row={row}
+                    branches={branches}
+                    branchesLoaded={branchesLoaded}
+                    canManage={canManage}
+                    onSaved={async () => {
+                      await queryClient.invalidateQueries({ queryKey });
+                    }}
+                  />
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -585,10 +703,9 @@ function ChannelOrderingCard({
   });
 
   return (
-    <article className="grid gap-3 rounded-lg border p-4">
+    <article className="grid gap-3 rounded-2xl border border-border/60 bg-muted/20 p-4">
       <div>
-        <h3 className="font-medium">{t(`restaurantSettings.socialOrdering.channels.${row.channel_key}`)}</h3>
-        {row.display_name ? <p className="text-sm text-muted-foreground">{row.display_name}</p> : null}
+        <h4 className="font-medium">{row.display_name || t(`restaurantSettings.socialOrdering.channels.${row.channel_key}`)}</h4>
         {row.enabled === null ? (
           <p className="text-sm text-muted-foreground">{t("restaurantSettings.socialOrdering.notConfigured")}</p>
         ) : null}
@@ -598,8 +715,11 @@ function ChannelOrderingCard({
           <AlertDescription>{t("restaurantSettings.socialOrdering.channelInactive")}</AlertDescription>
         </Alert>
       )}
-      <div className="flex items-center justify-between gap-4">
-        <Label htmlFor={enabledId}>{t("restaurantSettings.socialOrdering.enable")}</Label>
+      <div className="flex items-center justify-between gap-4 rounded-xl bg-background px-3 py-3">
+        <div>
+          <Label htmlFor={enabledId}>{t("restaurantSettings.socialOrdering.enable")}</Label>
+          <p className="mt-1 text-xs text-muted-foreground">{t("restaurantSettings.socialOrdering.enableHint")}</p>
+        </div>
         <Switch
           id={enabledId}
           checked={draft.enabled}
@@ -609,9 +729,23 @@ function ChannelOrderingCard({
       </div>
       <div className="grid gap-2">
         <Label htmlFor={modeId}>{t("restaurantSettings.socialOrdering.branchMode")}</Label>
+        <div className="grid gap-2 md:grid-cols-2">
+          {RESTAURANT_BRANCH_MODES.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              disabled={!canManage}
+              onClick={() => setDraft((current) => ({ ...current, branchMode: mode }))}
+              className={`rounded-2xl border px-3 py-3 text-start ${draft.branchMode === mode ? "border-primary bg-primary/5" : "border-border/60 bg-background"}`}
+            >
+              <p className="text-sm font-semibold">{t(`restaurantSettings.socialOrdering.${mode}`)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t(`restaurantSettings.socialOrdering.${mode}Hint`)}</p>
+            </button>
+          ))}
+        </div>
         <select
           id={modeId}
-          className="h-10 rounded-md border bg-background px-3"
+          className="sr-only"
           value={draft.branchMode}
           disabled={!canManage}
           onChange={(event) => {
@@ -624,9 +758,6 @@ function ChannelOrderingCard({
             <option key={mode} value={mode}>{t(`restaurantSettings.socialOrdering.${mode}`)}</option>
           ))}
         </select>
-        <p className="text-sm text-muted-foreground">
-          {t(`restaurantSettings.socialOrdering.${draft.branchMode}Hint`)}
-        </p>
       </div>
       {draft.branchMode === "dedicated" ? (
         <div className="grid gap-2">
@@ -730,31 +861,38 @@ function BranchSettingsCard({
   });
 
   return (
-    <article className="grid gap-3 rounded-lg border p-4">
-      <div>
-        <h3 className="font-medium">{branch.name}</h3>
-        <p className="text-sm text-muted-foreground">{t("restaurantSettings.timezone", { timezone: branch.timezone })}</p>
+    <article className="grid gap-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-base font-semibold">{branch.name}</h3>
+          <p className="text-sm text-muted-foreground">{t("restaurantSettings.timezone", { timezone: branch.timezone })}</p>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${accepting ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+          {accepting ? t("restaurantSettings.acceptingOrders") : t("restaurantSettings.notAccepting")}
+        </span>
       </div>
-      <label className="flex items-center justify-between gap-4">
+      <div className="grid gap-2 sm:grid-cols-2">
+      <label className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 px-3 py-2">
         <span>{t("restaurantSettings.acceptingOrders")}</span>
         <Switch checked={accepting} disabled={!canManage} onCheckedChange={setAccepting} />
       </label>
-      <label className="flex items-center justify-between gap-4">
+      <label className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 px-3 py-2">
         <span>{t("restaurantSettings.delivery")}</span>
         <Switch checked={delivery} disabled={!canManage} onCheckedChange={setDelivery} />
       </label>
-      <label className="flex items-center justify-between gap-4">
+      <label className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 px-3 py-2">
         <span>{t("restaurantSettings.pickup")}</span>
         <Switch checked={pickup} disabled={!canManage} onCheckedChange={setPickup} />
       </label>
-      <label className="flex items-center justify-between gap-4">
+      <label className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 px-3 py-2">
         <span>{t("restaurantSettings.cod")}</span>
         <Switch checked={cod} disabled={!canManage} onCheckedChange={setCod} />
       </label>
-      <label className="flex items-center justify-between gap-4">
+      <label className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 px-3 py-2 sm:col-span-2">
         <span>{t("restaurantSettings.onlinePayment")}</span>
         <Switch checked={online} disabled={!canManage} onCheckedChange={setOnline} />
       </label>
+      </div>
       <p className="text-sm text-muted-foreground">{t("restaurantSettings.onlinePaymentHint")}</p>
       <div className="grid gap-2">
         {RESTAURANT_WEEKDAYS.map((day) => {
@@ -823,6 +961,7 @@ function DeliveryZonesSection({
   const [zoneFee, setZoneFee] = useState("");
   const [zoneActive, setZoneActive] = useState(true);
   const [zoneSort, setZoneSort] = useState("0");
+  const [zonePriority, setZonePriority] = useState("0");
 
   useEffect(() => {
     if (!branchId && branches[0]?.id) setBranchId(branches[0].id);
@@ -849,6 +988,11 @@ function DeliveryZonesSection({
       toast({ title: t("restaurantOrders.zoneSaveFailed"), variant: "destructive" });
       return;
     }
+    const coveragePriority = parseRestaurantZonePriority(zonePriority);
+    if (coveragePriority == null) {
+      toast({ title: t("restaurantOrders.zonePriorityInvalid"), variant: "destructive" });
+      return;
+    }
     const { error } = await supabase.rpc("restaurant_delivery_zone_save", {
       p_id: zoneEditId,
       p_branch_id: branchId,
@@ -856,6 +1000,7 @@ function DeliveryZonesSection({
       p_delivery_fee: restaurantMoneyFromMinorNumber(feeMinor),
       p_is_active: zoneActive,
       p_sort_order: sortText === "" ? 0 : Number(sortText),
+      p_coverage_priority: coveragePriority,
     });
     if (error) {
       toast({ title: t("restaurantOrders.zoneSaveFailed"), description: error.message, variant: "destructive" });
@@ -866,6 +1011,7 @@ function DeliveryZonesSection({
     setZoneFee("");
     setZoneActive(true);
     setZoneSort("0");
+    setZonePriority("0");
     toast({ title: t("restaurantOrders.zoneSaved") });
     await queryClient.invalidateQueries({ queryKey: [SETTINGS_KEY, companyId, "zones", branchId] });
   };
@@ -910,6 +1056,8 @@ function DeliveryZonesSection({
                 {restaurantMoneyFromMinor(restaurantMoneyToMinor(zone.delivery_fee) ?? 0)}
                 {" · "}
                 {zone.is_active ? t("restaurantOrders.active") : t("restaurantOrders.inactive")}
+                {" · "}
+                {t("restaurantOrders.zonePriorityValue", { priority: zone.coverage_priority ?? 0 })}
               </p>
             </div>
             {canManage ? (
@@ -923,6 +1071,7 @@ function DeliveryZonesSection({
                   setZoneFee(minor == null ? "" : restaurantMoneyFromMinor(minor));
                   setZoneActive(zone.is_active);
                   setZoneSort(String(zone.sort_order ?? 0));
+                  setZonePriority(String(zone.coverage_priority ?? 0));
                 }}
               >
                 {t("restaurantOrders.editZone")}
@@ -946,6 +1095,11 @@ function DeliveryZonesSection({
             <div className="grid gap-2">
               <Label htmlFor="restaurant-zone-sort">{t("restaurantOrders.zoneSort")}</Label>
               <Input id="restaurant-zone-sort" value={zoneSort} onChange={(event) => setZoneSort(event.target.value)} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="restaurant-zone-priority">{t("restaurantOrders.zonePriority")}</Label>
+              <Input id="restaurant-zone-priority" inputMode="numeric" value={zonePriority} onChange={(event) => setZonePriority(event.target.value)} />
+              <p className="text-xs text-muted-foreground">{t("restaurantOrders.zonePriorityHint")}</p>
             </div>
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="restaurant-zone-active">{t("restaurantOrders.zoneActive")}</Label>

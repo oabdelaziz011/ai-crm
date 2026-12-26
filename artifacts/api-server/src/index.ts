@@ -27,6 +27,11 @@ let salesFollowUpWorker: { stop: () => Promise<void> | void } | null = null;
 let whatsAppReplyRecoveryWorker: { stop: () => void } | null = null;
 let appointmentReminderWorker: { stop: () => void } | null = null;
 let whatsAppTemplateSyncWorker: { stop: () => void } | null = null;
+let restaurantDeliveryDispatchWorker: { stop: () => void } | null = null;
+let restaurantCrmAttachRetryWorker: { stop: () => void } | null = null;
+let restaurantOrderNotificationWorker: { stop: () => void } | null = null;
+let restaurantDriverNotificationWorker: { stop: () => void } | null = null;
+let restaurantNotificationTemplateWorker: { stop: () => void } | null = null;
 
 const listenHost = "127.0.0.1";
 const server = listenHost
@@ -134,6 +139,73 @@ function onListen(err: Error | undefined) {
     .catch((workerErr) => {
       logger.warn({ err: workerErr }, "WhatsApp template sync worker failed to start");
     });
+
+  // Waiting-time dispatch for restaurant delivery trips. Runs with the dashboard closed.
+  void import("./services/restaurant-worker-schema-gate.js")
+    .then(async ({ restaurantWorkerSchemaReady }) => {
+      if (!(await restaurantWorkerSchemaReady("delivery-dispatch"))) {
+        logger.warn("Restaurant delivery dispatch worker skipped until migration 561 is present");
+        return;
+      }
+      const { startRestaurantDeliveryDispatchWorker } = await import("./services/restaurant-delivery-dispatch-worker.js");
+      restaurantDeliveryDispatchWorker = startRestaurantDeliveryDispatchWorker();
+    })
+    .catch((workerErr) => {
+      logger.warn({ err: workerErr }, "Restaurant delivery dispatch worker failed to start");
+    });
+
+  // Retry website CRM attachment without blocking checkout.
+  void import("./services/restaurant-worker-schema-gate.js")
+    .then(async ({ restaurantWorkerSchemaReady }) => {
+      if (!(await restaurantWorkerSchemaReady("crm-attach-retry"))) {
+        logger.warn("Restaurant CRM attach retry worker skipped until migration 581 is present");
+        return;
+      }
+      const { startRestaurantCrmAttachRetryWorker } = await import("./services/restaurant-crm-attach-retry-worker.js");
+      restaurantCrmAttachRetryWorker = startRestaurantCrmAttachRetryWorker();
+    })
+    .catch((workerErr) => {
+      logger.warn({ err: workerErr }, "Restaurant CRM attach retry worker failed to start");
+    });
+
+  void import("./services/restaurant-worker-schema-gate.js")
+    .then(async ({ restaurantWorkerSchemaReady }) => {
+      if (!(await restaurantWorkerSchemaReady("order-notification"))) {
+        logger.warn("Restaurant order notification worker skipped until migrations 584-585 are present");
+        return;
+      }
+      const { startRestaurantOrderNotificationWorker } = await import("./services/restaurant-order-notifications/restaurant-order-notification-worker.js");
+      restaurantOrderNotificationWorker = startRestaurantOrderNotificationWorker();
+    })
+    .catch((workerErr) => {
+      logger.warn({ err: workerErr }, "Restaurant order notification worker failed to start");
+    });
+
+  void import("./services/restaurant-worker-schema-gate.js")
+    .then(async ({ restaurantWorkerSchemaReady }) => {
+      if (!(await restaurantWorkerSchemaReady("driver-notification"))) {
+        logger.warn("Restaurant driver notification worker skipped until migration 586 is present");
+        return;
+      }
+      const { startRestaurantDriverNotificationWorker } = await import("./services/restaurant-driver-notifications/restaurant-driver-notification-worker.js");
+      restaurantDriverNotificationWorker = startRestaurantDriverNotificationWorker();
+    })
+    .catch((workerErr) => {
+      logger.warn({ err: workerErr }, "Restaurant driver notification worker failed to start");
+    });
+
+  void import("./services/restaurant-worker-schema-gate.js")
+    .then(async ({ restaurantWorkerSchemaReady }) => {
+      if (!(await restaurantWorkerSchemaReady("notification-template"))) {
+        logger.warn("Restaurant notification template worker skipped until migration 588 is present");
+        return;
+      }
+      const { startRestaurantNotificationTemplateWorker } = await import("./services/restaurant-notifications/restaurant-notification-template-worker.js");
+      restaurantNotificationTemplateWorker = startRestaurantNotificationTemplateWorker();
+    })
+    .catch((workerErr) => {
+      logger.warn({ err: workerErr }, "Restaurant notification template worker failed to start");
+    });
 }
 
 function shutdown(signal: string): void {
@@ -149,6 +221,11 @@ function shutdown(signal: string): void {
   whatsAppReplyRecoveryWorker?.stop();
   appointmentReminderWorker?.stop();
   whatsAppTemplateSyncWorker?.stop();
+  restaurantDeliveryDispatchWorker?.stop();
+  restaurantCrmAttachRetryWorker?.stop();
+  restaurantOrderNotificationWorker?.stop();
+  restaurantDriverNotificationWorker?.stop();
+  restaurantNotificationTemplateWorker?.stop();
   void Promise.all([stopEmail, stopFollowUp]).finally(() => {
     server.close((err) => {
       if (err) {

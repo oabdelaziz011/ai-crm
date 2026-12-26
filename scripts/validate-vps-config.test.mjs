@@ -194,4 +194,29 @@ describe("VPS deployment files", () => {
       /hosted Production project|hosted project|hosted Supabase/,
     );
   });
+
+  it("accepts first-party-contabo topology without Supabase gateway keys", () => {
+    const env = {
+      VALUEOR_ENV: "production",
+      NODE_ENV: "production",
+      VALUEOR_TOPOLOGY: "first-party-contabo",
+      SESSION_SECRET: "a".repeat(32),
+      INTERNAL_API_KEY: "b".repeat(32),
+      FIRST_PARTY_AUTH_SECRET: "c".repeat(32),
+      DATABASE_URL: "postgresql://postgres:secret@127.0.0.1:5432/postgres",
+      EMBEDDING_WORKER_ENABLED: "false",
+      VITE_APP_ORIGIN: "https://www.valueor.org",
+      FRONTEND_ORIGIN: "https://www.valueor.org",
+      VITE_SITE_URL: "https://www.valueor.org",
+      VITE_API_SERVER_URL: "https://api.valueor.org",
+      WEBHOOK_BASE_URL: "https://webhook.valueor.org",
+      VITE_WEBHOOK_BASE_URL: "https://webhook.valueor.org",
+      PUBLIC_WEBHOOK_BASE_URL: "https://webhook.valueor.org",
+    };
+    assert.deepEqual(serverEnvProblems(env, { topology: "first-party-contabo" }), []);
+    assert.match(
+      serverEnvProblems(env, { topology: "selfhost-supabase" }).join("\n"),
+      /SUPABASE_SERVICE_ROLE_KEY must be set/,
+    );
+  });
 });

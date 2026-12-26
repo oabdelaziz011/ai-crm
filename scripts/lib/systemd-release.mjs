@@ -8,6 +8,8 @@ export const PRODUCTION_TOPOLOGY = "nginx-systemd";
 export const COMPOSE_TOPOLOGY = "compose";
 /** Contabo API/FE with self-hosted Supabase data stack (parallel/cutover). */
 export const SELFHOST_SUPABASE_TOPOLOGY = "selfhost-supabase";
+/** Contabo API/FE using first-party Postgres auth, without Supabase gateway keys. */
+export const FIRST_PARTY_CONTABO_TOPOLOGY = "first-party-contabo";
 
 export const DEFAULT_PATHS = Object.freeze({
   appDir: "/opt/valueor",

@@ -122,7 +122,10 @@ elif [[ -n "$EMERGENCY_MARKER_EARLY" && -f "$EMERGENCY_MARKER_EARLY" ]]; then
   echo "[deploy] skip full env validate for .contabo-api-emergency-restore marker"
 else
   DEPLOY_TOPOLOGY=nginx-systemd
-  if grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?(selfhost-supabase|first-party-contabo)["'\'']?' \
+  if grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?first-party-contabo["'\'']?' \
+    "$ENV_FILE"; then
+    DEPLOY_TOPOLOGY=first-party-contabo
+  elif grep -Eiq '^[[:space:]]*VALUEOR_TOPOLOGY[[:space:]]*=[[:space:]]*["'\'']?selfhost-supabase["'\'']?' \
     "$ENV_FILE" \
     || grep -Eiq '^[[:space:]]*(SUPABASE_URL|VITE_SUPABASE_URL)[[:space:]]*=[[:space:]]*["'\'']?https://supabase\.valueor\.org' \
       "$ENV_FILE" \

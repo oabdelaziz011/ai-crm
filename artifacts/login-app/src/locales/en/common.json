@@ -990,6 +990,7 @@
         "ambiguous": "Needs a check"
       },
       "errors": {
+        "featureNotEntitled": "The restaurants feature is not enabled for this company.",
         "moduleDisabled": "Turn on the restaurant module in Settings, Restaurant first.",
         "forbidden": "You do not have permission to import a menu.",
         "unsupportedType": "Use a JPEG, PNG, WEBP, or PDF file.",
@@ -1014,6 +1015,7 @@
       "filesSelected": "{{count}} file(s) selected"
     },
     "errors": {
+      "featureNotEntitled": "The restaurants feature is not enabled for this company.",
       "moduleDisabled": "Turn on the restaurant module in Settings, Restaurant first.",
       "forbidden": "You do not have permission to do this.",
       "productPermission": "This change also requires product catalog permissions.",
@@ -1316,6 +1318,7 @@
       "terminal": "Card terminal"
     },
     "errors": {
+      "featureNotEntitled": "The restaurants feature is not enabled for this company.",
       "moduleDisabled": "Turn on the restaurant module first.",
       "branchNotAccepting": "This branch is not accepting orders.",
       "branchSettingsRequired": "Save branch settings first.",

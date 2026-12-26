@@ -338,6 +338,7 @@ export function countRestaurantMenuImportReviewStats(payload: RestaurantMenuImpo
 const IMPORT_ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["too_many_raster_pages", "tooManyRasterPages"],
   ["pdf_unreadable", "pdfUnreadable"],
+  ["feature_not_entitled", "featureNotEntitled"],
   ["module_disabled", "moduleDisabled"],
   ["restaurant_menu_forbidden", "forbidden"],
   ["import_forbidden", "forbidden"],

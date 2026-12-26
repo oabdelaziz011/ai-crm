@@ -192,5 +192,9 @@ describe("restaurant menu import normalization (no live provider)", () => {
       restaurantMenuImportErrorKey("page 2: renderer_unavailable"),
       null,
     );
+    assert.equal(
+      restaurantMenuImportErrorKey("feature_not_entitled:restaurants"),
+      "restaurantMenu.import.errors.featureNotEntitled",
+    );
   });
 });

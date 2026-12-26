@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 const defaultMenuImage = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480"><rect width="640" height="480" fill="#eef3f3"/><circle cx="320" cy="236" r="132" fill="#ffffff" stroke="#d5e0df" stroke-width="8"/><circle cx="320" cy="236" r="92" fill="none" stroke="#0f8f84" stroke-opacity="0.28" stroke-width="6"/></svg>`)}`;
 
 export const MENU_ITEM_GRID_CLASS =
-  "grid min-w-0 grid-cols-1 gap-3 md:grid-cols-[repeat(auto-fill,minmax(16.5rem,18.75rem))]";
+  "grid min-w-0 grid-cols-1 gap-3 md:grid-cols-[repeat(auto-fill,minmax(min(100%,16.5rem),1fr))]";
 
 export function menuPublicationCardClass(included: boolean, selected = false): string {
   if (included) {

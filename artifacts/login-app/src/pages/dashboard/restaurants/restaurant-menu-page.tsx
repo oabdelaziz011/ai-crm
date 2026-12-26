@@ -53,7 +53,8 @@ import { uploadCompanyBrandAsset } from "@/lib/company-workspace/services/compan
 import { supabase } from "@/lib/supabase";
 import { RestaurantMenuImportPanel } from "./restaurant-menu-import-panel";
 import { RestaurantMenuItemsPanel } from "./restaurant-menu-items-panel";
-import { RestaurantDataTable, RestaurantPageFrame, RestaurantStatusBadge, RestaurantSurface } from "./restaurant-ui";
+import { RestaurantMenuPager, restaurantMenuPageSlice } from "./restaurant-menu-pager";
+import { RestaurantPageFrame, RestaurantStatusBadge, RestaurantSurface } from "./restaurant-ui";
 
 const MENU_KEY = "restaurant-menu";
 const SELECT_CLASS = "h-10 rounded-md border bg-background px-3";
@@ -382,7 +383,7 @@ export function RestaurantMenuPage() {
   const editorOpen = Boolean(selectedItem || (selectedId === "new" && canEdit));
 
   return (
-    <RestaurantPageFrame>
+    <RestaurantPageFrame className="overflow-x-hidden">
       <ErrorAlert error={draftQuery.error ?? publishedQuery.error ?? categoriesQuery.error} />
 
       {loading ? (
@@ -423,7 +424,7 @@ export function RestaurantMenuPage() {
               <TabsTrigger value="publish">{t("restaurantMenu.tabs.publish")}</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="items" className="grid gap-3">
+            <TabsContent value="items" className="grid min-w-0 gap-3">
               {draft ? (
                 <>
                   <ErrorAlert error={itemsQuery.error} />
@@ -458,7 +459,7 @@ export function RestaurantMenuPage() {
             </TabsContent>
 
             {canImport ? (
-              <TabsContent value="import">
+              <TabsContent value="import" className="min-w-0">
                 <RestaurantMenuImportPanel
                   companyId={companyId}
                   draftId={draft?.id ?? null}
@@ -472,7 +473,7 @@ export function RestaurantMenuPage() {
               </TabsContent>
             ) : null}
 
-            <TabsContent value="publish" className="grid gap-4">
+            <TabsContent value="publish" className="grid min-w-0 gap-4">
               {draft && itemsQuery.isSuccess && publishedQuery.isSuccess ? (
                 <PublishSection
                   companyId={companyId}
@@ -583,43 +584,39 @@ function ItemList({
   action?: (item: RestaurantMenuItem) => ReactNode;
 }) {
   const { t } = useTranslation("common");
+  const [page, setPage] = useState(1);
   if (items.length === 0) return null;
+  const pagedItems = restaurantMenuPageSlice(items, page);
   return (
-    <RestaurantDataTable
-      columns={[
-        t("restaurantMenu.name"),
-        t("restaurantMenu.category"),
-        t("restaurantMenu.price"),
-        t("restaurantMenu.included"),
-        t("restaurantMenu.edit"),
-      ]}
-    >
-      {items.map((item) => (
-        <tr key={item.id} className={selectedId === item.id ? "bg-primary/5" : undefined}>
-          <td className="px-4 py-3">
-            <div className="flex items-center gap-3">
-              {item.imageUrls[0] ? (
-                <img src={item.imageUrls[0]} alt="" className="size-10 rounded-lg object-cover" />
-              ) : (
-                <span className="size-10 rounded-lg bg-muted" />
-              )}
+    <div className="grid min-w-0 gap-3">
+      <ul className="grid min-w-0 gap-2">
+        {pagedItems.map((item) => (
+          <li
+            key={item.id}
+            className={`flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border/60 px-3 py-2 ${selectedId === item.id ? "bg-primary/5" : ""}`}
+          >
+            {item.imageUrls[0] ? (
+              <img src={item.imageUrls[0]} alt="" className="size-10 shrink-0 rounded-lg object-cover" />
+            ) : (
+              <span className="size-10 shrink-0 rounded-lg bg-muted" />
+            )}
+            <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{item.name}</p>
+              <p className="truncate text-sm text-muted-foreground">
+                {categories.find((category) => category.id === item.categoryId)?.name ?? t("restaurantMenu.noCategory")}
+              </p>
             </div>
-          </td>
-          <td className="px-4 py-3 text-muted-foreground">
-            {categories.find((category) => category.id === item.categoryId)?.name ?? t("restaurantMenu.noCategory")}
-          </td>
-          <td className="px-4 py-3 tabular-nums">{item.basePrice.toFixed(2)} {item.currency}</td>
-          <td className="px-4 py-3">
+            <p className="shrink-0 tabular-nums text-sm">{item.basePrice.toFixed(2)} {item.currency}</p>
             <RestaurantStatusBadge
               status={item.isPublished ? "ready" : "unpaid"}
               label={t(item.isPublished ? "restaurantMenu.included" : "restaurantMenu.excluded")}
             />
-          </td>
-          <td className="px-4 py-3">{action?.(item)}</td>
-        </tr>
-      ))}
-    </RestaurantDataTable>
+            {action?.(item)}
+          </li>
+        ))}
+      </ul>
+      <RestaurantMenuPager page={page} total={items.length} onPageChange={setPage} />
+    </div>
   );
 }
 

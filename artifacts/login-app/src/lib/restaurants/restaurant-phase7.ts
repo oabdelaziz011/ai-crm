@@ -325,6 +325,7 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["delivery_area_uncovered", "areaUncovered"],
   ["delivery_location_required", "locationRequired"],
   ["invalid_coverage", "invalidCoverage"],
+  ["currency_mismatch", "currencyMismatch"],
   ["merchant_account_not_verified", "merchantNotVerified"],
   ["merchant_account_incomplete", "merchantIncomplete"],
   ["public_config_contains_secret", "publicConfigRejected"],

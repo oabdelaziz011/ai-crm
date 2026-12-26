@@ -296,6 +296,7 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["branch_not_accepting", "branchNotAccepting"],
   ["branch_not_found", "branchNotFound"],
   ["invalid_currency", "invalidCurrency"],
+  ["currency_mismatch", "currencyMismatch"],
   ["invalid_fulfillment_transition", "invalidFulfillmentTransition"],
   ["invalid_fulfillment_method", "invalidFulfillment"],
   ["fulfillment_method_mismatch", "fulfillmentMismatch"],

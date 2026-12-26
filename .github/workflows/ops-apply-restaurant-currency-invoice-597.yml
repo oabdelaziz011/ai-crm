@@ -1,0 +1,144 @@
+name: Ops apply restaurant currency invoice 597
+
+# Applies only migration 597 after 596 is already recorded.
+# Uses the production supabase-db container, the same path as the approved migration runner.
+# Inspect prints counts and flags. It never prints company ids, secrets, or connection strings.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect reads state only; apply runs migration 597
+        required: true
+        type: choice
+        options:
+          - inspect
+          - apply
+      confirm:
+        description: Type inspect-restaurant-currency-invoice-597 or apply-restaurant-currency-invoice-597
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: >
+      (github.event.inputs.mode == 'inspect' && github.event.inputs.confirm == 'inspect-restaurant-currency-invoice-597') ||
+      (github.event.inputs.mode == 'apply' && github.event.inputs.confirm == 'apply-restaurant-currency-invoice-597')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect or apply migration 597
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "git_sha=${GITHUB_SHA}"
+          echo "mode=${MODE}"
+
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          echo "db_container=${DB_CID:-missing}"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
+          }
+
+          echo "db_name=$(psql_admin -c 'select current_database();')"
+          echo "db_user=$(psql_admin -c 'select current_user;')"
+          if [[ "$(psql_admin -c 'select current_database();')" != "postgres" ]]; then
+            echo "refusing: unexpected database"
+            exit 3
+          fi
+
+          MAX_VERSION="$(psql_admin -c "select coalesce(max(version), 'none') from supabase_migrations.schema_migrations where version ~ '^[0-9]+$';")"
+          HAS_596="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '596';")"
+          HAS_597="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '597';")"
+          HAS_INVOICE_COL="$(psql_admin -c "select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'restaurant_orders' and column_name = 'invoice_id';")"
+          PRICE_USES_BRANCH="$(psql_admin -c "select case when pg_get_functiondef('internal.restaurant_price_line(uuid,uuid,uuid,uuid,uuid[],integer,text,uuid,text,text,integer)'::regprocedure) like '%restaurant_operational_currency(p_branch_id)%' then 1 else 0 end;")"
+          OPEN_ORDERS="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled';")"
+          if [[ "${HAS_INVOICE_COL}" == "1" ]]; then
+            INVOICED_ORDERS="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled' and invoice_id is not null;")"
+          else
+            INVOICED_ORDERS="0"
+          fi
+
+          echo "max_version=${MAX_VERSION}"
+          echo "has_596=${HAS_596}"
+          echo "has_597=${HAS_597}"
+          echo "has_invoice_col=${HAS_INVOICE_COL}"
+          echo "price_uses_branch=${PRICE_USES_BRANCH}"
+          echo "open_orders=${OPEN_ORDERS}"
+          echo "invoiced_orders=${INVOICED_ORDERS}"
+
+          if [[ "${HAS_596}" != "1" ]]; then
+            echo "refusing: migration 596 is not recorded"
+            exit 6
+          fi
+
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_only=ok"
+            exit 0
+          fi
+
+          if [[ "${MODE}" != "apply" ]]; then
+            echo "refusing: unknown mode"
+            exit 1
+          fi
+
+          MIG_FILE="supabase/migrations/597_restaurant_branch_currency_invoices.sql"
+          if [[ ! -f "${MIG_FILE}" ]]; then
+            echo "refusing: missing migration file"
+            exit 6
+          fi
+          echo "migration_sha256=$(sha256sum "${MIG_FILE}" | awk '{print $1}')"
+
+          if [[ "${HAS_597}" == "1" ]]; then
+            echo "apply_status=already_applied"
+          else
+            if ! docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${MIG_FILE}"; then
+              echo "apply_status=failed"
+              exit 7
+            fi
+            psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('597', '597_restaurant_branch_currency_invoices.sql');"
+            RECORDED="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '597';")"
+            if [[ "${RECORDED}" != "1" ]]; then
+              echo "refusing: migration history insert was not verified"
+              exit 7
+            fi
+            echo "apply_status=applied"
+          fi
+
+          HAS_INVOICE_COL_AFTER="$(psql_admin -c "select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'restaurant_orders' and column_name = 'invoice_id';")"
+          PRICE_USES_BRANCH_AFTER="$(psql_admin -c "select case when pg_get_functiondef('internal.restaurant_price_line(uuid,uuid,uuid,uuid,uuid[],integer,text,uuid,text,text,integer)'::regprocedure) like '%restaurant_operational_currency(p_branch_id)%' then 1 else 0 end;")"
+          TRIGGER_COUNT="$(psql_admin -c "select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid where c.relname = 'restaurant_orders' and t.tgname = 'restaurant_orders_sync_invoice' and not t.tgisinternal;")"
+          OPEN_ORDERS_AFTER="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled';")"
+          INVOICED_ORDERS_AFTER="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled' and invoice_id is not null;")"
+          echo "has_invoice_col_after=${HAS_INVOICE_COL_AFTER}"
+          echo "price_uses_branch_after=${PRICE_USES_BRANCH_AFTER}"
+          echo "invoice_trigger=${TRIGGER_COUNT}"
+          echo "open_orders_after=${OPEN_ORDERS_AFTER}"
+          echo "invoiced_orders_after=${INVOICED_ORDERS_AFTER}"
+          if [[ "${HAS_INVOICE_COL_AFTER}" != "1" || "${PRICE_USES_BRANCH_AFTER}" != "1" || "${TRIGGER_COUNT}" != "1" ]]; then
+            echo "refusing: migration 597 verification failed"
+            exit 7
+          fi
+          if [[ "${OPEN_ORDERS_AFTER}" != "${INVOICED_ORDERS_AFTER}" ]]; then
+            echo "refusing: open restaurant orders are missing invoices"
+            exit 7
+          fi

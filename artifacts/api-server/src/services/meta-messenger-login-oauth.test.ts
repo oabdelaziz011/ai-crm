@@ -87,7 +87,7 @@ describe("meta-messenger-login-oauth", () => {
       assert.match(session.authorizeUrl, /pages_show_list/);
       assert.match(session.authorizeUrl, /pages_messaging/);
       assert.match(session.authorizeUrl, /pages_manage_metadata/);
-      assert.match(session.authorizeUrl, /pages_read_engagement/);
+      assert.doesNotMatch(session.authorizeUrl, /pages_read_engagement/);
       assert.equal(session.redirectUri, "http://127.0.0.1:3010/api/oauth/messenger/callback");
       assert.ok(!JSON.stringify(session).includes("fb-app-secret"));
       assert.match(session.authorizeUrl, /client_id=1400885884891475/);

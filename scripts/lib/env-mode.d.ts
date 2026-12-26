@@ -6,3 +6,4 @@ export function assertLocalEnvironmentSafety(env: NodeJS.ProcessEnv): void;
 export function assertStagingEnvironmentSafety(env: NodeJS.ProcessEnv): void;
 export function assertProductionEnvironmentSafety(env: NodeJS.ProcessEnv): void;
 export function resolveValueorEnv(env?: NodeJS.ProcessEnv): "local" | "staging" | "production";
+export function recordedProductionSupabaseOrigin(): string;

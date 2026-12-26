@@ -120,6 +120,63 @@ export type RestaurantPlaceHit = {
   timezone: string;
 };
 
+export type RestaurantPlaceScope = {
+  country?: string;
+  city?: string;
+};
+
+export function normalizeRestaurantPlaceText(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .replace(/\s+/g, " ");
+}
+
+const RESTAURANT_CITY_ALIASES = [
+  ["cairo", "القاهره", "cairo governorate", "محافظه القاهره"],
+  ["giza", "الجيزه"],
+  ["alexandria", "الاسكندريه"],
+  ["nasr city", "مدينه نصر"],
+  ["new cairo", "القاهره الجديده", "التجمع"],
+  ["6th of october", "السادس من اكتوبر"],
+  ["sheikh zayed", "الشيخ زايد"],
+  ["riyadh", "الرياض"],
+  ["jeddah", "جده"],
+  ["dubai", "دبي"],
+  ["berlin", "برلين"],
+  ["munich", "munchen", "münchen", "ميونخ"],
+].map((group) => group.map((item) => normalizeRestaurantPlaceText(item)));
+
+function restaurantCityNeedles(city: string): string[] {
+  const wanted = normalizeRestaurantPlaceText(city);
+  if (!wanted) return [];
+  const group = RESTAURANT_CITY_ALIASES.find((items) => items.includes(wanted));
+  return group ? [...new Set([wanted, ...group])] : [wanted];
+}
+
+export function restaurantPlaceMatchesScope(hit: Pick<RestaurantPlaceHit, "label" | "city" | "country">, scope: RestaurantPlaceScope = {}): boolean {
+  const country = (scope.country ?? "").trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(country) && hit.country && hit.country.toUpperCase() !== country) return false;
+  const needles = restaurantCityNeedles(scope.city ?? "");
+  if (needles.length === 0) return true;
+  const haystack = normalizeRestaurantPlaceText(`${hit.city} ${hit.label}`);
+  return needles.some((needle) => haystack.includes(needle));
+}
+
+export function restaurantScopedPlaceQuery(query: string, scope: RestaurantPlaceScope = {}): string {
+  const text = query.trim();
+  const city = (scope.city ?? "").trim();
+  if (!city) return text;
+  if (normalizeRestaurantPlaceText(text).includes(normalizeRestaurantPlaceText(city))) return text;
+  return `${text}, ${city}`;
+}
+
 export async function restaurantTimezoneAt(point: RestaurantLatLng): Promise<string> {
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", String(point.lat));
@@ -164,13 +221,15 @@ async function withTimezone(hit: RestaurantPlaceHit): Promise<RestaurantPlaceHit
   }
 }
 
-async function searchOpenMeteoPlaces(query: string, language: string): Promise<RestaurantPlaceHit[]> {
+async function searchOpenMeteoPlaces(query: string, language: string, scope: RestaurantPlaceScope = {}): Promise<RestaurantPlaceHit[]> {
+  const country = (scope.country ?? "").trim().toUpperCase();
   for (const item of restaurantSearchLanguages(query, language)) {
     const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
-    url.searchParams.set("name", query);
-    url.searchParams.set("count", "6");
+    url.searchParams.set("name", restaurantScopedPlaceQuery(query, scope));
+    url.searchParams.set("count", "8");
     url.searchParams.set("language", item);
     url.searchParams.set("format", "json");
+    if (/^[A-Z]{2}$/.test(country)) url.searchParams.set("countryCode", country);
     const response = await fetch(url);
     if (!response.ok) continue;
     const body = await response.json() as { results?: Array<Record<string, unknown>> };
@@ -192,7 +251,8 @@ async function searchOpenMeteoPlaces(query: string, language: string): Promise<R
         timezone,
       }];
     });
-    if (rows.length > 0) return rows;
+    const scoped = rows.filter((row) => restaurantPlaceMatchesScope(row, scope));
+    if (scoped.length > 0) return scoped;
   }
   return [];
 }
@@ -237,20 +297,31 @@ export async function reverseRestaurantPlace(point: RestaurantLatLng, language: 
   return withTimezone({ ...hit, lat: point.lat, lng: point.lng });
 }
 
-export async function searchRestaurantPlaces(query: string, language: string): Promise<RestaurantPlaceHit[]> {
+export async function searchRestaurantPlaces(
+  query: string,
+  language: string,
+  scope: RestaurantPlaceScope = {},
+  signal?: AbortSignal,
+): Promise<RestaurantPlaceHit[]> {
   const text = query.trim();
   if (text.length < 2) return [];
   const params = new URLSearchParams({ q: text, language: language || "en" });
+  const country = (scope.country ?? "").trim().toUpperCase();
+  const city = (scope.city ?? "").trim();
+  if (/^[A-Z]{2}$/.test(country)) params.set("country", country);
+  if (city) params.set("city", city);
   try {
     const response = await fetch(`${mapsApiOrigin()}/api/maps/search?${params.toString()}`, {
       headers: await mapsAuthHeaders(),
+      signal,
     });
     if (response.ok) {
       const body = await response.json() as { results?: RestaurantPlaceHit[] };
-      if (Array.isArray(body.results)) return body.results;
+      if (Array.isArray(body.results)) return body.results.filter((row) => restaurantPlaceMatchesScope(row, scope));
     }
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) throw error;
     /* Fall through to the public geocoder when the local proxy is unavailable. */
   }
-  return searchOpenMeteoPlaces(text, language);
+  return searchOpenMeteoPlaces(text, language, scope);
 }

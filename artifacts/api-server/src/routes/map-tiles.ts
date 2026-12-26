@@ -99,6 +99,56 @@ function hitKey(hit: PlaceHit): string {
   return `${hit.lat.toFixed(4)}:${hit.lng.toFixed(4)}`;
 }
 
+function normalizePlaceText(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .replace(/\s+/g, " ");
+}
+
+const PLACE_CITY_ALIASES = [
+  ["cairo", "القاهره", "cairo governorate", "محافظه القاهره"],
+  ["giza", "الجيزه"],
+  ["alexandria", "الاسكندريه"],
+  ["nasr city", "مدينه نصر"],
+  ["new cairo", "القاهره الجديده", "التجمع"],
+  ["6th of october", "السادس من اكتوبر"],
+  ["sheikh zayed", "الشيخ زايد"],
+  ["riyadh", "الرياض"],
+  ["jeddah", "جده"],
+  ["dubai", "دبي"],
+  ["berlin", "برلين"],
+  ["munich", "munchen", "münchen", "ميونخ"],
+].map((group) => group.map((item) => normalizePlaceText(item)));
+
+function placeCityNeedles(city: string): string[] {
+  const wanted = normalizePlaceText(city);
+  if (!wanted) return [];
+  const group = PLACE_CITY_ALIASES.find((items) => items.includes(wanted));
+  return group ? [...new Set([wanted, ...group])] : [wanted];
+}
+
+function placeMatchesScope(hit: PlaceHit, country: string, city: string): boolean {
+  if (country && hit.country && hit.country !== country) return false;
+  const needles = placeCityNeedles(city);
+  if (needles.length === 0) return true;
+  const haystack = normalizePlaceText(`${hit.city} ${hit.label}`);
+  return needles.some((needle) => haystack.includes(needle));
+}
+
+function scopedQuery(query: string, city: string): string {
+  const wantedCity = city.trim();
+  if (!wantedCity) return query;
+  if (normalizePlaceText(query).includes(normalizePlaceText(wantedCity))) return query;
+  return `${query}, ${wantedCity}`;
+}
+
 function mergeHits(groups: PlaceHit[][]): PlaceHit[] {
   const seen = new Set<string>();
   const merged: PlaceHit[] = [];
@@ -114,12 +164,13 @@ function mergeHits(groups: PlaceHit[][]): PlaceHit[] {
   return merged;
 }
 
-async function searchOpenMeteo(query: string, language: string): Promise<PlaceHit[]> {
+async function searchOpenMeteo(query: string, language: string, country: string, city: string): Promise<PlaceHit[]> {
   const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
-  url.searchParams.set("name", query);
-  url.searchParams.set("count", "6");
+  url.searchParams.set("name", scopedQuery(query, city));
+  url.searchParams.set("count", "8");
   url.searchParams.set("language", language);
   url.searchParams.set("format", "json");
+  if (country) url.searchParams.set("countryCode", country);
   const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!response.ok) return [];
   const body = await response.json() as { results?: Array<Record<string, unknown>> };
@@ -143,13 +194,14 @@ async function searchOpenMeteo(query: string, language: string): Promise<PlaceHi
   });
 }
 
-async function searchNominatim(query: string, language: string): Promise<PlaceHit[]> {
+async function searchNominatim(query: string, language: string, country: string, city: string): Promise<PlaceHit[]> {
   const url = new URL("https://nominatim.openstreetmap.org/search");
-  url.searchParams.set("q", query);
+  url.searchParams.set("q", scopedQuery(query, city));
   url.searchParams.set("format", "jsonv2");
   url.searchParams.set("addressdetails", "1");
-  url.searchParams.set("limit", "6");
+  url.searchParams.set("limit", "8");
   url.searchParams.set("accept-language", language);
+  if (country) url.searchParams.set("countrycodes", country.toLowerCase());
   const response = await nominatimFetch(url.toString());
   if (!response.ok) return [];
   const body = await response.json() as Array<Record<string, unknown>>;
@@ -182,7 +234,10 @@ router.get("/maps/search", requireSupabaseAuth, async (req: Request, res: Expres
     return;
   }
   const language = readLanguage(req.query.language);
-  const cacheKey = `${language}:${query.toLowerCase()}`;
+  const countryRaw = String(req.query.country ?? "").trim().toUpperCase();
+  const country = /^[A-Z]{2}$/.test(countryRaw) ? countryRaw : "";
+  const city = String(req.query.city ?? "").trim().slice(0, 80);
+  const cacheKey = `${language}:${country}:${city.toLowerCase()}:${query.toLowerCase()}`;
   const cached = searchCache.get(cacheKey);
   if (cached && cached.expires > Date.now()) {
     res.json({ results: cached.results });
@@ -190,10 +245,12 @@ router.get("/maps/search", requireSupabaseAuth, async (req: Request, res: Expres
   }
   try {
     const languages = restaurantSearchLanguages(query, language);
-    const nominatim = await searchNominatim(query, languages[0] ?? language);
+    const nominatim = (await searchNominatim(query, languages[0] ?? language, country, city))
+      .filter((hit) => placeMatchesScope(hit, country, city));
     const meteoGroups: PlaceHit[][] = [];
     for (const item of languages) {
-      const rows = await searchOpenMeteo(query, item);
+      const rows = (await searchOpenMeteo(query, item, country, city))
+        .filter((hit) => placeMatchesScope(hit, country, city));
       if (rows.length > 0) {
         meteoGroups.push(rows);
         break;

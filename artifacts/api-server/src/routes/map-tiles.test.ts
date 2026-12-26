@@ -38,6 +38,9 @@ describe("maps route access", () => {
     const tileIdx = source.indexOf('router.get("/maps/osm/:z/:x/:y"');
     assert.ok(searchIdx >= 0 && reverseIdx > searchIdx && tileIdx > reverseIdx);
     assert.match(source.slice(searchIdx, reverseIdx), /requireSupabaseAuth/);
+    assert.match(source.slice(searchIdx, reverseIdx), /req\.query\.country/);
+    assert.match(source.slice(searchIdx, reverseIdx), /req\.query\.city/);
+    assert.match(source, /countrycodes/);
     assert.match(source.slice(reverseIdx, tileIdx), /requireSupabaseAuth/);
     assert.doesNotMatch(source.slice(tileIdx), /requireSupabaseAuth/);
   });

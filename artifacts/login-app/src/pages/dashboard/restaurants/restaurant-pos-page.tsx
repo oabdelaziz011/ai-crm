@@ -766,15 +766,66 @@ export function RestaurantPosPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: [POS_KEY, companyId, "tables"] }),
   });
 
+  const dropFailedEmptyDraft = () => {
+    if (cart || !activeDraftId) return;
+    const draftId = activeDraftId;
+    const nextDrafts = drafts.filter((draft) => draft.id !== draftId);
+    delete snapshotsRef.current[draftId];
+    if (companyId && branchId) {
+      writePosDrafts(companyId, branchId, nextDrafts.map((draft) => {
+        const saved = snapshotsRef.current[draft.id] ?? emptySnapshot();
+        return {
+          id: draft.id,
+          n: draft.n,
+          orderType: saved.orderType,
+          tableId: saved.tableId,
+          cart: saved.cart,
+          preview: saved.preview,
+          guestName: saved.guestName,
+          guestPhone: saved.guestPhone,
+          paymentMethod: saved.paymentMethod,
+          zoneId: saved.zoneId,
+          address: saved.address,
+          addressGovernorate: saved.addressGovernorate,
+          addressArea: saved.addressArea,
+          addressNotes: saved.addressNotes,
+          deliveryApplied: saved.deliveryApplied,
+          discountAmount: saved.discountAmount,
+          taxPercent: saved.taxPercent,
+          servicePercent: saved.servicePercent,
+          customerId: saved.customerId,
+          items: saved.items,
+          unsynced: saved.unsynced,
+        };
+      }));
+    }
+    setDrafts(nextDrafts);
+    resetOrder();
+    openingComposerRef.current = false;
+    setComposerOpen(false);
+    const next = nextDrafts[0];
+    setActiveDraftId(next?.id ?? "");
+    restoreSnapshot(next ? snapshotsRef.current[next.id] ?? emptySnapshot() : emptySnapshot());
+  };
+
   const createCart = async (type: RestaurantOrderType, table: string): Promise<PosCart> => {
     const language = i18n.language.split("-")[0] ?? "";
-    const row = restaurantRpcRows<RestaurantCartRow>(await callRestaurantRpc("restaurant_pos_cart_create", {
-      p_branch_id: branchId,
-      p_order_type: type,
-      p_table_id: type === "dine_in" ? table : null,
-      p_content_language: ["ar", "en", "de"].includes(language) ? language : null,
-    }))[0];
-    if (!row?.id || !row.session_key) throw new Error("cart_not_found");
+    let row: RestaurantCartRow | undefined;
+    try {
+      row = restaurantRpcRows<RestaurantCartRow>(await callRestaurantRpc("restaurant_pos_cart_create", {
+        p_branch_id: branchId,
+        p_order_type: type,
+        p_table_id: type === "dine_in" ? table : null,
+        p_content_language: ["ar", "en", "de"].includes(language) ? language : null,
+      }))[0];
+    } catch (error) {
+      dropFailedEmptyDraft();
+      throw error;
+    }
+    if (!row?.id || !row.session_key) {
+      dropFailedEmptyDraft();
+      throw new Error("cart_not_found");
+    }
     const next = { id: row.id, sessionKey: row.session_key, orderType: type };
     setConfirmed(null);
     setOrderType(type);

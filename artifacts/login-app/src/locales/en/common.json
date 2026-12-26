@@ -1537,6 +1537,9 @@
     "address": "Address",
     "chooseCountry": "Choose a country",
     "searchPlace": "Search any place in the world",
+    "searchScopedPlace": "Type a place in the selected country and city",
+    "searchNeedsScope": "Choose the country and city first so search stays inside them.",
+    "searchLoading": "Searching…",
     "search": "Search",
     "pickMap": "Click the map or search to set the branch location.",
     "moreSettings": "More settings",
@@ -2109,7 +2112,10 @@
       "driver_assigned": "Driver assigned",
       "delivery_started": "Delivery started",
       "delivery_delivered": "Delivery completed",
-      "delivery_failed": "Delivery failed"
+      "delivery_failed": "Delivery failed",
+      "payment_partially_refunded": "Payment partially refunded",
+      "payment_refunded": "Payment refunded",
+      "delivery_returned": "Delivery returned"
     },
     "driverEvents": {
       "driver_assigned": "Driver assigned",
@@ -2311,7 +2317,9 @@
       "orderStatus": "Order status updates",
       "readyForPickup": "Ready for pickup",
       "outForDelivery": "Out for delivery",
-      "deliveryCompleted": "Delivery completed"
+      "deliveryCompleted": "Delivery completed",
+      "refunds": "Refunds",
+      "returned": "Returned deliveries"
     },
     "categories": {
       "restaurant_customer": "Restaurant Customer Notifications",
@@ -2378,7 +2386,10 @@
       "driver_assigned": "Sent when a driver is assigned to a delivery order.",
       "delivery_started": "Sent when the delivery trip starts.",
       "delivery_delivered": "Sent after the order is marked delivered.",
-      "delivery_failed": "Sent when delivery cannot be completed."
+      "delivery_failed": "Sent when delivery cannot be completed.",
+      "payment_partially_refunded": "Sent after a partial payment refund is recorded.",
+      "payment_refunded": "Sent after a full payment refund is recorded.",
+      "delivery_returned": "Sent when a delivery order is returned."
     }
   },
   "demo": {

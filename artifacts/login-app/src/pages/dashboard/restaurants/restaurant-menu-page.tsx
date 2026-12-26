@@ -41,6 +41,7 @@ import {
 } from "@/lib/restaurants/restaurant-menu";
 import {
   isRestaurantContentLanguage,
+  restaurantMenuWritingLanguage,
   RESTAURANT_CONTENT_LANGUAGES,
   type RestaurantContentLanguage,
 } from "@/lib/restaurants/restaurant-settings";
@@ -645,7 +646,7 @@ function ItemForm({
   onFlushPending: () => Promise<boolean>;
   onClose: () => void;
 }) {
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const action = useMenuAction();
   const queryClient = useQueryClient();
   const [name, setName] = useState(item?.name ?? "");
@@ -654,7 +655,9 @@ function ItemForm({
   const [price, setPrice] = useState(item ? String(item.basePrice) : "");
   const [currency, setCurrency] = useState(restaurantCurrency || item?.currency || "");
   const [sortOrder, setSortOrder] = useState(String(item?.sortOrder ?? nextSortOrder));
-  const [language, setLanguage] = useState<RestaurantContentLanguage>(item?.sourceLanguage ?? defaultLanguage ?? "en");
+  const [language, setLanguage] = useState<RestaurantContentLanguage>(
+    restaurantMenuWritingLanguage(item?.sourceLanguage, defaultLanguage, i18n.language),
+  );
   const [images, setImages] = useState<string[]>(item?.imageUrls ?? []);
   const [imagesCleared, setImagesCleared] = useState(item?.imageCleared ?? false);
   const [included, setIncluded] = useState(item?.isPublished ?? true);

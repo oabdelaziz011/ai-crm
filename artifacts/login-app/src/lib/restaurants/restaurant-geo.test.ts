@@ -4,6 +4,8 @@ import {
   restaurantCoverageContains,
   restaurantDistanceUnit,
   restaurantMetersFromDisplay,
+  restaurantPlaceMatchesScope,
+  restaurantScopedPlaceQuery,
   restaurantSearchLanguages,
 } from "./restaurant-geo.ts";
 
@@ -43,5 +45,34 @@ describe("restaurant geo coverage", () => {
     assert.deepEqual(restaurantSearchLanguages("الشيخ زايد", "en"), ["en", "ar", "de"]);
     assert.deepEqual(restaurantSearchLanguages("Berlin", "ar"), ["ar", "en", "de"]);
     assert.deepEqual(restaurantSearchLanguages("München", "de"), ["de", "ar", "en"]);
+  });
+
+  it("keeps place search inside the selected country and city", () => {
+    assert.equal(restaurantScopedPlaceQuery("مدينة نصر", { city: "القاهره" }), "مدينة نصر, القاهره");
+    assert.equal(restaurantScopedPlaceQuery("مدينة نصر, القاهره", { city: "القاهره" }), "مدينة نصر, القاهره");
+    assert.equal(restaurantPlaceMatchesScope(
+      { label: "مدينة نصر، القاهرة، مصر", city: "القاهرة", country: "EG" },
+      { country: "EG", city: "القاهره" },
+    ), true);
+    assert.equal(restaurantPlaceMatchesScope(
+      { label: "مدينة نصر, القاهرة, مصر", city: "مدينة نصر", country: "EG" },
+      { country: "EG", city: "القاهره" },
+    ), true);
+    assert.equal(restaurantPlaceMatchesScope(
+      { label: "Nasr City, Cairo, Egypt", city: "Cairo", country: "EG" },
+      { country: "EG", city: "القاهره" },
+    ), true);
+    assert.equal(restaurantPlaceMatchesScope(
+      { label: "Alexandria, Egypt", city: "Alexandria", country: "EG" },
+      { country: "EG", city: "Cairo" },
+    ), false);
+    assert.equal(restaurantPlaceMatchesScope(
+      { label: "Alexandria, Egypt", city: "Alexandria", country: "EG" },
+      { country: "EG", city: "القاهره" },
+    ), false);
+    assert.equal(restaurantPlaceMatchesScope(
+      { label: "Cairo, Illinois", city: "Cairo", country: "US" },
+      { country: "EG", city: "Cairo" },
+    ), false);
   });
 });

@@ -259,6 +259,47 @@ export function isRestaurantContentLanguage(value: string | null | undefined): v
   return value === "ar" || value === "en" || value === "de";
 }
 
+export function restaurantMenuWritingLanguage(
+  itemLanguage: string | null | undefined,
+  defaultLanguage: string | null | undefined,
+  uiLanguage: string | null | undefined,
+): RestaurantContentLanguage {
+  if (isRestaurantContentLanguage(itemLanguage)) return itemLanguage;
+  if (isRestaurantContentLanguage(defaultLanguage)) return defaultLanguage;
+  const ui = (uiLanguage ?? "").split("-")[0] ?? "";
+  return isRestaurantContentLanguage(ui) ? ui : "en";
+}
+
+export type RestaurantBranchStep = "details" | "hours" | "drivers" | "zones" | "dispatch" | "review";
+export type RestaurantBranchStepStatus = "complete" | "review" | "incomplete";
+
+export function restaurantBranchStepStatus(
+  step: RestaurantBranchStep,
+  input: {
+    name: string;
+    country: string;
+    city: string;
+    address: string;
+    hasLocation: boolean;
+    hoursValid: boolean;
+    deliveryEnabled: boolean;
+    driverCount: number;
+    zoneCount: number;
+    dispatchReady: boolean;
+  },
+): RestaurantBranchStepStatus {
+  const detailsComplete = Boolean(
+    input.name.trim() && input.country.trim() && input.city.trim() && input.address.trim() && input.hasLocation,
+  );
+  if (step === "details") return detailsComplete ? "complete" : input.name.trim() ? "review" : "incomplete";
+  if (step === "hours") return input.hoursValid ? "complete" : "review";
+  if (step === "drivers") return !input.deliveryEnabled || input.driverCount > 0 ? "complete" : "review";
+  if (step === "zones") return !input.deliveryEnabled || input.zoneCount > 0 ? "complete" : "review";
+  if (step === "dispatch") return input.dispatchReady ? "complete" : "review";
+  const earlier: RestaurantBranchStep[] = ["details", "hours", "drivers", "zones", "dispatch"];
+  return earlier.every((item) => restaurantBranchStepStatus(item, input) === "complete") ? "complete" : "review";
+}
+
 export function readRestaurantHours(value: unknown): RestaurantHours {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const source = value as Record<string, unknown>;

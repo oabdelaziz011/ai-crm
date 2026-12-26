@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createServiceDataClient } from "../platform/service-data-client.js";
 import i18next from "i18next";
 import en from "@login-app/locales/en/common.json" with { type: "json" };
 import { WhatsAppRenderer } from "@login-app/lib/notifications/providers/whatsapp/renderer/whatsapp-renderer";
@@ -26,9 +27,11 @@ import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { HttpError } from "../middleware/error-handler.js";
 import { assertRouteCommercialFeature } from "../lib/route-commercial-auth.js";
 import {
+  createUserScopedSupabaseClient,
   requireRequestAnyCompanyPermission,
   requireRequestCompanyPermission,
 } from "../lib/request-company-permission.js";
+import { isCompanyPermissionAuthorized } from "../lib/has-company-permission.js";
 import {
   WhatsAppConnectionLifecycleError,
   disconnectCompanyWhatsAppConnection,
@@ -116,12 +119,7 @@ router.use((req, res, next) => {
 router.use(requireCompanyScope("companyId"));
 
 function getServiceClient() {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new Error("Supabase service credentials missing");
-  }
-  return createClient(url, key);
+  return createServiceDataClient();
 }
 
 /** Fail-closed: never silent-fall back to Meta when Evolution is selected. */
@@ -424,7 +422,10 @@ router.post("/whatsapp/templates/sync", async (req, res, next) => {
       return;
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
-    await requireRequestCompanyPermission(req, companyId, WHATSAPP_SETTINGS_MANAGE_PERMISSION);
+    await requireRequestAnyCompanyPermission(req, companyId, [
+      WHATSAPP_SETTINGS_MANAGE_PERMISSION,
+      "restaurant.settings.manage",
+    ]);
 
     const { client, credentials } = await loadTemplateAdminCredentialsForCompany(companyId);
     const { syncCompanyWhatsAppTemplatesFromMeta } = await import(
@@ -437,6 +438,20 @@ router.post("/whatsapp/templates/sync", async (req, res, next) => {
       "@login-app/lib/notifications/providers/whatsapp/services/whatsapp-template-setup-error.js"
     );
 
+    const canManageWhatsAppSettings = Boolean(req.supabaseIsSuperAdmin)
+      || await isCompanyPermissionAuthorized(
+        createUserScopedSupabaseClient(req),
+        companyId,
+        WHATSAPP_SETTINGS_MANAGE_PERMISSION,
+      );
+    let purposes: string[] | undefined;
+    if (!canManageWhatsAppSettings) {
+      const { restaurantNotificationLibraryPurposes } = await import(
+        "@login-app/lib/notifications/whatsapp-template-library.js"
+      );
+      purposes = [...restaurantNotificationLibraryPurposes()];
+    }
+
     try {
       // Graph calls are scoped to this company's WABA only.
       const result = await syncCompanyWhatsAppTemplatesFromMeta(client, {
@@ -444,7 +459,10 @@ router.post("/whatsapp/templates/sync", async (req, res, next) => {
         accessToken: credentials.accessToken,
         businessAccountId: credentials.businessAccountId,
         apiVersion: credentials.apiVersion,
-        languageCode: credentials.defaultLanguage,
+        languageCode: resolveRequestedTemplateLanguage(req.body?.languageCode, credentials.defaultLanguage),
+        purposes: purposes as
+          | import("@login-app/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates").WhatsAppMessagePurpose[]
+          | undefined,
       });
       res.json(result);
     } catch (error) {
@@ -461,6 +479,15 @@ router.post("/whatsapp/templates/sync", async (req, res, next) => {
   }
 });
 
+function resolveRequestedTemplateLanguage(raw: unknown, fallback: string): string {
+  const value = String(raw ?? "").trim().toLowerCase();
+  if (!value) return fallback;
+  if (value === "en" || value === "en_us" || value === "en-us") return "en_US";
+  if (value === "ar" || value.startsWith("ar_") || value.startsWith("ar-")) return "ar";
+  if (value === "de" || value.startsWith("de_") || value.startsWith("de-")) return "de";
+  throw new HttpError(400, "languageCode must be en, ar, or de", "language_invalid");
+}
+
 router.post("/whatsapp/templates/provision", async (req, res, next) => {
   try {
     const companyId = String(req.body?.companyId ?? "").trim();
@@ -469,7 +496,10 @@ router.post("/whatsapp/templates/provision", async (req, res, next) => {
       return;
     }
     await assertRouteCommercialFeature(companyId, "whatsapp_channel");
-    await requireRequestCompanyPermission(req, companyId, WHATSAPP_SETTINGS_MANAGE_PERMISSION);
+    await requireRequestAnyCompanyPermission(req, companyId, [
+      WHATSAPP_SETTINGS_MANAGE_PERMISSION,
+      "restaurant.settings.manage",
+    ]);
 
     const { client, credentials } = await loadTemplateAdminCredentialsForCompany(companyId);
     const { provisionCompanyWhatsAppTemplates } = await import(
@@ -506,6 +536,26 @@ router.post("/whatsapp/templates/provision", async (req, res, next) => {
       }
     }
 
+    const canManageWhatsAppSettings = Boolean(req.supabaseIsSuperAdmin)
+      || await isCompanyPermissionAuthorized(
+        createUserScopedSupabaseClient(req),
+        companyId,
+        WHATSAPP_SETTINGS_MANAGE_PERMISSION,
+      );
+    if (!canManageWhatsAppSettings) {
+      const { restaurantNotificationLibraryPurposes } = await import(
+        "@login-app/lib/notifications/whatsapp-template-library.js"
+      );
+      const allowed = new Set<string>(restaurantNotificationLibraryPurposes());
+      if (!purposes || purposes.some((purpose) => !allowed.has(purpose))) {
+        throw new HttpError(
+          403,
+          "Restaurant template provisioning is limited to restaurant notification purposes.",
+          "forbidden",
+        );
+      }
+    }
+
     try {
       // Graph calls are scoped to this company's WABA only.
       const result = await provisionCompanyWhatsAppTemplates(client, {
@@ -513,7 +563,7 @@ router.post("/whatsapp/templates/provision", async (req, res, next) => {
         accessToken: credentials.accessToken,
         businessAccountId: credentials.businessAccountId,
         apiVersion: credentials.apiVersion,
-        languageCode: credentials.defaultLanguage,
+        languageCode: resolveRequestedTemplateLanguage(req.body?.languageCode, credentials.defaultLanguage),
         purposes: purposes as
           | import("@login-app/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates").WhatsAppMessagePurpose[]
           | undefined,

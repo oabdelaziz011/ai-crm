@@ -288,4 +288,66 @@ describe("restaurant payment service (mocked)", () => {
     });
     assert.equal(outcome.httpStatus, 401);
   });
+
+  it("keeps a verified payment when receipt delivery fails or is skipped", async () => {
+    const paymentStatus = { value: "pending" };
+    const service = createRestaurantPaymentService({
+      db: fakeDb({ companyId: COMPANY_A, secret: "secret-a", paymentStatus }),
+      sendReceipt: async () => {
+        throw new Error("receipt_provider_down");
+      },
+    });
+    const rawBody = Buffer.from(JSON.stringify({
+      eventId: "evt-paid-receipt-fail",
+      status: "paid",
+      attemptId: ATTEMPT_A,
+      amountCents: 4000,
+      currency: "USD",
+      transactionId: "txn-receipt-fail",
+    }));
+    const outcome = await service.handleWebhook({
+      provider: "sandbox",
+      companyId: COMPANY_A,
+      rawBody,
+      headers: { [SANDBOX_SIGNATURE_HEADER]: hmacHex("sha256", "secret-a", rawBody) },
+      query: {},
+    });
+    assert.equal(outcome.httpStatus, 200);
+    assert.equal(outcome.body.applied, true);
+    assert.equal(paymentStatus.value, "paid");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(paymentStatus.value, "paid");
+  });
+
+  it("keeps a verified payment when notifications are disabled and the receipt is skipped", async () => {
+    const paymentStatus = { value: "pending" };
+    const receipts: string[] = [];
+    const service = createRestaurantPaymentService({
+      db: fakeDb({ companyId: COMPANY_A, secret: "secret-a", paymentStatus }),
+      sendReceipt: async ({ orderId }) => {
+        receipts.push(orderId);
+        return { sent: false, reason: "notifications_disabled" };
+      },
+    });
+    const rawBody = Buffer.from(JSON.stringify({
+      eventId: "evt-paid-receipt-skip",
+      status: "paid",
+      attemptId: ATTEMPT_A,
+      amountCents: 4000,
+      currency: "USD",
+      transactionId: "txn-receipt-skip",
+    }));
+    const outcome = await service.handleWebhook({
+      provider: "sandbox",
+      companyId: COMPANY_A,
+      rawBody,
+      headers: { [SANDBOX_SIGNATURE_HEADER]: hmacHex("sha256", "secret-a", rawBody) },
+      query: {},
+    });
+    assert.equal(outcome.httpStatus, 200);
+    assert.equal(paymentStatus.value, "paid");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(receipts, [ORDER_A]);
+    assert.equal(paymentStatus.value, "paid");
+  });
 });

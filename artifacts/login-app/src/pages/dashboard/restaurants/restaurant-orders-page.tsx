@@ -39,6 +39,7 @@ import {
   restaurantOrderStatusTransitions,
   restaurantOrderingAccessDenied,
   restaurantOrderingErrorKey,
+  restaurantPaymentDisplayKey,
   restaurantPaymentStatusLabelKey,
   restaurantTaxModeLabelKey,
   type RestaurantBranchOption,
@@ -59,9 +60,13 @@ import {
 import { refundRestaurantOrder } from "@/lib/restaurants/restaurant-payments-api";
 import {
   formatRestaurantDateTime,
+  RESTAURANT_DELIVERY_ASSIGN,
+  RESTAURANT_DRIVERS_MANAGE,
+  RESTAURANT_DRIVERS_VIEW,
   RESTAURANT_PAYMENTS_MANAGE,
   RESTAURANT_POS_MANAGE,
   parseRestaurantRefundBalance,
+  restaurantDeliveryIsActive,
   restaurantDisplayNumber,
   restaurantOrderTypeLabelKey,
   restaurantRefundAmountProblem,
@@ -69,11 +74,22 @@ import {
   RESTAURANT_SOURCE_CHANNELS,
 } from "@/lib/restaurants/restaurant-phase7";
 import { supabase } from "@/lib/supabase";
-import { notifyRestaurantOrderStatus } from "@/lib/restaurants/restaurant-order-notify";
 import { RestaurantReceiptPrint } from "./restaurant-receipt-print";
+import { RestaurantMap } from "@/components/restaurants/restaurant-map";
+import { searchRestaurantPlaces, type RestaurantLatLng } from "@/lib/restaurants/restaurant-geo";
 
 const ORDERS_KEY = "restaurant-orders";
 const SELECT_CLASS = "h-10 rounded-md border bg-background px-3";
+
+type DeliveryTripLookup = {
+  order_id: string;
+  driver_name: string | null;
+  delivery_status: string;
+};
+
+function isDeliveryOrder(order: RestaurantOrderRow): boolean {
+  return order.order_type === "delivery" || order.fulfillment_method === "delivery";
+}
 
 function useOrderErrorText() {
   const { t } = useTranslation("common");
@@ -112,8 +128,14 @@ export function RestaurantOrdersPage() {
   const canManage = hasCompanyPermission(RESTAURANT_ORDERS_MANAGE);
   const canChangeStatus = canManage || hasCompanyPermission(RESTAURANT_POS_MANAGE);
   const canRefund = hasCompanyPermission(RESTAURANT_PAYMENTS_MANAGE);
+  const canSeeDrivers = hasCompanyPermission(RESTAURANT_DRIVERS_VIEW)
+    || hasCompanyPermission(RESTAURANT_DRIVERS_MANAGE)
+    || hasCompanyPermission(RESTAURANT_DELIVERY_ASSIGN);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("order");
+  });
   const [branchId, setBranchId] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -128,6 +150,10 @@ export function RestaurantOrdersPage() {
   const [quantity, setQuantity] = useState("1");
   const [method, setMethod] = useState<"pickup" | "delivery">("pickup");
   const [zoneId, setZoneId] = useState("");
+  const [customerPoint, setCustomerPoint] = useState<RestaurantLatLng | null>(null);
+  const [coverageMessage, setCoverageMessage] = useState<string | null>(null);
+  const [coverageFee, setCoverageFee] = useState<string | null>(null);
+  const [placeSearch, setPlaceSearch] = useState("");
   const [fulfillmentReady, setFulfillmentReady] = useState(false);
   const [preview, setPreview] = useState<RestaurantCartPriceSnapshot | null>(null);
   const [priceChanged, setPriceChanged] = useState(false);
@@ -166,15 +192,37 @@ export function RestaurantOrdersPage() {
     },
   });
 
+  const deliveryBranchIds = [...new Set(
+    (ordersQuery.data ?? [])
+      .filter((order) => isDeliveryOrder(order))
+      .map((order) => order.branch_id),
+  )].sort();
+
+  const deliveryTripsQuery = useQuery({
+    queryKey: [ORDERS_KEY, companyId, "delivery-trips", deliveryBranchIds.join(",")],
+    enabled: Boolean(companyId) && isReady && canView && canSeeDrivers && deliveryBranchIds.length > 0,
+    refetchInterval: 10_000,
+    queryFn: async () => {
+      const rows: DeliveryTripLookup[] = [];
+      for (const branchId of deliveryBranchIds) {
+        const { data, error } = await supabase.rpc("restaurant_delivery_trip_list", { p_branch_id: branchId });
+        if (error) continue;
+        rows.push(...restaurantRpcRows<DeliveryTripLookup>(data));
+      }
+      return rows;
+    },
+  });
+
   const zonesQuery = useQuery({
     queryKey: [ORDERS_KEY, companyId, "zones", branchId],
     enabled: Boolean(companyId && branchId) && isReady && canView,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("restaurant_delivery_zone_list", { p_branch_id: branchId });
       if (error) throw new Error(error.message);
-      return restaurantRpcRows<RestaurantDeliveryZoneRow>(data);
+      return restaurantRpcRows<RestaurantDeliveryZoneRow & { coverage_kind?: string | null }>(data);
     },
   });
+  const mappedCoverage = (zonesQuery.data ?? []).some((zone) => zone.is_active && zone.coverage_kind);
 
   const publishedMenuQuery = useQuery({
     queryKey: [ORDERS_KEY, companyId, "published-menu", branchId, i18n.language],
@@ -198,9 +246,12 @@ export function RestaurantOrdersPage() {
   });
 
   useEffect(() => {
-    const first = branchesQuery.data?.[0]?.id;
-    if (!branchId && first) setBranchId(first);
-  }, [branchId, branchesQuery.data]);
+    const rows = branchesQuery.data ?? [];
+    if (!companyId || rows.length === 0 || branchId) return;
+    const saved = window.localStorage.getItem(`restaurant-active-branch:${companyId}`) ?? "";
+    if (rows.some((branch) => branch.id === saved)) setBranchId(saved);
+    else if (rows.length === 1) setBranchId(rows[0].id);
+  }, [branchId, branchesQuery.data, companyId]);
 
   const action = useMutation({
     mutationFn: async (call: { name: string; args: Record<string, unknown> }) => {
@@ -234,7 +285,6 @@ export function RestaurantOrdersPage() {
   const runStatus = async (name: string, args: Record<string, unknown>) => {
     try {
       await action.mutateAsync({ name, args });
-      if (typeof args.p_order_id === "string") void notifyRestaurantOrderStatus(args.p_order_id);
       toast({ title: t("restaurantOrders.saved") });
     } catch (error) {
       fail("restaurantOrders.saveFailed", error);
@@ -304,8 +354,10 @@ export function RestaurantOrdersPage() {
         args: {
           p_cart_id: cartId,
           p_method: method,
-          p_delivery_zone_id: method === "delivery" ? zoneId || null : null,
-          p_delivery_address: null,
+          p_delivery_zone_id: method === "delivery" && !mappedCoverage ? zoneId || null : null,
+          p_delivery_address: method === "delivery" && customerPoint
+            ? { latitude: customerPoint.lat, longitude: customerPoint.lng }
+            : null,
           p_session_key: sessionKey,
         },
       });
@@ -359,6 +411,11 @@ export function RestaurantOrdersPage() {
   const orders = ordersQuery.data ?? [];
   const branches = branchesQuery.data ?? [];
   const zones = zonesQuery.data ?? [];
+  const driverByOrder = new Map(
+    (deliveryTripsQuery.data ?? [])
+      .filter((trip) => trip.driver_name)
+      .map((trip) => [trip.order_id, trip.driver_name as string]),
+  );
   const serverDenied = ordersQuery.error ? restaurantOrderingAccessDenied(ordersQuery.error.message) : false;
   const branchName = (id: string) => branches.find((branch) => branch.id === id)?.name ?? id;
   const query = search.trim().toLowerCase();
@@ -374,6 +431,7 @@ export function RestaurantOrdersPage() {
         String(order.display_number ?? ""),
         order.guest_contact?.name ?? "",
         order.guest_contact?.phone ?? "",
+        driverByOrder.get(order.id) ?? "",
       ].join(" ").toLowerCase();
       return haystack.includes(query);
     })
@@ -415,7 +473,7 @@ export function RestaurantOrdersPage() {
               </div>
             </div>
             <FilterSelect id="restaurant-orders-status" label={t("restaurantOrders.orderStatus")} value={statusFilter} onChange={setStatusFilter} options={["pending", "confirmed", "preparing", "ready", "out_for_delivery", "completed", "cancelled"].map((status) => ({ value: status, label: t(`restaurantOrders.statuses.${status}`) }))} allLabel={t("restaurantOrders.filterAll")} />
-            <FilterSelect id="restaurant-orders-payment" label={t("restaurantOrders.paymentStatus")} value={paymentFilter} onChange={setPaymentFilter} options={["unpaid", "cod_pending", "pending", "processing", "paid", "failed", "refunded", "partially_refunded"].map((status) => ({ value: status, label: t(`restaurantOrders.payments.${status}`) }))} allLabel={t("restaurantOrders.filterAll")} />
+            <FilterSelect id="restaurant-orders-payment" label={t("restaurantOrders.paymentStatus")} value={paymentFilter} onChange={setPaymentFilter} options={["unpaid", "cod_pending", "pending", "processing", "paid", "failed", "refunded", "partially_refunded"].map((status) => ({ value: status, label: status === "cod_pending" ? t("restaurantOrders.payments.cash_pending") : t(`restaurantOrders.payments.${status}`) }))} allLabel={t("restaurantOrders.filterAll")} />
             <FilterSelect id="restaurant-orders-branch-filter" label={t("restaurantOrders.branch")} value={branchFilter} onChange={setBranchFilter} options={branches.map((branch) => ({ value: branch.id, label: branch.name }))} allLabel={t("restaurantOrders.filterAll")} />
             <FilterSelect id="restaurant-orders-channel" label={t("restaurantOrders.channel")} value={channelFilter} onChange={setChannelFilter} options={RESTAURANT_SOURCE_CHANNELS.map((channel) => ({ value: channel, label: statusText(t, restaurantSourceChannelLabelKey(channel), channel) }))} allLabel={t("restaurantOrders.filterAll")} />
             <FilterSelect id="restaurant-orders-sort" label={t("restaurantOrders.sort")} value={sortKey} onChange={(value) => setSortKey(value as typeof sortKey)} options={[
@@ -448,11 +506,11 @@ export function RestaurantOrdersPage() {
                   t("restaurantOrders.columns.type"),
                   t("restaurantOrders.columns.channel"),
                   t("restaurantOrders.columns.guest"),
-                  t("restaurantOrders.columns.status"),
-                  t("restaurantOrders.columns.payment"),
                   t("restaurantOrders.columns.total"),
                   t("restaurantOrders.columns.time"),
-                  t("restaurantOrders.columns.actions"),
+                  t("restaurantOrders.columns.status"),
+                  t("restaurantOrders.columns.payment"),
+                  t("restaurantOrders.columns.delivery"),
                 ]}
               >
                 {visibleOrders.map((order) => (
@@ -462,28 +520,22 @@ export function RestaurantOrdersPage() {
                     onClick={() => setSelectedId(order.id)}
                   >
                     <td className="px-4 py-3 font-medium">
-                      {restaurantDisplayNumber(order.display_number, order.order_number)}
+                      {restaurantDisplayNumber(order.display_number, order.order_number, order.display_date)}
                       {order.status === "pending" ? <span className="ms-2 text-[11px] font-semibold text-warning">{t("restaurantOrders.newBadge")}</span> : null}
                     </td>
                     <td className="px-4 py-3">{statusText(t, restaurantOrderTypeLabelKey(order.order_type), order.order_type ?? "—")}</td>
                     <td className="px-4 py-3">{statusText(t, restaurantSourceChannelLabelKey(order.source_channel), order.source_channel)}</td>
                     <td className="px-4 py-3">{order.guest_contact?.name || t("restaurantOrders.noGuest")}</td>
+                    <td className="px-4 py-3 tabular-nums">{formatMoney(order.total, order.currency)}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{formatRestaurantDateTime(order.created_at, i18n.language)}</td>
                     <td className="px-4 py-3">
                       <RestaurantStatusBadge status={order.status} label={statusText(t, restaurantOrderStatusLabelKey(order.status), order.status)} />
                     </td>
                     <td className="px-4 py-3">
-                      <RestaurantStatusBadge status={order.payment_status} label={statusText(t, restaurantPaymentStatusLabelKey(order.payment_status), order.payment_status)} />
+                      <RestaurantStatusBadge status={order.payment_status} label={statusText(t, restaurantPaymentDisplayKey(order), order.payment_status)} />
                     </td>
-                    <td className="px-4 py-3 tabular-nums">{formatMoney(order.total, order.currency)}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{formatRestaurantDateTime(order.created_at, i18n.language)}</td>
-                    <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
-                      {canChangeStatus ? (
-                        <OrderStatusMenu
-                          status={order.status}
-                          pending={action.isPending}
-                          onStatus={(status) => runStatus("restaurant_cashier_transition_status", { p_order_id: order.id, p_status: status })}
-                        />
-                      ) : null}
+                    <td className="px-4 py-3">
+                      <DeliveryStatusCell order={order} driverName={driverByOrder.get(order.id) ?? null} />
                     </td>
                   </tr>
                 ))}
@@ -513,6 +565,7 @@ export function RestaurantOrdersPage() {
                   canRefund={canRefund}
                   pending={action.isPending}
                   branchName={branchName}
+                  driverName={selectedId ? driverByOrder.get(selectedId) ?? null : null}
                   locale={i18n.language}
                   onStatus={(status) => runStatus("restaurant_cashier_transition_status", { p_order_id: selectedId, p_status: status })}
                   onFulfillment={(status) => runStatus("restaurant_order_transition_fulfillment", { p_order_id: selectedId, p_status: status })}
@@ -546,6 +599,7 @@ export function RestaurantOrdersPage() {
                   value={branchId}
                   onChange={(event) => {
                     setBranchId(event.target.value);
+                    if (companyId) window.localStorage.setItem(`restaurant-active-branch:${companyId}`, event.target.value);
                     setZoneId("");
                   }}
                 >
@@ -603,6 +657,60 @@ export function RestaurantOrdersPage() {
                     </div>
                     {method === "delivery" ? (
                       <div className="grid gap-2">
+                        {mappedCoverage ? (
+                          <>
+                            <Label>{t("restaurantPos.pinLocation")}</Label>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                              <Input value={placeSearch} placeholder={t("restaurantPos.searchPlace")} onChange={(event) => setPlaceSearch(event.target.value)} />
+                              <Button type="button" variant="outline" onClick={() => {
+                                void searchRestaurantPlaces(placeSearch, i18n.language.split("-")[0] ?? "en").then(async (hits) => {
+                                  const hit = hits[0];
+                                  if (!hit || !branchId) return;
+                                  const point = { lat: hit.lat, lng: hit.lng };
+                                  setCustomerPoint(point);
+                                  const { data, error } = await supabase.rpc("restaurant_delivery_coverage_resolve", {
+                                    p_branch_id: branchId,
+                                    p_latitude: point.lat,
+                                    p_longitude: point.lng,
+                                  });
+                                  if (error) throw new Error(error.message);
+                                  const result = data as { covered?: boolean; zone_id?: string; delivery_fee?: number | string };
+                                  setCoverageMessage(result?.covered ? null : t("restaurantPos.uncovered"));
+                                  setZoneId(result?.zone_id ?? "");
+                                  setCoverageFee(result?.delivery_fee == null ? null : String(result.delivery_fee));
+                                  setFulfillmentReady(false);
+                                }).catch((searchError: Error) => fail("restaurantOrders.confirmFailed", searchError));
+                              }}>{t("restaurantBranch.search")}</Button>
+                            </div>
+                            <RestaurantMap
+                              center={customerPoint ?? {
+                                lat: Number(branches.find((branch) => branch.id === branchId)?.latitude ?? 20),
+                                lng: Number(branches.find((branch) => branch.id === branchId)?.longitude ?? 0),
+                              }}
+                              marker={customerPoint}
+                              heightClass="h-72"
+                              onPick={(point) => {
+                                setCustomerPoint(point);
+                                setFulfillmentReady(false);
+                                void (async () => {
+                                  const { data, error } = await supabase.rpc("restaurant_delivery_coverage_resolve", {
+                                    p_branch_id: branchId,
+                                    p_latitude: point.lat,
+                                    p_longitude: point.lng,
+                                  });
+                                  if (error) throw new Error(error.message);
+                                  const result = data as { covered?: boolean; zone_id?: string; delivery_fee?: number | string };
+                                  setCoverageMessage(result?.covered ? null : t("restaurantPos.uncovered"));
+                                  setZoneId(result?.zone_id ?? "");
+                                  setCoverageFee(result?.delivery_fee == null ? null : String(result.delivery_fee));
+                                })().catch((pickError: Error) => fail("restaurantOrders.confirmFailed", pickError));
+                              }}
+                            />
+                            {coverageFee ? <p className="text-sm">{t("restaurantPos.coveredFee", { fee: coverageFee })}</p> : null}
+                            {coverageMessage ? <p className="text-sm text-destructive">{coverageMessage}</p> : null}
+                          </>
+                        ) : (
+                          <>
                         <Label htmlFor="restaurant-cart-zone">{t("restaurantOrders.chooseZone")}</Label>
                         <select
                           id="restaurant-cart-zone"
@@ -615,6 +723,8 @@ export function RestaurantOrdersPage() {
                             <option key={zone.id} value={zone.id}>{zone.name}</option>
                           ))}
                         </select>
+                          </>
+                        )}
                       </div>
                     ) : null}
                   </div>
@@ -622,7 +732,7 @@ export function RestaurantOrdersPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={action.isPending || (method === "delivery" && !zoneId)}
+                      disabled={action.isPending || (method === "delivery" && (mappedCoverage ? !customerPoint || Boolean(coverageMessage) : !zoneId))}
                       onClick={setFulfillment}
                     >
                       {t("restaurantOrders.setFulfillment")}
@@ -693,6 +803,48 @@ function FilterSelect({
   );
 }
 
+function DeliveryStatusCell({
+  order,
+  driverName,
+}: {
+  order: RestaurantOrderRow;
+  driverName: string | null;
+}) {
+  const { t } = useTranslation("common");
+  if (!isDeliveryOrder(order)) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  const withDelivery = restaurantDeliveryIsActive(order.delivery_status);
+  const deliveryLabel = order.delivery_status
+    ? t(`restaurantDrivers.deliveryStatuses.${order.delivery_status}`, { defaultValue: order.delivery_status })
+    : null;
+
+  if (withDelivery) {
+    return (
+      <RestaurantStatusBadge
+        status={order.delivery_status ?? "out_for_delivery"}
+        label={driverName
+          ? t("restaurantOrders.withDeliveryNamed", { name: driverName })
+          : t("restaurantOrders.withDelivery")}
+      />
+    );
+  }
+
+  if (!deliveryLabel) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  return (
+    <RestaurantStatusBadge
+      status={order.delivery_status ?? "pending"}
+      label={driverName
+        ? t("restaurantOrders.deliveryDriverNamed", { status: deliveryLabel, name: driverName })
+        : deliveryLabel}
+    />
+  );
+}
+
 function OrderDetail({
   detail,
   loading,
@@ -702,6 +854,7 @@ function OrderDetail({
   canRefund,
   pending,
   branchName,
+  driverName,
   locale,
   onStatus,
   onFulfillment,
@@ -716,6 +869,7 @@ function OrderDetail({
   canRefund: boolean;
   pending: boolean;
   branchName: (id: string) => string;
+  driverName: string | null;
   locale: string;
   onStatus: (status: string) => void;
   onFulfillment: (status: string) => void;
@@ -730,15 +884,23 @@ function OrderDetail({
   const { order, items } = detail;
   const address = restaurantAddressText(order.delivery_address_snapshot);
   const guest = [order.guest_contact?.name, order.guest_contact?.phone, order.guest_contact?.email].filter(Boolean);
-  const statusNext = restaurantOrderStatusTransitions(order.status);
-  const fulfillmentNext = restaurantFulfillmentStatusTransitions(order.fulfillment_status, order.fulfillment_method);
+  const statusNext = allowedOrderStatusTransitions(order);
+  const fulfillmentNext = restaurantFulfillmentStatusTransitions(order.fulfillment_status, order.fulfillment_method).filter((next) => {
+    if (next === "out_for_delivery") {
+      return ["assigned", "picked_up", "out_for_delivery"].includes(order.delivery_status ?? "");
+    }
+    if (next === "delivered" && order.fulfillment_method === "delivery") {
+      return order.delivery_status === "delivered";
+    }
+    return true;
+  });
   const when = formatRestaurantDateTime(order.created_at, locale);
 
   return (
     <div className="grid gap-4 border-t pt-4">
       <div>
         <h3 className="text-lg font-semibold">
-          {restaurantDisplayNumber(order.display_number, order.order_number)}
+          {restaurantDisplayNumber(order.display_number, order.order_number, order.display_date)}
           {" · "}
           {t("restaurantOrders.orderNumber", { number: order.order_number })}
         </h3>
@@ -764,14 +926,35 @@ function OrderDetail({
           <dt className="text-muted-foreground">{t("restaurantOrders.orderStatus")}</dt>
           <dd>{statusText(t, restaurantOrderStatusLabelKey(order.status), order.status)}</dd>
         </div>
+        {isDeliveryOrder(order) ? (
+          <div>
+            <dt className="text-muted-foreground">{t("restaurantOrders.deliveryStatus")}</dt>
+            <dd>
+              {order.delivery_status ? (
+                <RestaurantStatusBadge
+                  status={order.delivery_status}
+                  label={restaurantDeliveryIsActive(order.delivery_status)
+                    ? (driverName
+                      ? t("restaurantOrders.withDeliveryNamed", { name: driverName })
+                      : t("restaurantOrders.withDelivery"))
+                    : t(`restaurantDrivers.deliveryStatuses.${order.delivery_status}`, { defaultValue: order.delivery_status })}
+                />
+              ) : "—"}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt className="text-muted-foreground">{t("restaurantOrders.fulfillmentStatus")}</dt>
           <dd>{statusText(t, restaurantFulfillmentStatusLabelKey(order.fulfillment_status), order.fulfillment_status)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">{t("restaurantOrders.paymentStatus")}</dt>
-          <dd>{statusText(t, restaurantPaymentStatusLabelKey(order.payment_status), order.payment_status)}</dd>
+          <dd>
+            {order.payment_method ? `${t(`restaurantOps.paymentMethods.${order.payment_method}`)} · ` : null}
+            {statusText(t, restaurantPaymentDisplayKey(order), order.payment_status)}
+          </dd>
         </div>
+        <CustomerNotificationState orderId={order.id} />
         <div>
           <dt className="text-muted-foreground">{t("restaurantOrders.fulfillmentMethod")}</dt>
           <dd>{statusText(t, restaurantFulfillmentMethodLabelKey(order.fulfillment_method), order.fulfillment_method)}</dd>
@@ -817,7 +1000,7 @@ function OrderDetail({
           ) : null}
           <div className="flex flex-wrap gap-2">
             {canChangeStatus ? (
-              <OrderStatusMenu status={order.status} pending={pending} onStatus={onStatus} />
+              <OrderStatusMenu status={order.status} nextStatuses={statusNext} pending={pending} onStatus={onStatus} />
             ) : null}
             {canManage ? fulfillmentNext.map((status) => (
               <Button key={`fulfillment-${status}`} type="button" variant="outline" disabled={pending} onClick={() => onFulfillment(status)}>
@@ -926,17 +1109,32 @@ function RefundForm({
   );
 }
 
+function allowedOrderStatusTransitions(order: RestaurantOrderRow) {
+  return restaurantOrderStatusTransitions(order.status).filter((next) => {
+    if (next === "out_for_delivery") {
+      return order.order_type === "delivery"
+        && ["assigned", "picked_up", "out_for_delivery"].includes(order.delivery_status ?? "");
+    }
+    if (next === "completed" && order.order_type === "delivery") {
+      return order.delivery_status === "delivered";
+    }
+    return true;
+  });
+}
+
 function OrderStatusMenu({
   status,
+  nextStatuses,
   pending,
   onStatus,
 }: {
   status: string;
+  nextStatuses: ReturnType<typeof restaurantOrderStatusTransitions>;
   pending: boolean;
   onStatus: (status: string) => void;
 }) {
   const { t } = useTranslation("common");
-  const statusNext = restaurantOrderStatusTransitions(status);
+  const statusNext = nextStatuses;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -977,6 +1175,29 @@ function OrderItem({ item, currency }: { item: RestaurantOrderItemRow; currency:
       {item.special_instructions ? (
         <p>{t("restaurantOrders.specialInstructions")}: {item.special_instructions}</p>
       ) : null}
+    </div>
+  );
+}
+
+function CustomerNotificationState({ orderId }: { orderId: string }) {
+  const { t } = useTranslation("common");
+  const query = useQuery({
+    queryKey: ["restaurant-order-notification", orderId],
+    queryFn: async () => {
+      const { notifyRestaurantOrderStatus } = await import("@/lib/restaurants/restaurant-order-notify");
+      return notifyRestaurantOrderStatus(orderId);
+    },
+  });
+  const state = query.data?.delivery_state;
+  return (
+    <div>
+      <dt className="text-muted-foreground">{t("restaurantOrders.customerNotification")}</dt>
+      <dd>
+        {state
+          ? t(`restaurantOrders.notificationStates.${state}`, { defaultValue: state })
+          : t("restaurantOrders.notificationStates.none")}
+        {query.data?.last_error ? ` · ${query.data.last_error}` : ""}
+      </dd>
     </div>
   );
 }

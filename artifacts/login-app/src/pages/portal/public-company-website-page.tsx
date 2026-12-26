@@ -28,7 +28,6 @@ export function PublicCompanyWebsitePage() {
   const { t, i18n } = useTranslation("common");
   const profile = usePortalProfile(slug);
   const apiBaseUrl = String(import.meta.env?.VITE_API_SERVER_URL ?? "").trim();
-  const [restaurantBranchId, setRestaurantBranchId] = useState<string | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingServiceId, setBookingServiceId] = useState<string | null>(null);
   const [contactPrefill, setContactPrefill] = useState<{ text: string; nonce: number } | null>(null);
@@ -53,7 +52,7 @@ export function PublicCompanyWebsitePage() {
     },
   });
   const restaurantMenuQuery = useQuery({
-    queryKey: ["public-website-restaurant-menu", slug, i18n.language, restaurantBranchId],
+    queryKey: ["public-website-restaurant-menu", slug, i18n.language],
     enabled: Boolean(slug && query.data?.sections.restaurant),
     queryFn: async () => {
       const lang = (i18n.language || "en").slice(0, 2);
@@ -62,7 +61,7 @@ export function PublicCompanyWebsitePage() {
           apiBaseUrl,
           slug,
           lang,
-          branchId: restaurantBranchId,
+          branchId: null,
         });
         if (!result.ok) throw new Error(result.error);
         return parseRestaurantWebsiteMenu(result.value);
@@ -70,7 +69,7 @@ export function PublicCompanyWebsitePage() {
       const { data, error } = await supabase.rpc("website_public_restaurant_menu", {
         p_slug: slug,
         p_language: lang,
-        p_branch_id: restaurantBranchId,
+        p_branch_id: null,
       });
       if (error) throw new Error(error.message);
       return parseRestaurantWebsiteMenu(data);
@@ -117,14 +116,13 @@ export function PublicCompanyWebsitePage() {
           restaurantState,
           restaurantSlug: site.slug,
           apiBaseUrl,
-          restaurantBranchId,
+          restaurantBranchId: null,
           hours: orderedPreviewHours(site.workingHours),
           gallery: site.gallery,
           content: site.content,
         }}
         onBook={(serviceId) => { setBookingServiceId(serviceId); setBookingOpen(true); }}
         productsState={productsQuery.isError ? "error" : productsQuery.isLoading ? "loading" : "ready"}
-        onRestaurantBranch={setRestaurantBranchId}
         onRestaurantRetry={() => { void restaurantMenuQuery.refetch(); }}
         onProductContact={(product: WebsitePreviewProduct) =>
           setContactPrefill((current) => ({

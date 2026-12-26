@@ -94,7 +94,6 @@ export async function fetchRestaurantWebsiteMenu(input: {
 export async function createRestaurantWebsiteCart(input: {
   apiBaseUrl: string;
   slug: string;
-  branchId: string;
   csrfToken: string;
   fetchImpl?: typeof fetch;
 }): Promise<RestaurantWebsiteResult<unknown>> {
@@ -103,7 +102,7 @@ export async function createRestaurantWebsiteCart(input: {
     method: "POST",
     credentials: "include",
     csrfToken: input.csrfToken,
-    body: { slug: input.slug, branchId: input.branchId },
+    body: { slug: input.slug },
     fetchImpl: input.fetchImpl,
   });
   if (!result.ok) return result;
@@ -252,15 +251,11 @@ export async function trackRestaurantWebsiteOrder(input: {
   token: string;
   fetchImpl?: typeof fetch;
 }): Promise<RestaurantWebsiteResult<unknown>> {
-  const params = new URLSearchParams({
-    slug: input.slug,
-    orderRef: input.orderRef,
-    token: input.token,
-  });
   const result = await send({
-    url: `${endpoint(input.apiBaseUrl, "/order/track")}?${params.toString()}`,
-    method: "GET",
+    url: endpoint(input.apiBaseUrl, "/order/track"),
+    method: "POST",
     credentials: "omit",
+    body: { slug: input.slug, orderRef: input.orderRef, token: input.token },
     fetchImpl: input.fetchImpl,
   });
   if (!result.ok) return result;

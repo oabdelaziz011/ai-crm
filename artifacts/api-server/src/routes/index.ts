@@ -41,10 +41,14 @@ import mobileSessionRouter from "./mobile-session.js";
 import mobileRecordsRouter from "./mobile-records.js";
 import restaurantPaymentsRouter from "./restaurant-payments.js";
 import restaurantOrderStatusRouter from "./restaurant-order-status.js";
+import restaurantDeliveryRoutingRouter from "./restaurant-delivery-routing.js";
+import restaurantNotificationTemplatesRouter from "./restaurant-notification-templates.js";
+import mapTilesRouter from "./map-tiles.js";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(mapTilesRouter);
 // Meta Login OAuth callbacks are browser redirects from Instagram/Facebook with no
 // session cookie/Bearer. Mount them before any root-mounted router that registers
 // global requireSupabaseAuth / requireCompanyScope — those stacks otherwise run for
@@ -68,6 +72,8 @@ router.use(mobileRecordsRouter);
 // the routers that require a companyId in the request.
 router.use(restaurantPaymentsRouter);
 router.use(restaurantOrderStatusRouter);
+router.use(restaurantDeliveryRoutingRouter);
+router.use(restaurantNotificationTemplatesRouter);
 // Mount before channel routers that apply global requireCompanyScope — those
 // middleware stacks run for every unmatched request and would reject checkout
 // bodies that intentionally omit companyId (JWT company is authoritative).

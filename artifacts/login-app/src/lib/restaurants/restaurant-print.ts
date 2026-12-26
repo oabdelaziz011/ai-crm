@@ -14,6 +14,7 @@ import {
   type RestaurantNamedSnapshot,
   type RestaurantReceiptPayload,
 } from "./restaurant-phase7.ts";
+import { restaurantPaymentDisplayKey } from "./restaurant-ordering.ts";
 
 export type RestaurantPaperSize = "80mm" | "a4";
 
@@ -65,6 +66,9 @@ table { width: 100%; border-collapse: collapse; }
 td { vertical-align: top; padding: 2px 0; text-align: start; }
 td.amount { text-align: end; white-space: nowrap; padding-inline-start: 8px; }
 .detail { padding-inline-start: 10px; font-size: 0.9em; }
+.party { margin: 6px 0; }
+.party p { margin: 1px 0; }
+.party .label { font-weight: 700; }
 .total { font-weight: 700; font-size: 1.15em; }
 .paid { border: 2px solid #000; font-weight: 700; text-align: center; padding: 4px; margin: 6px 0; }
 </style>
@@ -98,6 +102,47 @@ function row(name: string, amount: string, className = ""): string {
   return `<tr class="${className}"><td>${esc(name)}</td><td class="amount">${esc(amount)}</td></tr>`;
 }
 
+function textPart(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function receiptCustomerLines(
+  customer: RestaurantReceiptPayload["customer"],
+  t: Translate,
+): string {
+  const name = textPart(customer?.name);
+  const phone = textPart(customer?.phone);
+  const email = textPart(customer?.email);
+  if (!name && !phone && !email) return "";
+  return `<div class="party">
+<p class="label">${esc(t("restaurantPrint.customer"))}</p>
+${name ? `<p>${esc(name)}</p>` : ""}
+${phone ? `<p dir="ltr">${esc(phone)}</p>` : ""}
+${email ? `<p dir="ltr">${esc(email)}</p>` : ""}
+</div>`;
+}
+
+function receiptAddressLines(address: Record<string, unknown> | null, t: Translate): string {
+  if (!address) return "";
+  const known = [
+    [t("restaurantPrint.governorate"), textPart(address.governorate)],
+    [t("restaurantPrint.area"), textPart(address.area) || textPart(address.cityArea) || textPart(address.city_area)],
+    [t("restaurantPrint.address"), textPart(address.line1) || textPart(address.address)],
+    [t("restaurantPrint.notes"), textPart(address.notes)],
+  ].filter(([, value]) => value);
+  const lines = known.length > 0
+    ? known
+    : Object.values(address).flatMap((part) => {
+      const value = textPart(part);
+      return value ? [[t("restaurantPrint.address"), value] as const] : [];
+    });
+  if (lines.length === 0) return "";
+  return `<div class="party">
+<p class="label">${esc(t("restaurantPrint.deliveryDetails"))}</p>
+${lines.map(([labelText, value]) => `<p>${esc(labelText)}: ${esc(value)}</p>`).join("")}
+</div>`;
+}
+
 export function buildRestaurantReceiptHtml(
   receipt: RestaurantReceiptPayload,
   options: RestaurantPrintOptions,
@@ -105,12 +150,17 @@ export function buildRestaurantReceiptHtml(
   const { t, locale } = options;
   const { order, totals, payment, branch } = receipt;
   const currency = totals.currency;
-  const number = restaurantDisplayNumber(order.display_number, order.order_number);
-  const address = receipt.delivery_address
-    ? Object.values(receipt.delivery_address).filter((part) => typeof part === "string" && part.trim()).join(", ")
-    : "";
-  const customer = [receipt.customer?.name, receipt.customer?.phone].filter(Boolean).join(" · ");
-  const paymentStatus = t(`restaurantOrders.payments.${payment.status}`, { defaultValue: payment.status });
+  const number = restaurantDisplayNumber(order.display_number, order.order_number, order.display_date);
+  const customerLines = receiptCustomerLines(receipt.customer, t);
+  const addressLines = receiptAddressLines(receipt.delivery_address, t);
+  const paymentStatusKey = restaurantPaymentDisplayKey({
+    payment_status: payment.status,
+    payment_method: payment.method,
+    order_type: order.order_type,
+  });
+  const paymentStatus = paymentStatusKey
+    ? t(paymentStatusKey, { defaultValue: payment.status })
+    : t(`restaurantOrders.payments.${payment.status}`, { defaultValue: payment.status });
   const meta = [
     label(t, restaurantOrderTypeLabelKey(order.order_type), order.order_type),
     order.table_name ? t("restaurantPrint.table", { name: order.table_name }) : "",
@@ -136,8 +186,8 @@ ${branch?.phone ? `<p class="center" dir="ltr">${esc(branch.phone)}</p>` : ""}
 <p class="center">${esc(order.order_number)}</p>
 <p class="center">${esc(meta)}</p>
 <p class="center">${esc(formatRestaurantDateTime(order.created_at, locale, branch?.timezone))}</p>
-${customer ? `<p>${esc(t("restaurantPrint.customer"))}: ${esc(customer)}</p>` : ""}
-${address ? `<p>${esc(t("restaurantPrint.address"))}: ${esc(address)}</p>` : ""}
+${customerLines}
+${addressLines}
 <div class="rule"></div>
 <table><tbody>${items}</tbody></table>
 <div class="rule"></div>
@@ -145,8 +195,8 @@ ${address ? `<p>${esc(t("restaurantPrint.address"))}: ${esc(address)}</p>` : ""}
 ${row(t("restaurantOrders.subtotal"), formatRestaurantAmount(totals.subtotal, currency))}
 ${Number(totals.discount_amount ?? 0) > 0 ? row(t("restaurantPos.discount"), formatRestaurantAmount(totals.discount_amount, currency)) : ""}
 ${Number(totals.service_amount ?? 0) > 0 ? row(t("restaurantPos.service"), formatRestaurantAmount(totals.service_amount, currency)) : ""}
-${row(t("restaurantOrders.deliveryFee"), formatRestaurantAmount(totals.delivery_fee, currency))}
-${row(t("restaurantOrders.tax"), formatRestaurantAmount(totals.tax_amount, currency))}
+${Number(totals.delivery_fee ?? 0) > 0 ? row(t("restaurantOrders.deliveryFee"), formatRestaurantAmount(totals.delivery_fee, currency)) : ""}
+${Number(totals.tax_amount ?? 0) > 0 ? row(t("restaurantOrders.tax"), formatRestaurantAmount(totals.tax_amount, currency)) : ""}
 ${row(t("restaurantOrders.total"), formatRestaurantAmount(totals.total, currency), "total")}
 </tbody></table>
 <div class="rule"></div>
@@ -164,7 +214,7 @@ export function buildRestaurantKitchenTicketHtml(
   options: RestaurantPrintOptions,
 ): string {
   const { t, locale } = options;
-  const number = restaurantDisplayNumber(ticket.display_number, ticket.order_number);
+  const number = restaurantDisplayNumber(ticket.display_number, ticket.order_number, ticket.display_date);
   const meta = [
     label(t, restaurantOrderTypeLabelKey(ticket.order_type), ticket.order_type),
     ticket.table_name ? t("restaurantPrint.table", { name: ticket.table_name }) : "",

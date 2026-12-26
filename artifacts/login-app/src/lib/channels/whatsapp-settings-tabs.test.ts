@@ -7,9 +7,9 @@ import {
 } from "./whatsapp-settings-tabs.ts";
 
 describe("whatsapp-settings-tabs", () => {
-  it("defaults to meta", () => {
-    assert.equal(parseWhatsAppSettingsTab(null), "meta");
-    assert.equal(resolveWhatsAppSettingsTab({ search: "" }), "meta");
+  it("defaults to overview", () => {
+    assert.equal(parseWhatsAppSettingsTab(null), "overview");
+    assert.equal(resolveWhatsAppSettingsTab({ search: "" }), "overview");
   });
 
   it("parses evolution from query and hash", () => {

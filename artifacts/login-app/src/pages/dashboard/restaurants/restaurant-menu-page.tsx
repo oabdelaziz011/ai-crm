@@ -265,12 +265,16 @@ export function RestaurantMenuPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurant_settings")
-        .select("default_content_language")
+        .select("default_content_language, default_currency")
         .eq("company_id", companyId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      const language = (data as { default_content_language?: string | null } | null)?.default_content_language;
-      return isRestaurantContentLanguage(language) ? language : null;
+      const row = data as { default_content_language?: string | null; default_currency?: string | null } | null;
+      const language = row?.default_content_language;
+      return {
+        language: isRestaurantContentLanguage(language) ? language : null,
+        currency: row?.default_currency?.trim().toUpperCase() || "",
+      };
     },
   });
 
@@ -297,7 +301,21 @@ export function RestaurantMenuPage() {
     queryFn: () => loadMenuItems(companyId!, publishedId!),
   });
 
-  const draftItems = itemsQuery.data ?? [];
+  const branchCurrencyQuery = useQuery({
+    queryKey: [MENU_KEY, companyId, "branch-currencies"],
+    enabled: Boolean(companyId),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("restaurant_branch_settings")
+        .select("currency")
+        .eq("company_id", companyId);
+      if (error) throw new Error(error.message);
+      return [...new Set((data ?? []).map((row) => String((row as { currency?: string | null }).currency ?? "").trim().toUpperCase()).filter(Boolean))];
+    },
+  });
+  const branchCurrencies = branchCurrencyQuery.data ?? [];
+  const restaurantCurrency = branchCurrencies.length === 1 ? branchCurrencies[0]! : (settingsQuery.data?.currency ?? "");
+  const draftItems = (itemsQuery.data ?? []).map((item) => ({ ...item, currency: restaurantCurrency || item.currency }));
   const draftCategories = categoriesQuery.data ?? [];
 
   const saveMissingFoodImages = async (announceEmpty = true) => {
@@ -355,10 +373,10 @@ export function RestaurantMenuPage() {
   const draft = draftQuery.data ?? null;
   const published = publishedQuery.data ?? null;
   const categories = categoriesQuery.data ?? [];
-  const items = itemsQuery.data ?? [];
-  const publishedItems = publishedItemsQuery.data ?? [];
+  const items = (itemsQuery.data ?? []).map((item) => ({ ...item, currency: restaurantCurrency || item.currency }));
+  const publishedItems = (publishedItemsQuery.data ?? []).map((item) => ({ ...item, currency: restaurantCurrency || item.currency }));
   const selectedItem = items.find((item) => item.id === selectedId) ?? null;
-  const defaultLanguage = settingsQuery.data ?? null;
+  const defaultLanguage = settingsQuery.data?.language ?? null;
   const loading = draftQuery.isPending || categoriesQuery.isPending || publishedQuery.isPending;
   const editorOpen = Boolean(selectedItem || (selectedId === "new" && canEdit));
 
@@ -508,6 +526,7 @@ export function RestaurantMenuPage() {
                       categories={categories}
                       nextSortOrder={items.reduce((next, item) => Math.max(next, item.sortOrder + 1), 0)}
                       defaultLanguage={defaultLanguage}
+                      restaurantCurrency={restaurantCurrency}
                       canEdit={canEdit}
                       onFlushPending={async () => {
                         const sizesSaved = sizesEditorRef.current ? await sizesEditorRef.current.flush() : true;
@@ -610,6 +629,7 @@ function ItemForm({
   categories,
   nextSortOrder,
   defaultLanguage,
+  restaurantCurrency,
   canEdit,
   onFlushPending,
   onClose,
@@ -620,6 +640,7 @@ function ItemForm({
   categories: RestaurantMenuCategoryRow[];
   nextSortOrder: number;
   defaultLanguage: RestaurantContentLanguage | null;
+  restaurantCurrency: string;
   canEdit: boolean;
   onFlushPending: () => Promise<boolean>;
   onClose: () => void;
@@ -631,7 +652,7 @@ function ItemForm({
   const [description, setDescription] = useState(item?.description ?? "");
   const [categoryId, setCategoryId] = useState(item?.categoryId ?? "");
   const [price, setPrice] = useState(item ? String(item.basePrice) : "");
-  const [currency, setCurrency] = useState(item?.currency ?? "");
+  const [currency, setCurrency] = useState(restaurantCurrency || item?.currency || "");
   const [sortOrder, setSortOrder] = useState(String(item?.sortOrder ?? nextSortOrder));
   const [language, setLanguage] = useState<RestaurantContentLanguage>(item?.sourceLanguage ?? defaultLanguage ?? "en");
   const [images, setImages] = useState<string[]>(item?.imageUrls ?? []);
@@ -744,7 +765,7 @@ function ItemForm({
       p_name: name.trim(),
       p_description: description,
       p_base_price: amount,
-      p_currency: currency.trim() || null,
+      p_currency: restaurantCurrency || currency.trim() || null,
       p_image_urls: images.length > 0 ? images : imagesCleared ? [] : null,
       // Active catalog rows are visible to other catalog readers, so items left out of the menu stay inactive.
       p_is_active: included,
@@ -897,7 +918,7 @@ function ItemForm({
             />
           </Field>
           <Field id="menu-item-currency" label={t("restaurantMenu.currency")} hint={t("restaurantMenu.currencyHint")}>
-            <Input id="menu-item-currency" maxLength={3} value={currency} disabled={!canEdit} onChange={(event) => setCurrency(event.target.value.toUpperCase())} />
+            <Input id="menu-item-currency" maxLength={3} value={restaurantCurrency || currency} disabled readOnly />
           </Field>
         </div>
       </EditorSection>

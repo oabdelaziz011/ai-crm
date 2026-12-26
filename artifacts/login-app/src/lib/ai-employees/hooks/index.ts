@@ -6,6 +6,7 @@ export {
   useAiEmployees,
   useAiEmployeesInfinite,
   useAiEmployeeToolOptions,
+  useAiEmployeeCapabilityFeatures,
   useCheckAiEmployeeDeleteDependencies,
   useCheckAiEmployeeArchiveDependencies,
   useCreateAiEmployee,

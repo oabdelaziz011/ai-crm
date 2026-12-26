@@ -15,6 +15,17 @@ export const WHATSAPP_MESSAGE_PURPOSES = [
   "customer_order_status_delivered",
   "customer_order_status_cancelled",
   "restaurant_order_confirmation",
+  "restaurant_customer_payment_confirmed",
+  "restaurant_customer_order_status",
+  "restaurant_customer_pickup_ready",
+  "restaurant_customer_delivery_update",
+  "restaurant_customer_payment_refunded",
+  "restaurant_customer_payment_partially_refunded",
+  "restaurant_customer_delivery_returned",
+  "restaurant_driver_assigned",
+  "restaurant_driver_ready_for_pickup",
+  "restaurant_driver_trip_started",
+  "restaurant_driver_delivery_completed",
 ] as const;
 
 export type WhatsAppMessagePurpose = (typeof WHATSAPP_MESSAGE_PURPOSES)[number];
@@ -22,6 +33,17 @@ export type WhatsAppMessagePurpose = (typeof WHATSAPP_MESSAGE_PURPOSES)[number];
 /** Module-specific purposes. Companies without the module are still ready without them. */
 export const WHATSAPP_MODULE_OPTIONAL_PURPOSES: readonly WhatsAppMessagePurpose[] = [
   "restaurant_order_confirmation",
+  "restaurant_customer_payment_confirmed",
+  "restaurant_customer_order_status",
+  "restaurant_customer_pickup_ready",
+  "restaurant_customer_delivery_update",
+  "restaurant_customer_payment_refunded",
+  "restaurant_customer_payment_partially_refunded",
+  "restaurant_customer_delivery_returned",
+  "restaurant_driver_assigned",
+  "restaurant_driver_ready_for_pickup",
+  "restaurant_driver_trip_started",
+  "restaurant_driver_delivery_completed",
 ];
 
 export type WhatsAppTemplateApprovalStatus = "pending" | "approved" | "rejected";
@@ -205,6 +227,173 @@ export const WHATSAPP_PURPOSE_TEMPLATE_SPECS: Record<
     allowsHelloWorld: false,
     description: "Confirmation after a customer places a restaurant order in a WhatsApp conversation.",
   },
+  restaurant_customer_payment_confirmed: {
+    purpose: "restaurant_customer_payment_confirmed",
+    recommendedMetaName: "valueor_restaurant_customer_payment_confirmed",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Payment for restaurant order {{1}} is confirmed. Thank you.",
+    variableKeys: ["orderNumber"],
+    examples: { orderNumber: "R-1001" },
+    recipient: "customer",
+    allowsHelloWorld: false,
+    description: "Customer update after a restaurant payment is confirmed.",
+  },
+  restaurant_customer_order_status: {
+    purpose: "restaurant_customer_order_status",
+    recommendedMetaName: "valueor_restaurant_customer_order_status",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Restaurant order {{1}} is now {{2}}. We will send another update if this status changes.",
+    variableKeys: ["orderNumber", "orderStatus"],
+    examples: { orderNumber: "R-1001", orderStatus: "being prepared" },
+    recipient: "customer",
+    allowsHelloWorld: false,
+    description: "Customer update when a restaurant order status changes.",
+  },
+  restaurant_customer_pickup_ready: {
+    purpose: "restaurant_customer_pickup_ready",
+    recommendedMetaName: "valueor_restaurant_customer_pickup_ready",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Restaurant order {{1}} is ready for pickup at {{2}}. Please collect it from the branch.",
+    variableKeys: ["orderNumber", "branchName"],
+    examples: { orderNumber: "R-1001", branchName: "Nasr City" },
+    recipient: "customer",
+    allowsHelloWorld: false,
+    description: "Customer update when a restaurant pickup order is ready.",
+  },
+  restaurant_customer_delivery_update: {
+    purpose: "restaurant_customer_delivery_update",
+    recommendedMetaName: "valueor_restaurant_customer_delivery_update",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Restaurant order {{1}} delivery update: {{2}}. We will notify you when the next delivery step happens.",
+    variableKeys: ["orderNumber", "deliveryStatus"],
+    examples: { orderNumber: "R-1001", deliveryStatus: "out for delivery" },
+    recipient: "customer",
+    allowsHelloWorld: false,
+    description: "Customer update for restaurant delivery progress.",
+  },
+  restaurant_customer_payment_refunded: {
+    purpose: "restaurant_customer_payment_refunded",
+    recommendedMetaName: "valueor_restaurant_customer_payment_refunded",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "A refund was recorded for restaurant order {{1}}.",
+    variableKeys: ["orderNumber"],
+    examples: { orderNumber: "R-1001" },
+    recipient: "customer",
+    allowsHelloWorld: false,
+    description: "Customer update after a restaurant payment refund is recorded.",
+  },
+  restaurant_customer_payment_partially_refunded: {
+    purpose: "restaurant_customer_payment_partially_refunded",
+    recommendedMetaName: "valueor_restaurant_customer_payment_partially_refunded",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "A partial refund was recorded for restaurant order {{1}}.",
+    variableKeys: ["orderNumber"],
+    examples: { orderNumber: "R-1001" },
+    recipient: "customer",
+    allowsHelloWorld: false,
+    description: "Customer update after a partial restaurant payment refund is recorded.",
+  },
+  restaurant_customer_delivery_returned: {
+    purpose: "restaurant_customer_delivery_returned",
+    recommendedMetaName: "valueor_restaurant_customer_delivery_returned",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Restaurant order {{1}} was returned.",
+    variableKeys: ["orderNumber"],
+    examples: { orderNumber: "R-1001" },
+    recipient: "customer",
+    allowsHelloWorld: false,
+    description: "Customer update when a restaurant delivery is returned.",
+  },
+  restaurant_driver_assigned: {
+    purpose: "restaurant_driver_assigned",
+    recommendedMetaName: "valueor_restaurant_driver_assigned",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Delivery assignment for restaurant order {{1}}. Pickup at branch {{2}} located at {{3}}. Deliver the order to {{4}}. Customer contact is {{5}}. Order items are {{6}}. Delivery notes are {{7}}. Please collect the order from the branch.",
+    variableKeys: [
+      "orderNumber",
+      "branchName",
+      "pickupAddress",
+      "deliveryAddress",
+      "customerContact",
+      "orderSummary",
+      "deliveryInstructions",
+    ],
+    examples: {
+      orderNumber: "R-1001",
+      branchName: "Nasr City",
+      pickupAddress: "12 Abbas El Akkad",
+      deliveryAddress: "8 Makram Ebeid",
+      customerContact: "+201001234567",
+      orderSummary: "2x Grill plate",
+      deliveryInstructions: "Call on arrival",
+    },
+    recipient: "worker",
+    allowsHelloWorld: false,
+    description: "Restaurant driver notification after a delivery order is assigned.",
+  },
+  restaurant_driver_ready_for_pickup: {
+    purpose: "restaurant_driver_ready_for_pickup",
+    recommendedMetaName: "valueor_restaurant_driver_ready_for_pickup",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Order {{1}} is ready for pickup at {{2}}, {{3}}. Please collect it from the branch.",
+    variableKeys: ["orderNumber", "branchName", "pickupAddress"],
+    examples: {
+      orderNumber: "R-1001",
+      branchName: "Nasr City",
+      pickupAddress: "12 Abbas El Akkad",
+    },
+    recipient: "worker",
+    allowsHelloWorld: false,
+    description: "Restaurant driver notification when the assigned order is ready to collect.",
+  },
+  restaurant_driver_trip_started: {
+    purpose: "restaurant_driver_trip_started",
+    recommendedMetaName: "valueor_restaurant_driver_trip_started",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Delivery trip started for order {{1}}. Destination {{2}}. Contact {{3}}. Drive safely.",
+    variableKeys: ["orderNumber", "deliveryAddress", "customerContact"],
+    examples: {
+      orderNumber: "R-1001",
+      deliveryAddress: "8 Makram Ebeid",
+      customerContact: "+201001234567",
+    },
+    recipient: "worker",
+    allowsHelloWorld: false,
+    description: "Restaurant driver notification when the delivery trip starts.",
+  },
+  restaurant_driver_delivery_completed: {
+    purpose: "restaurant_driver_delivery_completed",
+    recommendedMetaName: "valueor_restaurant_driver_delivery_completed",
+    language: "en_US",
+    category: "UTILITY",
+    header: null,
+    body: "Delivery for order {{1}} is complete. Thank you.",
+    variableKeys: ["orderNumber"],
+    examples: { orderNumber: "R-1001" },
+    recipient: "worker",
+    allowsHelloWorld: false,
+    description: "Restaurant driver notification when the delivery is completed.",
+  },
 };
 
 const LOCALIZED_PURPOSE_BODIES: Record<string, Partial<Record<"ar" | "de", string>>> = {
@@ -244,6 +433,50 @@ const LOCALIZED_PURPOSE_BODIES: Record<string, Partial<Record<"ar" | "de", strin
     ar: "استلمنا طلبك من المطعم رقم {{1}}. الإجمالي {{2}}. شكراً لطلبك منا.",
     de: "Wir haben Ihre Restaurantbestellung {{1}} erhalten. Gesamt {{2}}. Vielen Dank für Ihre Bestellung.",
   },
+  restaurant_customer_payment_confirmed: {
+    ar: "تم تأكيد دفع طلب المطعم {{1}}. شكراً لك.",
+    de: "Die Zahlung für Restaurantbestellung {{1}} ist bestätigt. Vielen Dank.",
+  },
+  restaurant_customer_order_status: {
+    ar: "طلب المطعم {{1}} أصبح الآن {{2}}. سنرسل تحديثاً آخر إذا تغيرت حالة الطلب.",
+    de: "Restaurantbestellung {{1}} ist jetzt {{2}}. Wir senden ein weiteres Update, wenn sich der Status ändert.",
+  },
+  restaurant_customer_pickup_ready: {
+    ar: "طلب المطعم {{1}} جاهز للاستلام من {{2}}. يرجى استلام الطلب من الفرع.",
+    de: "Restaurantbestellung {{1}} ist abholbereit bei {{2}}. Bitte holen Sie die Bestellung in der Filiale ab.",
+  },
+  restaurant_customer_delivery_update: {
+    ar: "تحديث توصيل طلب المطعم {{1}}: {{2}}. سنبلغك عند الخطوة التالية للتوصيل.",
+    de: "Lieferupdate für Restaurantbestellung {{1}}: {{2}}. Wir benachrichtigen Sie beim nächsten Lieferschritt.",
+  },
+  restaurant_customer_payment_refunded: {
+    ar: "تم تسجيل استرداد لطلب المطعم {{1}}.",
+    de: "Für Restaurantbestellung {{1}} wurde eine Erstattung erfasst.",
+  },
+  restaurant_customer_payment_partially_refunded: {
+    ar: "تم تسجيل استرداد جزئي لطلب المطعم {{1}}.",
+    de: "Für Restaurantbestellung {{1}} wurde eine Teilerstattung erfasst.",
+  },
+  restaurant_customer_delivery_returned: {
+    ar: "تم إرجاع طلب المطعم {{1}}.",
+    de: "Restaurantbestellung {{1}} wurde zurückgebracht.",
+  },
+  restaurant_driver_assigned: {
+    ar: "مهمة توصيل لطلب المطعم {{1}}. الاستلام من فرع {{2}} الموجود في {{3}}. التسليم إلى {{4}}. هاتف العميل {{5}}. أصناف الطلب {{6}}. ملاحظات التوصيل {{7}}. يرجى استلام الطلب من الفرع.",
+    de: "Lieferauftrag für Restaurantbestellung {{1}}. Abholung in Filiale {{2}} unter der Adresse {{3}}. Zustellung an {{4}}. Kundenkontakt ist {{5}}. Bestellartikel sind {{6}}. Lieferhinweise sind {{7}}. Bitte die Bestellung in der Filiale abholen.",
+  },
+  restaurant_driver_ready_for_pickup: {
+    ar: "الطلب {{1}} جاهز للاستلام من {{2}}، {{3}}. يرجى استلامه من الفرع.",
+    de: "Bestellung {{1}} ist abholbereit bei {{2}}, {{3}}. Bitte in der Filiale abholen.",
+  },
+  restaurant_driver_trip_started: {
+    ar: "بدأت رحلة توصيل الطلب {{1}}. الوجهة {{2}}. التواصل {{3}}. قد بأمان.",
+    de: "Liefertour für Bestellung {{1}} gestartet. Ziel {{2}}. Kontakt {{3}}. Gute Fahrt.",
+  },
+  restaurant_driver_delivery_completed: {
+    ar: "اكتمل توصيل الطلب {{1}}. شكراً لك.",
+    de: "Die Lieferung für Bestellung {{1}} ist abgeschlossen. Vielen Dank.",
+  },
 };
 
 export function purposeTemplateBody(purpose: WhatsAppMessagePurpose, languageCode?: string | null): string {
@@ -252,6 +485,20 @@ export function purposeTemplateBody(purpose: WhatsAppMessagePurpose, languageCod
   if (lang.startsWith("ar")) return LOCALIZED_PURPOSE_BODIES[purpose]?.ar ?? spec.body;
   if (lang.startsWith("de")) return LOCALIZED_PURPOSE_BODIES[purpose]?.de ?? spec.body;
   return spec.body;
+}
+
+/** Renders a purpose body for Evolution freeform sends. Never marks the text as Meta-approved. */
+export function renderPurposeTemplateText(
+  purpose: WhatsAppMessagePurpose,
+  languageCode: string | null | undefined,
+  params: Record<string, string>,
+): string {
+  const spec = WHATSAPP_PURPOSE_TEMPLATE_SPECS[purpose];
+  let body = purposeTemplateBody(purpose, languageCode);
+  spec.variableKeys.forEach((key, index) => {
+    body = body.replaceAll(`{{${index + 1}}}`, String(params[key] ?? "-"));
+  });
+  return body;
 }
 
 export function customerStatusToWhatsAppPurpose(

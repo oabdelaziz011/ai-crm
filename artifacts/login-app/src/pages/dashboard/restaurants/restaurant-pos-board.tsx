@@ -37,6 +37,7 @@ export type PosBoardOrder = {
   id: string;
   orderNumber: string;
   displayNumber: number | null;
+  displayDate: string | null;
   orderType: RestaurantOrderType;
   status: string;
   currency: string;
@@ -326,7 +327,7 @@ export function RestaurantPosBoard({
                   <PhotoStrip items={order.items} />
                   <div className="min-w-0">
                     <p className="font-semibold">
-                      {t("restaurantOrders.orderNumber", { number: restaurantDisplayNumber(order.displayNumber, order.orderNumber) })}
+                      {t("restaurantOrders.orderNumber", { number: restaurantDisplayNumber(order.displayNumber, order.orderNumber, order.displayDate) })}
                     </p>
                     <TableLine orderType={order.orderType} tableName={order.tableName} />
                   </div>

@@ -29,6 +29,11 @@ import {
   type RestaurantWebsitePricing,
 } from "@/lib/website/restaurant-website-menu";
 import type { WebsiteRestaurantContent } from "@/lib/website/website-model";
+import { RestaurantMap } from "@/components/restaurants/restaurant-map";
+import {
+  searchRestaurantPlaces,
+  type RestaurantLatLng,
+} from "@/lib/restaurants/restaurant-geo";
 
 const fieldClass = "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
 
@@ -116,8 +121,8 @@ export function WebsiteRestaurantSection({
   menuState,
   slug,
   apiBaseUrl,
-  branchId,
-  onBranchChange,
+  branchId: _branchId,
+  onBranchChange: _onBranchChange,
   onRetry,
   accent,
 }: {
@@ -134,7 +139,6 @@ export function WebsiteRestaurantSection({
 }) {
   const { t, i18n } = useTranslation("common");
   const language = i18n.language || "en";
-  const [forceBranch, setForceBranch] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [activeItem, setActiveItem] = useState<RestaurantWebsiteMenuItem | null>(null);
   const [variantId, setVariantId] = useState<string | null>(null);
@@ -151,6 +155,10 @@ export function WebsiteRestaurantSection({
   const [zoneId, setZoneId] = useState("");
   const [line1, setLine1] = useState("");
   const [city, setCity] = useState("");
+  const [customerPoint, setCustomerPoint] = useState<RestaurantLatLng | null>(null);
+  const [routedBranch, setRoutedBranch] = useState(false);
+  const [coverageMessage, setCoverageMessage] = useState<string | null>(null);
+  const [placeSearch, setPlaceSearch] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -162,18 +170,18 @@ export function WebsiteRestaurantSection({
   const sessionRef = useRef<RestaurantWebsiteSession | null>(null);
   const cartRef = useRef<RestaurantWebsiteCart | null>(null);
   const idempotencyRef = useRef(crypto.randomUUID());
-  const branch = menu?.branches.find((item) => item.id === branchId) ?? null;
-  const branchKey = branch ? `${branch.id}:${branch.pickupEnabled}:${branch.deliveryEnabled}` : "";
-  const branchSnapshot = useRef(branch);
-  branchSnapshot.current = branch;
+  const branches = menu?.branches ?? [];
+  const pickupEnabled = branches.some((item) => item.acceptingOrders && item.pickupEnabled);
+  const deliveryEnabled = branches.some((item) => item.acceptingOrders && item.deliveryEnabled);
+  const mapCenter = branches.find((item) => item.latitude != null && item.longitude != null);
+  const branch = branches.find((item) => item.id === cart?.branchId) ?? null;
+  const branchKey = `${pickupEnabled}:${deliveryEnabled}`;
 
   useEffect(() => {
-    const current = branchSnapshot.current;
-    if (!current) return;
-    if (current.pickupEnabled) setMethod("pickup");
-    else if (current.deliveryEnabled) setMethod("delivery");
+    if (pickupEnabled) setMethod("pickup");
+    else if (deliveryEnabled) setMethod("delivery");
     setZoneId("");
-  }, [branchKey]);
+  }, [branchKey, pickupEnabled, deliveryEnabled]);
 
   useEffect(() => {
     if (mode !== "published" || !slug || !apiBaseUrl) return;
@@ -183,6 +191,9 @@ export function WebsiteRestaurantSection({
     if (!orderRef || !token) return;
     setTrackRef(orderRef);
     setTrackToken(token);
+    const cleaned = new URL(window.location.href);
+    cleaned.searchParams.delete("token");
+    window.history.replaceState(null, "", cleaned.toString());
     void lookup(orderRef, token);
     // The public link is the only input. lookup reads the latest slug and API base.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -198,6 +209,7 @@ export function WebsiteRestaurantSection({
     sessionRef.current = null;
     rememberCart(null);
     setPricing(null);
+    setRoutedBranch(false);
     setSessionExpiredFlag(true);
     setErrorCode("session_expired");
   };
@@ -228,17 +240,13 @@ export function WebsiteRestaurantSection({
     return created;
   }
 
-  async function ensureCart(nextBranchId: string): Promise<RestaurantWebsiteCart> {
+  async function ensureCart(): Promise<RestaurantWebsiteCart> {
     const current = cartRef.current;
-    if (current?.branchId === nextBranchId) return current;
-    if (current?.branchId && current.branchId !== nextBranchId) {
-      throw { ok: false, error: "cart_branch_locked", status: 409 } satisfies Failure;
-    }
+    if (current) return current;
     const sess = await ensureSession();
     const created = await unwrap(await createRestaurantWebsiteCart({
       apiBaseUrl,
       slug,
-      branchId: nextBranchId,
       csrfToken: sess.csrfToken,
     }));
     const parsed = parseRestaurantWebsiteCart(created);
@@ -272,12 +280,7 @@ export function WebsiteRestaurantSection({
 
   async function addActiveItem() {
     if (!activeItem) return;
-    if (!branchId) {
-      setForceBranch(true);
-      setErrorCode("choose_branch");
-      return;
-    }
-    if (branch && !branch.acceptingOrders) {
+    if (!pickupEnabled && !deliveryEnabled) {
       setErrorCode("not_accepting");
       return;
     }
@@ -289,7 +292,7 @@ export function WebsiteRestaurantSection({
     setBusy(true);
     setErrorCode(null);
     try {
-      await ensureCart(branchId);
+      await ensureCart();
       const sess = await ensureSession();
       const next = await unwrap(await mutateRestaurantWebsiteCart({
         apiBaseUrl,
@@ -337,9 +340,15 @@ export function WebsiteRestaurantSection({
     }
   }
 
-  async function syncFulfillment(nextMethod: "pickup" | "delivery", nextZone: string, addressLine: string, addressCity: string) {
+  async function applyWebsitePoint(point: RestaurantLatLng) {
+    setCustomerPoint(point);
+    setCoverageMessage(null);
+    await syncFulfillment(method, zoneId, line1, city, point);
+  }
+
+  async function syncFulfillment(nextMethod: "pickup" | "delivery", _nextZone: string, addressLine: string, addressCity: string, point: RestaurantLatLng | null = customerPoint) {
     if (!cartRef.current) return;
-    if (nextMethod === "delivery" && !nextZone) return;
+    if (!point) return;
     setBusy(true);
     setErrorCode(null);
     try {
@@ -349,13 +358,20 @@ export function WebsiteRestaurantSection({
         slug,
         csrfToken: sess.csrfToken,
         method: nextMethod,
-        deliveryZoneId: nextMethod === "delivery" ? nextZone : null,
-        deliveryAddress: nextMethod === "delivery" ? { line1: addressLine.trim(), city: addressCity.trim() } : null,
+        deliveryZoneId: null,
+        deliveryAddress: {
+          line1: addressLine.trim(),
+          city: addressCity.trim(),
+          latitude: point.lat,
+          longitude: point.lng,
+        },
       }));
       const parsed = parseRestaurantWebsiteCart(next);
       if (parsed) rememberCart(parsed);
+      setRoutedBranch(true);
       await reprice(sess.csrfToken);
     } catch (error) {
+      setRoutedBranch(false);
       fail(error);
     } finally {
       setBusy(false);
@@ -363,7 +379,7 @@ export function WebsiteRestaurantSection({
   }
 
   async function placeOrder() {
-    if (!branchId || !cartRef.current || cartRef.current.items.length === 0) return;
+    if (!cartRef.current || cartRef.current.items.length === 0) return;
     if (!name.trim() || !phone.trim()) {
       setErrorCode("invalid_guest_contact");
       return;
@@ -372,7 +388,11 @@ export function WebsiteRestaurantSection({
       setErrorCode("invalid_guest_contact");
       return;
     }
-    if (method === "delivery" && (!zoneId || !line1.trim())) {
+    if (!customerPoint) {
+      setErrorCode("delivery_location_required");
+      return;
+    }
+    if (method === "delivery" && !line1.trim()) {
       setErrorCode("delivery_zone_required");
       return;
     }
@@ -380,9 +400,16 @@ export function WebsiteRestaurantSection({
     setErrorCode(null);
     try {
       const sess = await ensureSession();
-      const fulfillment = method === "delivery"
-        ? { method: "delivery" as const, deliveryZoneId: zoneId, deliveryAddress: { line1: line1.trim(), city: city.trim() } }
-        : { method: "pickup" as const, deliveryZoneId: null, deliveryAddress: null };
+      const fulfillment = {
+        method,
+        deliveryZoneId: null,
+        deliveryAddress: {
+          line1: line1.trim(),
+          city: city.trim(),
+          latitude: customerPoint.lat,
+          longitude: customerPoint.lng,
+        },
+      };
       await unwrap(await setRestaurantWebsiteFulfillment({
         apiBaseUrl,
         slug,
@@ -491,32 +518,7 @@ export function WebsiteRestaurantSection({
       ) : null}
       {errorCode ? <p className="text-sm text-destructive" role="alert">{errorText(errorCode)}</p> : null}
 
-      {presentation.showBranchPicker || forceBranch ? (
-        <label className="block max-w-sm space-y-1 text-sm">
-          <span className="font-medium">{t("websiteRestaurant.branch")}</span>
-          <select
-            className={fieldClass}
-            value={branchId ?? ""}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (!next) return;
-              if (cart?.branchId && cart.branchId !== next) {
-                setErrorCode("cart_branch_locked");
-                return;
-              }
-              setErrorCode(null);
-              onBranchChange?.(next);
-            }}
-          >
-            <option value="">{t("websiteRestaurant.chooseBranch")}</option>
-            {(menu?.branches ?? []).map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
-            ))}
-          </select>
-          {branch?.address ? <span className="block text-xs text-muted-foreground">{branch.address}</span> : null}
-          {branch && !branch.acceptingOrders ? <span className="block text-xs text-destructive">{t("websiteRestaurant.notAccepting")}</span> : null}
-        </label>
-      ) : null}
+      {routedBranch && branch?.name ? <p className="text-sm text-muted-foreground">{branch.name}</p> : null}
 
       {menuState === "loading" ? <p className="text-sm text-muted-foreground">{t("websiteRestaurant.loading")}</p> : null}
       {menuState === "error" ? (
@@ -717,31 +719,41 @@ export function WebsiteRestaurantSection({
 
               <fieldset className="space-y-2 text-sm">
                 <legend className="font-medium">{t("websiteRestaurant.fulfillment")}</legend>
-                {!branch ? <p className="text-muted-foreground">{t("websiteRestaurant.chooseBranch")}</p> : null}
-                {branch?.pickupEnabled ? (
+                {pickupEnabled ? (
                   <label className="flex items-center gap-2">
                     <input type="radio" name="fulfillment" checked={method === "pickup"} onChange={() => { setMethod("pickup"); void syncFulfillment("pickup", zoneId, line1, city); }} />
                     {t("websiteRestaurant.pickup")}
                   </label>
                 ) : null}
-                {branch?.deliveryEnabled ? (
+                {deliveryEnabled ? (
                   <label className="flex items-center gap-2">
                     <input type="radio" name="fulfillment" checked={method === "delivery"} onChange={() => setMethod("delivery")} />
                     {t("websiteRestaurant.delivery")}
                   </label>
                 ) : null}
               </fieldset>
+              <div className="space-y-2">
+                <p className="text-sm font-medium">{t("websiteRestaurant.pinLocation")}</p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input value={placeSearch} onChange={(event) => setPlaceSearch(event.target.value)} />
+                  <Button type="button" variant="outline" onClick={() => {
+                    void searchRestaurantPlaces(placeSearch, language.split("-")[0] ?? "en").then((hits) => {
+                      const hit = hits[0];
+                      if (hit) void applyWebsitePoint({ lat: hit.lat, lng: hit.lng });
+                    }).catch(() => setErrorCode("unavailable"));
+                  }}>{t("restaurantBranch.search")}</Button>
+                </div>
+                <RestaurantMap
+                  center={customerPoint ?? { lat: Number(mapCenter?.latitude ?? 20), lng: Number(mapCenter?.longitude ?? 0) }}
+                  marker={customerPoint}
+                  heightClass="h-72"
+                  onPick={(point) => { void applyWebsitePoint(point); }}
+                />
+                {coverageMessage ? <p className="text-sm text-destructive">{coverageMessage}</p> : null}
+                {!customerPoint ? <p className="text-sm text-muted-foreground">{t("websiteRestaurant.locationRequired")}</p> : null}
+              </div>
               {method === "delivery" ? (
                 <div className="space-y-2">
-                  <label className="block space-y-1 text-sm">
-                    <span>{t("websiteRestaurant.zone")}</span>
-                    <select className={fieldClass} value={zoneId} onChange={(event) => { setZoneId(event.target.value); void syncFulfillment("delivery", event.target.value, line1, city); }}>
-                      <option value="">{t("websiteRestaurant.chooseZone")}</option>
-                      {(branch?.deliveryZones ?? []).map((zone) => (
-                        <option key={zone.id} value={zone.id}>{zone.name}</option>
-                      ))}
-                    </select>
-                  </label>
                   <label className="block space-y-1 text-sm">
                     <span>{t("websiteRestaurant.address")}</span>
                     <Input value={line1} onChange={(event) => setLine1(event.target.value)} onBlur={() => void syncFulfillment("delivery", zoneId, line1, city)} />
@@ -836,12 +848,21 @@ function TrackPanel({
         <Input value={token} onChange={(event) => onToken(event.target.value)} />
       </label>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <Button type="submit" variant="outline" disabled={busy || !orderRef.trim() || !token.trim()}>{t("websiteRestaurant.lookup")}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant="outline" disabled={busy || !orderRef.trim() || !token.trim()}>{t("websiteRestaurant.lookup")}</Button>
+        {tracked ? (
+          <Button type="button" variant="ghost" disabled={busy || !orderRef.trim() || !token.trim()} onClick={onLookup}>
+            {t("websiteRestaurant.refresh")}
+          </Button>
+        ) : null}
+      </div>
       {tracked ? (
         <div className="space-y-2 text-sm">
           <p>{t("websiteRestaurant.orderRef", { ref: tracked.orderNumber ?? orderRef })}</p>
           <p>{t("websiteRestaurant.orderStatus")}: {statusText(tracked.status)}</p>
           {tracked.fulfillmentStatus ? <p>{t("websiteRestaurant.fulfillmentStatus")}: {statusText(tracked.fulfillmentStatus)}</p> : null}
+          {tracked.kitchenProgress ? <p>{t("websiteRestaurant.kitchenProgress")}: {statusText(tracked.kitchenProgress)}</p> : null}
+          {tracked.deliveryProgress ? <p>{t("websiteRestaurant.deliveryProgress")}: {statusText(tracked.deliveryProgress)}</p> : null}
           {tracked.paymentStatus ? <p>{t("websiteRestaurant.paymentStatus")}: {statusText(tracked.paymentStatus)}</p> : null}
           {tracked.receiptAvailable ? <p>{t("websiteRestaurant.receiptAvailable")}</p> : <p>{t("websiteRestaurant.receiptPending")}</p>}
           {tracked.restaurantName ? <p>{tracked.restaurantName}</p> : null}

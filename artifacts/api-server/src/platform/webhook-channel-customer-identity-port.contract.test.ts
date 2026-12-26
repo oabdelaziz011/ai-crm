@@ -19,4 +19,10 @@ describe("webhook customer identity mapping contract", () => {
     assert.match(source, /isMetaChannelPlaceholderCustomerName\(graphName\)/);
     assert.match(source, /isMetaChannelPlaceholderCustomerName\(trustedName\)/);
   });
+
+  it("resolves restaurant-channel senders without creating a customer before an order", () => {
+    assert.match(source, /restaurantOrderingDefersCustomerCreate/);
+    assert.match(source, /resolveTrustedChannelCustomer/);
+    assert.match(source, /restaurant_channel_ordering/);
+  });
 });

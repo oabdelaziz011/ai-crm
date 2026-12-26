@@ -15,11 +15,13 @@ const ORIGIN = "http://localhost:5180";
 function memoryStore(): RestaurantWebsiteStore & {
   cartCreates: Array<{ branchId: string; sessionId: string }>;
   itemAdds: Array<Record<string, unknown>>;
+  trackCalls: Array<{ slug: string; orderRef: string; token: string }>;
 } {
   const sessions = new Map<string, WebsiteCheckoutSession>();
   const tracking = new Set<string>();
   const cartCreates: Array<{ branchId: string; sessionId: string }> = [];
   const itemAdds: Array<Record<string, unknown>> = [];
+  const trackCalls: Array<{ slug: string; orderRef: string; token: string }> = [];
   let cartStatus = "open";
 
   const store: RestaurantWebsiteStore = {
@@ -49,6 +51,10 @@ function memoryStore(): RestaurantWebsiteStore & {
     async branchInCompany(companyId, branchId) {
       return companyId === COMPANY_ID && branchId === BRANCH_ID;
     },
+    async holdingBranch(companyId) {
+      if (companyId !== COMPANY_ID) throw new Error("branch_not_accepting");
+      return BRANCH_ID;
+    },
     async cartCreate(branchId, sessionId) {
       cartCreates.push({ branchId, sessionId });
       return { id: "55555555-5555-4555-8555-555555555555", companyId: COMPANY_ID, branchId, sessionKey: sessionId };
@@ -56,6 +62,13 @@ function memoryStore(): RestaurantWebsiteStore & {
     async bindCart(input) {
       const session = sessions.get(input.tokenHash);
       if (!session || session.cartId) return false;
+      session.cartId = input.cartId;
+      session.branchId = input.branchId;
+      return true;
+    },
+    async rebindCart(input) {
+      const session = sessions.get(input.tokenHash);
+      if (!session) return false;
       session.cartId = input.cartId;
       session.branchId = input.branchId;
       return true;
@@ -82,6 +95,9 @@ function memoryStore(): RestaurantWebsiteStore & {
     async cartUpdateItem() {},
     async cartRemoveItem() {},
     async cartSetFulfillment() {},
+    async cartRouteFulfillment(input) {
+      return { cartId: input.cartId, branchId: BRANCH_ID };
+    },
     async cartSetGuest() {},
     async cartPrice() {
       return { total: 12, currency: "USD" };
@@ -125,12 +141,18 @@ function memoryStore(): RestaurantWebsiteStore & {
       tracking.add(input.orderId);
       return "inserted";
     },
-    async track() {
-      return { orderNumber: "R-100", items: [{ name: "Soup", quantity: 2 }] };
+    async track(slug, orderRef, token) {
+      trackCalls.push({ slug, orderRef, token });
+      return {
+        orderNumber: "R-100",
+        kitchenProgress: "preparing",
+        deliveryProgress: "assigned",
+        items: [{ name: "Soup", quantity: 2 }],
+      };
     },
   };
 
-  return Object.assign(store, { cartCreates, itemAdds });
+  return Object.assign(store, { cartCreates, itemAdds, trackCalls });
 }
 
 async function withApp(
@@ -218,7 +240,7 @@ describe("public restaurant website routes", () => {
       const missingCsrf = await fetch(`${base}/api/public/restaurant-website/cart/create`, {
         method: "POST",
         headers: { origin: ORIGIN, "content-type": "application/json", cookie: `vor_rw_sess=${encodeURIComponent(rawCookie)}` },
-        body: JSON.stringify({ slug: "cafe", branchId: BRANCH_ID }),
+        body: JSON.stringify({ slug: "cafe" }),
       });
       assert.equal(missingCsrf.status, 403);
 
@@ -230,7 +252,7 @@ describe("public restaurant website routes", () => {
           "x-csrf-token": session.csrfToken,
           cookie: `vor_rw_sess=${encodeURIComponent(rawCookie)}`,
         },
-        body: JSON.stringify({ slug: "cafe", branchId: BRANCH_ID, companyId: OTHER_COMPANY, price: 1 }),
+        body: JSON.stringify({ slug: "cafe", branchId: OTHER_COMPANY, companyId: OTHER_COMPANY, price: 1 }),
       });
       assert.equal(created.status, 200);
       const cartBody = await created.json() as { cart: { id: string; company_id?: string } };
@@ -394,5 +416,28 @@ describe("public restaurant website routes", () => {
       assert.equal(body.paymentLinkUnavailable, true);
       assert.equal(typeof body.trackingToken, "string");
     }, { online: true, paymentLinkFails: true });
+  });
+
+  it("tracks an order from a POST body and keeps GET compatible", async () => {
+    await withApp(async (base, store) => {
+      const token = "t".repeat(32);
+      const posted = await fetch(`${base}/api/public/restaurant-website/order/track`, {
+        method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/json" },
+        body: JSON.stringify({ slug: "cafe", orderRef: "R-100", token }),
+      });
+      const postedBody = await posted.json() as { order: { orderNumber: string; kitchenProgress: string; guestPhone?: string } };
+      assert.equal(posted.status, 200);
+      assert.equal(postedBody.order.orderNumber, "R-100");
+      assert.equal(postedBody.order.kitchenProgress, "preparing");
+      assert.equal(postedBody.order.guestPhone, undefined);
+      assert.deepEqual(store.trackCalls[0], { slug: "cafe", orderRef: "R-100", token });
+
+      const queried = await fetch(`${base}/api/public/restaurant-website/order/track?slug=cafe&orderRef=R-100&token=${token}`, {
+        headers: { origin: ORIGIN },
+      });
+      assert.equal(queried.status, 200);
+      assert.equal(store.trackCalls[1]?.token, token);
+    });
   });
 });

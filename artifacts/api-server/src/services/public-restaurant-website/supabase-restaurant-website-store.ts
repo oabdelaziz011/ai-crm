@@ -27,6 +27,27 @@ export type RestaurantWebsiteDb = {
   from(table: string): TableQuery;
 };
 
+async function attachWebsiteOrderCustomer(client: RestaurantWebsiteDb, orderId: string): Promise<void> {
+  try {
+    const result = asRecord(await rpc(client, "restaurant_website_attach_customer", { p_order_id: orderId }));
+    if (result?.linked === true || result?.linked === false) return;
+  } catch {
+    // Checkout already succeeded. Record the miss so retry can pick it up.
+  }
+  try {
+    await rpc(client, "restaurant_website_crm_attach_mark_failed", {
+      p_order_id: orderId,
+      p_reason: "attach_unavailable",
+    });
+  } catch (error) {
+    console.error("[restaurant-website] CRM attach failure was not recorded", {
+      orderId,
+      recorded: false,
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
+  }
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
@@ -132,6 +153,14 @@ export function createSupabaseRestaurantWebsiteStore(client: RestaurantWebsiteDb
       return readSession(checked(result));
     },
 
+    async holdingBranch(companyId) {
+      const branchId = await rpc(client, "restaurant_website_holding_branch", { p_company_id: companyId });
+      if (typeof branchId !== "string" || !branchId) {
+        throw restaurantWebsiteErrorFromMessage("branch_not_accepting");
+      }
+      return branchId;
+    },
+
     async branchInCompany(companyId, branchId) {
       const result = await client
         .from("branches")
@@ -161,6 +190,16 @@ export function createSupabaseRestaurantWebsiteStore(client: RestaurantWebsiteDb
         .eq("company_id", input.companyId)
         .eq("session_token_hash", input.tokenHash)
         .is("cart_id", null);
+      return rowsOf(checked(result)).length > 0;
+    },
+
+    async rebindCart(input) {
+      const result = await client
+        .from("restaurant_website_checkout_sessions")
+        .update({ branch_id: input.branchId, cart_id: input.cartId, updated_at: new Date().toISOString() })
+        .eq("id", input.sessionId)
+        .eq("company_id", input.companyId)
+        .eq("session_token_hash", input.tokenHash);
       return rowsOf(checked(result)).length > 0;
     },
 
@@ -212,6 +251,19 @@ export function createSupabaseRestaurantWebsiteStore(client: RestaurantWebsiteDb
       });
     },
 
+    async cartRouteFulfillment(input) {
+      const routed = asRecord(await rpc(client, "restaurant_website_route_fulfillment", {
+        p_cart_id: input.cartId,
+        p_session_key: input.sessionKey,
+        p_method: input.method,
+        p_delivery_address: input.deliveryAddress,
+      }));
+      const cartId = typeof routed?.cartId === "string" ? routed.cartId : typeof routed?.cart_id === "string" ? routed.cart_id : null;
+      const branchId = typeof routed?.branchId === "string" ? routed.branchId : typeof routed?.branch_id === "string" ? routed.branch_id : null;
+      if (!cartId || !branchId) throw restaurantWebsiteErrorFromMessage("unavailable");
+      return { cartId, branchId };
+    },
+
     async cartSetGuest(cartId, sessionKey, guestContact) {
       await rpc(client, "restaurant_cart_set_guest_contact", {
         p_cart_id: cartId,
@@ -232,6 +284,8 @@ export function createSupabaseRestaurantWebsiteStore(client: RestaurantWebsiteDb
         p_session_key: sessionKey,
       }));
       if (!row) throw restaurantWebsiteErrorFromMessage("unavailable");
+      const orderId = typeof row.id === "string" ? row.id : null;
+      if (orderId) await attachWebsiteOrderCustomer(client, orderId);
       return row;
     },
 
@@ -263,6 +317,8 @@ export function createSupabaseRestaurantWebsiteStore(client: RestaurantWebsiteDb
         p_session_key: sessionKey,
       }));
       if (!row) throw restaurantWebsiteErrorFromMessage("unavailable");
+      const orderId = typeof row.id === "string" ? row.id : null;
+      if (orderId) await attachWebsiteOrderCustomer(client, orderId);
       return row;
     },
 

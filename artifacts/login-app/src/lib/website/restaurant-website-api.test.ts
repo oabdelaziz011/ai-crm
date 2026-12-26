@@ -24,7 +24,7 @@ describe("restaurant website client", () => {
         return jsonResponse({ csrfToken: "csrf", expiresAt: "2026-01-01T00:00:00.000Z", sessionId: "sess" }, 201);
       }
       if (String(url).includes("/menu?")) return jsonResponse({ menu: { companyName: "Cafe" } });
-      if (String(url).includes("/order/track?")) return jsonResponse({ order: { orderNumber: "R-1" } });
+      if (String(url).endsWith("/order/track")) return jsonResponse({ order: { orderNumber: "R-1" } });
       if (String(url).endsWith("/cart/create")) return jsonResponse({ cart: { id: "cart" } });
       return jsonResponse({ order: { orderNumber: "R-1" }, trackingToken: "once" });
     };
@@ -37,7 +37,6 @@ describe("restaurant website client", () => {
     const cart = await createRestaurantWebsiteCart({
       apiBaseUrl: "https://api.example",
       slug: "cafe",
-      branchId: "branch",
       csrfToken: "csrf",
       fetchImpl,
     });
@@ -65,6 +64,9 @@ describe("restaurant website client", () => {
     assert.equal(new Headers(calls[2]?.init.headers).get("x-csrf-token"), "csrf");
     assert.equal(JSON.parse(String(calls[2]?.init.body)).companyId, undefined);
     assert.equal(calls[3]?.init.credentials, "omit");
+    assert.equal(calls[3]?.init.method, "POST");
+    assert.equal(String(calls[3]?.url).includes("token="), false);
+    assert.equal(JSON.parse(String(calls[3]?.init.body)).token, "once");
     assert.equal(calls[4]?.init.credentials, "include");
   });
 });

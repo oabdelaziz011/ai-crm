@@ -39,7 +39,7 @@ export function useCustomerWorkspaceAccess(activeTab?: CustomerProfileTab): {
   canAccessWhatsapp: boolean;
 } {
   const { isSuperAdmin } = useAuth();
-  const { hasCompanyPermission } = useCompanyPermissionAuth();
+  const { hasCompanyPermission, isReady } = useCompanyPermissionAuth();
   const { lookup, isLoading, isResolved } = useCommercialFeatureLookup();
 
   const access: CustomerWorkspaceAccessContext = useMemo(
@@ -63,10 +63,11 @@ export function useCustomerWorkspaceAccess(activeTab?: CustomerProfileTab): {
   );
 
   const redirectTab = useMemo(() => {
-    if (!activeTab || isLoading && !isSuperAdmin) return null;
+    if (!activeTab) return null;
+    if (!isSuperAdmin && (isLoading || !isResolved || !isReady)) return null;
     if (isProfileTabAccessible(activeTab, access)) return null;
     return resolvedTab;
-  }, [access, activeTab, isLoading, isResolved, isSuperAdmin, resolvedTab]);
+  }, [access, activeTab, isLoading, isReady, isResolved, isSuperAdmin, resolvedTab]);
 
   const auditModuleAccess = useMemo(
     () => buildCustomerAuditModuleAccess(access),

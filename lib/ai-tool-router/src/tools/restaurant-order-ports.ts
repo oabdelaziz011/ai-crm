@@ -42,6 +42,12 @@ export type RestaurantOrderContext = {
   cartId: string | null;
   contentLanguage: RestaurantContentLanguage | null;
   lastOrderId: string | null;
+  branchResolved?: boolean;
+  fulfillmentZoneId?: string | null;
+  summaryFingerprint?: string | null;
+  summaryPaymentMethod?: "cash" | "online" | null;
+  lastLatitude?: number | null;
+  lastLongitude?: number | null;
 };
 
 /** Omitted fields keep the stored value. */
@@ -82,6 +88,9 @@ export type RestaurantMenuItem = {
   description: string | null;
   price: number;
   currency: string;
+  imageUrls?: string[];
+  available?: boolean;
+  sku?: string | null;
   variants: RestaurantMenuVariantGroup[];
   modifiers: RestaurantMenuModifierGroup[];
 };
@@ -139,6 +148,7 @@ export type RestaurantCartPrice = {
   lines: RestaurantPricedLine[];
   subtotal: number;
   deliveryFee: number;
+  discountAmount: number;
   taxMode: string | null;
   taxPercent: number;
   taxAmount: number;
@@ -148,11 +158,12 @@ export type RestaurantCartPrice = {
 export type RestaurantOrderSnapshot = {
   id: string;
   orderNumber: string;
+  cartId: string;
   branchId: string;
   status: string;
   paymentStatus: string;
   fulfillmentStatus: string;
-  fulfillmentMethod: RestaurantFulfillmentMethod;
+  fulfillmentMethod: RestaurantFulfillmentMethod | "dine_in";
   currency: string;
   subtotal: number;
   deliveryFee: number;
@@ -179,10 +190,17 @@ export const RESTAURANT_ORDER_ERROR_REASONS: Readonly<Record<string, string>> = 
   cart_not_open: "The cart is already closed.",
   channel_forbidden: "This channel cannot be used for restaurant ordering.",
   conversation_forbidden: "This conversation cannot be used for restaurant ordering.",
+  restaurant_branch_required: "The customer does not choose a branch. Resolve delivery from a precise location.",
+  restaurant_confirmation_required: "Ask the customer to confirm before cancelling the order.",
+  invalid_status_transition: "This order can no longer be cancelled under the restaurant order rules.",
+  order_not_found: "That restaurant order was not found for this conversation.",
+  restaurant_social_forbidden: "This restaurant action is not available.",
   currency_mismatch: "The dish cannot be priced in the restaurant currency.",
   delivery_disabled: "This branch does not deliver.",
   delivery_zone_inactive: "That delivery zone is not available.",
   delivery_zone_required: "Delivery needs a delivery zone.",
+  delivery_area_uncovered: "This location is outside the branch delivery area.",
+  delivery_location_required: "Delivery needs the customer's map location.",
   duplicate_modifier: "The same add-on was selected twice.",
   fulfillment_required: "Choose pickup or delivery first.",
   idempotency_key_reused: "This order request conflicts with an earlier order.",
@@ -206,6 +224,10 @@ export const RESTAURANT_ORDER_ERROR_REASONS: Readonly<Record<string, string>> = 
   module_disabled: "Restaurant ordering is turned off for this company.",
   not_restaurant_menu: "That product is not a menu dish.",
   payment_unavailable: "This branch has no available payment method for this order.",
+  restaurant_summary_changed:
+    "The cart, branch, address, or total changed. Show the updated summary and ask the customer to confirm again.",
+  restaurant_summary_required:
+    "Present the complete order summary and ask the customer to confirm before creating the order.",
   pickup_disabled: "This branch does not offer pickup.",
   restaurant_social_branch_locked: "A different branch is already selected.",
   social_context_identity_immutable: "This conversation belongs to another channel.",
@@ -252,7 +274,7 @@ export type RestaurantOrderToolPorts = {
 
   browseMenu(input: {
     companyId: string;
-    branchId: string;
+    branchId: string | null;
     language: RestaurantContentLanguage | null;
   }): Promise<RestaurantMenu | null>;
 
@@ -330,6 +352,60 @@ export type RestaurantOrderToolPorts = {
     companyId: string;
     orderId: string;
   }): Promise<RestaurantOrderSnapshot | null>;
+
+  /** Links a confirmed channel order to CRM using the trusted channel identity. */
+  attachOrderCustomer?(input: {
+    companyId: string;
+    conversationId: string;
+    orderId: string;
+  }): Promise<{ linked: boolean; customerId: string | null; created?: boolean; reason?: string }>;
+
+  routeDelivery?(input: {
+    conversationId: string;
+    location: Record<string, unknown>;
+  }): Promise<Record<string, unknown>>;
+
+  routePickup?(input: {
+    conversationId: string;
+    location: Record<string, unknown>;
+  }): Promise<Record<string, unknown>>;
+
+  presentOrderSummary?(input: {
+    conversationId: string;
+    paymentMethod: "cash" | "online";
+  }): Promise<Record<string, unknown>>;
+
+  assertOrderSummary?(input: {
+    conversationId: string;
+    paymentMethod: "cash" | "online";
+  }): Promise<Record<string, unknown>>;
+
+  readPaymentConfiguration?(input: {
+    conversationId: string;
+  }): Promise<Record<string, unknown>>;
+
+  readCustomerProfile?(input: {
+    conversationId: string;
+  }): Promise<Record<string, unknown>>;
+
+  checkDeliveryCoverage?(input: {
+    conversationId: string;
+    latitude: number;
+    longitude: number;
+  }): Promise<Record<string, unknown>>;
+
+  getOrderStatus?(input: {
+    conversationId: string;
+    orderId: string | null;
+  }): Promise<Record<string, unknown>>;
+
+  findCustomerOrders?(input: { conversationId: string }): Promise<unknown>;
+
+  cancelOrder?(input: {
+    conversationId: string;
+    orderId: string;
+    customerConfirmed: boolean;
+  }): Promise<Record<string, unknown>>;
 
   /** WhatsApp only. Sends an APPROVED template in exactly the requested language, or nothing. */
   trySendWhatsAppOrderTemplate?(input: {

@@ -47,6 +47,17 @@ const PURPOSE_OPERATIONS: Record<WhatsAppMessagePurpose, string[]> = {
   customer_order_status_delivered: ["customer_status_whatsapp_notify"],
   customer_order_status_cancelled: ["customer_status_whatsapp_notify"],
   restaurant_order_confirmation: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_payment_confirmed: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_order_status: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_pickup_ready: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_delivery_update: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_payment_refunded: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_payment_partially_refunded: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_delivery_returned: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_driver_assigned: ["restaurant_driver_whatsapp_notify"],
+  restaurant_driver_ready_for_pickup: ["restaurant_driver_whatsapp_notify"],
+  restaurant_driver_trip_started: ["restaurant_driver_whatsapp_notify"],
+  restaurant_driver_delivery_completed: ["restaurant_driver_whatsapp_notify"],
 };
 
 export function computeWhatsAppTemplateSetupReadiness(

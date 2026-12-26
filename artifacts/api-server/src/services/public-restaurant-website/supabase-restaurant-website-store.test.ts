@@ -89,4 +89,45 @@ describe("restaurant website service store", () => {
     });
     assert.equal(result, "exists");
   });
+
+  it("keeps checkout successful and records a website CRM attach failure", async () => {
+    const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const client: RestaurantWebsiteDb = {
+      async rpc(name, args = {}) {
+        calls.push({ name, args });
+        if (name === "restaurant_order_confirm") {
+          return {
+            data: { id: "11111111-1111-4111-8111-111111111111", order_number: "R-100" },
+            error: null,
+          };
+        }
+        if (name === "restaurant_website_attach_customer") {
+          return { data: null, error: { message: "crm unavailable" } };
+        }
+        if (name === "restaurant_website_crm_attach_mark_failed") {
+          return { data: { recorded: true, status: "failed" }, error: null };
+        }
+        return { data: null, error: { message: `unexpected ${name}` } };
+      },
+      from() {
+        throw new Error("table access is not part of checkout confirm");
+      },
+    };
+
+    const row = await createSupabaseRestaurantWebsiteStore(client).orderConfirm(
+      "33333333-3333-4333-8333-333333333333",
+      "idem-1",
+      "session-1",
+      "cash",
+    );
+
+    assert.equal((row as { order_number?: string }).order_number, "R-100");
+    assert.deepEqual(calls.map((call) => call.name), [
+      "restaurant_order_confirm",
+      "restaurant_website_attach_customer",
+      "restaurant_website_crm_attach_mark_failed",
+    ]);
+    assert.equal(calls[2]?.args.p_reason, "attach_unavailable");
+    assert.equal(Object.hasOwn(row as object, "crmError"), false);
+  });
 });

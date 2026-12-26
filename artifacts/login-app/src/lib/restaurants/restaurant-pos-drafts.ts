@@ -20,6 +20,9 @@ export type PosSavedDraft = {
   paymentMethod: RestaurantPaymentMethod;
   zoneId: string;
   address: string;
+  addressGovernorate?: string;
+  addressArea?: string;
+  addressNotes?: string;
   deliveryApplied: boolean;
   discountAmount: string;
   taxPercent: string;
@@ -61,14 +64,22 @@ export function bumpLocalPosItems(
   return items.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: row.quantity - 1 } : row);
 }
 
+export type PosFeeSettings = {
+  currency: string;
+  taxEnabled: boolean;
+  taxMode: "inclusive" | "exclusive" | null;
+  taxPercent: number;
+  serviceEnabled: boolean;
+  servicePercent: number;
+};
+
 export function priceLocalPosCart(
   saved: PosSavedCartItem[],
   menu: PosLocalMenuItem[],
   discountAmount: string,
-  taxPercent: string,
   previous: RestaurantCartPriceSnapshot | null,
-  servicePercent = "",
   orderType = "",
+  fees: PosFeeSettings | null = null,
 ): RestaurantCartPriceSnapshot | null {
   if (saved.length === 0) return null;
   const lines = saved.map((row, index) => {
@@ -89,7 +100,7 @@ export function priceLocalPosCart(
       quantity: row.quantity,
       unit_price: unit,
       line_subtotal: Math.round(unit * row.quantity * 100) / 100,
-      currency: item?.currency ?? previous?.currency ?? "",
+      currency: fees?.currency || item?.currency || previous?.currency || "",
       variant_snapshot: size ? { id: size.id, name: size.name } : null,
       modifiers_snapshot: Object.entries(counts).map(([id, quantity]) => ({
         id,
@@ -101,13 +112,16 @@ export function priceLocalPosCart(
   const subtotal = Math.round(lines.reduce((sum, line) => sum + Number(line.line_subtotal), 0) * 100) / 100;
   const discount = Math.min(Math.max(Number(discountAmount || 0) || 0, 0), subtotal);
   const afterDiscount = Math.round((subtotal - discount) * 100) / 100;
-  const serviceRate = orderType === "dine_in" ? Math.min(Math.max(Number(servicePercent || 0) || 0, 0), 100) : 0;
+  const serviceRate = orderType === "dine_in" && fees?.serviceEnabled
+    ? Math.min(Math.max(Number(fees.servicePercent) || 0, 0), 100)
+    : 0;
   const service = Math.round(afterDiscount * serviceRate) / 100;
   const taxable = Math.round((afterDiscount + service) * 100) / 100;
-  const overrideTax = taxPercent.trim() === "" ? null : Number(taxPercent);
   const delivery = Number(previous?.delivery_fee ?? 0) || 0;
-  const taxRate = overrideTax != null && Number.isFinite(overrideTax) ? overrideTax : Number(previous?.tax_percent ?? 0) || 0;
-  const taxMode = overrideTax != null ? (taxRate > 0 ? "exclusive" : null) : previous?.tax_mode ?? null;
+  const taxRate = fees?.taxEnabled ? Number(fees.taxPercent) || 0 : Number(previous?.tax_percent ?? 0) || 0;
+  const taxMode = fees
+    ? (fees.taxEnabled && taxRate > 0 ? fees.taxMode : null)
+    : previous?.tax_mode ?? null;
   const tax = taxMode === "exclusive"
     ? Math.round(taxable * taxRate) / 100
     : taxMode === "inclusive" && taxRate > 0

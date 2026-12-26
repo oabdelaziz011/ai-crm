@@ -134,24 +134,31 @@ function readAddress(value: unknown): Record<string, string | number | boolean> 
   return Object.keys(address).length > 0 ? address : null;
 }
 
+function readCoordinate(value: unknown): number | null {
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function readFulfillment(body: Record<string, unknown>): {
   method: "pickup" | "delivery";
   deliveryZoneId: string | null;
-  deliveryAddress: Record<string, string | number | boolean> | null;
+  deliveryAddress: Record<string, string | number | boolean>;
 } {
   const source = asRecord(body.fulfillment) ?? body;
   const method = source.method;
   if (method !== "pickup" && method !== "delivery") {
     throw new RestaurantWebsiteError(400, "invalid_fulfillment_method");
   }
-  const deliveryZoneId = optionalUuid(source.deliveryZoneId ?? source.delivery_zone_id, "delivery_zone_required");
-  if (method === "delivery" && !deliveryZoneId) {
-    throw new RestaurantWebsiteError(400, "delivery_zone_required");
+  const deliveryAddress = readAddress(source.deliveryAddress ?? source.delivery_address);
+  const latitude = readCoordinate(deliveryAddress?.latitude);
+  const longitude = readCoordinate(deliveryAddress?.longitude);
+  if (latitude == null || longitude == null || !deliveryAddress) {
+    throw new RestaurantWebsiteError(400, "delivery_location_required");
   }
   return {
     method,
-    deliveryZoneId: method === "delivery" ? deliveryZoneId : null,
-    deliveryAddress: method === "delivery" ? readAddress(source.deliveryAddress ?? source.delivery_address) : null,
+    deliveryZoneId: null,
+    deliveryAddress: { ...deliveryAddress, latitude, longitude },
   };
 }
 
@@ -249,6 +256,31 @@ export function createPublicRestaurantWebsiteService(
     return { cart: publicCart(await store.cartGet(cartId, session.id)) };
   }
 
+  async function applyWebsiteFulfillment(
+    session: WebsiteCheckoutSession,
+    fulfillment: ReturnType<typeof readFulfillment>,
+  ): Promise<void> {
+    const cartId = await requireCart(session);
+    const routed = await store.cartRouteFulfillment({
+      cartId,
+      sessionKey: session.id,
+      method: fulfillment.method,
+      deliveryAddress: fulfillment.deliveryAddress,
+    });
+    if (routed.cartId !== session.cartId || routed.branchId !== session.branchId) {
+      const rebound = await store.rebindCart({
+        sessionId: session.id,
+        companyId: session.companyId,
+        tokenHash: session.tokenHash,
+        branchId: routed.branchId,
+        cartId: routed.cartId,
+      });
+      if (!rebound) throw new RestaurantWebsiteError(409, "cart_exists");
+      session.cartId = routed.cartId;
+      session.branchId = routed.branchId;
+    }
+  }
+
   return {
     async openSession(slugValue, nowMs = Date.now()) {
       const slug = requireSlug(slugValue);
@@ -270,22 +302,17 @@ export function createPublicRestaurantWebsiteService(
       return { sessionId: id, csrfToken, expiresAt, cookieToken };
     },
 
-    async menu(slugValue, language, branchId) {
+    async menu(slugValue, language, _branchId) {
       const slug = requireSlug(slugValue);
-      const menu = await store.menu(slug, readLanguage(language), optionalUuid(branchId, "invalid_branch"));
+      const menu = await store.menu(slug, readLanguage(language), null);
       if (menu == null) throw new RestaurantWebsiteError(404, "website_unavailable");
       return menu;
     },
 
-    async createCart(proof, branchValue) {
+    async createCart(proof, _branchValue) {
       const session = await requireSession(proof);
-      const branchId = requireUuid(branchValue, "invalid_branch");
-      if (session.cartId) {
-        if (session.branchId && session.branchId !== branchId) {
-          throw new RestaurantWebsiteError(409, "cart_branch_locked");
-        }
-        return cartView(session);
-      }
+      if (session.cartId) return cartView(session);
+      const branchId = await store.holdingBranch(session.companyId);
       const owned = await store.branchInCompany(session.companyId, branchId);
       if (!owned) throw new RestaurantWebsiteError(400, "branch_not_found");
       const created = await store.cartCreate(branchId, session.id);
@@ -341,9 +368,7 @@ export function createPublicRestaurantWebsiteService(
 
     async setFulfillment(proof, body) {
       const session = await requireSession(proof);
-      const cartId = await requireCart(session);
-      const fulfillment = readFulfillment(body);
-      await store.cartSetFulfillment({ cartId, sessionKey: session.id, ...fulfillment });
+      await applyWebsiteFulfillment(session, readFulfillment(body));
       return cartView(session);
     },
 
@@ -368,15 +393,17 @@ export function createPublicRestaurantWebsiteService(
       if (paymentMethod === "online" && !payments) {
         throw new RestaurantWebsiteError(409, "payment_unavailable");
       }
-      const raw = await store.cartGet(cartId, session.id);
+      let raw = await store.cartGet(cartId, session.id);
       const status = asRecord(asRecord(raw)?.cart)?.status;
       if (status === "open") {
         if (body.fulfillment != null || body.method != null) {
-          await store.cartSetFulfillment({ cartId, sessionKey: session.id, ...readFulfillment(body) });
+          await applyWebsiteFulfillment(session, readFulfillment(body));
         }
+        const liveCartId = await requireCart(session);
         if (body.guestContact != null) {
-          await store.cartSetGuest(cartId, session.id, readGuest(body.guestContact));
+          await store.cartSetGuest(liveCartId, session.id, readGuest(body.guestContact));
         }
+        raw = await store.cartGet(liveCartId, session.id);
       }
       if (paymentMethod === "online") {
         const cartBranch = asRecord(asRecord(raw)?.cart)?.branch_id;
@@ -385,7 +412,7 @@ export function createPublicRestaurantWebsiteService(
           throw new RestaurantWebsiteError(409, "payment_unavailable");
         }
       }
-      const order = await store.orderConfirm(cartId, idempotencyKey, session.id, paymentMethod);
+      const order = await store.orderConfirm(await requireCart(session), idempotencyKey, session.id, paymentMethod);
       const orderId = typeof order.id === "string" ? order.id : null;
       if (!orderId) throw new RestaurantWebsiteError(503, "unavailable");
       const trackingToken = generateRestaurantWebsiteSecret();

@@ -104,6 +104,12 @@ jobs:
           echo "prod_notification_write=$(prod_scalar "select case when exists(select 1 from public.permissions where code='notification.write') then 'present' else 'missing' end")"
           echo "prod_restaurant_settings=$(prod_scalar "select case when to_regclass('public.restaurant_settings') is null then 'missing' else 'present' end")"
           echo "prod_db_bytes=$(prod_scalar "select pg_database_size('postgres')::text")"
+          PROD_TOKENS="$(prod_scalar "select count(*)::text from app_runtime.auth_email_tokens")"
+          PROD_ORPHANS="$(prod_scalar "select count(*)::text from app_runtime.auth_email_tokens t left join auth.users u on u.id = t.user_id where u.id is null")"
+          PROD_NOTES="$(prod_scalar "select count(*)::text from public.notifications")"
+          echo "prod_auth_email_tokens=${PROD_TOKENS}"
+          echo "prod_auth_email_token_orphans=${PROD_ORPHANS}"
+          echo "prod_notifications=${PROD_NOTES}"
           echo "restore_role_superuser=$(docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -Atc "select rolsuper::text from pg_roles where rolname='supabase_admin'")"
 
           echo "=== disk ==="
@@ -148,21 +154,38 @@ jobs:
             exit 7
           fi
 
-          echo "=== isolated restore ==="
+          summarize_restore_errors() {
+            local err_file="$1"
+            echo "pg_restore_stderr_lines=$(wc -l < "${err_file}" | tr -d ' ')"
+            grep -E '^(pg_restore: error:|ERROR:)' "${err_file}" \
+              | sed -E 's/(password|secret|token|key)=[^[:space:]]+/\1=[redacted]/gi' \
+              | sort | uniq -c | sort -nr > /tmp/valueor-restore-verify.errors || true
+            echo "pg_restore_distinct_errors=$(wc -l < /tmp/valueor-restore-verify.errors | tr -d ' ')"
+            if [[ -s /tmp/valueor-restore-verify.errors ]]; then
+              echo "=== pg_restore distinct errors ==="
+              head -n 30 /tmp/valueor-restore-verify.errors || true
+            fi
+          }
+
+          echo "=== isolated schema restore ==="
           set +e
-          docker exec -i "${DB_CID}" pg_restore -U supabase_admin -d valueor_restore_rehearsal --no-owner --no-acl --exit-on-error /tmp/valueor-restore-verify.dump > /tmp/valueor-restore-verify.out 2> /tmp/valueor-restore-verify.err
+          docker exec -i "${DB_CID}" pg_restore -U supabase_admin -d valueor_restore_rehearsal --schema-only --no-owner --no-acl --exit-on-error /tmp/valueor-restore-verify.dump > /tmp/valueor-restore-verify.out 2> /tmp/valueor-restore-verify.err
+          SCHEMA_CODE=$?
+          set -e
+          echo "pg_restore_schema_exit=${SCHEMA_CODE}"
+          summarize_restore_errors /tmp/valueor-restore-verify.err
+          if [[ "${SCHEMA_CODE}" -ne 0 ]]; then
+            echo "restore_verified=no"
+            exit 8
+          fi
+
+          echo "=== isolated data restore ==="
+          set +e
+          docker exec -i "${DB_CID}" pg_restore -U supabase_admin -d valueor_restore_rehearsal --data-only --disable-triggers --no-owner --no-acl --exit-on-error /tmp/valueor-restore-verify.dump > /tmp/valueor-restore-verify.out 2> /tmp/valueor-restore-verify.err
           RESTORE_CODE=$?
           set -e
           echo "pg_restore_exit=${RESTORE_CODE}"
-          echo "pg_restore_stderr_lines=$(wc -l < /tmp/valueor-restore-verify.err | tr -d ' ')"
-          grep -E '^(pg_restore: error:|ERROR:)' /tmp/valueor-restore-verify.err \
-            | sed -E 's/(password|secret|token|key)=[^[:space:]]+/\1=[redacted]/gi' \
-            | sort | uniq -c | sort -nr > /tmp/valueor-restore-verify.errors || true
-          echo "pg_restore_distinct_errors=$(wc -l < /tmp/valueor-restore-verify.errors | tr -d ' ')"
-          if [[ -s /tmp/valueor-restore-verify.errors ]]; then
-            echo "=== pg_restore distinct errors ==="
-            head -n 30 /tmp/valueor-restore-verify.errors || true
-          fi
+          summarize_restore_errors /tmp/valueor-restore-verify.err
 
           REST_OK=no
           if [[ "$(db_exists)" == "1" ]]; then
@@ -172,6 +195,9 @@ jobs:
             REST_TABLES="$(rehearsal_scalar "select count(*)::text from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")"
             REST_COMPANIES="$(rehearsal_scalar "select count(*)::text from public.companies")"
             REST_USERS="$(rehearsal_scalar "select count(*)::text from auth.users")"
+            REST_TOKENS="$(rehearsal_scalar "select count(*)::text from app_runtime.auth_email_tokens")"
+            REST_ORPHANS="$(rehearsal_scalar "select count(*)::text from app_runtime.auth_email_tokens t left join auth.users u on u.id = t.user_id where u.id is null")"
+            REST_NOTES="$(rehearsal_scalar "select count(*)::text from public.notifications")"
             REST_QUERY=$?
             set -e
             echo "restored_query_exit=${REST_QUERY}"
@@ -181,12 +207,18 @@ jobs:
               echo "restored_public_tables=${REST_TABLES}"
               echo "restored_companies=${REST_COMPANIES}"
               echo "restored_auth_users=${REST_USERS}"
+              echo "restored_auth_email_tokens=${REST_TOKENS}"
+              echo "restored_auth_email_token_orphans=${REST_ORPHANS}"
+              echo "restored_notifications=${REST_NOTES}"
               MATCH=yes
               [[ "${REST_MAX}" == "${PROD_MAX}" ]] || MATCH=no
               [[ "${REST_COUNT}" == "${PROD_COUNT}" ]] || MATCH=no
               [[ "${REST_TABLES}" == "${PROD_TABLES}" ]] || MATCH=no
               [[ "${REST_COMPANIES}" == "${PROD_COMPANIES}" ]] || MATCH=no
               [[ "${REST_USERS}" == "${PROD_USERS}" ]] || MATCH=no
+              [[ "${REST_TOKENS}" == "${PROD_TOKENS}" ]] || MATCH=no
+              [[ "${REST_ORPHANS}" == "${PROD_ORPHANS}" ]] || MATCH=no
+              [[ "${REST_NOTES}" == "${PROD_NOTES}" ]] || MATCH=no
               echo "restored_matches_production=${MATCH}"
               if [[ "${RESTORE_CODE}" -eq 0 && "${MATCH}" == "yes" ]]; then
                 REST_OK=yes

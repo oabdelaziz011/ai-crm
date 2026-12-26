@@ -30,6 +30,9 @@ jobs:
       - name: Production-gate Supabase target unit tests
         run: node --test artifacts/login-app/scripts/production-gate-supabase-target.test.mjs
 
+      - name: Read-only preflight inventory tests
+        run: node --test scripts/ops/release-preflight-ro-inventory.test.mjs
+
       - name: Platform crypto tests
         run: pnpm --dir lib/platform-crypto test
 

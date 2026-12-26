@@ -4,6 +4,7 @@ import {
   restaurantCoverageContains,
   restaurantDistanceUnit,
   restaurantMetersFromDisplay,
+  restaurantCountryCode,
   restaurantPlaceMatchesScope,
   restaurantScopedPlaceQuery,
   restaurantSearchLanguages,
@@ -73,6 +74,13 @@ describe("restaurant geo coverage", () => {
     assert.equal(restaurantPlaceMatchesScope(
       { label: "Cairo, Illinois", city: "Cairo", country: "US" },
       { country: "EG", city: "Cairo" },
+    ), false);
+    assert.equal(restaurantCountryCode("Egypt"), "EG");
+    assert.equal(restaurantCountryCode("مصر"), "EG");
+    assert.equal(restaurantCountryCode("EG"), "EG");
+    assert.equal(restaurantPlaceMatchesScope(
+      { label: "Cairo, Illinois", city: "Cairo", country: "US" },
+      { country: "Egypt", city: "Cairo" },
     ), false);
   });
 });

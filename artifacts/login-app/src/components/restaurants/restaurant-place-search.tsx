@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
-import { searchRestaurantPlaces, type RestaurantPlaceHit } from "@/lib/restaurants/restaurant-geo";
+import { restaurantCountryCode, searchRestaurantPlaces, type RestaurantPlaceHit } from "@/lib/restaurants/restaurant-geo";
 
 export function RestaurantPlaceSearch({
   country,
@@ -33,7 +33,8 @@ export function RestaurantPlaceSearch({
   const [activeIndex, setActiveIndex] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const requestId = useRef(0);
-  const scoped = Boolean(country.trim() && city.trim());
+  const countryCode = restaurantCountryCode(country);
+  const scoped = Boolean(countryCode && city.trim());
 
   useEffect(() => {
     const text = query.trim();
@@ -50,7 +51,7 @@ export function RestaurantPlaceSearch({
     setLoading(true);
     setOpen(true);
     const timer = window.setTimeout(() => {
-      void searchRestaurantPlaces(text, language, { country, city }, controller.signal)
+      void searchRestaurantPlaces(text, language, { country: countryCode, city }, controller.signal)
         .then((rows) => {
           if (requestId.current !== current) return;
           setHits(rows);
@@ -69,7 +70,7 @@ export function RestaurantPlaceSearch({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, country, city, language, scoped, emptyLabel, failedLabel]);
+  }, [query, countryCode, city, language, scoped, emptyLabel, failedLabel]);
 
   const pick = (hit: RestaurantPlaceHit) => {
     onPick(hit);

@@ -40,6 +40,28 @@ export function restaurantMetersFromDisplay(value: number, unit: "metric" | "imp
   return unit === "imperial" ? value * 1609.344 : value * 1000;
 }
 
+const restaurantCountryNameIndex = new Map<string, string>();
+
+export function restaurantCountryCode(value: string | null | undefined): string {
+  const raw = (value ?? "").trim();
+  if (!raw) return "";
+  const upper = raw.toUpperCase();
+  if (/^[A-Z]{2}$/.test(upper)) {
+    const name = new Intl.DisplayNames(["en"], { type: "region" }).of(upper);
+    return name && name !== upper ? upper : "";
+  }
+  if (restaurantCountryNameIndex.size === 0) {
+    for (const locale of ["en", "ar", "de"]) {
+      for (const option of restaurantCountryOptions(locale)) {
+        restaurantCountryNameIndex.set(normalizeRestaurantPlaceText(option.name), option.code);
+      }
+    }
+    restaurantCountryNameIndex.set(normalizeRestaurantPlaceText("مصر"), "EG");
+    restaurantCountryNameIndex.set(normalizeRestaurantPlaceText("Egypt"), "EG");
+  }
+  return restaurantCountryNameIndex.get(normalizeRestaurantPlaceText(raw)) ?? "";
+}
+
 export function restaurantCountryOptions(locale: string): Array<{ code: string; name: string }> {
   const display = new Intl.DisplayNames([locale || "en"], { type: "region" });
   const codes: string[] = [];
@@ -161,8 +183,8 @@ function restaurantCityNeedles(city: string): string[] {
 }
 
 export function restaurantPlaceMatchesScope(hit: Pick<RestaurantPlaceHit, "label" | "city" | "country">, scope: RestaurantPlaceScope = {}): boolean {
-  const country = (scope.country ?? "").trim().toUpperCase();
-  if (/^[A-Z]{2}$/.test(country) && hit.country && hit.country.toUpperCase() !== country) return false;
+  const country = restaurantCountryCode(scope.country);
+  if (country && hit.country && hit.country.toUpperCase() !== country) return false;
   const needles = restaurantCityNeedles(scope.city ?? "");
   if (needles.length === 0) return true;
   const haystack = normalizeRestaurantPlaceText(`${hit.city} ${hit.label}`);
@@ -222,7 +244,7 @@ async function withTimezone(hit: RestaurantPlaceHit): Promise<RestaurantPlaceHit
 }
 
 async function searchOpenMeteoPlaces(query: string, language: string, scope: RestaurantPlaceScope = {}): Promise<RestaurantPlaceHit[]> {
-  const country = (scope.country ?? "").trim().toUpperCase();
+  const country = restaurantCountryCode(scope.country);
   for (const item of restaurantSearchLanguages(query, language)) {
     const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
     url.searchParams.set("name", restaurantScopedPlaceQuery(query, scope));
@@ -306,9 +328,9 @@ export async function searchRestaurantPlaces(
   const text = query.trim();
   if (text.length < 2) return [];
   const params = new URLSearchParams({ q: text, language: language || "en" });
-  const country = (scope.country ?? "").trim().toUpperCase();
+  const country = restaurantCountryCode(scope.country);
   const city = (scope.city ?? "").trim();
-  if (/^[A-Z]{2}$/.test(country)) params.set("country", country);
+  if (country) params.set("country", country);
   if (city) params.set("city", city);
   try {
     const response = await fetch(`${mapsApiOrigin()}/api/maps/search?${params.toString()}`, {

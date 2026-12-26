@@ -954,6 +954,7 @@
         "ambiguous": "Bitte prüfen"
       },
       "errors": {
+        "featureNotEntitled": "Die Restaurantfunktion ist für dieses Unternehmen nicht aktiviert.",
         "moduleDisabled": "Aktivieren Sie zuerst das Restaurantmodul unter Einstellungen, Restaurant.",
         "forbidden": "Sie haben keine Berechtigung, eine Speisekarte zu importieren.",
         "unsupportedType": "Verwenden Sie eine JPEG-, PNG-, WEBP- oder PDF-Datei.",
@@ -978,6 +979,7 @@
       "filesSelected": "{{count}} Datei(en) ausgewählt"
     },
     "errors": {
+      "featureNotEntitled": "Die Restaurantfunktion ist für dieses Unternehmen nicht aktiviert.",
       "moduleDisabled": "Aktivieren Sie zuerst das Restaurantmodul unter Einstellungen, Restaurant.",
       "forbidden": "Sie haben dafür keine Berechtigung.",
       "productPermission": "Diese Änderung erfordert zusätzlich Berechtigungen für den Produktkatalog.",
@@ -1280,6 +1282,7 @@
       "terminal": "Kartenterminal"
     },
     "errors": {
+      "featureNotEntitled": "Die Restaurantfunktion ist für dieses Unternehmen nicht aktiviert.",
       "moduleDisabled": "Schalten Sie zuerst das Restaurantmodul ein.",
       "branchNotAccepting": "Diese Filiale nimmt keine Bestellungen an.",
       "branchSettingsRequired": "Speichern Sie zuerst die Filialeinstellungen.",

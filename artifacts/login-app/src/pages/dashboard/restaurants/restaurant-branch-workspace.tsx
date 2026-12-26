@@ -39,6 +39,7 @@ import {
   type RestaurantBranchSettingsRow,
   type RestaurantHours,
 } from "@/lib/restaurants/restaurant-settings";
+import { restaurantOpsErrorKey } from "@/lib/restaurants/restaurant-phase7";
 import { callRestaurantRpc } from "./restaurant-ops-shared";
 
 type BranchProfile = {
@@ -362,6 +363,10 @@ function BranchEditor({
   const [radius, setRadius] = useState("3");
   const [draftPoints, setDraftPoints] = useState<RestaurantLatLng[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const restaurantErrorText = (message: string) => {
+    const key = restaurantOpsErrorKey(message);
+    return key ? t(key) : (message || t("restaurantBranch.saveFailed"));
+  };
   const [persistedBranchId, setPersistedBranchId] = useState<string | null>(profile?.id ?? null);
   const [creatingBranch, setCreatingBranch] = useState(false);
   const [driverName, setDriverName] = useState("");
@@ -714,8 +719,8 @@ function BranchEditor({
       await onSaved(id);
     },
     onError: (saveError: Error) => {
-      setError(saveError.message || t("restaurantBranch.saveFailed"));
-      toast({ title: t("restaurantBranch.saveFailed"), description: saveError.message, variant: "destructive" });
+      setError(restaurantErrorText(saveError.message));
+      toast({ title: t("restaurantBranch.saveFailed"), description: restaurantErrorText(saveError.message), variant: "destructive" });
     },
   });
 
@@ -757,8 +762,8 @@ function BranchEditor({
       await driversQuery.refetch();
     },
     onError: (driverError: Error) => {
-      setError(driverError.message || t("restaurantBranch.saveFailed"));
-      toast({ title: t("restaurantBranch.saveFailed"), description: driverError.message, variant: "destructive" });
+      setError(restaurantErrorText(driverError.message));
+      toast({ title: t("restaurantBranch.saveFailed"), description: restaurantErrorText(driverError.message), variant: "destructive" });
     },
   });
 
@@ -788,7 +793,7 @@ function BranchEditor({
       toast({ title: t("restaurantBranch.driverDeleted") });
       await driversQuery.refetch();
     } catch (deleteError) {
-      const message = deleteError instanceof Error ? deleteError.message : t("restaurantBranch.saveFailed");
+      const message = restaurantErrorText(deleteError instanceof Error ? deleteError.message : "");
       setError(message);
       toast({ title: t("restaurantBranch.saveFailed"), description: message, variant: "destructive" });
     }

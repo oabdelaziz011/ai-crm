@@ -295,6 +295,7 @@ export function restaurantDeliveryIsActive(status: string | null | undefined): b
 }
 
 const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
+  ["feature_not_entitled", "featureNotEntitled"],
   ["module_disabled", "moduleDisabled"],
   ["branch_not_accepting", "branchNotAccepting"],
   ["branch_settings_required", "branchSettingsRequired"],

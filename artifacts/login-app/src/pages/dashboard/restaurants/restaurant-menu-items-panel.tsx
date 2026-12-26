@@ -151,7 +151,7 @@ export function RestaurantMenuItemsPanel({
 
       <div className="min-w-0">
         <div
-          className="flex gap-2 overflow-x-auto pb-1"
+          className="flex min-w-0 flex-wrap gap-2 pb-1"
           role="tablist"
           aria-label={t("restaurantMenu.itemsCategoriesNav")}
         >

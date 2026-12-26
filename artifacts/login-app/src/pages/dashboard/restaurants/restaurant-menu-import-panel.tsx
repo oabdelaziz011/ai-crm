@@ -840,7 +840,7 @@ export function RestaurantMenuImportPanel({
       ) : null}
 
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-background/95 px-2 py-1.5 backdrop-blur">
-        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
+        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           <button
             type="button"
             className={`h-8 shrink-0 rounded-full border px-3 text-sm ${categoryFilter === "all" ? "border-primary bg-primary text-primary-foreground" : "border-border/80 bg-background"}`}

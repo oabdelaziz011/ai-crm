@@ -150,6 +150,7 @@ export function mergeRestaurantMenuItems(
 }
 
 const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
+  ["feature_not_entitled", "featureNotEntitled"],
   ["module_disabled", "moduleDisabled"],
   ["product_permission_denied", "productPermission"],
   ["default_content_language_required", "defaultLanguage"],

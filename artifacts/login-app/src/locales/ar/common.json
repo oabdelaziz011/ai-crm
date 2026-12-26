@@ -655,6 +655,7 @@
         "ambiguous": "يحتاج تدقيقاً"
       },
       "errors": {
+        "featureNotEntitled": "ميزة المطاعم غير مفعّلة لهذه الشركة.",
         "moduleDisabled": "فعّل وحدة المطعم من الإعدادات، تبويب المطعم أولاً.",
         "forbidden": "ليست لديك صلاحية لاستيراد قائمة.",
         "unsupportedType": "استخدم ملف JPEG أو PNG أو WEBP أو PDF.",
@@ -679,6 +680,7 @@
       "filesSelected": "تم اختيار {{count}} ملف"
     },
     "errors": {
+      "featureNotEntitled": "ميزة المطاعم غير مفعّلة لهذه الشركة.",
       "moduleDisabled": "فعّل وحدة المطعم من الإعدادات، تبويب المطعم أولاً.",
       "forbidden": "ليست لديك صلاحية لتنفيذ هذا الإجراء.",
       "productPermission": "هذا التغيير يحتاج أيضاً صلاحيات كتالوج المنتجات.",
@@ -981,6 +983,7 @@
       "terminal": "جهاز بطاقة"
     },
     "errors": {
+      "featureNotEntitled": "ميزة المطاعم غير مفعّلة لهذه الشركة.",
       "moduleDisabled": "فعّل وحدة المطعم أولاً.",
       "branchNotAccepting": "هذا الفرع لا يقبل الطلبات.",
       "branchSettingsRequired": "احفظ إعدادات الفرع أولاً.",

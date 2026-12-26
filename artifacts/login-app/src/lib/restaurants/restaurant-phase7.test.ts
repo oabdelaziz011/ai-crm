@@ -53,6 +53,7 @@ describe("restaurant phase 7 helpers", () => {
     assert.deepEqual(restaurantKitchenNextStatuses("ready", "dine_in"), ["served", "completed"]);
     assert.deepEqual(restaurantKitchenNextStatuses("ready", "takeaway"), ["completed"]);
     assert.equal(restaurantOpsErrorKey("table_occupied"), "restaurantOps.errors.tableOccupied");
+    assert.equal(restaurantOpsErrorKey("paymob_hmac_secret_missing"), "restaurantOps.errors.paymobHmacMissing");
   });
 
   it("prints Arabic receipts right to left and does not mark cash pending as paid", () => {

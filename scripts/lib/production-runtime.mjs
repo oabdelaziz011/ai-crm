@@ -44,8 +44,12 @@ export function productionRuntimeProblems(env, options = {}) {
   if (env.VALUEOR_ENV !== "production") {
     problems.push("VALUEOR_ENV must be production.");
   }
-  if (env.NODE_ENV !== "production") {
+  if (String(env.NODE_ENV ?? "").trim() !== "production") {
     problems.push("NODE_ENV must be production.");
+  }
+  const webhookSignatureFlag = String(env.WEBHOOK_REQUIRE_SIGNATURE ?? "").trim().toLowerCase();
+  if (webhookSignatureFlag === "false" || webhookSignatureFlag === "0" || webhookSignatureFlag === "no" || webhookSignatureFlag === "off") {
+    problems.push("WEBHOOK_REQUIRE_SIGNATURE cannot disable signature verification in production.");
   }
   if (!present(env.SESSION_SECRET) || isDevSecretPlaceholder(env.SESSION_SECRET)) {
     problems.push("SESSION_SECRET must be a non-placeholder production secret.");

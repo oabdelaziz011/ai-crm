@@ -11,7 +11,7 @@ import {
 } from "@workspace/channel-platform";
 import { logger } from "../lib/logger.js";
 import { getWebhookPlatform } from "../platform/create-webhook-platform.js";
-import { loadPlatformEnv } from "../config/env.js";
+import { loadPlatformEnv, webhookRequireSecret } from "../config/env.js";
 
 const env = loadPlatformEnv();
 
@@ -143,7 +143,7 @@ export async function processInstagramWebhookPost(
   }
 
   const appSecretForSignature = resolveWebhookAppSecret(channelCredentials);
-  const requireSecret = env.webhookRequireSignature && env.nodeEnv === "production";
+  const requireSecret = webhookRequireSecret(env);
   const signatureValid = await verifyInstagramWebhookSignature({
     signatureHeader: req.header("x-hub-signature-256"),
     rawBody,

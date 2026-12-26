@@ -40,7 +40,8 @@ Configure WhatsApp `appSecret` in `company_channels.configuration.appSecret`.
 
 Environment:
 
-- `WEBHOOK_REQUIRE_SIGNATURE=true` (default in production)
+- Production (`NODE_ENV=production` or `VALUEOR_ENV=production`) always requires a valid webhook signature. `WEBHOOK_REQUIRE_SIGNATURE=false` is rejected at startup and cannot disable verification.
+- Development and isolated tests may set `WEBHOOK_REQUIRE_SIGNATURE=false` for documented unsigned local probes. That setting never applies to Production.
 - `WEBHOOK_EXECUTE_AI=true` (default; set `false` to ingest-only mode)
 
 ## 3. Reliability

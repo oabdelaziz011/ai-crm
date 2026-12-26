@@ -49,6 +49,18 @@ jobs:
             exit 1
           fi
 
+      - name: Production TLS tests
+        run: pnpm --dir lib/channel-platform exec node --import tsx --test ../../lib/db/production-tls.test.mjs
+
+      - name: Production runtime safety tests
+        run: node --test scripts/lib/production-runtime.test.mjs scripts/lib/env-mode.test.mjs
+
+      - name: API webhook signature security tests
+        run: pnpm --dir artifacts/api-server exec node --import ./src/test/set-local-client-env.mjs --import tsx/esm --test src/config/env.production-webhook.test.ts src/routes/meta-webhook-signature.http.test.ts src/routes/whatsapp-webhook-isolation.http.test.ts src/routes/whatsapp-template-status-webhook.security.test.ts
+
+      - name: API server typecheck
+        run: pnpm exec tsc -p lib/db/tsconfig.json && pnpm exec tsc -p lib/api-zod/tsconfig.json && pnpm --dir artifacts/api-server typecheck
+
       - name: Login app typecheck
         run: pnpm --dir artifacts/login-app typecheck
 

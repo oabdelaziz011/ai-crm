@@ -159,6 +159,13 @@ function createFakeClient(store: Store): SupabaseClient {
       if (table === "communication_channels") {
         return createChainable({ data: { id: "catalog-wa" }, error: null });
       }
+      if (table === "company_whatsapp_settings") {
+        // Disconnect must not invent a connected Meta default from this fake.
+        return createChainable({ data: null, error: null });
+      }
+      if (table === "company_whatsapp_connections" || table === "company_whatsapp_workflow_routes") {
+        return createChainable({ data: [], error: null });
+      }
       throw new Error(`unexpected table ${table}`);
     },
     async rpc(name: string, args: Record<string, unknown>) {

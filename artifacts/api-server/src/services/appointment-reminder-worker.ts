@@ -24,6 +24,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "../lib/logger.js";
 import { getAppointmentReminderSettings } from "./appointment-reminder-settings.js";
 import { resolveCompanyWhatsAppConnection } from "./whatsapp-connections/whatsapp-connection-service.js";
+import { isCompanyFeatureEnabled } from "../lib/require-company-feature.js";
 import {
   isEvolutionWhatsAppEnabled,
   resolveEvolutionApiBaseUrl,
@@ -454,6 +455,22 @@ export async function processAppointmentReminderTick(
           statusCode: 400,
           permanent: true,
         });
+      }
+      if (!(await isCompanyFeatureEnabled(companyId, "whatsapp_channel"))) {
+        await recordAttempt(client, {
+          companyId,
+          scheduleId,
+          bookingId,
+          channel: "whatsapp",
+          status: "blocked",
+          errorCode: "FEATURE_NOT_ENTITLED",
+          errorMessage: "whatsapp_channel is not entitled for this company.",
+          attemptNo,
+          idempotencyKey: `${attemptKey}:feature`,
+        });
+        await release("pending");
+        blocked += 1;
+        continue;
       }
       const connection = await resolveCompanyWhatsAppConnection(client, companyId, {
         workflowKey: "appointment_reminder",

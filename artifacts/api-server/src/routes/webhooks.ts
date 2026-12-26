@@ -30,7 +30,7 @@ import {
 import { logger } from "../lib/logger.js";
 import { webhookRateLimiter } from "../middleware/rate-limit.js";
 import { getWebhookPlatform } from "../platform/create-webhook-platform.js";
-import { loadPlatformEnv } from "../config/env.js";
+import { loadPlatformEnv, webhookRequireSecret } from "../config/env.js";
 import { processInstagramWebhookPost } from "./instagram-webhook-post.js";
 import { processMessengerWebhookPost } from "./messenger-webhook-post.js";
 import { processEmailWebhookPost } from "./email-channel-webhook-post.js";
@@ -701,7 +701,7 @@ async function processWhatsAppWebhookPost(
     hasAppSecret: Boolean(appSecretForSignature),
   });
 
-  const requireSecret = env.webhookRequireSignature && env.nodeEnv === "production";
+  const requireSecret = webhookRequireSecret(env);
   const signatureHeader = req.header("x-hub-signature-256");
 
   diag("post.signature_verification.start", {

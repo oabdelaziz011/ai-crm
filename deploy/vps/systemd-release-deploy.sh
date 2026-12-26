@@ -131,6 +131,19 @@ else
     DEPLOY_TOPOLOGY=selfhost-supabase
   fi
   echo "[deploy] validate topology=${DEPLOY_TOPOLOGY}"
+  API_PID=""
+  if command -v systemctl >/dev/null 2>&1; then
+    API_PID="$(systemctl show -p MainPID --value valueor-api 2>/dev/null || true)"
+  fi
+  if [[ -f "${APP_DIR}/scripts/redacted-production-env.mjs" ]]; then
+    echo "[deploy] redacted env inventory (values not logged)"
+    if [[ -n "${API_PID}" && "${API_PID}" != "0" ]]; then
+      /usr/bin/node "${APP_DIR}/scripts/redacted-production-env.mjs" inventory --env "$ENV_FILE" --pid "$API_PID"
+      /usr/bin/node "${APP_DIR}/scripts/redacted-production-env.mjs" fill-missing-from-process --env "$ENV_FILE" --pid "$API_PID"
+    else
+      /usr/bin/node "${APP_DIR}/scripts/redacted-production-env.mjs" inventory --env "$ENV_FILE"
+    fi
+  fi
   /usr/bin/node "${APP_DIR}/scripts/validate-vps-config.mjs" --env "$ENV_FILE" --topology "$DEPLOY_TOPOLOGY"
 fi
 

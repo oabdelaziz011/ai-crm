@@ -1,6 +1,7 @@
 name: Ops apply restaurant entitlement 596
 
 # Applies only migration 596 after 595 is already recorded.
+# Uses the production supabase-db container, the same path as the approved migration runner.
 # Inspect prints counts and flags. It never prints company ids, secrets, or connection strings.
 on:
   workflow_dispatch:
@@ -47,187 +48,85 @@ jobs:
             exit 2
           fi
 
-          resolve_database_url() {
-            local candidates=(
-              /opt/valueor/.env
-              /opt/valueor/deploy/vps/production.env
-              /home/github-runner/.valueor-db-url
-              /home/runner/.valueor-db-url
-            )
-            local f
-            for f in "${candidates[@]}"; do
-              if [[ -r "$f" ]]; then
-                echo "env_source=$f" >&2
-                awk -F= '
-                  /^[[:space:]]*#/ {next}
-                  $1=="DATABASE_URL" {
-                    v=substr($0, index($0,"=")+1)
-                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-                    gsub(/^"/, "", v); gsub(/"$/, "", v)
-                    gsub(/^'\''/, "", v); gsub(/'\''$/, "", v)
-                    print v
-                    exit
-                  }' "$f"
-                return 0
-              fi
-            done
-            if command -v systemctl >/dev/null 2>&1; then
-              local pid
-              pid="$(systemctl show -p MainPID --value valueor-api 2>/dev/null || true)"
-              if [[ -n "${pid:-}" && "${pid}" != "0" && -r "/proc/${pid}/environ" ]]; then
-                echo "env_source=proc:${pid}" >&2
-                tr '\0' '\n' <"/proc/${pid}/environ" | awk -F= '
-                  $1=="DATABASE_URL" { print substr($0, index($0,"=")+1); exit }'
-                return 0
-              fi
-            fi
-            return 1
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          echo "db_container=${DB_CID:-missing}"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
           }
 
-          DATABASE_URL="$(resolve_database_url || true)"
-          if [[ -z "${DATABASE_URL}" ]]; then
-            echo "trying_sudo_env_resolve=1"
-            if sudo -n true 2>/dev/null; then
-              for f in /opt/valueor/.env /opt/valueor/deploy/vps/production.env; do
-                if sudo -n test -r "$f"; then
-                  echo "env_source=sudo:$f"
-                  DATABASE_URL="$(sudo -n awk -F= '
-                    /^[[:space:]]*#/ {next}
-                    $1=="DATABASE_URL" {
-                      v=substr($0, index($0,"=")+1)
-                      gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-                      gsub(/^"/, "", v); gsub(/"$/, "", v)
-                      gsub(/^'\''/, "", v); gsub(/'\''$/, "", v)
-                      print v
-                      exit
-                    }' "$f")"
-                  [[ -n "$DATABASE_URL" ]] && break
-                fi
-              done
-            else
-              echo "sudo_n_unavailable=1"
+          echo "db_name=$(psql_admin -c 'select current_database();')"
+          echo "db_user=$(psql_admin -c 'select current_user;')"
+          if [[ "$(psql_admin -c 'select current_database();')" != "postgres" ]]; then
+            echo "refusing: unexpected database"
+            exit 3
+          fi
+
+          MAX_VERSION="$(psql_admin -c "select coalesce(max(version), 'none') from supabase_migrations.schema_migrations where version ~ '^[0-9]+$';")"
+          HAS_595="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '595';")"
+          HAS_596="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '596';")"
+          RESTAURANTS_FLAG="$(psql_admin -c "select coalesce((select is_globally_enabled::text from public.feature_flags where feature_code = 'restaurants'), 'missing');")"
+          RESTAURANTS_ACTIVE="$(psql_admin -c "select coalesce((select is_active::text from public.feature_definitions where code = 'restaurants'), 'missing');")"
+          ENABLED_MODULES="$(psql_admin -c "select count(*) from public.restaurant_settings where enabled = true and status = 'active';")"
+          ENABLED_MISSING="$(psql_admin -c "select count(*) from public.restaurant_settings s where s.enabled = true and s.status = 'active' and not public.is_feature_enabled(s.company_id, 'restaurants');")"
+          DISABLED_GRANTS="$(psql_admin -c "select count(*) from public.company_feature_overrides o where o.feature_code = 'restaurants' and o.is_active = true and o.override_state = 'disabled';")"
+
+          echo "max_version=${MAX_VERSION}"
+          echo "has_595=${HAS_595}"
+          echo "has_596=${HAS_596}"
+          echo "restaurants_flag=${RESTAURANTS_FLAG}"
+          echo "restaurants_active=${RESTAURANTS_ACTIVE}"
+          echo "enabled_modules=${ENABLED_MODULES}"
+          echo "enabled_modules_missing_feature=${ENABLED_MISSING}"
+          echo "active_disabled_grants=${DISABLED_GRANTS}"
+
+          if [[ "${HAS_595}" != "1" ]]; then
+            echo "refusing: migration 595 is not recorded"
+            exit 6
+          fi
+
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_only=ok"
+            exit 0
+          fi
+
+          if [[ "${MODE}" != "apply" ]]; then
+            echo "refusing: unknown mode"
+            exit 1
+          fi
+
+          MIG_FILE="supabase/migrations/596_restaurant_module_entitlement.sql"
+          if [[ ! -f "${MIG_FILE}" ]]; then
+            echo "refusing: missing migration file"
+            exit 6
+          fi
+          echo "migration_sha256=$(sha256sum "${MIG_FILE}" | awk '{print $1}')"
+
+          if [[ "${HAS_596}" == "1" ]]; then
+            echo "apply_status=already_applied"
+          else
+            if ! docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${MIG_FILE}"; then
+              echo "apply_status=failed"
+              exit 7
             fi
+            psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('596', '596_restaurant_module_entitlement.sql');"
+            RECORDED="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '596';")"
+            if [[ "${RECORDED}" != "1" ]]; then
+              echo "refusing: migration history insert was not verified"
+              exit 7
+            fi
+            echo "apply_status=applied"
           fi
-          if [[ -z "${DATABASE_URL}" ]]; then
-            echo "database_url=missing"
-            exit 4
+
+          GRANT_FN="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'internal' and p.proname = 'restaurant_ensure_restaurants_grant';")"
+          ENABLED_MISSING_AFTER="$(psql_admin -c "select count(*) from public.restaurant_settings s where s.enabled = true and s.status = 'active' and not public.is_feature_enabled(s.company_id, 'restaurants');")"
+          echo "grant_fn=${GRANT_FN}"
+          echo "enabled_modules_missing_feature_after=${ENABLED_MISSING_AFTER}"
+          if [[ "${GRANT_FN}" != "1" ]]; then
+            echo "refusing: grant function missing after apply"
+            exit 7
           fi
-          echo "database_url=present len=${#DATABASE_URL}"
-          export DATABASE_URL
-
-          python3 - <<'PY'
-          import os, sys, pathlib, json
-          try:
-            import psycopg2
-            import psycopg2.extras
-          except Exception as e:
-            print("psycopg2_import_failed", type(e).__name__, str(e)[:80])
-            sys.exit(5)
-
-          root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
-          path = root / "supabase" / "migrations" / "596_restaurant_module_entitlement.sql"
-          mode = (os.environ.get("MODE") or "inspect").strip().lower()
-
-          conn = psycopg2.connect(os.environ["DATABASE_URL"])
-          conn.autocommit = False
-          cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-
-          cur.execute("select max(version) as max_version from supabase_migrations.schema_migrations where version ~ '^[0-9]+$'")
-          max_v = cur.fetchone()["max_version"]
-          cur.execute("select version from supabase_migrations.schema_migrations where version in ('595', '596')")
-          applied = {r["version"] for r in cur.fetchall()}
-          cur.execute(
-            """
-            select
-              (select is_globally_enabled from public.feature_flags where feature_code = 'restaurants') as restaurants_flag,
-              (select is_active from public.feature_definitions where code = 'restaurants') as restaurants_active,
-              (select count(*) from public.restaurant_settings where enabled = true and status = 'active') as enabled_modules,
-              (
-                select count(*)
-                from public.restaurant_settings s
-                where s.enabled = true
-                  and s.status = 'active'
-                  and not public.is_feature_enabled(s.company_id, 'restaurants')
-              ) as enabled_modules_missing_feature,
-              (
-                select count(*)
-                from public.company_feature_overrides o
-                where o.feature_code = 'restaurants'
-                  and o.is_active = true
-                  and o.override_state = 'disabled'
-              ) as active_disabled_grants
-            """
-          )
-          inventory = dict(cur.fetchone())
-          print(json.dumps({
-            "phase": "inventory",
-            "max_version": max_v,
-            "has_595": "595" in applied,
-            "has_596": "596" in applied,
-            **inventory,
-          }, default=str))
-
-          if "595" not in applied:
-            print(json.dumps({"error": "missing_595"}))
-            conn.close()
-            sys.exit(6)
-
-          if mode == "inspect":
-            print(json.dumps({"phase": "inspect_only", "ok": True}))
-            conn.close()
-            sys.exit(0)
-
-          if mode != "apply":
-            print(json.dumps({"error": "unknown_mode", "mode": mode}))
-            conn.close()
-            sys.exit(1)
-
-          if not path.is_file():
-            print(json.dumps({"error": "missing_file"}))
-            conn.close()
-            sys.exit(6)
-
-          if "596" in applied:
-            print(json.dumps({"phase": "apply", "status": "already_applied"}))
-          else:
-            sql = path.read_text(encoding="utf-8")
-            try:
-              cur.execute(sql)
-              cur.execute(
-                "insert into supabase_migrations.schema_migrations (version, name) values (%s, %s)",
-                ("596", "restaurant_module_entitlement"),
-              )
-              conn.commit()
-              print(json.dumps({"phase": "apply", "status": "applied"}))
-            except Exception as e:
-              conn.rollback()
-              print(json.dumps({
-                "phase": "apply",
-                "status": "failed",
-                "error": type(e).__name__,
-                "detail": str(e)[:300],
-              }))
-              conn.close()
-              sys.exit(7)
-
-          cur.execute(
-            """
-            select
-              exists(
-                select 1 from pg_proc p
-                join pg_namespace n on n.oid = p.pronamespace
-                where n.nspname = 'internal'
-                  and p.proname = 'restaurant_ensure_restaurants_grant'
-              ) as grant_fn,
-              (
-                select count(*)
-                from public.restaurant_settings s
-                where s.enabled = true
-                  and s.status = 'active'
-                  and not public.is_feature_enabled(s.company_id, 'restaurants')
-              ) as enabled_modules_missing_feature
-            """
-          )
-          print(json.dumps({"phase": "verify", **dict(cur.fetchone())}, default=str))
-          conn.close()
-          PY

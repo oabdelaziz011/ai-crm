@@ -15,8 +15,8 @@ function rowsFor(versions, namePrefix = "mig") {
 }
 
 describe("release preflight RO inventory", () => {
-  it("covers 533-557, 558-588, and 589-591", () => {
-    for (const version of ["533", "557", "558", "588", "589", "590", "591"]) {
+  it("covers 533-557, 558-588, and 589-595", () => {
+    for (const version of ["533", "557", "558", "588", "589", "590", "591", "592", "595"]) {
       assert.equal(EXPECTED_VERSIONS.includes(version), true, version);
     }
     assert.equal(EXPECTED_VERSIONS.includes("501"), false);
@@ -48,9 +48,9 @@ describe("release preflight RO inventory", () => {
     });
     assert.deepEqual(withBaseline.unexpected, []);
     const withUnexpected = analyzeMigrationInventory({
-      appliedRows: [...rowsFor(EXPECTED_VERSIONS), { version: "592", name: "future" }],
+      appliedRows: [...rowsFor(EXPECTED_VERSIONS), { version: "596", name: "future" }],
     });
-    assert.deepEqual(withUnexpected.unexpected, ["592"]);
+    assert.deepEqual(withUnexpected.unexpected, ["596"]);
   });
 
   it("detects duplicate and inconsistent migration records", () => {

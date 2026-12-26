@@ -1,0 +1,354 @@
+name: Ops apply approved release migrations
+
+# Applies only the approved missing Production migrations:
+# 502, then 533 through 595, one file at a time.
+# Records schema_migrations only after that file succeeds and is verified.
+# Never uses apply-migrations.sh. Never restores over Production. Never prints secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect reads state only; backup writes a fresh dump; apply runs the approved migrations
+        required: true
+        type: choice
+        options:
+          - inspect
+          - backup
+          - apply
+      confirm:
+        description: Type inspect-approved-release, backup-approved-release, or apply-approved-release
+        required: true
+        type: string
+      approved_sha:
+        description: Approved main commit that contains the migration files
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    if: >
+      (github.event.inputs.mode == 'inspect' && github.event.inputs.confirm == 'inspect-approved-release') ||
+      (github.event.inputs.mode == 'backup' && github.event.inputs.confirm == 'backup-approved-release') ||
+      (github.event.inputs.mode == 'apply' && github.event.inputs.confirm == 'apply-approved-release')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 90
+    steps:
+      - name: Checkout approved migration files
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.approved_sha }}
+
+      - name: Controlled Contabo migration runner
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+          APPROVED_SHA: ${{ github.event.inputs.approved_sha }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "user=$(whoami)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "mode=${MODE}"
+          echo "approved_sha=${APPROVED_SHA}"
+          echo "checkout_sha=$(git rev-parse HEAD)"
+
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+          if [[ "${APPROVED_SHA}" != "dd07899f6faab0b9a3e080f399cbb75d1ef4f30d" ]]; then
+            echo "refusing: approved_sha does not match the release target"
+            exit 2
+          fi
+          if [[ "$(git rev-parse HEAD)" != "${APPROVED_SHA}" ]]; then
+            echo "refusing: checkout is not the approved commit"
+            exit 2
+          fi
+
+          BACKUP_DIR=/opt/valueor-supabase/backups
+          MIG_DIR="${GITHUB_WORKSPACE}/supabase/migrations"
+          mapfile -t FILES < <(printf '%s\n' \
+            502_notification_permission_codes.sql \
+            533_restaurant_settings_foundation.sql \
+            534_restaurant_menu_foundation.sql \
+            535_restaurant_menu_ai_import.sql \
+            536_restaurant_ordering_engine.sql \
+            537_restaurant_website_ordering.sql \
+            538_restaurant_social_ordering.sql \
+            539_restaurant_merchant_payments.sql \
+            540_restaurant_pos_kitchen.sql \
+            541_restaurant_delivery_assignment.sql \
+            542_restaurant_reporting.sql \
+            543_restaurant_pos_access.sql \
+            544_restaurant_kitchen_served_dine_in.sql \
+            545_restaurant_website_receipt.sql \
+            546_restaurant_ops_permissions.sql \
+            547_restaurant_payment_refund_balance.sql \
+            548_restaurant_menu_item_edit.sql \
+            549_restaurant_variant_image.sql \
+            550_restaurant_pos_menu_images.sql \
+            551_restaurant_pos_customer_search.sql \
+            552_restaurant_pos_extra_quantity.sql \
+            553_restaurant_pos_draft_adjustments.sql \
+            554_restaurant_pos_service_table_settle.sql \
+            555_restaurant_pos_order_board.sql \
+            556_restaurant_pos_board_item_details.sql \
+            557_restaurant_pos_board_item_prices.sql \
+            558_restaurant_pos_customer_create.sql \
+            559_restaurant_settings_fees_kitchen_delivery.sql \
+            560_restaurant_delivery_trip_dispatch.sql \
+            561_restaurant_delivery_dispatch_worker.sql \
+            562_restaurant_branch_workspace.sql \
+            563_restaurant_branch_coverage_clients.sql \
+            564_restaurant_branch_operational_currency.sql \
+            565_restaurant_online_orders_crm_delivery.sql \
+            566_restaurant_delivery_dashboard_hours.sql \
+            567_super_admin_branch_occupancy.sql \
+            568_restaurant_order_lifecycle_sync.sql \
+            569_restaurant_fulfillment_transition_guard.sql \
+            570_restaurant_kitchen_queue_served.sql \
+            571_restaurant_dine_in_table_release.sql \
+            572_company_platform_ai_flag_defaults.sql \
+            573_company_ai_employee_route_flags.sql \
+            574_restaurant_kitchen_cancelled_status.sql \
+            575_restaurant_delivery_route_resolve.sql \
+            576_restaurant_zone_coverage_priority.sql \
+            577_restaurant_social_phase2_ordering.sql \
+            578_restaurant_social_phase3_confirmation.sql \
+            579_restaurant_social_phase3_defect_fixes.sql \
+            580_restaurant_orders_crm_integration.sql \
+            581_restaurant_website_crm_attach_retry.sql \
+            582_restaurant_crm_unlinked_order_filter.sql \
+            583_restaurant_kitchen_driver_automation.sql \
+            584_restaurant_notifications_order_tracking.sql \
+            585_restaurant_notification_receipt_reliability.sql \
+            586_restaurant_driver_whatsapp_notifications.sql \
+            587_restaurant_notifications_template_library.sql \
+            588_restaurant_whatsapp_template_jobs.sql \
+            589_first_party_refresh_replay.sql \
+            590_notification_least_privilege.sql \
+            591_first_party_email_verification_runtime.sql \
+            592_restaurant_driver_notification_active_assignment.sql \
+            593_restaurant_notification_delivery_safety.sql \
+            594_restaurant_notification_ambiguous_acceptance.sql \
+            595_restaurant_payment_receipt_ambiguous_acceptance.sql)
+
+          if [[ "${#FILES[@]}" -ne 64 ]]; then
+            echo "refusing: unexpected migration file count ${#FILES[@]}"
+            exit 2
+          fi
+
+          for f in "${FILES[@]}"; do
+            path="${MIG_DIR}/${f}"
+            if [[ ! -f "${path}" ]]; then
+              echo "missing_file=${f}"
+              exit 2
+            fi
+            if grep -Eiq 'CONCURRENTLY|^[[:space:]]*(BEGIN|COMMIT|ROLLBACK)[[:space:]]*;' "${path}"; then
+              echo "refusing: ${f} cannot run inside the controlled transaction"
+              exit 2
+            fi
+            echo "file_ok=${f} sha256=$(sha256sum "${path}" | awk '{print $1}')"
+          done
+
+          NEWEST_DUMP="$(ls -1t "${BACKUP_DIR}"/selfhost-*.dump 2>/dev/null | head -n 1 || true)"
+          echo "newest_dump=${NEWEST_DUMP:-missing}"
+          if [[ -z "${NEWEST_DUMP}" || ! -r "${NEWEST_DUMP}" || ! -r "${NEWEST_DUMP}.sha256" ]]; then
+            echo "existing_backup=unreadable"
+            exit 3
+          fi
+          stat -c 'existing_dump_bytes=%s existing_dump_mtime=%y' "${NEWEST_DUMP}"
+          (cd "${BACKUP_DIR}" && sha256sum -c "$(basename "${NEWEST_DUMP}.sha256")")
+          echo "existing_dump_checksum=ok"
+
+          echo "runner_id=$(id)"
+          if [[ -w "${BACKUP_DIR}" ]]; then
+            echo "backup_dir_writable=yes"
+            BACKUP_WRITE_DIR="${BACKUP_DIR}"
+          else
+            echo "backup_dir_writable=no"
+            BACKUP_WRITE_DIR="${HOME}/valueor-release-backups"
+            mkdir -p "${BACKUP_WRITE_DIR}"
+          fi
+          echo "backup_write_dir=${BACKUP_WRITE_DIR}"
+          if [[ ! -w "${BACKUP_WRITE_DIR}" ]]; then
+            echo "refusing: no writable backup directory"
+            exit 4
+          fi
+          echo "backup_write_dir_writable=yes"
+
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          echo "db_container=${DB_CID:-missing}"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
+          }
+
+          echo "db_name=$(psql_admin -c 'select current_database();')"
+          echo "db_user=$(psql_admin -c 'select current_user;')"
+          if [[ "$(psql_admin -c 'select current_database();')" != "postgres" ]]; then
+            echo "refusing: unexpected database"
+            exit 3
+          fi
+
+          echo "schema_migrations_columns=$(psql_admin -c "select string_agg(column_name || ':' || is_nullable || ':' || data_type, ',' order by ordinal_position) from information_schema.columns where table_schema='supabase_migrations' and table_name='schema_migrations';")"
+          echo "history_count=$(psql_admin -c 'select count(*) from supabase_migrations.schema_migrations;')"
+          echo "history_max=$(psql_admin -c "select version from supabase_migrations.schema_migrations order by version::int desc limit 1;")"
+          echo "recorded_targets=$(psql_admin -c "select coalesce(string_agg(version, ',' order by version::int), '') from supabase_migrations.schema_migrations where version::int = 502 or version::int between 533 and 595;")"
+
+          snapshot_counts() {
+            psql_admin -c "
+              select json_build_object(
+                'auth_users', (select count(*) from auth.users),
+                'profiles', (select count(*) from public.profiles),
+                'companies', (select count(*) from public.companies),
+                'notifications', (select count(*) from public.notifications),
+                'auth_sessions', (select count(*) from app_runtime.auth_sessions),
+                'auth_email_tokens', (select count(*) from app_runtime.auth_email_tokens)
+              );"
+          }
+          echo "counts_before=$(snapshot_counts)"
+
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_ok=1"
+            exit 0
+          fi
+
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          FRESH="${BACKUP_WRITE_DIR}/selfhost-pre-release-${STAMP}.dump"
+          docker exec -i "${DB_CID}" pg_dump -U postgres -d postgres --format=custom --no-owner --no-acl > "${FRESH}"
+          sha256sum "${FRESH}" | tee "${FRESH}.sha256"
+          docker exec -i "${DB_CID}" pg_restore --list < "${FRESH}" > "${FRESH}.list"
+          LIST_LINES="$(wc -l < "${FRESH}.list")"
+          echo "fresh_dump=${FRESH}"
+          stat -c 'fresh_dump_bytes=%s' "${FRESH}"
+          echo "fresh_dump_list_lines=${LIST_LINES}"
+          if [[ ! -s "${FRESH}" || "${LIST_LINES}" -lt 100 ]]; then
+            echo "refusing: fresh backup failed validation"
+            exit 4
+          fi
+          (cd "${BACKUP_WRITE_DIR}" && sha256sum -c "$(basename "${FRESH}.sha256")")
+          echo "fresh_dump_checksum=ok"
+          echo "counts_after_backup=$(snapshot_counts)"
+
+          if [[ "${MODE}" == "backup" ]]; then
+            echo "backup_ok=1"
+            exit 0
+          fi
+
+          HISTORY_MAX="$(psql_admin -c "select version from supabase_migrations.schema_migrations order by version::int desc limit 1;")"
+          if [[ "${HISTORY_MAX}" != "532" ]]; then
+            echo "refusing: production history max is ${HISTORY_MAX}, expected 532"
+            exit 5
+          fi
+          RECORDED="$(psql_admin -c "select coalesce(string_agg(version, ',' order by version::int), '') from supabase_migrations.schema_migrations where version::int = 502 or version::int between 533 and 595;")"
+          if [[ -n "${RECORDED}" ]]; then
+            echo "refusing: target versions already recorded: ${RECORDED}"
+            exit 5
+          fi
+
+          HAS_NAME="$(psql_admin -c "select count(*) from information_schema.columns where table_schema='supabase_migrations' and table_name='schema_migrations' and column_name='name';")"
+
+          verify_version() {
+            local version="$1"
+            case "${version}" in
+              502)
+                psql_admin -c "select count(*) from public.permissions where code in ('notification.read','notification.write');" | grep -qx '2'
+                psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='app_runtime' and p.proname='grant_notification_permissions';" | grep -qx '1'
+                ;;
+              580)
+                psql_admin -c "select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('restaurant_crm_order_list','restaurant_customer_orders','restaurant_website_attach_customer');" | grep -qx '3'
+                ;;
+              581)
+                psql_admin -c "select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='restaurant_crm_attach_retry_tick';" | grep -qx '1'
+                ;;
+              584)
+                psql_admin -c "select case when to_regclass('public.restaurant_order_customer_notifications') is null then 0 else 1 end;" | grep -qx '1'
+                ;;
+              586)
+                psql_admin -c "select case when to_regclass('public.restaurant_driver_notifications') is null then 0 else 1 end;" | grep -qx '1'
+                ;;
+              588)
+                psql_admin -c "select case when to_regclass('public.restaurant_whatsapp_template_jobs') is null then 0 else 1 end;" | grep -qx '1'
+                ;;
+              589)
+                psql_admin -c "select count(*) from information_schema.columns where table_schema='app_runtime' and table_name='auth_sessions' and column_name in ('successor_session_id','replay_ciphertext','replay_expires_at');" | grep -qx '3'
+                ;;
+              590)
+                psql_admin -c "select count(*) from pg_policies where schemaname='public' and tablename='notifications' and policyname in ('notifications_select_company','notifications_update_company','notifications_delete_company') and qual like '%notification.%';" | grep -qx '3'
+                ;;
+              591)
+                psql_admin -c "select case when to_regclass('app_runtime.email_verification_policy') is null then 0 else 1 end;" | grep -qx '1'
+                psql_admin -c "select case when to_regclass('app_runtime.email_verification_exemptions') is null then 0 else 1 end;" | grep -qx '1'
+                psql_admin -c "select count(*) from information_schema.columns where table_schema='app_runtime' and table_name='auth_email_tokens' and column_name='company_id';" | grep -qx '1'
+                ;;
+              593)
+                psql_admin -c "select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='restaurant_order_customer_notification_claim';" | grep -qx '1'
+                ;;
+              595)
+                psql_admin -c "select count(distinct p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='restaurant_payment_receipt_claim';" | grep -qx '1'
+                ;;
+            esac
+          }
+
+          for f in "${FILES[@]}"; do
+            version="${f%%_*}"
+            already="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version='${version}';")"
+            if [[ "${already}" != "0" ]]; then
+              echo "migration_failed version=${version} reason=already_recorded_before_apply"
+              exit 6
+            fi
+            echo "applying version=${version} file=${f}"
+            if ! docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${MIG_DIR}/${f}"; then
+              echo "migration_failed version=${version} reason=sql_error"
+              recorded_after="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version='${version}';")"
+              echo "recorded_after_failure=${recorded_after}"
+              exit 6
+            fi
+            if ! verify_version "${version}"; then
+              echo "migration_failed version=${version} reason=verification_failed"
+              echo "history_not_recorded=1"
+              exit 6
+            fi
+            if [[ "${HAS_NAME}" == "1" ]]; then
+              psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('${version}', '${f}');"
+            else
+              psql_admin -c "insert into supabase_migrations.schema_migrations (version) values ('${version}');"
+            fi
+            recorded_now="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version='${version}';")"
+            if [[ "${recorded_now}" != "1" ]]; then
+              echo "migration_failed version=${version} reason=history_insert_not_verified"
+              exit 6
+            fi
+            echo "migration_applied version=${version}"
+          done
+
+          echo "history_count_after=$(psql_admin -c 'select count(*) from supabase_migrations.schema_migrations;')"
+          echo "history_max_after=$(psql_admin -c "select version from supabase_migrations.schema_migrations order by version::int desc limit 1;")"
+          echo "recorded_targets_after=$(psql_admin -c "select string_agg(version, ',' order by version::int) from supabase_migrations.schema_migrations where version::int = 502 or version::int between 533 and 595;")"
+          echo "missing_targets_after=$(psql_admin -c "
+            select coalesce(string_agg(v::text, ',' order by v), '')
+            from generate_series(533, 595) as v
+            where not exists (
+              select 1 from supabase_migrations.schema_migrations m where m.version = v::text
+            );")"
+          echo "has_502_after=$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version='502';")"
+          echo "notification_permissions=$(psql_admin -c "select string_agg(code, ',' order by code) from public.permissions where code in ('notification.read','notification.write');")"
+          echo "notification_role_grants=$(psql_admin -c "select count(*) from public.role_permissions rp join public.permissions p on p.id=rp.permission_id where p.code in ('notification.read','notification.write');")"
+          echo "notification_policies=$(psql_admin -c "select string_agg(policyname, ',' order by policyname) from pg_policies where schemaname='public' and tablename='notifications';")"
+          echo "replay_columns=$(psql_admin -c "select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_schema='app_runtime' and table_name='auth_sessions' and column_name in ('successor_session_id','replay_ciphertext','replay_expires_at');")"
+          echo "email_verification_policy=$(psql_admin -c "select case when to_regclass('app_runtime.email_verification_policy') is null then 'missing' else 'present' end;")"
+          echo "email_verification_exemptions=$(psql_admin -c "select case when to_regclass('app_runtime.email_verification_exemptions') is null then 'missing' else 'present' end;")"
+          echo "crm_functions=$(psql_admin -c "select string_agg(p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('restaurant_crm_order_list','restaurant_crm_order_get','restaurant_customer_orders','restaurant_website_attach_customer','restaurant_crm_attach_retry_tick');")"
+          echo "notification_queue=$(psql_admin -c "select case when to_regclass('public.restaurant_order_customer_notifications') is null then 'missing' else 'present' end;")"
+          echo "driver_notification_queue=$(psql_admin -c "select case when to_regclass('public.restaurant_driver_notifications') is null then 'missing' else 'present' end;")"
+          echo "whatsapp_template_jobs=$(psql_admin -c "select case when to_regclass('public.restaurant_whatsapp_template_jobs') is null then 'missing' else 'present' end;")"
+          echo "payment_receipt_claim=$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='restaurant_payment_receipt_claim';")"
+          echo "counts_after=$(snapshot_counts)"
+          echo "apply_ok=1"

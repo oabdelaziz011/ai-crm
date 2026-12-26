@@ -91,22 +91,23 @@ export function RestaurantReportsPage() {
     enabled: ready,
     queryFn: async () => {
       const { supabase } = await import("@/lib/supabase");
-      const settings = await supabase
-        .from("restaurant_settings")
-        .select("default_currency")
-        .eq("company_id", companyId)
-        .maybeSingle();
-      if (settings.error) throw new Error(settings.error.message);
-      const companyCurrency = String(settings.data?.default_currency ?? "").trim().toUpperCase();
-      if (!branchId) return companyCurrency;
-      const branch = await supabase
+      if (branchId) {
+        const branch = await supabase
+          .from("restaurant_branch_settings")
+          .select("currency")
+          .eq("company_id", companyId)
+          .eq("branch_id", branchId)
+          .maybeSingle();
+        if (branch.error) throw new Error(branch.error.message);
+        return String(branch.data?.currency ?? "").trim().toUpperCase();
+      }
+      const branches = await supabase
         .from("restaurant_branch_settings")
         .select("currency")
-        .eq("company_id", companyId)
-        .eq("branch_id", branchId)
-        .maybeSingle();
-      if (branch.error) throw new Error(branch.error.message);
-      return String(branch.data?.currency ?? "").trim().toUpperCase() || companyCurrency;
+        .eq("company_id", companyId);
+      if (branches.error) throw new Error(branches.error.message);
+      const codes = [...new Set((branches.data ?? []).map((row) => String((row as { currency?: string | null }).currency ?? "").trim().toUpperCase()).filter(Boolean))];
+      return codes.length === 1 ? codes[0]! : codes.join(" · ");
     },
   });
 

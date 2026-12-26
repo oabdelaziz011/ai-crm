@@ -73,13 +73,11 @@ function StatusPill({ tone, children }: { tone: "green" | "orange" | "red" | "bl
 export function RestaurantDeliveryDetails({
   companyId,
   branches,
-  companyCurrency,
   canManage,
   onOpenBranches,
 }: {
   companyId: string;
   branches: BranchOption[];
-  companyCurrency: string;
   canManage: boolean;
   onOpenBranches: () => void;
 }) {
@@ -144,7 +142,7 @@ export function RestaurantDeliveryDetails({
 
   const cards = visibleBranches.map((branch, index) => {
     const settings = settingsQuery.data?.find((row) => row.branch_id === branch.id);
-    const currency = settings?.currency || companyCurrency;
+    const currency = settings?.currency || "";
     const unit = restaurantDistanceUnit(null, settings?.distance_unit);
     const zones = zoneQueries[index]?.data ?? [];
     const activeZones = zones.filter((zone) => zone.is_active);
@@ -240,11 +238,7 @@ export function RestaurantDeliveryDetails({
                   <h4 className="text-lg font-semibold">{card.branch.name}</h4>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {card.currency || t("restaurantDeliveryDetails.currencyUnset")}
-                    {card.currency && companyCurrency && card.currency !== companyCurrency
-                      ? ` · ${t("restaurantDeliveryDetails.branchCurrency")}`
-                      : card.currency
-                        ? ` · ${t("restaurantDeliveryDetails.companyCurrency")}`
-                        : ""}
+                    {card.currency ? ` · ${t("restaurantDeliveryDetails.branchCurrency")}` : ""}
                   </p>
                 </div>
                 <StatusPill tone={card.settings?.delivery_enabled ? "green" : "red"}>
@@ -288,9 +282,7 @@ export function RestaurantDeliveryDetails({
               <div className="grid gap-3 rounded-2xl border border-border/60 bg-muted/30 p-4">
                 <div className="flex items-center gap-2 text-sm font-medium"><Wallet className="size-4 text-sky-700" />{t("restaurantDeliveryDetails.pricingTitle")}</div>
                 <p className="text-sm text-muted-foreground">
-                  {openCard.currency && companyCurrency && openCard.currency !== companyCurrency
-                    ? t("restaurantDeliveryDetails.branchCurrencyHint", { branch: openCard.currency, company: companyCurrency })
-                    : t("restaurantDeliveryDetails.companyCurrencyHint", { currency: openCard.currency || companyCurrency || "—" })}
+                  {t("restaurantDeliveryDetails.companyCurrencyHint", { currency: openCard.currency || t("restaurantDeliveryDetails.currencyUnset") })}
                 </p>
                 {openCard.activeZones.map((zone) => (
                   <div key={zone.id} className="flex items-center justify-between gap-3 text-sm">

@@ -22,7 +22,7 @@ import { RestaurantDeliveryDetails } from "./restaurant-delivery-details";
 import { RestaurantNotificationsPage } from "./restaurant-notifications-page";
 import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { supabase } from "@/lib/supabase";
-import { RESTAURANT_CURRENCIES, RestaurantPageFrame } from "./restaurant-ui";
+import { RestaurantPageFrame } from "./restaurant-ui";
 import {
   emptyRestaurantDay,
   readRestaurantHours,
@@ -232,10 +232,6 @@ export function RestaurantSettingsPage() {
     );
   }
 
-  const currencyOptions = currency && !(RESTAURANT_CURRENCIES as readonly string[]).includes(currency)
-    ? [currency, ...RESTAURANT_CURRENCIES]
-    : [...RESTAURANT_CURRENCIES];
-
   return (
     <RestaurantPageFrame>
     <DashboardCard className="overflow-hidden">
@@ -274,7 +270,7 @@ export function RestaurantSettingsPage() {
           <Label htmlFor="restaurant-enabled">{t("restaurantSettings.enabled")}</Label>
           <Switch id="restaurant-enabled" checked={enabled} disabled={!canManage} onCheckedChange={setEnabled} />
         </div>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor="restaurant-type">{t("restaurantSettings.businessType")}</Label>
             <select
@@ -287,22 +283,6 @@ export function RestaurantSettingsPage() {
               <option value="restaurant">{t("restaurantSettings.restaurant")}</option>
               <option value="cafe">{t("restaurantSettings.cafe")}</option>
             </select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="restaurant-currency">{t("restaurantSettings.currency")}</Label>
-            <select
-              id="restaurant-currency"
-              className="h-10 rounded-md border bg-background px-3"
-              value={currency}
-              disabled={!canManage}
-              onChange={(event) => setCurrency(event.target.value)}
-            >
-              <option value="">{t("restaurantSettings.languageUnset")}</option>
-              {currencyOptions.map((code) => (
-                <option key={code} value={code}>{code}</option>
-              ))}
-            </select>
-            <p className="text-xs text-muted-foreground">{t("restaurantSettings.currencyHint")}</p>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="restaurant-language">{t("restaurantSettings.contentLanguage")}</Label>
@@ -419,7 +399,6 @@ export function RestaurantSettingsPage() {
         ) : null}
         <RestaurantBranchWorkspace
           companyId={companyId}
-          companyCurrency={currency}
           canManage={canManage}
           canAddBranch={canAddBranch}
           createOpen={branchModalOpen}
@@ -440,7 +419,6 @@ export function RestaurantSettingsPage() {
             <RestaurantDeliveryDetails
               companyId={companyId}
               branches={branchesQuery.data ?? []}
-              companyCurrency={currency}
               canManage={hasCompanyPermission(RESTAURANT_ORDERS_MANAGE)}
               onOpenBranches={() => setSettingsTab("branches")}
             />

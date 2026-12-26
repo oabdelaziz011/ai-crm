@@ -267,15 +267,14 @@ export function RestaurantMenuPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurant_settings")
-        .select("default_content_language, default_currency")
+        .select("default_content_language")
         .eq("company_id", companyId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      const row = data as { default_content_language?: string | null; default_currency?: string | null } | null;
+      const row = data as { default_content_language?: string | null } | null;
       const language = row?.default_content_language;
       return {
         language: isRestaurantContentLanguage(language) ? language : null,
-        currency: row?.default_currency?.trim().toUpperCase() || "",
       };
     },
   });
@@ -316,7 +315,7 @@ export function RestaurantMenuPage() {
     },
   });
   const branchCurrencies = branchCurrencyQuery.data ?? [];
-  const restaurantCurrency = branchCurrencies.length === 1 ? branchCurrencies[0]! : (settingsQuery.data?.currency ?? "");
+  const restaurantCurrency = branchCurrencies.length === 1 ? branchCurrencies[0]! : "";
   const draftItems = (itemsQuery.data ?? []).map((item) => ({ ...item, currency: restaurantCurrency || item.currency }));
   const draftCategories = categoriesQuery.data ?? [];
 

@@ -62,12 +62,12 @@ export function RestaurantPaymentsPage() {
     enabled: Boolean(companyId) && access.isReady && access.canView,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("restaurant_settings")
-        .select("default_currency")
-        .eq("company_id", companyId)
-        .maybeSingle();
+        .from("restaurant_branch_settings")
+        .select("currency")
+        .eq("company_id", companyId);
       if (error) throw new Error(error.message);
-      return (data as { default_currency?: string | null } | null)?.default_currency ?? "";
+      const codes = [...new Set((data ?? []).map((row) => String((row as { currency?: string | null }).currency ?? "").trim().toUpperCase()).filter(Boolean))];
+      return codes.join(" · ");
     },
   });
 

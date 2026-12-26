@@ -112,7 +112,6 @@ function driverPhoneE164(phone: string, region: string | null): string | null {
 
 export function RestaurantBranchWorkspace({
   companyId,
-  companyCurrency,
   canManage,
   canAddBranch,
   createOpen,
@@ -120,7 +119,6 @@ export function RestaurantBranchWorkspace({
   seedBranches = [],
 }: {
   companyId: string;
-  companyCurrency: string;
   canManage: boolean;
   canAddBranch: boolean;
   createOpen: boolean;
@@ -270,7 +268,6 @@ export function RestaurantBranchWorkspace({
         {createOpen ? (
           <BranchEditor
             companyId={companyId}
-            companyCurrency={companyCurrency}
             profile={null}
             settings={null}
             canManage={canManage}
@@ -294,7 +291,6 @@ export function RestaurantBranchWorkspace({
           <BranchEditor
             key={selected.id}
             companyId={companyId}
-            companyCurrency={companyCurrency}
             profile={selected}
             settings={settingsQuery.data?.find((row) => row.branch_id === selected.id) ?? null}
             canManage={canManage}
@@ -308,7 +304,6 @@ export function RestaurantBranchWorkspace({
 
 function BranchEditor({
   companyId,
-  companyCurrency,
   profile,
   settings,
   canManage,
@@ -317,7 +312,6 @@ function BranchEditor({
   onSaved,
 }: {
   companyId: string;
-  companyCurrency: string;
   profile: BranchProfile | null;
   settings: (RestaurantBranchSettingsRow & { currency?: string | null; distance_unit?: string | null }) | null;
   canManage: boolean;
@@ -967,7 +961,7 @@ function BranchEditor({
             <div className="grid gap-2">
               <Label htmlFor="restaurant-branch-currency">{t("restaurantBranch.currency")}</Label>
               <select id="restaurant-branch-currency" className="h-10 rounded-md border bg-background px-3" value={currency} disabled={!canManage} onChange={(event) => { touchDetails(); setCurrency(event.target.value); }}>
-                <option value="">{companyCurrency || t("restaurantDeliveryDetails.currencyUnset")}</option>
+                <option value="">{t("restaurantDeliveryDetails.currencyUnset")}</option>
                 {RESTAURANT_ISO_CURRENCIES.map((code) => <option key={code} value={code}>{code}</option>)}
               </select>
               <p className="text-xs text-muted-foreground">{t("restaurantBranch.currencyOnce")}</p>
@@ -1208,7 +1202,7 @@ function BranchEditor({
                   </Button>
                 ) : null}
                 <p className="text-sm text-muted-foreground md:col-span-4">
-                  {currency || companyCurrency}
+                  {currency || t("restaurantDeliveryDetails.currencyUnset")}
                   {zone.coverage?.kind === "circle" ? ` · ${restaurantDisplayDistance(zone.coverage.radius_m, unit).value} ${restaurantDisplayDistance(zone.coverage.radius_m, unit).unit}` : ""}
                   {" · "}
                   {t("restaurantDeliveryDetails.zonePriorityValue", { priority: parseRestaurantZonePriority(zone.priority) ?? zone.priority })}
@@ -1253,7 +1247,7 @@ function BranchEditor({
           <p><strong>{name}</strong> · {[address, city, country].filter(Boolean).join(", ")}</p>
           <p>{timezone} · {point ? `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` : t("restaurantBranch.locationRequired")}</p>
           <p>{t("restaurantBranch.reviewHours", { count: RESTAURANT_WEEKDAYS.filter((day) => hours[day] && !hours[day]?.closed).length })}</p>
-          <p>{currency || companyCurrency || t("restaurantDeliveryDetails.currencyUnset")} · {timezone}</p>
+          <p>{currency || t("restaurantDeliveryDetails.currencyUnset")} · {timezone}</p>
           <p>{t("restaurantBranch.reviewDelivery", { drivers: driverIds.length + pendingDrivers.length, zones: zones.length })}</p>
         </div>
       ) : null}

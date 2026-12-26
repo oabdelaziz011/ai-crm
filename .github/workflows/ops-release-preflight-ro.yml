@@ -153,9 +153,21 @@ jobs:
             DB_CID="$(cd /opt/valueor-supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.valueor.yml ps -q db 2>/dev/null || true)"
           fi
           if [[ -z "${DB_CID:-}" ]]; then
-            DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' 2>/dev/null | awk 'tolower($2) ~ /(^|[-_])db($|[-_])/ {print $1; exit}')"
+            DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' 2>/dev/null | awk '$2 == "supabase-db" {print $1; exit}')"
+          fi
+          DB_NAME=""
+          if [[ -n "${DB_CID:-}" ]]; then
+            DB_NAME="$(docker inspect -f '{{.Name}}' "$DB_CID" 2>/dev/null | sed 's#^/##')"
           fi
           echo "db_cid=${DB_CID:-missing}"
+          echo "db_name=${DB_NAME:-missing}"
+          if [[ -n "${DB_CID:-}" && "${DB_NAME}" != "supabase-db" ]]; then
+            echo "inventory_evidence=unavailable"
+            echo "inventory_accessible=no"
+            echo "inventory_unavailable_reason=db_container_name_mismatch"
+            echo "inventory_verification=unavailable"
+            DB_CID=""
+          fi
           if [[ -z "${DB_CID:-}" ]]; then
             echo "inventory_evidence=unavailable"
             echo "inventory_accessible=no"
@@ -260,9 +272,27 @@ jobs:
               echo "missing"
             fi
           done
+          echo "=== newest selfhost dumps ==="
+          if [[ -d /opt/valueor-supabase/backups ]]; then
+            ls -1t /opt/valueor-supabase/backups/selfhost-*.dump 2>/dev/null | head -n 5 || true
+            NEWEST_DUMP="$(ls -1t /opt/valueor-supabase/backups/selfhost-*.dump 2>/dev/null | head -n 1 || true)"
+            echo "newest_dump=${NEWEST_DUMP:-missing}"
+            if [[ -n "${NEWEST_DUMP:-}" ]]; then
+              stat -c 'newest_dump_bytes=%s newest_dump_mtime=%y' "$NEWEST_DUMP" || true
+              if [[ -r "${NEWEST_DUMP}.sha256" ]]; then
+                (cd /opt/valueor-supabase/backups && sha256sum -c "$(basename "${NEWEST_DUMP}.sha256")") || echo "newest_dump_checksum=failed"
+              else
+                echo "newest_dump_checksum=missing"
+              fi
+            fi
+            ls -1t /opt/valueor-supabase/backups/storage-*.tar.gz 2>/dev/null | head -n 3 || true
+          else
+            echo "newest_dump=missing"
+          fi
           systemctl is-enabled valueor-selfhost-nightly-dump.timer 2>&1 || true
           systemctl is-active valueor-selfhost-nightly-dump.timer 2>&1 || true
           systemctl list-timers valueor-selfhost-nightly-dump.timer --no-pager 2>&1 || true
+          systemctl show valueor-selfhost-nightly-dump.service -p Result -p ExecMainStatus -p ExecMainExitTimestamp --no-pager 2>&1 || true
 
           echo "=== webhook journal signals ==="
           if journalctl -u valueor-api.service --since "48 hours ago" --no-pager -n 5 >/dev/null 2>&1; then

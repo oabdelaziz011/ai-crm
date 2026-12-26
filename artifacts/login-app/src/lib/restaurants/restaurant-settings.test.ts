@@ -15,7 +15,10 @@ import {
   editableRestaurantHours,
   readRestaurantHours,
   restaurantHoursAreValid,
+  restaurantBranchStepStatus,
+  restaurantMenuWritingLanguage,
 } from "./restaurant-settings.ts";
+import { readFileSync } from "node:fs";
 
 describe("restaurant settings phase 1", () => {
   it("accepts only ar, en, and de content languages", () => {
@@ -147,5 +150,54 @@ describe("restaurant settings phase 1", () => {
     assert.equal(metaNotificationTemplateActivatable([{ purpose_key: "restaurant_driver_assigned", meta_status: "PENDING" }], "restaurant_driver_assigned"), false);
     assert.equal(metaNotificationTemplateActivatable([{ purpose_key: "restaurant_driver_assigned", meta_status: "REJECTED" }], "restaurant_driver_assigned"), false);
     assert.equal(metaNotificationTemplateActivatable([{ purpose_key: "restaurant_driver_assigned", meta_status: "APPROVED" }], "restaurant_driver_assigned"), true);
+  });
+
+  it("uses the UI language for a new menu item when the restaurant language is unset", () => {
+    assert.equal(restaurantMenuWritingLanguage(null, null, "ar"), "ar");
+    assert.equal(restaurantMenuWritingLanguage(null, "de", "ar"), "de");
+    assert.equal(restaurantMenuWritingLanguage("en", "ar", "ar"), "en");
+  });
+
+  it("marks incomplete branch setup steps instead of treating them as complete", () => {
+    const incomplete = {
+      name: "القاهره",
+      country: "",
+      city: "",
+      address: "",
+      hasLocation: false,
+      hoursValid: true,
+      deliveryEnabled: false,
+      driverCount: 0,
+      zoneCount: 0,
+      dispatchReady: true,
+    };
+    assert.equal(restaurantBranchStepStatus("details", incomplete), "review");
+    assert.equal(restaurantBranchStepStatus("hours", incomplete), "complete");
+    assert.equal(restaurantBranchStepStatus("drivers", incomplete), "complete");
+    assert.equal(restaurantBranchStepStatus("review", incomplete), "review");
+    assert.equal(restaurantBranchStepStatus("drivers", { ...incomplete, deliveryEnabled: true }), "review");
+    assert.equal(restaurantBranchStepStatus("details", {
+      ...incomplete,
+      country: "EG",
+      city: "Cairo",
+      address: "16B",
+      hasLocation: true,
+    }), "complete");
+  });
+
+  it("translates refund and return notification labels", () => {
+    for (const locale of ["ar", "en", "de"] as const) {
+      const messages = JSON.parse(readFileSync(new URL(`../../locales/${locale}/common.json`, import.meta.url), "utf8")) as {
+        restaurantSettings: { customerEvents: Record<string, string> };
+        restaurantNotifications: { groups: Record<string, string>; customerEventHints: Record<string, string> };
+      };
+      for (const key of ["payment_partially_refunded", "payment_refunded", "delivery_returned"]) {
+        assert.equal(typeof messages.restaurantSettings.customerEvents[key], "string");
+        assert.notEqual(messages.restaurantSettings.customerEvents[key], `restaurantSettings.customerEvents.${key}`);
+        assert.equal(typeof messages.restaurantNotifications.customerEventHints[key], "string");
+      }
+      assert.equal(typeof messages.restaurantNotifications.groups.refunds, "string");
+      assert.equal(typeof messages.restaurantNotifications.groups.returned, "string");
+    }
   });
 });

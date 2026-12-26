@@ -86,6 +86,30 @@ export function RestaurantReportsPage() {
     p_status: status || null,
   };
 
+  const currencyQuery = useQuery({
+    queryKey: [REPORTS_KEY, companyId, "currency", branchId],
+    enabled: ready,
+    queryFn: async () => {
+      const { supabase } = await import("@/lib/supabase");
+      const settings = await supabase
+        .from("restaurant_settings")
+        .select("default_currency")
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (settings.error) throw new Error(settings.error.message);
+      const companyCurrency = String(settings.data?.default_currency ?? "").trim().toUpperCase();
+      if (!branchId) return companyCurrency;
+      const branch = await supabase
+        .from("restaurant_branch_settings")
+        .select("currency")
+        .eq("company_id", companyId)
+        .eq("branch_id", branchId)
+        .maybeSingle();
+      if (branch.error) throw new Error(branch.error.message);
+      return String(branch.data?.currency ?? "").trim().toUpperCase() || companyCurrency;
+    },
+  });
+
   const summaryQuery = useQuery({
     queryKey: [REPORTS_KEY, companyId, "summary", summaryArgs],
     enabled: ready,
@@ -113,7 +137,7 @@ export function RestaurantReportsPage() {
   if (gate) return <RestaurantPageFrame>{gate}</RestaurantPageFrame>;
 
   const summary = summaryQuery.data ?? null;
-  const currency = summary?.currency ?? "";
+  const currency = currencyQuery.isSuccess ? (currencyQuery.data ?? "") : (summary?.currency ?? "");
   const money = (value: unknown) => formatRestaurantAmount(value, currency);
 
   const select = (

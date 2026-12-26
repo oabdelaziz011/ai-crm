@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { RestaurantMap } from "@/components/restaurants/restaurant-map";
+import { RestaurantPlaceSearch } from "@/components/restaurants/restaurant-place-search";
 import { CustomerPhoneInput } from "@/components/customers/customer-phone-input";
 import { validateCustomerPhoneFormInput } from "@/lib/customers/customer-phone-form";
 import { useCreateBranch } from "@/lib/company/branches/hooks/use-branches";
@@ -22,10 +23,8 @@ import {
   restaurantTimeZones,
   restaurantTimezoneAt,
   reverseRestaurantPlace,
-  searchRestaurantPlaces,
   type RestaurantCoverage,
   type RestaurantLatLng,
-  type RestaurantPlaceHit,
 } from "@/lib/restaurants/restaurant-geo";
 import { parseRestaurantZonePriority, type RestaurantDeliveryZoneRow } from "@/lib/restaurants/restaurant-ordering";
 import { restaurantMoneyFromMinor, restaurantMoneyFromMinorNumber, restaurantMoneyToMinor } from "@/lib/restaurants/restaurant-ordering-money";
@@ -33,6 +32,7 @@ import type { RestaurantDriverRow } from "@/lib/restaurants/restaurant-phase7";
 import {
   editableRestaurantHours,
   emptyRestaurantDay,
+  restaurantBranchStepStatus,
   restaurantHoursAreValid,
   RESTAURANT_WEEKDAYS,
   type RestaurantBranchSettingsRow,
@@ -338,14 +338,14 @@ function BranchEditor({
   const [point, setPoint] = useState<RestaurantLatLng | null>(
     profile?.latitude != null && profile.longitude != null ? { lat: Number(profile.latitude), lng: Number(profile.longitude) } : null,
   );
-  const [search, setSearch] = useState("");
-  const [hits, setHits] = useState<RestaurantPlaceHit[]>([]);
-  const [zoneSearch, setZoneSearch] = useState("");
-  const [zoneHits, setZoneHits] = useState<RestaurantPlaceHit[]>([]);
   const [hours, setHoursState] = useState<RestaurantHours>(() => fullHours(settings?.hours));
   const hoursTouched = useRef(false);
   const settingsTouched = useRef(false);
+  const detailsTouched = useRef(false);
   const zonesDirty = useRef(false);
+  const touchDetails = () => {
+    detailsTouched.current = true;
+  };
   const setHours = (update: RestaurantHours | ((current: RestaurantHours) => RestaurantHours)) => {
     hoursTouched.current = true;
     setHoursState(update);
@@ -413,6 +413,7 @@ function BranchEditor({
     if (!raw) return;
     try {
       const draft = JSON.parse(raw) as Record<string, unknown>;
+      detailsTouched.current = true;
       if (typeof draft.name === "string") setName(draft.name);
       if (typeof draft.country === "string") setCountry(draft.country);
       if (typeof draft.city === "string") setCity(draft.city);
@@ -439,6 +440,23 @@ function BranchEditor({
       setDraftOffer(false);
     }
   };
+
+  useEffect(() => {
+    if (!profile || detailsTouched.current) return;
+    setName(profile.name ?? "");
+    setCountry(profile.country ?? "");
+    setCity(profile.city ?? "");
+    setAddress(profile.address_line1 ?? "");
+    setPhone(profile.phone ?? "");
+    setTimezone(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    setCurrency(profile.currency ?? settings?.currency ?? "");
+    setDistanceUnit(restaurantDistanceUnit(profile.country, profile.distance_unit ?? settings?.distance_unit));
+    setPoint(
+      profile.latitude != null && profile.longitude != null
+        ? { lat: Number(profile.latitude), lng: Number(profile.longitude) }
+        : null,
+    );
+  }, [profile, settings]);
 
   useEffect(() => {
     if (!profile || !settings) return;
@@ -798,18 +816,6 @@ function BranchEditor({
     return true;
   };
 
-  const runPlaceSearch = async (query: string, setResults: (rows: RestaurantPlaceHit[]) => void) => {
-    setError(null);
-    try {
-      const rows = await searchRestaurantPlaces(query, i18n.language.split("-")[0] ?? "en");
-      setResults(rows);
-      setError(rows.length === 0 ? t("restaurantBranch.searchEmpty") : null);
-    } catch {
-      setResults([]);
-      setError(t("restaurantBranch.searchFailed"));
-    }
-  };
-
   const addZone = () => {
     const feeMinor = restaurantMoneyToMinor(zoneFee);
     if (!zoneName.trim() || feeMinor == null) {
@@ -850,7 +856,18 @@ function BranchEditor({
               void advanceFromDetails(item);
             }}
           >
-            {index + 1}. {t(`restaurantBranch.steps.${item}`)} · {t(`restaurantBranch.stepStatus.${item === "details" ? (name.trim() ? "complete" : "incomplete") : item === "hours" ? (restaurantHoursAreValid(hours) ? "complete" : "review") : "complete"}`)}
+            {index + 1}. {t(`restaurantBranch.steps.${item}`)} · {t(`restaurantBranch.stepStatus.${restaurantBranchStepStatus(item, {
+              name,
+              country,
+              city,
+              address,
+              hasLocation: point != null,
+              hoursValid: restaurantHoursAreValid(hours),
+              deliveryEnabled: delivery,
+              driverCount: driverIds.length + pendingDrivers.length,
+              zoneCount: zones.length,
+              dispatchReady: dispatchQuery.isSuccess,
+            })}`)}
           </button>
         ))}
       </div>
@@ -869,11 +886,12 @@ function BranchEditor({
           <div className="grid gap-2 md:grid-cols-2">
             <div className="grid gap-2">
               <Label htmlFor="restaurant-branch-name">{t("restaurantBranch.name")}</Label>
-              <Input id="restaurant-branch-name" value={name} disabled={!canManage} onChange={(event) => setName(event.target.value)} />
+              <Input id="restaurant-branch-name" value={name} disabled={!canManage} onChange={(event) => { touchDetails(); setName(event.target.value); }} />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="restaurant-branch-country">{t("restaurantBranch.country")}</Label>
               <select id="restaurant-branch-country" className="h-10 rounded-md border bg-background px-3" value={country} disabled={!canManage} onChange={(event) => {
+                touchDetails();
                 setCountry(event.target.value);
                 setDistanceUnit(restaurantDistanceUnit(event.target.value));
               }}>
@@ -884,48 +902,41 @@ function BranchEditor({
             </div>
             <div className="grid gap-2">
               <Label htmlFor="restaurant-branch-city">{t("restaurantBranch.city")}</Label>
-              <Input id="restaurant-branch-city" value={city} disabled={!canManage} onChange={(event) => setCity(event.target.value)} />
+              <Input id="restaurant-branch-city" value={city} disabled={!canManage} onChange={(event) => { touchDetails(); setCity(event.target.value); }} />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="restaurant-branch-address">{t("restaurantBranch.address")}</Label>
-              <Input id="restaurant-branch-address" value={address} disabled={!canManage} onChange={(event) => setAddress(event.target.value)} />
+              <Input id="restaurant-branch-address" value={address} disabled={!canManage} onChange={(event) => { touchDetails(); setAddress(event.target.value); }} />
             </div>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              value={search}
-              placeholder={t("restaurantBranch.searchPlace")}
-              onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                void runPlaceSearch(search, setHits);
-              }}
-            />
-            <Button type="button" variant="outline" onClick={() => { void runPlaceSearch(search, setHits); }}>{t("restaurantBranch.search")}</Button>
-          </div>
-          {hits.length > 0 ? (
-            <div className="grid gap-1">
-              {hits.map((hit) => (
-                <button key={`${hit.lat}-${hit.lng}-${hit.label}`} type="button" className="rounded-lg border px-3 py-2 text-start text-sm" onClick={() => {
-                  setPoint({ lat: hit.lat, lng: hit.lng });
-                  setCity(hit.city || city);
-                  if (hit.country) setCountry(hit.country);
-                  if (hit.timezone) setTimezone(hit.timezone);
-                  else void restaurantTimezoneAt(hit).then((zone) => { if (zone) setTimezone(zone); }).catch(() => undefined);
-                  setDistanceUnit(restaurantDistanceUnit(hit.country || country));
-                  if (!address) setAddress(hit.label);
-                  setHits([]);
-                  setError(null);
-                }}>{hit.label}</button>
-              ))}
-            </div>
-          ) : null}
+          <RestaurantPlaceSearch
+            country={country}
+            city={city}
+            language={i18n.language.split("-")[0] ?? "en"}
+            placeholder={t("restaurantBranch.searchScopedPlace")}
+            needsScopeLabel={t("restaurantBranch.searchNeedsScope")}
+            loadingLabel={t("restaurantBranch.searchLoading")}
+            emptyLabel={t("restaurantBranch.searchEmpty")}
+            failedLabel={t("restaurantBranch.searchFailed")}
+            disabled={!canManage}
+            onPick={(hit) => {
+              touchDetails();
+              setPoint({ lat: hit.lat, lng: hit.lng });
+              setCity(hit.city || city);
+              if (hit.country) setCountry(hit.country);
+              if (hit.timezone) setTimezone(hit.timezone);
+              else void restaurantTimezoneAt(hit).then((zone) => { if (zone) setTimezone(zone); }).catch(() => undefined);
+              setDistanceUnit(restaurantDistanceUnit(hit.country || country));
+              if (!address) setAddress(hit.label);
+              setError(null);
+            }}
+          />
           <RestaurantMap
             center={point ?? defaultCenter(profile)}
             marker={point}
-            onMoveMarker={canManage ? (next) => setPoint(next) : undefined}
+            onMoveMarker={canManage ? (next) => { touchDetails(); setPoint(next); } : undefined}
             onPick={canManage ? (next) => {
+              touchDetails();
               setPoint(next);
               void reverseRestaurantPlace(next, i18n.language.split("-")[0] ?? "en").then((hit) => {
                 if (!hit) return;
@@ -943,14 +954,14 @@ function BranchEditor({
           <div className="grid gap-3 md:grid-cols-2">
             <div className="grid gap-2">
               <Label htmlFor="restaurant-branch-timezone">{t("restaurantBranch.timezone")}</Label>
-              <select id="restaurant-branch-timezone" className="h-10 rounded-md border bg-background px-3" value={timezone} disabled={!canManage} onChange={(event) => setTimezone(event.target.value)}>
+              <select id="restaurant-branch-timezone" className="h-10 rounded-md border bg-background px-3" value={timezone} disabled={!canManage} onChange={(event) => { touchDetails(); setTimezone(event.target.value); }}>
                 {timeZones.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
               </select>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="restaurant-branch-currency">{t("restaurantBranch.currency")}</Label>
-              <select id="restaurant-branch-currency" className="h-10 rounded-md border bg-background px-3" value={currency} disabled={!canManage} onChange={(event) => setCurrency(event.target.value)}>
-                <option value="">{companyCurrency || "USD"}</option>
+              <select id="restaurant-branch-currency" className="h-10 rounded-md border bg-background px-3" value={currency} disabled={!canManage} onChange={(event) => { touchDetails(); setCurrency(event.target.value); }}>
+                <option value="">{companyCurrency || t("restaurantDeliveryDetails.currencyUnset")}</option>
                 {RESTAURANT_ISO_CURRENCIES.map((code) => <option key={code} value={code}>{code}</option>)}
               </select>
               <p className="text-xs text-muted-foreground">{t("restaurantBranch.currencyOnce")}</p>
@@ -961,7 +972,7 @@ function BranchEditor({
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div className="grid gap-2">
                 <Label htmlFor="restaurant-branch-phone">{t("restaurantBranch.phone")}</Label>
-                <Input id="restaurant-branch-phone" value={phone} disabled={!canManage} onChange={(event) => setPhone(event.target.value)} />
+                <Input id="restaurant-branch-phone" value={phone} disabled={!canManage} onChange={(event) => { touchDetails(); setPhone(event.target.value); }} />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="restaurant-branch-unit">{t("restaurantBranch.distanceUnit")}</Label>
@@ -1115,30 +1126,21 @@ function BranchEditor({
             <span>{t("restaurantSettings.delivery")}</span>
             <Switch checked={delivery} disabled={!canManage} onCheckedChange={(checked) => { settingsTouched.current = true; setDelivery(checked); }} />
           </label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              value={zoneSearch}
-              placeholder={t("restaurantBranch.searchPlace")}
-              onChange={(event) => setZoneSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                void runPlaceSearch(zoneSearch, setZoneHits);
-              }}
-            />
-            <Button type="button" variant="outline" onClick={() => { void runPlaceSearch(zoneSearch, setZoneHits); }}>{t("restaurantBranch.search")}</Button>
-          </div>
-          {zoneHits.length > 0 ? (
-            <div className="grid gap-1">
-              {zoneHits.map((hit) => (
-                <button key={`${hit.lat}-${hit.lng}-${hit.label}`} type="button" className="rounded-lg border px-3 py-2 text-start text-sm" onClick={() => {
-                  setPoint({ lat: hit.lat, lng: hit.lng });
-                  setZoneHits([]);
-                  setError(null);
-                }}>{hit.label}</button>
-              ))}
-            </div>
-          ) : null}
+          <RestaurantPlaceSearch
+            country={country}
+            city={city}
+            language={i18n.language.split("-")[0] ?? "en"}
+            placeholder={t("restaurantBranch.searchScopedPlace")}
+            needsScopeLabel={t("restaurantBranch.searchNeedsScope")}
+            loadingLabel={t("restaurantBranch.searchLoading")}
+            emptyLabel={t("restaurantBranch.searchEmpty")}
+            failedLabel={t("restaurantBranch.searchFailed")}
+            disabled={!canManage}
+            onPick={(hit) => {
+              setPoint({ lat: hit.lat, lng: hit.lng });
+              setError(null);
+            }}
+          />
           <RestaurantMap
             center={point ?? defaultCenter(profile)}
             marker={point}
@@ -1245,7 +1247,7 @@ function BranchEditor({
           <p><strong>{name}</strong> · {[address, city, country].filter(Boolean).join(", ")}</p>
           <p>{timezone} · {point ? `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` : t("restaurantBranch.locationRequired")}</p>
           <p>{t("restaurantBranch.reviewHours", { count: RESTAURANT_WEEKDAYS.filter((day) => hours[day] && !hours[day]?.closed).length })}</p>
-          <p>{currency || companyCurrency} · {timezone}</p>
+          <p>{currency || companyCurrency || t("restaurantDeliveryDetails.currencyUnset")} · {timezone}</p>
           <p>{t("restaurantBranch.reviewDelivery", { drivers: driverIds.length + pendingDrivers.length, zones: zones.length })}</p>
         </div>
       ) : null}

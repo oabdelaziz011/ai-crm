@@ -1501,6 +1501,9 @@
     "address": "Adresse",
     "chooseCountry": "Land wählen",
     "searchPlace": "Jeden Ort der Welt suchen",
+    "searchScopedPlace": "Ort im gewählten Land und in der Stadt eingeben",
+    "searchNeedsScope": "Wählen Sie zuerst Land und Stadt, damit die Suche darauf begrenzt bleibt.",
+    "searchLoading": "Suche…",
     "search": "Suchen",
     "pickMap": "Klicken Sie auf die Karte oder suchen Sie, um den Filialstandort festzulegen.",
     "moreSettings": "Weitere Einstellungen",
@@ -2073,7 +2076,10 @@
       "driver_assigned": "Fahrer zugewiesen",
       "delivery_started": "Lieferung gestartet",
       "delivery_delivered": "Lieferung abgeschlossen",
-      "delivery_failed": "Lieferung fehlgeschlagen"
+      "delivery_failed": "Lieferung fehlgeschlagen",
+      "payment_partially_refunded": "Zahlung teilweise erstattet",
+      "payment_refunded": "Zahlung erstattet",
+      "delivery_returned": "Lieferung zurückgegeben"
     },
     "driverEvents": {
       "driver_assigned": "Fahrer zugewiesen",
@@ -2275,7 +2281,9 @@
       "orderStatus": "Bestellstatus-Updates",
       "readyForPickup": "Abholbereit",
       "outForDelivery": "Unterwegs",
-      "deliveryCompleted": "Lieferung abgeschlossen"
+      "deliveryCompleted": "Lieferung abgeschlossen",
+      "refunds": "Erstattungen",
+      "returned": "Rücksendungen"
     },
     "categories": {
       "restaurant_customer": "Restaurant-Kundenbenachrichtigungen",
@@ -2342,7 +2350,10 @@
       "driver_assigned": "Wird gesendet, wenn ein Fahrer einer Lieferbestellung zugewiesen wird.",
       "delivery_started": "Wird gesendet, wenn die Liefertour startet.",
       "delivery_delivered": "Wird gesendet, nachdem die Bestellung als zugestellt markiert wurde.",
-      "delivery_failed": "Wird gesendet, wenn die Zustellung nicht abgeschlossen werden kann."
+      "delivery_failed": "Wird gesendet, wenn die Zustellung nicht abgeschlossen werden kann.",
+      "payment_partially_refunded": "Wird gesendet, nachdem eine teilweise Zahlungserstattung erfasst wurde.",
+      "payment_refunded": "Wird gesendet, nachdem eine vollständige Zahlungserstattung erfasst wurde.",
+      "delivery_returned": "Wird gesendet, wenn eine Lieferbestellung zurückgegeben wird."
     }
   },
   "demo": {

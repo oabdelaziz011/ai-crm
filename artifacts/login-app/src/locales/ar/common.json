@@ -1202,6 +1202,9 @@
     "address": "العنوان",
     "chooseCountry": "اختر الدولة",
     "searchPlace": "ابحث عن أي مكان في العالم",
+    "searchScopedPlace": "اكتب مكانًا داخل الدولة والمدينة",
+    "searchNeedsScope": "اختر الدولة والمدينة أولًا حتى يقتصر البحث عليهما.",
+    "searchLoading": "جارٍ البحث…",
     "search": "بحث",
     "pickMap": "انقر على الخريطة أو ابحث لتحديد موقع الفرع.",
     "moreSettings": "إعدادات إضافية",
@@ -1774,7 +1777,10 @@
       "driver_assigned": "تم تعيين مندوب",
       "delivery_started": "بدأ التوصيل",
       "delivery_delivered": "تم التسليم",
-      "delivery_failed": "فشل التوصيل"
+      "delivery_failed": "فشل التوصيل",
+      "payment_partially_refunded": "تم رد جزء من المبلغ",
+      "payment_refunded": "تم رد المبلغ",
+      "delivery_returned": "أُعيد طلب التوصيل"
     },
     "driverEvents": {
       "driver_assigned": "تعيين المندوب",
@@ -1976,7 +1982,9 @@
       "orderStatus": "تحديثات حالة الطلب",
       "readyForPickup": "جاهز للاستلام",
       "outForDelivery": "خرج للتوصيل",
-      "deliveryCompleted": "اكتمل التوصيل"
+      "deliveryCompleted": "اكتمل التوصيل",
+      "refunds": "المبالغ المستردة",
+      "returned": "المرتجعات"
     },
     "categories": {
       "restaurant_customer": "إشعارات عملاء المطعم",
@@ -2043,7 +2051,10 @@
       "driver_assigned": "يُرسل عند تعيين مندوب لطلب توصيل.",
       "delivery_started": "يُرسل عند بدء رحلة التوصيل.",
       "delivery_delivered": "يُرسل بعد تعليم الطلب كمسلَّم.",
-      "delivery_failed": "يُرسل عندما يتعذر إكمال التوصيل."
+      "delivery_failed": "يُرسل عندما يتعذر إكمال التوصيل.",
+      "payment_partially_refunded": "يُرسل بعد تسجيل رد جزئي لمبلغ الطلب.",
+      "payment_refunded": "يُرسل بعد تسجيل رد كامل لمبلغ الطلب.",
+      "delivery_returned": "يُرسل عندما يُعاد طلب التوصيل."
     }
   },
   "demo": {

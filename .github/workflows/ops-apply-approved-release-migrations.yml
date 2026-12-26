@@ -169,7 +169,7 @@ jobs:
             BACKUP_WRITE_DIR="${BACKUP_DIR}"
           else
             echo "backup_dir_writable=no"
-            BACKUP_WRITE_DIR="${HOME}/valueor-release-backups"
+            BACKUP_WRITE_DIR="/home/gha-runner/valueor-release-backups"
             mkdir -p "${BACKUP_WRITE_DIR}"
           fi
           echo "backup_write_dir=${BACKUP_WRITE_DIR}"
@@ -197,10 +197,29 @@ jobs:
             exit 3
           fi
 
-          echo "schema_migrations_columns=$(psql_admin -c "select string_agg(column_name || ':' || is_nullable || ':' || data_type, ',' order by ordinal_position) from information_schema.columns where table_schema='supabase_migrations' and table_name='schema_migrations';")"
-          echo "history_count=$(psql_admin -c 'select count(*) from supabase_migrations.schema_migrations;')"
-          echo "history_max=$(psql_admin -c "select version from supabase_migrations.schema_migrations order by version::int desc limit 1;")"
-          echo "recorded_targets=$(psql_admin -c "select coalesce(string_agg(version, ',' order by version::int), '') from supabase_migrations.schema_migrations where version::int = 502 or version::int between 533 and 595;")"
+          short_history_max() {
+            psql_admin -c "select version from (select version from supabase_migrations.schema_migrations where version ~ '^[0-9]{1,4}$') s order by version::integer desc limit 1;"
+          }
+          recorded_target_versions() {
+            psql_admin -c "select coalesce(string_agg(version, ',' order by version::integer), '') from (select version from supabase_migrations.schema_migrations where version in ('502','533','534','535','536','537','538','539','540','541','542','543','544','545','546','547','548','549','550','551','552','553','554','555','556','557','558','559','560','561','562','563','564','565','566','567','568','569','570','571','572','573','574','575','576','577','578','579','580','581','582','583','584','585','586','587','588','589','590','591','592','593','594','595')) s;"
+          }
+
+          SCHEMA_COLUMNS="$(psql_admin -c "select string_agg(column_name || ':' || is_nullable || ':' || data_type, ',' order by ordinal_position) from information_schema.columns where table_schema='supabase_migrations' and table_name='schema_migrations';")"
+          HISTORY_COUNT="$(psql_admin -c 'select count(*) from supabase_migrations.schema_migrations;')"
+          HISTORY_MAX="$(short_history_max)"
+          RECORDED_TARGETS="$(recorded_target_versions)"
+          echo "schema_migrations_columns=${SCHEMA_COLUMNS}"
+          echo "history_count=${HISTORY_COUNT}"
+          echo "history_max=${HISTORY_MAX}"
+          echo "recorded_targets=${RECORDED_TARGETS}"
+          if [[ "${HISTORY_MAX}" != "532" ]]; then
+            echo "refusing: production short history max is ${HISTORY_MAX}, expected 532"
+            exit 5
+          fi
+          if [[ -n "${RECORDED_TARGETS}" ]]; then
+            echo "refusing: target versions already recorded: ${RECORDED_TARGETS}"
+            exit 5
+          fi
 
           snapshot_counts() {
             psql_admin -c "
@@ -242,16 +261,17 @@ jobs:
             exit 0
           fi
 
-          HISTORY_MAX="$(psql_admin -c "select version from supabase_migrations.schema_migrations order by version::int desc limit 1;")"
+          HISTORY_MAX="$(short_history_max)"
           if [[ "${HISTORY_MAX}" != "532" ]]; then
-            echo "refusing: production history max is ${HISTORY_MAX}, expected 532"
+            echo "refusing: production short history max is ${HISTORY_MAX}, expected 532"
             exit 5
           fi
-          RECORDED="$(psql_admin -c "select coalesce(string_agg(version, ',' order by version::int), '') from supabase_migrations.schema_migrations where version::int = 502 or version::int between 533 and 595;")"
+          RECORDED="$(recorded_target_versions)"
           if [[ -n "${RECORDED}" ]]; then
             echo "refusing: target versions already recorded: ${RECORDED}"
             exit 5
           fi
+          COUNTS_BEFORE="$(snapshot_counts)"
 
           HAS_NAME="$(psql_admin -c "select count(*) from information_schema.columns where table_schema='supabase_migrations' and table_name='schema_migrations' and column_name='name';")"
 
@@ -329,16 +349,25 @@ jobs:
             echo "migration_applied version=${version}"
           done
 
-          echo "history_count_after=$(psql_admin -c 'select count(*) from supabase_migrations.schema_migrations;')"
-          echo "history_max_after=$(psql_admin -c "select version from supabase_migrations.schema_migrations order by version::int desc limit 1;")"
-          echo "recorded_targets_after=$(psql_admin -c "select string_agg(version, ',' order by version::int) from supabase_migrations.schema_migrations where version::int = 502 or version::int between 533 and 595;")"
-          echo "missing_targets_after=$(psql_admin -c "
+          HISTORY_COUNT_AFTER="$(psql_admin -c 'select count(*) from supabase_migrations.schema_migrations;')"
+          HISTORY_MAX_AFTER="$(short_history_max)"
+          RECORDED_TARGETS_AFTER="$(recorded_target_versions)"
+          MISSING_TARGETS_AFTER="$(psql_admin -c "
             select coalesce(string_agg(v::text, ',' order by v), '')
             from generate_series(533, 595) as v
             where not exists (
               select 1 from supabase_migrations.schema_migrations m where m.version = v::text
             );")"
-          echo "has_502_after=$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version='502';")"
+          HAS_502_AFTER="$(psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version='502';")"
+          echo "history_count_after=${HISTORY_COUNT_AFTER}"
+          echo "history_max_after=${HISTORY_MAX_AFTER}"
+          echo "recorded_targets_after=${RECORDED_TARGETS_AFTER}"
+          echo "missing_targets_after=${MISSING_TARGETS_AFTER}"
+          echo "has_502_after=${HAS_502_AFTER}"
+          if [[ "${HISTORY_MAX_AFTER}" != "595" || "${HAS_502_AFTER}" != "1" || -n "${MISSING_TARGETS_AFTER}" ]]; then
+            echo "refusing: migration history verification failed"
+            exit 7
+          fi
           echo "notification_permissions=$(psql_admin -c "select string_agg(code, ',' order by code) from public.permissions where code in ('notification.read','notification.write');")"
           echo "notification_role_grants=$(psql_admin -c "select count(*) from public.role_permissions rp join public.permissions p on p.id=rp.permission_id where p.code in ('notification.read','notification.write');")"
           echo "notification_policies=$(psql_admin -c "select string_agg(policyname, ',' order by policyname) from pg_policies where schemaname='public' and tablename='notifications';")"
@@ -350,5 +379,17 @@ jobs:
           echo "driver_notification_queue=$(psql_admin -c "select case when to_regclass('public.restaurant_driver_notifications') is null then 'missing' else 'present' end;")"
           echo "whatsapp_template_jobs=$(psql_admin -c "select case when to_regclass('public.restaurant_whatsapp_template_jobs') is null then 'missing' else 'present' end;")"
           echo "payment_receipt_claim=$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='restaurant_payment_receipt_claim';")"
-          echo "counts_after=$(snapshot_counts)"
+          COUNTS_AFTER="$(snapshot_counts)"
+          echo "counts_before=${COUNTS_BEFORE}"
+          echo "counts_after=${COUNTS_AFTER}"
+          python3 - "${COUNTS_BEFORE}" "${COUNTS_AFTER}" <<'PY'
+          import json, sys
+          before = json.loads(sys.argv[1])
+          after = json.loads(sys.argv[2])
+          dropped = [key for key, value in before.items() if after.get(key, -1) < value]
+          if dropped:
+              print("refusing: row counts dropped for " + ",".join(dropped))
+              sys.exit(7)
+          print("row_counts_preserved=yes")
+          PY
           echo "apply_ok=1"

@@ -8,7 +8,6 @@ on:
       expected_sha:
         description: Full expected release SHA
         required: true
-        default: "12040da1d3bfbed06b77c11f32c8fe98602fe4ec"
       confirm:
         description: Type readonly-verify
         required: true

@@ -11,11 +11,9 @@ on:
       frontend_sha:
         description: Frontend release SHA to install (must match artifact version.json)
         required: true
-        default: "12040da1d3bfbed06b77c11f32c8fe98602fe4ec"
       artifact_run_id:
         description: GitHub Actions run id that produced valueor-production-release
         required: true
-        default: "45280105283"
       confirm:
         description: Type replace-frontend
         required: true
@@ -23,7 +21,7 @@ on:
 
 jobs:
   replace:
-    if: github.event.inputs.confirm == 'replace-frontend'
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm == 'replace-frontend'
     runs-on: [self-hosted, linux, x64, valueor-production]
     timeout-minutes: 20
     environment: production

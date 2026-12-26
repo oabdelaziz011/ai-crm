@@ -16,7 +16,7 @@ on:
 
 jobs:
   heal:
-    if: github.event.inputs.confirm == 'restore-previous'
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm == 'restore-previous'
     runs-on: [self-hosted, linux, x64, valueor-production]
     timeout-minutes: 10
     environment: production

@@ -211,6 +211,56 @@ const APPROVED_CONTABO_FULL_REPLACE_WORKFLOW = "ops-contabo-full-replace.yml";
 const APPROVED_CONTABO_API_HEAL_WORKFLOW = "ops-contabo-api-heal.yml";
 
 /**
+ * Require workflow_dispatch inputs and refuse defaults that could silently
+ * install a stale SHA or artifact.
+ *
+ * @param {string} text
+ * @param {string} workflowName
+ * @param {string[]} inputNames
+ * @returns {string[]}
+ */
+export function requiredWorkflowDispatchInputProblems(text, workflowName, inputNames) {
+  const problems = [];
+  const lines = String(text ?? "").split(/\r?\n/);
+  for (const inputName of inputNames) {
+    const header = new RegExp(`^(\\s*)${inputName}:\\s*$`);
+    let start = -1;
+    let indent = 0;
+    for (let i = 0; i < lines.length; i += 1) {
+      const match = lines[i].match(header);
+      if (match) {
+        start = i;
+        indent = match[1].length;
+        break;
+      }
+    }
+    if (start < 0) {
+      problems.push(`${workflowName} must declare required dispatch input ${inputName}.`);
+      continue;
+    }
+    const block = [];
+    for (let i = start + 1; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!line.trim() || line.trim().startsWith("#")) {
+        block.push(line);
+        continue;
+      }
+      const leading = line.match(/^(\s*)/)?.[1].length ?? 0;
+      if (leading <= indent) break;
+      block.push(line);
+    }
+    const blockText = block.join("\n");
+    if (!/^\s*required:\s*true\s*$/m.test(blockText)) {
+      problems.push(`${workflowName} input ${inputName} must be required.`);
+    }
+    if (/^\s*default:/m.test(blockText)) {
+      problems.push(`${workflowName} input ${inputName} must not have a default value.`);
+    }
+  }
+  return problems;
+}
+
+/**
  * Constraints for Contabo full API+FE replace via valueor-prod-deploy.
  * Stages .skip-env-validate; never SSH/SCP publish or rollback.
  *
@@ -228,6 +278,22 @@ export function contaboFullReplaceWorkflowProblems(text) {
   }
   if (!/confirm\s*==\s*'replace-full'/.test(body)) {
     problems.push(`${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must require confirm == 'replace-full'.`);
+  }
+  if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(body)) {
+    problems.push(`${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must refuse any ref other than refs/heads/main.`);
+  }
+  problems.push(
+    ...requiredWorkflowDispatchInputProblems(body, APPROVED_CONTABO_FULL_REPLACE_WORKFLOW, [
+      "release_sha",
+      "artifact_run_id",
+      "tooling_sha",
+      "confirm",
+    ]),
+  );
+  if (/\b[0-9a-f]{40}\b/.test(body)) {
+    problems.push(
+      `${APPROVED_CONTABO_FULL_REPLACE_WORKFLOW} must not hardcode a release SHA; operators must supply release_sha.`,
+    );
   }
   const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
   if (deployHits.length !== 1) {
@@ -269,6 +335,22 @@ export function frontendReplaceWorkflowProblems(text) {
   }
   if (!/confirm\s*==\s*'replace-frontend'/.test(body)) {
     problems.push(`${APPROVED_FRONTEND_REPLACE_WORKFLOW} must require confirm == 'replace-frontend'.`);
+  }
+  if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(body)) {
+    problems.push(`${APPROVED_FRONTEND_REPLACE_WORKFLOW} must refuse any ref other than refs/heads/main.`);
+  }
+  problems.push(
+    ...requiredWorkflowDispatchInputProblems(body, APPROVED_FRONTEND_REPLACE_WORKFLOW, [
+      "frontend_sha",
+      "artifact_run_id",
+      "tooling_sha",
+      "confirm",
+    ]),
+  );
+  if (/\b[0-9a-f]{40}\b/.test(body)) {
+    problems.push(
+      `${APPROVED_FRONTEND_REPLACE_WORKFLOW} must not hardcode a release SHA; operators must supply frontend_sha.`,
+    );
   }
   const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
   if (deployHits.length !== 1) {
@@ -314,6 +396,11 @@ export function salesFollowupViaDeployWorkflowProblems(text) {
   if (!/confirm\s*==\s*'apply-sales-followup-migrations'/.test(body)) {
     problems.push(
       `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must require confirm == 'apply-sales-followup-migrations'.`,
+    );
+  }
+  if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(body)) {
+    problems.push(
+      `${APPROVED_SALES_FOLLOWUP_VIA_DEPLOY_WORKFLOW} must refuse any ref other than refs/heads/main.`,
     );
   }
   const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
@@ -388,6 +475,9 @@ export function githubWorkflowProductionEntryProblems(workflows) {
     }
     if (!body.includes("restore-previous")) {
       problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must gate on restore-previous confirm.`);
+    }
+    if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(body)) {
+      problems.push(`${APPROVED_CONTABO_API_HEAL_WORKFLOW} must refuse any ref other than refs/heads/main.`);
     }
     const deployHits = [...body.matchAll(/\/usr\/local\/sbin\/valueor-prod-deploy\b/g)];
     if (deployHits.length !== 1) {

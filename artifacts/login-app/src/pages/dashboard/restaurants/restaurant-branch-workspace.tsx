@@ -16,6 +16,7 @@ import { restaurantRpcRows } from "@/lib/restaurants/restaurant-menu";
 import {
   readRestaurantCoverage,
   RESTAURANT_ISO_CURRENCIES,
+  restaurantCountryCode,
   restaurantCountryOptions,
   restaurantDisplayDistance,
   restaurantDistanceUnit,
@@ -444,7 +445,7 @@ function BranchEditor({
   useEffect(() => {
     if (!profile || detailsTouched.current) return;
     setName(profile.name ?? "");
-    setCountry(profile.country ?? "");
+    setCountry(restaurantCountryCode(profile.country) || (profile.country ?? ""));
     setCity(profile.city ?? "");
     setAddress(profile.address_line1 ?? "");
     setPhone(profile.phone ?? "");

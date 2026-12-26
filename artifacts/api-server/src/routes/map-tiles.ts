@@ -73,6 +73,29 @@ function readLanguage(raw: unknown): string {
   return /^[a-z]{2}$/.test(value) ? value : "en";
 }
 
+function readCountry(raw: unknown): string {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  const upper = value.toUpperCase();
+  if (/^[A-Z]{2}$/.test(upper)) {
+    const name = new Intl.DisplayNames(["en"], { type: "region" }).of(upper);
+    return name && name !== upper ? upper : "";
+  }
+  const needle = normalizePlaceText(value);
+  if (needle === "egypt" || needle === "مصر") return "EG";
+  for (const locale of ["en", "ar", "de"]) {
+    const display = new Intl.DisplayNames([locale], { type: "region" });
+    for (let first = 65; first <= 90; first += 1) {
+      for (let second = 65; second <= 90; second += 1) {
+        const code = String.fromCharCode(first, second);
+        const name = display.of(code);
+        if (name && name !== code && normalizePlaceText(name) === needle) return code;
+      }
+    }
+  }
+  return "";
+}
+
 function rememberSearch(key: string, results: PlaceHit[]): void {
   if (searchCache.size >= SEARCH_CACHE_LIMIT) {
     const oldest = searchCache.keys().next().value;
@@ -234,8 +257,7 @@ router.get("/maps/search", requireSupabaseAuth, async (req: Request, res: Expres
     return;
   }
   const language = readLanguage(req.query.language);
-  const countryRaw = String(req.query.country ?? "").trim().toUpperCase();
-  const country = /^[A-Z]{2}$/.test(countryRaw) ? countryRaw : "";
+  const country = readCountry(req.query.country);
   const city = String(req.query.city ?? "").trim().slice(0, 80);
   const cacheKey = `${language}:${country}:${city.toLowerCase()}:${query.toLowerCase()}`;
   const cached = searchCache.get(cacheKey);

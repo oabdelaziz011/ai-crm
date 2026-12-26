@@ -33,6 +33,8 @@ describe("restaurant module entitlement and menu layout", () => {
     assert.match(pager, /if \(total <= 0\) return null/);
     assert.doesNotMatch(items, /overflow-x-auto/);
     assert.doesNotMatch(imports, /overflow-x-auto/);
+    assert.match(imports, /restaurant-menu-import-files" className="sr-only w-px"/);
+    assert.match(imports, /import-category-\$\{category\.client_id\}`\} className="sr-only w-px"/);
     assert.match(page, /overflow-x-hidden/);
     assert.match(page, /RestaurantMenuPager/);
     assert.doesNotMatch(page, /RestaurantDataTable/);

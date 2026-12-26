@@ -785,7 +785,7 @@ export function RestaurantMenuImportPanel({
             </p>
           ) : null}
           <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
-            <Label htmlFor="restaurant-menu-import-files" className="sr-only">{t("restaurantMenu.import.chooseFiles")}</Label>
+            <Label htmlFor="restaurant-menu-import-files" className="sr-only w-px">{t("restaurantMenu.import.chooseFiles")}</Label>
             <RestaurantFilePicker
               id="restaurant-menu-import-files"
               compact
@@ -940,7 +940,7 @@ export function RestaurantMenuImportPanel({
                     )));
                   }}
                 />
-                <Label htmlFor={`import-category-${category.client_id}`} className="sr-only">{t("restaurantMenu.import.confirmCategory")}</Label>
+                <Label htmlFor={`import-category-${category.client_id}`} className="sr-only w-px">{t("restaurantMenu.import.confirmCategory")}</Label>
                 <Button
                   type="button"
                   variant="outline"

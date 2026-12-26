@@ -63,12 +63,15 @@ export const RESTAURANT_CUSTOMER_NOTIFICATION_EVENTS = [
   "delivery_started",
   "delivery_delivered",
   "delivery_failed",
+  "payment_partially_refunded",
+  "payment_refunded",
+  "delivery_returned",
 ] as const;
 
 export type RestaurantCustomerNotificationEvent = (typeof RESTAURANT_CUSTOMER_NOTIFICATION_EVENTS)[number];
 
 export type RestaurantCustomerNotificationConfig = {
-  events?: Partial<Record<RestaurantCustomerNotificationEvent | "payment_partially_refunded" | "payment_refunded" | "delivery_returned", boolean>>;
+  events?: Partial<Record<RestaurantCustomerNotificationEvent, boolean>>;
   templates?: Partial<Record<string, string>>;
 };
 
@@ -83,6 +86,9 @@ export const RESTAURANT_CUSTOMER_NOTIFICATION_PURPOSES: Record<RestaurantCustome
   delivery_started: "restaurant_customer_delivery_update",
   delivery_delivered: "restaurant_customer_delivery_update",
   delivery_failed: "restaurant_customer_delivery_update",
+  payment_partially_refunded: "restaurant_customer_payment_partially_refunded",
+  payment_refunded: "restaurant_customer_payment_refunded",
+  delivery_returned: "restaurant_customer_delivery_returned",
 };
 
 export const RESTAURANT_CUSTOMER_NOTIFICATION_GROUPS = {
@@ -92,6 +98,8 @@ export const RESTAURANT_CUSTOMER_NOTIFICATION_GROUPS = {
   readyForPickup: ["order_ready"],
   outForDelivery: ["driver_assigned", "delivery_started"],
   deliveryCompleted: ["delivery_delivered", "delivery_failed"],
+  refunds: ["payment_partially_refunded", "payment_refunded"],
+  returned: ["delivery_returned"],
 } as const;
 
 /**
@@ -110,6 +118,9 @@ export const NEW_RESTAURANT_CUSTOMER_NOTIFICATION_EVENTS: NonNullable<Restaurant
   delivery_started: false,
   delivery_delivered: false,
   delivery_failed: false,
+  payment_partially_refunded: false,
+  payment_refunded: false,
+  delivery_returned: false,
 };
 
 export const NEW_RESTAURANT_CUSTOMER_NOTIFICATION_CONFIG: RestaurantCustomerNotificationConfig = {
@@ -195,7 +206,12 @@ export function customerNotificationEventEnabled(
   eventKey: RestaurantCustomerNotificationEvent,
 ): boolean {
   const value = config?.events?.[eventKey];
-  if (value == null) return true;
+  if (value == null) {
+    if (eventKey === "payment_refunded" || eventKey === "payment_partially_refunded" || eventKey === "delivery_returned") {
+      return false;
+    }
+    return true;
+  }
   return value === true;
 }
 

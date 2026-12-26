@@ -89,6 +89,7 @@ export type RestaurantPaymentService = {
     verified: boolean;
     account: unknown;
     webhookUrl: string;
+    error: string | null;
   }>;
   createPaymentLink(input: { companyId: string; orderId: string }): Promise<RestaurantPaymentLink>;
   refundOrder(input: {
@@ -365,6 +366,7 @@ export function createRestaurantPaymentService(options: {
         verified: result.ok,
         account,
         webhookUrl: `${publicBaseUrl}${RESTAURANT_PAYMENT_WEBHOOK_PREFIX}/${credentials.provider}/${companyId}`,
+        error: result.ok ? null : result.error,
       };
     },
 
@@ -466,6 +468,22 @@ export function createRestaurantPaymentService(options: {
           : { httpStatus: 401, body: { error: "invalid_signature" } };
       }
       const event = verified.event;
+      if (!event && verified.refundFailure) {
+        const pending = checked(
+          await db
+            .from("restaurant_payment_refunds")
+            .select("id, amount, provider_refund_ref, status, company_id")
+            .eq("company_id", credentials.companyId)
+            .eq("status", "pending"),
+        );
+        const rows = Array.isArray(pending) ? (pending as Row[]) : [];
+        const match =
+          rows.find((row) => nullable(row.provider_refund_ref) === verified.refundFailure?.providerTxnRef) ??
+          rows.find((row) => verified.refundFailure?.amount != null && cents(row.amount) === cents(verified.refundFailure.amount));
+        if (!match) return { httpStatus: 200, body: { received: true, applied: false, reason: "ignored" } };
+        await completeRefund(str(match.id), false, verified.refundFailure.providerTxnRef, "paymob_refund_declined");
+        return { httpStatus: 200, body: { received: true, applied: true, reason: "refund_failed" } };
+      }
       if (!event) return { httpStatus: 200, body: { received: true, applied: false, reason: "ignored" } };
       if (event.attemptId && !UUID_PATTERN.test(event.attemptId)) {
         return { httpStatus: 400, body: { error: "invalid_payload" } };

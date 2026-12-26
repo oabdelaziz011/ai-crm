@@ -216,7 +216,7 @@ describe("restaurant payment receipt reliability (mocked)", () => {
     })({ companyId: COMPANY_A, orderId: ORDER });
     assert.deepEqual(result, { sent: true });
     assert.equal(sent.length, 0);
-    assert.deepEqual(marks, ["sent"]);
+    assert.deepEqual(marks, ["processing", "processing", "sent"]);
   });
 
   it("skips WhatsApp after the window closes when no approved template exists", async () => {
@@ -238,7 +238,10 @@ describe("restaurant payment receipt reliability (mocked)", () => {
     })({ companyId: COMPANY_A, orderId: ORDER });
     assert.deepEqual(result, { sent: false, reason: "template_not_approved" });
     assert.equal(sent.length, 0);
-    assert.deepEqual(marks, [{ state: "skipped", error: "template_not_approved" }]);
+    assert.deepEqual(marks, [
+      { state: "processing", error: "provider_send_started" },
+      { state: "skipped", error: "template_not_approved" },
+    ]);
   });
 
   it("skips a claimed receipt when notifications are disabled before send", async () => {
@@ -286,7 +289,7 @@ describe("restaurant payment receipt reliability (mocked)", () => {
       })({ companyId: COMPANY_A, orderId: ORDER }),
       /provider_down/,
     );
-    assert.deepEqual(marks, ["failed"]);
+    assert.deepEqual(marks, ["processing", "blocked"]);
   });
 
   it("keeps the receipt sent when the provider succeeds and the ledger update fails", async () => {
@@ -306,7 +309,12 @@ describe("restaurant payment receipt reliability (mocked)", () => {
       dispatch: async () => undefined,
     })({ companyId: COMPANY_A, orderId: ORDER });
     assert.deepEqual(result, { sent: true });
-    assert.deepEqual(marks, ["sent:", "sent:provider_accepted_ledger_unconfirmed"]);
+    assert.deepEqual(marks, [
+      "processing:provider_send_started",
+      "processing:provider_accepted_pending_ledger",
+      "sent:",
+      "sent:provider_accepted_ledger_unconfirmed",
+    ]);
   });
 
   it("rejects a cross-company receipt attempt", async () => {

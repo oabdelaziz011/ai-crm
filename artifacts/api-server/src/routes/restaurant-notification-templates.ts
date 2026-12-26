@@ -7,6 +7,7 @@ import { requireSupabaseAuth } from "../middleware/supabase-auth.js";
 import { confineToPathPrefixes } from "../middleware/confine-router-paths.js";
 import { HttpError } from "../middleware/error-handler.js";
 import { requireRequestAnyCompanyPermission } from "../lib/request-company-permission.js";
+import { assertRouteCommercialFeature } from "../lib/route-commercial-auth.js";
 import { createServiceDataClient } from "../platform/service-data-client.js";
 import { isWhatsAppEmbeddedSignupEnabled } from "../services/whatsapp-embedded-signup-flags.js";
 import {
@@ -233,6 +234,7 @@ router.post("/restaurant/notifications/templates/reconcile", async (req, res, ne
   try {
     const companyId = companyOf(req);
     await requireRequestAnyCompanyPermission(req, companyId, ["restaurant.settings.manage"]);
+    await assertRouteCommercialFeature(companyId, "whatsapp_channel");
     const client = createServiceDataClient();
     const result = await reconcileRestaurantNotificationTemplates(client, companyId);
     res.json(result);
@@ -245,6 +247,7 @@ router.post("/restaurant/notifications/templates/retry-failed", async (req, res,
   try {
     const companyId = companyOf(req);
     await requireRequestAnyCompanyPermission(req, companyId, ["restaurant.settings.manage"]);
+    await assertRouteCommercialFeature(companyId, "whatsapp_channel");
     const client = createServiceDataClient();
     const retried = await retryFailedRestaurantNotificationTemplateJobs(client, companyId);
     const result = await reconcileRestaurantNotificationTemplates(client, companyId);

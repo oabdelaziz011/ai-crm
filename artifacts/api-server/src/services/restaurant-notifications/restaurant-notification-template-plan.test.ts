@@ -19,6 +19,16 @@ describe("restaurant notification template plan", () => {
     assert.equal(purposes.includes("restaurant_customer_payment_confirmed"), true);
     assert.equal(purposes.includes("restaurant_customer_pickup_ready"), false);
     assert.equal(purposes.includes("restaurant_driver_assigned"), false);
+    assert.equal(purposes.includes("restaurant_customer_payment_refunded"), false);
+  });
+
+  it("provisions a refund purpose only when that event is explicitly enabled", () => {
+    const purposes = requiredRestaurantNotificationPurposes({
+      customerEnabled: true,
+      driverEnabled: false,
+      customerConfig: { events: { payment_refunded: true, order_confirmed: false, payment_confirmed: false, payment_failed: false, kitchen_preparing: false, order_ready: false, order_cancelled: false, driver_assigned: false, delivery_started: false, delivery_delivered: false, delivery_failed: false } },
+    });
+    assert.deepEqual(purposes, ["restaurant_customer_payment_refunded"]);
   });
 
   it("provisions only explicitly enabled driver events", () => {

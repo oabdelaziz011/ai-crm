@@ -9,6 +9,11 @@ import type { WhatsAppMessagePurpose } from "@login-app/lib/notifications/provid
 import { logger } from "../../lib/logger.js";
 import { isLocalExternalOutboundPermitted } from "../../lib/local-outbound-guard.js";
 import { restaurantDriverNotificationTemplateParams } from "../restaurant-order-notifications/restaurant-customer-notification-template-params.js";
+import {
+  RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN,
+  RESTAURANT_PROVIDER_SEND_STARTED,
+  restaurantProviderAcceptanceAmbiguous,
+} from "../restaurant-notifications/restaurant-notification-template-status.js";
 
 const DRIVER_PURPOSES = new Set([
   "restaurant_driver_assigned",
@@ -25,6 +30,8 @@ export type RestaurantDriverNotificationClaim = {
   driverId: string;
   eventKey: string;
   language: string;
+  providerMessageId?: string | null;
+  lastError?: string | null;
 };
 
 export type RestaurantDriverNotificationRecipient =
@@ -51,7 +58,7 @@ export type RestaurantDriverNotificationWorkerDeps = {
   resolve?: (notificationId: string) => Promise<RestaurantDriverNotificationRecipient>;
   mark?: (input: {
     id: string;
-    state: "sent" | "skipped" | "failed" | "blocked";
+    state: "sent" | "skipped" | "failed" | "blocked" | "processing";
     error?: string | null;
     providerMessageId?: string | null;
   }) => Promise<void>;
@@ -62,6 +69,7 @@ export type RestaurantDriverNotificationWorkerDeps = {
     language: string;
     restaurantDefaultLanguage?: string;
     params: Record<string, string>;
+    notificationId?: string;
   }) => Promise<{ sent: boolean; reason?: string; messageId?: string | null }>;
   outboundAllowed?: () => boolean;
   notificationsEnabled?: (companyId: string) => Promise<boolean>;
@@ -128,7 +136,12 @@ async function defaultClaim(limit: number): Promise<RestaurantDriverNotification
     p_limit: limit,
   });
   if (error) throw new Error(error.message);
-  return Array.isArray(data) ? (data as RestaurantDriverNotificationClaim[]) : [];
+  if (!Array.isArray(data)) return [];
+  return (data as RestaurantDriverNotificationClaim[]).map((row) => ({
+    ...row,
+    providerMessageId: row.providerMessageId ?? null,
+    lastError: row.lastError ?? null,
+  }));
 }
 
 async function defaultResolve(notificationId: string): Promise<RestaurantDriverNotificationRecipient> {
@@ -159,7 +172,7 @@ async function defaultResolve(notificationId: string): Promise<RestaurantDriverN
 
 async function defaultMark(input: {
   id: string;
-  state: "sent" | "skipped" | "failed" | "blocked";
+  state: "sent" | "skipped" | "failed" | "blocked" | "processing";
   error?: string | null;
   providerMessageId?: string | null;
 }): Promise<void> {
@@ -180,8 +193,9 @@ async function defaultSendTemplate(input: {
   language: string;
   restaurantDefaultLanguage?: string;
   params: Record<string, string>;
+  notificationId?: string;
 }): Promise<{ sent: boolean; reason?: string; messageId?: string | null }> {
-  if (!DRIVER_PURPOSES.has(input.purpose)) return { sent: false, reason: "template_not_approved" };
+  if (!DRIVER_PURPOSES.has(input.purpose)) return { sent: false, reason: "unsupported_purpose" };
   const { assertLocalExternalOutboundAllowed } = await import("../../lib/local-outbound-guard.js");
   try {
     assertLocalExternalOutboundAllowed("restaurant-driver-notification");
@@ -229,6 +243,9 @@ async function defaultSendTemplate(input: {
   });
 
   if (activeProvider === "evolution_api") {
+    if (input.notificationId) {
+      await defaultMark({ id: input.notificationId, state: "processing", error: RESTAURANT_PROVIDER_SEND_STARTED });
+    }
     const language = resolveNotificationLanguagePreference({
       preferredLanguage: input.language,
       restaurantDefaultLanguage: input.restaurantDefaultLanguage,
@@ -237,17 +254,21 @@ async function defaultSendTemplate(input: {
     const provider = createWhatsAppProvider(client, transport, renderer, {
       whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
     });
-    const result = await provider.sendPurposeTemplate(
-      input.companyId,
-      phone,
-      input.purpose as WhatsAppMessagePurpose,
-      input.params,
-      {
-        languageCode: metaLanguageCodeForNotificationLanguage(language),
-        freeformText: renderPurposeTemplateText(input.purpose as WhatsAppMessagePurpose, language, input.params),
-      },
-    );
-    return { sent: true, messageId: result.messageId ?? null };
+    try {
+      const result = await provider.sendPurposeTemplate(
+        input.companyId,
+        phone,
+        input.purpose as WhatsAppMessagePurpose,
+        input.params,
+        {
+          languageCode: metaLanguageCodeForNotificationLanguage(language),
+          freeformText: renderPurposeTemplateText(input.purpose as WhatsAppMessagePurpose, language, input.params),
+        },
+      );
+      return { sent: true, messageId: result.messageId ?? null };
+    } catch {
+      return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+    }
   }
 
   if (activeProvider !== "meta_cloud") return { sent: false, reason: "whatsapp_provider_unavailable" };
@@ -261,7 +282,16 @@ async function defaultSendTemplate(input: {
     restaurantDefaultLanguage: input.restaurantDefaultLanguage,
     approvedLanguages,
   });
-  if (!language) return { sent: false, reason: "template_not_approved" };
+  if (!language) {
+    const { classifyRestaurantTemplateSendStatus, restaurantTemplateStatusForLanguage } = await import(
+      "../restaurant-notifications/restaurant-notification-template-status.js"
+    );
+    const preferred = metaLanguageCodeForNotificationLanguage(input.language || input.restaurantDefaultLanguage || "en");
+    const decision = classifyRestaurantTemplateSendStatus(
+      restaurantTemplateStatusForLanguage(templates, input.purpose, preferred),
+    );
+    return { sent: false, reason: decision.reason ?? "template_not_approved" };
+  }
   const languageCode = metaLanguageCodeForNotificationLanguage(language);
   const template = await resolveApprovedCompanyWhatsAppTemplate(client, {
     companyId: input.companyId,
@@ -269,19 +299,26 @@ async function defaultSendTemplate(input: {
     languageCode,
   });
   if (!template) return { sent: false, reason: "template_not_approved" };
+  if (input.notificationId) {
+    await defaultMark({ id: input.notificationId, state: "processing", error: RESTAURANT_PROVIDER_SEND_STARTED });
+  }
 
   const renderer = WhatsAppRenderer.fromI18n(i18next.getFixedT(language, "common"));
   const provider = createWhatsAppProvider(client, transport, renderer, {
     whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
   });
-  const result = await provider.sendPurposeTemplate(
-    input.companyId,
-    phone,
-    input.purpose as WhatsAppMessagePurpose,
-    input.params,
-    { languageCode },
-  );
-  return { sent: true, messageId: result.messageId ?? null };
+  try {
+    const result = await provider.sendPurposeTemplate(
+      input.companyId,
+      phone,
+      input.purpose as WhatsAppMessagePurpose,
+      input.params,
+      { languageCode },
+    );
+    return { sent: true, messageId: result.messageId ?? null };
+  } catch {
+    return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+  }
 }
 
 export async function processRestaurantDriverNotifications(
@@ -305,7 +342,18 @@ export async function processRestaurantDriverNotifications(
   const rows = await claim(limit);
   for (const row of rows) {
     result.processed += 1;
+    let providerSendStarted = false;
     try {
+      if (row.providerMessageId) {
+        await mark({ id: row.id, state: "sent", providerMessageId: row.providerMessageId });
+        result.sent += 1;
+        continue;
+      }
+      if (restaurantProviderAcceptanceAmbiguous(row.lastError)) {
+        await mark({ id: row.id, state: "blocked", error: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN });
+        result.blocked += 1;
+        continue;
+      }
       const recipient = await resolve(row.id);
       if (!recipient.ok) {
         await mark({ id: row.id, state: "skipped", error: recipient.reason });
@@ -333,6 +381,7 @@ export async function processRestaurantDriverNotifications(
         result.skipped += 1;
         continue;
       }
+      providerSendStarted = true;
       const sent = await sendTemplate({
         companyId: recipient.companyId,
         driverPhone: recipient.driverPhone,
@@ -340,21 +389,58 @@ export async function processRestaurantDriverNotifications(
         language: recipient.language || row.language,
         restaurantDefaultLanguage: recipient.restaurantDefaultLanguage,
         params,
+        notificationId: row.id,
       });
       if (sent.sent) {
-        await mark({ id: row.id, state: "sent", providerMessageId: sent.messageId ?? null });
+        try {
+          await mark({
+            id: row.id,
+            state: "processing",
+            error: "provider_accepted_pending_ledger",
+            providerMessageId: sent.messageId ?? null,
+          });
+        } catch {
+          // Final sent mark below remains the confirmation path.
+        }
+        try {
+          await mark({ id: row.id, state: "sent", providerMessageId: sent.messageId ?? null });
+        } catch {
+          try {
+            await mark({
+              id: row.id,
+              state: "sent",
+              error: "provider_accepted_ledger_unconfirmed",
+              providerMessageId: sent.messageId ?? null,
+            });
+          } catch {
+            // Provider accepted. Claim finalizes accepted rows and must not resend.
+          }
+        }
         result.sent += 1;
       } else if (sent.reason === "local_outbound_blocked") {
         await mark({ id: row.id, state: "blocked", error: "local_outbound_blocked" });
         result.blocked += 1;
-      } else if (sent.reason === "send_failed") {
-        await mark({ id: row.id, state: "failed", error: "send_failed" });
-        result.failed += 1;
+      } else if (sent.reason === RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN) {
+        await mark({ id: row.id, state: "blocked", error: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN });
+        result.blocked += 1;
+      } else if (sent.reason === "send_failed" || sent.reason === "template_pending" || sent.reason === "template_not_ready") {
+        await mark({
+          id: row.id,
+          state: sent.reason === "send_failed" ? "failed" : "blocked",
+          error: sent.reason,
+        });
+        if (sent.reason === "send_failed") result.failed += 1;
+        else result.blocked += 1;
       } else {
         await mark({ id: row.id, state: "skipped", error: sent.reason ?? "template_not_approved" });
         result.skipped += 1;
       }
     } catch (error) {
+      if (providerSendStarted) {
+        await mark({ id: row.id, state: "blocked", error: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN });
+        result.blocked += 1;
+        continue;
+      }
       const message = error instanceof Error ? error.message : "send_failed";
       await mark({
         id: row.id,

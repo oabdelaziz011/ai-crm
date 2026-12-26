@@ -24,7 +24,16 @@ export const RESTAURANT_CUSTOMER_EVENT_PURPOSES: Record<string, string> = {
   delivery_started: "restaurant_customer_delivery_update",
   delivery_delivered: "restaurant_customer_delivery_update",
   delivery_failed: "restaurant_customer_delivery_update",
+  payment_refunded: "restaurant_customer_payment_refunded",
+  payment_partially_refunded: "restaurant_customer_payment_partially_refunded",
+  delivery_returned: "restaurant_customer_delivery_returned",
 };
+
+const NEW_CUSTOMER_EVENTS_DEFAULT_OFF = new Set([
+  "payment_refunded",
+  "payment_partially_refunded",
+  "delivery_returned",
+]);
 
 export const RESTAURANT_DRIVER_EVENT_PURPOSES: Record<string, string> = {
   driver_assigned: "restaurant_driver_assigned",
@@ -52,6 +61,8 @@ function customerEventEnabled(
   config: RestaurantNotificationTemplateSettings["customerConfig"],
   eventKey: string,
 ): boolean {
+  const event = String(eventKey ?? "").split(":")[0] ?? "";
+  if (NEW_CUSTOMER_EVENTS_DEFAULT_OFF.has(event) && config?.events?.[event] == null) return false;
   return restaurantCustomerNotificationEventEnabled(config, eventKey);
 }
 

@@ -148,6 +148,9 @@ declare
     'restaurant_customer_order_status',
     'restaurant_customer_pickup_ready',
     'restaurant_customer_delivery_update',
+    'restaurant_customer_payment_refunded',
+    'restaurant_customer_payment_partially_refunded',
+    'restaurant_customer_delivery_returned',
     'restaurant_driver_assigned',
     'restaurant_driver_ready_for_pickup',
     'restaurant_driver_trip_started',
@@ -277,6 +280,9 @@ begin
     and driver_id = v_note.driver_id;
   if v_assignment.id is null then
     return jsonb_build_object('ok', false, 'reason', 'assignment_mismatch');
+  end if;
+  if v_assignment.status = 'cancelled' then
+    return jsonb_build_object('ok', false, 'reason', 'assignment_inactive');
   end if;
 
   select * into v_driver

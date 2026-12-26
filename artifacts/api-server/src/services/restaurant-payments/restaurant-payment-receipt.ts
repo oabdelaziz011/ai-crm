@@ -8,9 +8,8 @@
  * helper plus the existing approved confirmation template path.
  *
  * An in-flight provider call cannot be recalled if the company disables
- * notifications after the send has started. If the provider accepts the
- * message and the ledger update then fails, delivery is ambiguous: there is
- * no provider idempotency key on the omnichannel dispatch path.
+ * notifications after the send has started. A durable provider_send_started
+ * marker is written before the provider call so a later reclaim cannot resend.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decideMetaWhatsAppSendMode, isInsideMetaCustomerCareWindow } from "@workspace/channel-platform";
@@ -65,14 +64,17 @@ function safeFailureReason(error: unknown, fallback: string): string {
   return message.replace(/(api[_-]?key|hmac|secret|token|password)/gi, "redacted").slice(0, 180);
 }
 
-async function dispatchThroughOmnichannel(message: RestaurantReceiptMessage): Promise<void> {
+async function dispatchThroughOmnichannel(
+  message: RestaurantReceiptMessage,
+): Promise<{ externalMessageId: string | null }> {
   const { assertLocalExternalOutboundAllowed } = await import("../../lib/local-outbound-guard.js");
   assertLocalExternalOutboundAllowed("restaurant-payment-receipt");
   const { dispatchOmnichannelOutboundMessage } = await import("../omnichannel-outbound-dispatch.js");
-  await dispatchOmnichannelOutboundMessage(
+  const result = await dispatchOmnichannelOutboundMessage(
     { userId: null, companyId: null, isSuperAdmin: true, hasPermission: () => true },
     message,
   );
+  return { externalMessageId: result.externalMessageId ?? null };
 }
 
 async function defaultSendWhatsAppTemplate(input: {
@@ -130,7 +132,7 @@ async function markNotification(
   db: SupabaseClient,
   input: {
     id: string;
-    state: "sent" | "skipped" | "failed" | "blocked";
+    state: "sent" | "skipped" | "failed" | "blocked" | "processing";
     error?: string | null;
     providerMessageId?: string | null;
   },
@@ -147,7 +149,7 @@ async function markNotification(
 
 export function createRestaurantReceiptSender(options: {
   db: SupabaseClient;
-  dispatch?: (message: RestaurantReceiptMessage) => Promise<void>;
+  dispatch?: (message: RestaurantReceiptMessage) => Promise<{ externalMessageId?: string | null } | void>;
   sendWhatsAppTemplate?: RestaurantReceiptTemplateSender;
   nowMs?: () => number;
 }): RestaurantReceiptSender {
@@ -263,14 +265,33 @@ export function createRestaurantReceiptSender(options: {
         if (!(await notificationsEnabled(db, companyId))) {
           return skip("notifications_disabled");
         }
-        const template = await sendWhatsAppTemplate({
-          companyId,
-          conversationId,
-          language: String(language ?? "en"),
-          orderNumber: String(order.order_number),
-          total: Number(order.total),
-          currency: String(order.currency).trim(),
-        });
+        if (claimed.id) {
+          await markNotification(db, {
+            id: claimed.id,
+            state: "processing",
+            error: "provider_send_started",
+          });
+        }
+        let template: { sent: boolean; reason?: string; messageId?: string | null };
+        try {
+          template = await sendWhatsAppTemplate({
+            companyId,
+            conversationId,
+            language: String(language ?? "en"),
+            orderNumber: String(order.order_number),
+            total: Number(order.total),
+            currency: String(order.currency).trim(),
+          });
+        } catch {
+          if (claimed.id) {
+            await markNotification(db, {
+              id: claimed.id,
+              state: "blocked",
+              error: "provider_acceptance_unknown",
+            });
+          }
+          return { sent: false, reason: "provider_acceptance_unknown" };
+        }
         if (template.sent) {
           return recordAcceptedSend(db, claimed.id, template.messageId ?? null);
         }
@@ -288,11 +309,11 @@ export function createRestaurantReceiptSender(options: {
           if (claimed.id) {
             await markNotification(db, {
               id: claimed.id,
-              state: "failed",
-              error: "send_failed",
+              state: "blocked",
+              error: "provider_acceptance_unknown",
             });
           }
-          return { sent: false, reason: "send_failed" };
+          return { sent: false, reason: "provider_acceptance_unknown" };
         }
         return skip(template.reason ?? "template_not_approved");
       }
@@ -307,8 +328,16 @@ export function createRestaurantReceiptSender(options: {
       return skip("notifications_disabled");
     }
 
+    if (claimed.id) {
+      await markNotification(db, {
+        id: claimed.id,
+        state: "processing",
+        error: "provider_send_started",
+      });
+    }
+    let dispatched: { externalMessageId?: string | null } | void;
     try {
-      await dispatch({
+      dispatched = await dispatch({
         companyId,
         conversationId,
         companyChannelId: String(session.company_channel_id),
@@ -330,13 +359,13 @@ export function createRestaurantReceiptSender(options: {
         );
         await markNotification(db, {
           id: claimed.id,
-          state: blocked ? "blocked" : "failed",
-          error: blocked ? "local_outbound_blocked" : safeFailureReason(error, "receipt_failed"),
+          state: "blocked",
+          error: blocked ? "local_outbound_blocked" : "provider_acceptance_unknown",
         });
       }
       throw error;
     }
-    return recordAcceptedSend(db, claimed.id, null);
+    return recordAcceptedSend(db, claimed.id, dispatched?.externalMessageId ?? null);
   };
 }
 
@@ -346,6 +375,16 @@ async function recordAcceptedSend(
   providerMessageId: string | null,
 ): Promise<RestaurantReceiptResult> {
   if (!notificationId) return { sent: true };
+  try {
+    await markNotification(db, {
+      id: notificationId,
+      state: "processing",
+      error: "provider_accepted_pending_ledger",
+      providerMessageId,
+    });
+  } catch {
+    // The sent mark below is the durable confirmation.
+  }
   try {
     await markNotification(db, {
       id: notificationId,
@@ -362,8 +401,7 @@ async function recordAcceptedSend(
         providerMessageId,
       });
     } catch {
-      // Provider accepted the message. A later reclaim can duplicate because
-      // omnichannel dispatch has no provider idempotency key.
+      // Provider accepted. Receipt claim must not resend a send-started or accepted row.
     }
     return { sent: true };
   }

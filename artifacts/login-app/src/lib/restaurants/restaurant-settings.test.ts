@@ -74,7 +74,10 @@ describe("restaurant settings phase 1", () => {
   it("keeps new-company customer events off and existing missing keys on", () => {
     for (const eventKey of RESTAURANT_CUSTOMER_NOTIFICATION_EVENTS) {
       assert.equal(customerNotificationEventEnabled(NEW_RESTAURANT_CUSTOMER_NOTIFICATION_CONFIG, eventKey), false);
-      assert.equal(customerNotificationEventEnabled({}, eventKey), true);
+      const legacyMissingEnabled = eventKey !== "payment_refunded"
+        && eventKey !== "payment_partially_refunded"
+        && eventKey !== "delivery_returned";
+      assert.equal(customerNotificationEventEnabled({}, eventKey), legacyMissingEnabled);
     }
     assert.deepEqual(
       customerNotificationConfigForDisplay(null).events,

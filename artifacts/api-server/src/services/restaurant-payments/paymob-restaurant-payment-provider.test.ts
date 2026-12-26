@@ -88,6 +88,78 @@ describe("restaurant payment providers (mocked)", () => {
     assert.equal(checkout.providerOrderRef, "77");
     assert.equal(bodies.some((body) => body.includes("merchant-key")), true);
     assert.equal(bodies.some((body) => /card_number|cvv/i.test(body)), false);
+    assert.equal(bodies.some((body) => /notification_url|redirection_url|returnUrl/i.test(body)), false);
+  });
+
+  it("refuses Paymob verification when the card method or HMAC secret is missing", async () => {
+    const provider = createPaymobRestaurantPaymentProvider({
+      fetchImpl: async () => Response.json({ token: "auth" }),
+    });
+    assert.deepEqual(
+      await provider.verifyAccount({ ...credentials("hmac"), hmacSecret: null }),
+      { ok: false, error: "paymob_hmac_secret_missing" },
+    );
+    assert.deepEqual(
+      await provider.verifyAccount({ ...credentials("hmac"), enabledMethods: ["wallet"] }),
+      { ok: false, error: "paymob_card_method_required" },
+    );
+  });
+
+  it("reports a signed failed refund child without changing the capture", () => {
+    const provider = createPaymobRestaurantPaymentProvider({
+      fetchImpl: async () => new Response("{}", { status: 500 }),
+    });
+    const failedRefund = {
+      ...sampleTxn(),
+      id: 501,
+      has_parent_transaction: true,
+      success: false,
+      is_refunded: false,
+      is_capture: false,
+    };
+    const payload = paymobHmacPayload(failedRefund);
+    assert.ok(payload);
+    const result = provider.verifyWebhook(credentials("merchant-a"), {
+      rawBody: Buffer.from(JSON.stringify({ obj: failedRefund })),
+      headers: {},
+      query: { hmac: hmacHex("sha512", "merchant-a", payload!) },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.ok && result.event, null);
+    assert.equal(result.ok && result.refundFailure?.providerTxnRef, "501");
+  });
+
+  it("ignores unsigned is_refund and a callback for another integration", () => {
+    const provider = createPaymobRestaurantPaymentProvider({
+      fetchImpl: async () => new Response("{}", { status: 500 }),
+    });
+    const refundShaped = {
+      ...sampleTxn(),
+      has_parent_transaction: true,
+      is_capture: false,
+      is_refund: true,
+      is_refunded: false,
+    };
+    const refundPayload = paymobHmacPayload(refundShaped);
+    assert.ok(refundPayload);
+    const refundResult = provider.verifyWebhook(credentials("merchant-a"), {
+      rawBody: Buffer.from(JSON.stringify({ obj: refundShaped })),
+      headers: {},
+      query: { hmac: hmacHex("sha512", "merchant-a", refundPayload!) },
+    });
+    assert.equal(refundResult.ok, true);
+    assert.equal(refundResult.ok && refundResult.event, null);
+
+    const otherIntegration = { ...sampleTxn(), integration_id: 99 };
+    const otherPayload = paymobHmacPayload(otherIntegration);
+    assert.ok(otherPayload);
+    const otherResult = provider.verifyWebhook(credentials("merchant-a"), {
+      rawBody: Buffer.from(JSON.stringify({ obj: otherIntegration })),
+      headers: {},
+      query: { hmac: hmacHex("sha512", "merchant-a", otherPayload!) },
+    });
+    assert.equal(otherResult.ok, true);
+    assert.equal(otherResult.ok && otherResult.event, null);
   });
 
   it("rejects an invalid sandbox signature", () => {

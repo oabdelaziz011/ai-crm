@@ -21,6 +21,9 @@ describe("whatsapp template library", () => {
     assert.equal(entries.every((entry) => entry.ownership === "platform"), true);
     assert.equal(entries.every((entry) => entry.metaTemplateName === "valueor_restaurant_driver_assigned"), true);
     assert.equal(whatsappTemplateLibraryInternalName("restaurant_driver_assigned", "ar"), "restaurant_driver_assigned_ar");
+    const refunds = listWhatsAppTemplateLibrary(["restaurant_customer_payment_refunded"]);
+    assert.equal(refunds.length, 3);
+    assert.equal(refunds.every((entry) => entry.category === "payment"), true);
   });
 
   it("filters the shared library by search, category, and language", () => {

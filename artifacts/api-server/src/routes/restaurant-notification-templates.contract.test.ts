@@ -33,4 +33,12 @@ describe("restaurant notification template routes", () => {
     assert.match(page, /isSettingsRoutePermitted/);
     assert.match(page, /requiredTemplates/);
   });
+
+  it("requires the WhatsApp channel entitlement before reconcile or retry", () => {
+    const reconcile = route.indexOf('"/restaurant/notifications/templates/reconcile"');
+    const retry = route.indexOf('"/restaurant/notifications/templates/retry-failed"');
+    assert.ok(reconcile > 0 && retry > reconcile);
+    assert.match(route.slice(reconcile, retry), /assertRouteCommercialFeature\(companyId, "whatsapp_channel"\)/);
+    assert.match(route.slice(retry), /assertRouteCommercialFeature\(companyId, "whatsapp_channel"\)/);
+  });
 });

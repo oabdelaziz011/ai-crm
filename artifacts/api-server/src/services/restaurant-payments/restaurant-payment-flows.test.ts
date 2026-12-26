@@ -278,6 +278,8 @@ describe("restaurant payment flows (mocked)", () => {
     });
     const result = await service.verifyAccount({ companyId: COMPANY_A });
     assert.equal(result.verified, false);
+    assert.equal(typeof result.error, "string");
+    assert.equal(result.error?.includes(`key-${COMPANY_A}`), false);
     const mark = calls.find((call) => call.name === "restaurant_payment_account_mark_verified");
     assert.equal(mark?.args.p_ok, false);
     assert.equal(mark?.args.p_expected_updated_at, "2026-12-22T00:00:00.123456+00:00");
@@ -327,6 +329,44 @@ describe("restaurant payment flows (mocked)", () => {
     const sent = requests.filter((request) => request.url.endsWith("/void_refund/refund"));
     assert.equal(sent.length, 1);
     assert.equal(sent[0]?.body.amount_cents, "1000");
+  });
+
+  it("fails a pending refund when Paymob sends a signed failed refund callback", async () => {
+    const refund: Row = {
+      id: "55555555-5555-4555-8555-555555555555",
+      company_id: COMPANY_A,
+      attempt_id: ATTEMPT,
+      method: "online",
+      status: "pending",
+      amount: "10.00",
+      currency: "EGP",
+      provider_refund_ref: null,
+    };
+    const { db, calls } = fakeDb(
+      {
+        restaurant_payment_credentials_for_provider: credentialsRpc,
+        restaurant_payment_refund_complete: (args) => ({ ...refund, status: args.p_success ? "succeeded" : "failed" }),
+      },
+      { restaurant_payment_refunds: [refund] },
+    );
+    const service = createRestaurantPaymentService({ db });
+    const outcome = await service.handleWebhook({
+      provider: "paymob",
+      companyId: COMPANY_A,
+      ...signed(transaction({
+        id: 501,
+        amount_cents: 1000,
+        has_parent_transaction: true,
+        success: false,
+        is_refunded: false,
+        is_capture: false,
+      }), `hmac-${COMPANY_A}`),
+    });
+    assert.equal(outcome.httpStatus, 200);
+    assert.equal(outcome.body.reason, "refund_failed");
+    const complete = calls.find((call) => call.name === "restaurant_payment_refund_complete");
+    assert.equal(complete?.args.p_success, false);
+    assert.equal(complete?.args.p_refund_id, refund.id);
   });
 
   it("sends a receipt only to the conversation that placed that order", async () => {

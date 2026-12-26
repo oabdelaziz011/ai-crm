@@ -77,7 +77,12 @@ export function buildRestaurantCustomerNotificationTemplateParams(input: {
     };
   }
 
-  if (input.purpose === "restaurant_customer_payment_confirmed") {
+  if (
+    input.purpose === "restaurant_customer_payment_confirmed"
+    || input.purpose === "restaurant_customer_payment_refunded"
+    || input.purpose === "restaurant_customer_payment_partially_refunded"
+    || input.purpose === "restaurant_customer_delivery_returned"
+  ) {
     return { orderNumber };
   }
 

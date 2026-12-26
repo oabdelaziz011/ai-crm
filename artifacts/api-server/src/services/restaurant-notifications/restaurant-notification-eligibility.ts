@@ -34,7 +34,14 @@ export function restaurantCustomerNotificationEventEnabled(
 ): boolean {
   const event = restaurantCustomerNotificationEventKey(eventKey);
   const value = config?.events?.[event];
-  if (value == null) return true;
+  if (value == null) {
+    // Refund and return events were added after the legacy all-on fallback.
+    // A missing key must stay off until the company explicitly enables it.
+    if (event === "payment_refunded" || event === "payment_partially_refunded" || event === "delivery_returned") {
+      return false;
+    }
+    return true;
+  }
   return value === true;
 }
 

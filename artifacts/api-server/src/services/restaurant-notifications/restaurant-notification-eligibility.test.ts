@@ -30,6 +30,12 @@ describe("restaurant notification eligibility", () => {
   it("treats a present non-true customer value as disabled", () => {
     assert.equal(restaurantCustomerNotificationEventEnabled({ events: { order_ready: "false" } }, "order_ready"), false);
     assert.equal(restaurantCustomerNotificationEventEnabled({ events: { order_ready: 0 } }, "order_ready"), false);
+    assert.equal(restaurantCustomerNotificationEventEnabled({}, "payment_refunded"), false);
+    assert.equal(restaurantCustomerNotificationEventEnabled({ events: { payment_refunded: true } }, "payment_refunded"), true);
+    assert.equal(restaurantCustomerNotificationEventEnabled({}, "delivery_returned"), false);
+    assert.equal(restaurantCustomerNotificationEventEnabled({}, "payment_partially_refunded"), false);
+    assert.equal(restaurantCustomerNotificationEventEnabled({ events: { payment_partially_refunded: true } }, "payment_partially_refunded"), true);
+    assert.equal(restaurantCustomerNotificationEventEnabled({ events: { delivery_returned: false } }, "delivery_returned"), false);
   });
 
   it("keeps new-company customer events off even when the master switch is on", () => {

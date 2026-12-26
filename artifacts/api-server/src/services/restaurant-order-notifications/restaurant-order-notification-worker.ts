@@ -3,9 +3,9 @@
  * Never reads guest phones. Local outbound stays blocked unless the local flags allow it.
  * The company opt-in is checked after claim and again immediately before send.
  * An in-flight provider call cannot be recalled if notifications are disabled after
- * the send has started. Delivery is at-least-once: omnichannel dispatch has no
- * provider idempotency key, so a successful send followed by a failed ledger write
- * can be retried after the stale-processing window.
+ * the send has started. A durable provider_send_started marker is written before
+ * the provider call. If acceptance is ambiguous, retries stop instead of sending
+ * a second customer message.
  *
  * Enabled by default. Set RESTAURANT_ORDER_NOTIFY_WORKER_ENABLED=false to disable.
  */
@@ -17,6 +17,11 @@ import { logger } from "../../lib/logger.js";
 import { isLocalExternalOutboundPermitted } from "../../lib/local-outbound-guard.js";
 import { restaurantOrderNotificationText } from "./restaurant-order-notification-copy.js";
 import { RESTAURANT_CUSTOMER_EVENT_PURPOSES } from "../restaurant-notifications/restaurant-notification-template-plan.js";
+import {
+  RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN,
+  RESTAURANT_PROVIDER_SEND_STARTED,
+  restaurantProviderAcceptanceAmbiguous,
+} from "../restaurant-notifications/restaurant-notification-template-status.js";
 
 export type RestaurantOrderNotificationClaim = {
   id: string;
@@ -26,6 +31,8 @@ export type RestaurantOrderNotificationClaim = {
   channel: string;
   language: string;
   orderNumber: string;
+  providerMessageId?: string | null;
+  lastError?: string | null;
 };
 
 export type RestaurantOrderNotificationRecipient =
@@ -49,7 +56,7 @@ export type RestaurantOrderNotificationWorkerDeps = {
   resolve?: (notificationId: string) => Promise<RestaurantOrderNotificationRecipient>;
   mark?: (input: {
     id: string;
-    state: "sent" | "skipped" | "failed" | "blocked";
+    state: "sent" | "skipped" | "failed" | "blocked" | "processing";
     error?: string | null;
     providerMessageId?: string | null;
     proof?: string | null;
@@ -62,7 +69,7 @@ export type RestaurantOrderNotificationWorkerDeps = {
     externalThreadId: string;
     text: string;
     orderId: string;
-  }) => Promise<void>;
+  }) => Promise<{ externalMessageId?: string | null } | void>;
   sendWhatsAppTemplate?: (input: {
     companyId: string;
     conversationId: string;
@@ -72,6 +79,7 @@ export type RestaurantOrderNotificationWorkerDeps = {
     selectedPurpose?: string | null;
     orderNumber: string;
     eventKey: string;
+    notificationId?: string;
   }) => Promise<{ sent: boolean; reason?: string; messageId?: string | null }>;
   sendPaymentReceipt?: (input: { companyId: string; orderId: string }) => Promise<{ sent: boolean; reason?: string }>;
   listPaymentReceiptRetries?: (limit: number) => Promise<Array<{ companyId: string; orderId: string }>>;
@@ -116,7 +124,12 @@ async function defaultClaim(limit: number): Promise<RestaurantOrderNotificationC
     p_limit: limit,
   });
   if (error) throw new Error(error.message);
-  return Array.isArray(data) ? (data as RestaurantOrderNotificationClaim[]) : [];
+  if (!Array.isArray(data)) return [];
+  return (data as Array<RestaurantOrderNotificationClaim & { providerMessageId?: string | null; lastError?: string | null }>).map((row) => ({
+    ...row,
+    providerMessageId: row.providerMessageId ?? null,
+    lastError: row.lastError ?? null,
+  }));
 }
 
 async function defaultResolve(notificationId: string): Promise<RestaurantOrderNotificationRecipient> {
@@ -144,7 +157,7 @@ async function defaultResolve(notificationId: string): Promise<RestaurantOrderNo
 
 async function defaultMark(input: {
   id: string;
-  state: "sent" | "skipped" | "failed" | "blocked";
+  state: "sent" | "skipped" | "failed" | "blocked" | "processing";
   error?: string | null;
   providerMessageId?: string | null;
   proof?: string | null;
@@ -168,11 +181,11 @@ async function defaultSendConversation(input: {
   externalThreadId: string;
   text: string;
   orderId: string;
-}): Promise<void> {
+}): Promise<{ externalMessageId: string | null }> {
   const { assertLocalExternalOutboundAllowed } = await import("../../lib/local-outbound-guard.js");
   assertLocalExternalOutboundAllowed("restaurant-order-notification");
   const { dispatchOmnichannelOutboundMessage } = await import("../omnichannel-outbound-dispatch.js");
-  await dispatchOmnichannelOutboundMessage(
+  const result = await dispatchOmnichannelOutboundMessage(
     { userId: null, companyId: null, isSuperAdmin: true, hasPermission: () => true },
     {
       companyId: input.companyId,
@@ -185,6 +198,7 @@ async function defaultSendConversation(input: {
       persistConversationMessage: true,
     },
   );
+  return { externalMessageId: result.externalMessageId ?? null };
 }
 
 async function defaultPaymentReceipt(input: { companyId: string; orderId: string }) {
@@ -238,11 +252,25 @@ async function defaultResolveProvider(companyId: string): Promise<"meta_cloud" |
   return getActiveWhatsAppProvider(getWebhookPlatform().client, companyId);
 }
 
+const CUSTOMER_TEMPLATE_PURPOSES = new Set(Object.values(RESTAURANT_CUSTOMER_EVENT_PURPOSES));
+
 export function customerTemplatePurpose(eventKey: string, selectedPurpose?: string | null): string | null {
   const selected = String(selectedPurpose ?? "").trim();
-  if (selected) return selected;
+  if (selected) return CUSTOMER_TEMPLATE_PURPOSES.has(selected) ? selected : null;
   const event = String(eventKey ?? "").split(":")[0] ?? "";
   return RESTAURANT_CUSTOMER_EVENT_PURPOSES[event] ?? null;
+}
+
+async function beginProviderSend(
+  mark: NonNullable<RestaurantOrderNotificationWorkerDeps["mark"]>,
+  id: string,
+): Promise<void> {
+  await mark({
+    id,
+    state: "processing",
+    error: RESTAURANT_PROVIDER_SEND_STARTED,
+    proof: "conversation_thread",
+  });
 }
 
 async function loadCustomerNotificationOrderFacts(
@@ -279,9 +307,10 @@ async function defaultSendWhatsAppTemplate(input: {
   selectedPurpose?: string | null;
   orderNumber: string;
   eventKey: string;
+  notificationId?: string;
 }): Promise<{ sent: boolean; reason?: string; messageId?: string | null }> {
   const purpose = customerTemplatePurpose(input.eventKey, input.selectedPurpose);
-  if (!purpose) return { sent: false, reason: "template_not_approved" };
+  if (!purpose) return { sent: false, reason: "unsupported_purpose" };
   const { assertLocalExternalOutboundAllowed } = await import("../../lib/local-outbound-guard.js");
   try {
     assertLocalExternalOutboundAllowed("restaurant-order-notification-template");
@@ -315,7 +344,16 @@ async function defaultSendWhatsAppTemplate(input: {
     restaurantDefaultLanguage: input.restaurantDefaultLanguage,
     approvedLanguages,
   });
-  if (!language) return { sent: false, reason: "template_not_approved" };
+  if (!language) {
+    const { classifyRestaurantTemplateSendStatus, restaurantTemplateStatusForLanguage } = await import(
+      "../restaurant-notifications/restaurant-notification-template-status.js"
+    );
+    const preferred = metaLanguageCodeForNotificationLanguage(input.language || input.restaurantDefaultLanguage || "en");
+    const decision = classifyRestaurantTemplateSendStatus(
+      restaurantTemplateStatusForLanguage(templates, purpose, preferred),
+    );
+    return { sent: false, reason: decision.reason ?? "template_not_approved" };
+  }
   const languageCode = metaLanguageCodeForNotificationLanguage(language);
   const template = await resolveApprovedCompanyWhatsAppTemplate(client, {
     companyId: input.companyId,
@@ -340,6 +378,14 @@ async function defaultSendWhatsAppTemplate(input: {
     const { createWebhookRestaurantOrderPorts } = await import("../../platform/webhook-restaurant-order-ports.js");
     const ports = createWebhookRestaurantOrderPorts(client);
     if (!ports.trySendWhatsAppOrderTemplate) return { sent: false, reason: "template_not_approved" };
+    if (input.notificationId) {
+      await defaultMark({
+        id: input.notificationId,
+        state: "processing",
+        error: RESTAURANT_PROVIDER_SEND_STARTED,
+        proof: "conversation_thread",
+      });
+    }
     const result = await ports.trySendWhatsAppOrderTemplate({
       companyId: input.companyId,
       conversationId: input.conversationId,
@@ -390,21 +436,47 @@ async function defaultSendWhatsAppTemplate(input: {
   const provider = createWhatsAppProvider(client, transport, renderer, {
     whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
   });
-  const result = await provider.sendPurposeTemplate(
-    input.companyId,
-    recipient,
-    purpose as never,
-    params,
-    { languageCode },
-  );
-  return { sent: true, messageId: result.messageId ?? null };
+  if (input.notificationId) {
+    await defaultMark({
+      id: input.notificationId,
+      state: "processing",
+      error: RESTAURANT_PROVIDER_SEND_STARTED,
+      proof: "conversation_thread",
+    });
+  }
+  try {
+    const result = await provider.sendPurposeTemplate(
+      input.companyId,
+      recipient,
+      purpose as never,
+      params,
+      { languageCode },
+    );
+    return { sent: true, messageId: result.messageId ?? null };
+  } catch {
+    return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+  }
 }
+
+const RETRYABLE_TEMPLATE_REASONS = new Set(["template_pending", "template_not_ready"]);
 
 async function markAccepted(
   mark: NonNullable<RestaurantOrderNotificationWorkerDeps["mark"]>,
   id: string,
   providerMessageId: string | null,
 ): Promise<void> {
+  try {
+    await mark({
+      id,
+      state: "processing",
+      error: "provider_accepted_pending_ledger",
+      providerMessageId,
+      proof: "conversation_thread",
+    });
+  } catch {
+    // The sent mark below is the durable confirmation. A failed acceptance
+    // record must not trigger another provider send in this tick.
+  }
   try {
     await mark({ id, state: "sent", providerMessageId, proof: "conversation_thread" });
   } catch {
@@ -417,8 +489,8 @@ async function markAccepted(
         proof: "conversation_thread",
       });
     } catch {
-      // Provider accepted the message. Recording success failed, so a later
-      // stale reclaim can duplicate. Omnichannel dispatch has no idempotency key.
+      // Provider accepted the message. Claim finalizes any row that already
+      // stores provider_message_id, so a later reclaim must not resend.
     }
   }
 }
@@ -468,7 +540,23 @@ export async function processRestaurantOrderNotifications(
   for (const row of rows) {
     result.processed += 1;
     let providerAccepted = false;
+    let providerSendStarted = false;
     try {
+      if (row.providerMessageId) {
+        await mark({ id: row.id, state: "sent", providerMessageId: row.providerMessageId, proof: "conversation_thread" });
+        result.sent += 1;
+        continue;
+      }
+      if (restaurantProviderAcceptanceAmbiguous(row.lastError)) {
+        await mark({
+          id: row.id,
+          state: "blocked",
+          error: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN,
+          proof: "conversation_thread",
+        });
+        result.blocked += 1;
+        continue;
+      }
       const recipient = await resolve(row.id);
       if (!recipient.ok) {
         await mark({ id: row.id, state: "skipped", error: recipient.reason });
@@ -503,7 +591,9 @@ export async function processRestaurantOrderNotifications(
         ? await resolveProvider(recipient.companyId)
         : "none";
       if (recipient.channel === "whatsapp" && provider === "evolution_api") {
-        await sendConversation({
+        await beginProviderSend(mark, row.id);
+        providerSendStarted = true;
+        const dispatched = await sendConversation({
           companyId: recipient.companyId,
           conversationId: recipient.conversationId,
           companyChannelId: recipient.companyChannelId,
@@ -517,7 +607,7 @@ export async function processRestaurantOrderNotifications(
           orderId: row.orderId,
         });
         providerAccepted = true;
-        await markAccepted(mark, row.id, null);
+        await markAccepted(mark, row.id, dispatched?.externalMessageId ?? null);
         result.sent += 1;
         continue;
       }
@@ -565,19 +655,29 @@ export async function processRestaurantOrderNotifications(
           selectedPurpose: recipient.selectedPurpose,
           orderNumber: row.orderNumber,
           eventKey: row.eventKey,
+          notificationId: row.id,
         });
         if (template.sent) {
           providerAccepted = true;
           await markAccepted(mark, row.id, template.messageId ?? null);
           result.sent += 1;
-        } else if (template.reason === "send_failed") {
+        } else if (template.reason === RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN) {
           await mark({
             id: row.id,
-            state: "failed",
-            error: "send_failed",
+            state: "blocked",
+            error: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN,
             proof: "conversation_thread",
           });
-          result.failed += 1;
+          result.blocked += 1;
+        } else if (template.reason === "send_failed" || RETRYABLE_TEMPLATE_REASONS.has(template.reason ?? "")) {
+          await mark({
+            id: row.id,
+            state: template.reason === "send_failed" ? "failed" : "blocked",
+            error: template.reason === "send_failed" ? "send_failed" : template.reason,
+            proof: "conversation_thread",
+          });
+          if (template.reason === "send_failed") result.failed += 1;
+          else result.blocked += 1;
         } else {
           await mark({
             id: row.id,
@@ -602,7 +702,9 @@ export async function processRestaurantOrderNotifications(
         continue;
       }
 
-      await sendConversation({
+      await beginProviderSend(mark, row.id);
+      providerSendStarted = true;
+      const dispatched = await sendConversation({
         companyId: recipient.companyId,
         conversationId: recipient.conversationId,
         companyChannelId: recipient.companyChannelId,
@@ -616,11 +718,21 @@ export async function processRestaurantOrderNotifications(
         orderId: row.orderId,
       });
       providerAccepted = true;
-      await markAccepted(mark, row.id, null);
+      await markAccepted(mark, row.id, dispatched?.externalMessageId ?? null);
       result.sent += 1;
     } catch (error) {
       if (providerAccepted) {
         result.sent += 1;
+        continue;
+      }
+      if (providerSendStarted) {
+        await mark({
+          id: row.id,
+          state: "blocked",
+          error: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN,
+          proof: "conversation_thread",
+        });
+        result.blocked += 1;
         continue;
       }
       const message = safeFailureReason(error);

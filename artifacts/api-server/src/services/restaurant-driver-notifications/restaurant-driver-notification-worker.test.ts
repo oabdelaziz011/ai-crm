@@ -51,7 +51,7 @@ describe("restaurant driver notification worker", () => {
     assert.equal(sent[0]?.params.orderNumber, "R-1");
     assert.equal(sent[0]?.params.pickupAddress, "12 Abbas");
     assert.equal("totalAmount" in (sent[0]?.params ?? {}), false);
-    assert.deepEqual(marks, ["sent"]);
+    assert.deepEqual(marks, ["processing", "sent"]);
   });
 
   it("skips a missing or invalid driver WhatsApp contact without sending", async () => {
@@ -75,6 +75,43 @@ describe("restaurant driver notification worker", () => {
     assert.deepEqual(marks, [{ state: "skipped", error: "invalid_driver_whatsapp" }]);
   });
 
+  it("does not resend a driver notification that already has a provider message id", async () => {
+    let sends = 0;
+    const marks: string[] = [];
+    const result = await processRestaurantDriverNotifications(5, {
+      claim: async () => [{ ...claim, providerMessageId: "wamid-driver" }],
+      resolve: async () => recipient,
+      mark: async (input) => {
+        marks.push(`${input.state}:${input.providerMessageId ?? ""}`);
+      },
+      sendTemplate: async () => {
+        sends += 1;
+        return { sent: true, messageId: "wamid-new" };
+      },
+      outboundAllowed: () => true,
+      notificationsEnabled: async () => true,
+    });
+    assert.equal(sends, 0);
+    assert.equal(result.sent, 1);
+    assert.deepEqual(marks, ["sent:wamid-driver"]);
+  });
+
+  it("retries a pending driver template instead of skipping it", async () => {
+    const marks: string[] = [];
+    const result = await processRestaurantDriverNotifications(5, {
+      claim: async () => [claim],
+      resolve: async () => recipient,
+      mark: async (input) => {
+        marks.push(`${input.state}:${input.error ?? ""}`);
+      },
+      sendTemplate: async () => ({ sent: false, reason: "template_pending" }),
+      outboundAllowed: () => true,
+      notificationsEnabled: async () => true,
+    });
+    assert.equal(result.blocked, 1);
+    assert.deepEqual(marks, ["blocked:template_pending"]);
+  });
+
   it("skips when the approved template is missing", async () => {
     const marks: string[] = [];
     const result = await processRestaurantDriverNotifications(5, {
@@ -91,22 +128,72 @@ describe("restaurant driver notification worker", () => {
     assert.deepEqual(marks, ["skipped:template_not_approved"]);
   });
 
-  it("records a provider failure without treating the assignment as cancelled", async () => {
+  it("does not resend a driver message after an ambiguous provider failure", async () => {
     const marks: string[] = [];
+    let sends = 0;
     const result = await processRestaurantDriverNotifications(5, {
       claim: async () => [claim],
       resolve: async () => recipient,
       mark: async (input) => {
-        marks.push(input.state);
+        marks.push(`${input.state}:${input.error ?? ""}`);
       },
       sendTemplate: async () => {
+        sends += 1;
         throw new Error("provider_down");
       },
       outboundAllowed: () => true,
       notificationsEnabled: async () => true,
     });
-    assert.equal(result.failed, 1);
-    assert.deepEqual(marks, ["failed"]);
+    assert.equal(result.blocked, 1);
+    assert.equal(sends, 1);
+    assert.deepEqual(marks, ["blocked:provider_acceptance_unknown"]);
+  });
+
+  it("does not mark a successful driver send as failed when the ledger update fails", async () => {
+    const marks: string[] = [];
+    let sends = 0;
+    const result = await processRestaurantDriverNotifications(5, {
+      claim: async () => [claim],
+      resolve: async () => recipient,
+      mark: async (input) => {
+        marks.push(`${input.state}:${input.error ?? ""}`);
+        if (input.state === "sent" && !input.error) throw new Error("ledger_down");
+        if (input.state === "processing" && input.error === "provider_accepted_pending_ledger") {
+          throw new Error("ledger_down");
+        }
+      },
+      sendTemplate: async () => {
+        sends += 1;
+        return { sent: true, messageId: "wamid-driver-1" };
+      },
+      outboundAllowed: () => true,
+      notificationsEnabled: async () => true,
+    });
+    assert.equal(sends, 1);
+    assert.equal(result.sent, 1);
+    assert.equal(result.failed, 0);
+    assert.deepEqual(marks, [
+      "processing:provider_accepted_pending_ledger",
+      "sent:",
+      "sent:provider_accepted_ledger_unconfirmed",
+    ]);
+  });
+
+  it("does not send a driver notification when provider acceptance is unknown", async () => {
+    let sends = 0;
+    const result = await processRestaurantDriverNotifications(5, {
+      claim: async () => [{ ...claim, lastError: "provider_send_started" }],
+      resolve: async () => recipient,
+      mark: async () => undefined,
+      sendTemplate: async () => {
+        sends += 1;
+        return { sent: true, messageId: "wamid-dup" };
+      },
+      outboundAllowed: () => true,
+      notificationsEnabled: async () => true,
+    });
+    assert.equal(sends, 0);
+    assert.equal(result.blocked, 1);
   });
 
   it("blocks local outbound before any WhatsApp template is sent", async () => {

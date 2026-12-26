@@ -65,6 +65,20 @@ function isTrue(value: unknown): boolean {
   return value === true || value === "true";
 }
 
+/** Failed refund child. Capture and void failures stay outside this path. */
+function failedRefundOf(transaction: Json): { providerTxnRef: string; amount: number | null } | null {
+  if (!isTrue(transaction.has_parent_transaction)) return null;
+  if (isTrue(transaction.pending) || isTrue(transaction.success)) return null;
+  if (isTrue(transaction.is_capture) || isTrue(transaction.is_voided) || isTrue(transaction.is_refunded)) return null;
+  const transactionId = String(transaction.id ?? "").trim();
+  if (!transactionId) return null;
+  const cents = Number(transaction.amount_cents);
+  return {
+    providerTxnRef: transactionId,
+    amount: Number.isInteger(cents) ? cents / 100 : null,
+  };
+}
+
 /** Null when the transaction must not change the payment. */
 function paymentStatusOf(transaction: Json): RestaurantProviderPaymentStatus | null {
   const child = isTrue(transaction.has_parent_transaction);
@@ -72,7 +86,8 @@ function paymentStatusOf(transaction: Json): RestaurantProviderPaymentStatus | n
   if (child) {
     // A failed capture, void or refund never changes the original payment.
     if (!success || isTrue(transaction.pending)) return null;
-    if (isTrue(transaction.is_refund) || isTrue(transaction.is_refunded)) return "refunded";
+    // Only is_refunded is covered by the Paymob HMAC. Unsigned is_refund must not change payment state.
+    if (isTrue(transaction.is_refunded)) return "refunded";
     return isTrue(transaction.is_capture) ? "paid" : null;
   }
   // The original transaction is re-sent after a refund; the refund has its own callback.
@@ -171,7 +186,17 @@ export function createPaymobRestaurantPaymentProvider(
 
     async verifyAccount(credentials) {
       try {
+        if (credentials.mode !== "test" && credentials.mode !== "live") {
+          return { ok: false, error: "paymob_mode_invalid" };
+        }
+        if (!credentials.enabledMethods.includes("card")) {
+          return { ok: false, error: "paymob_card_method_required" };
+        }
         if (!credentials.hmacSecret) return { ok: false, error: "paymob_hmac_secret_missing" };
+        // Paymob Accept has no HMAC challenge API. This only proves the stored
+        // secret can sign. A later signed callback is what proves the secret matches.
+        const probe = hmacHex("sha512", credentials.hmacSecret, "valueor-paymob-hmac-probe");
+        if (!/^[0-9a-f]{128}$/.test(probe)) return { ok: false, error: "paymob_hmac_secret_invalid" };
         integrationId(credentials.publicConfig);
         iframeId(credentials.publicConfig);
         await authToken(credentials);
@@ -185,6 +210,10 @@ export function createPaymobRestaurantPaymentProvider(
     },
 
     async createCheckout(credentials, request) {
+      // Egypt test and live share accept.paymob.com. The API key and integration id select the mode.
+      if (credentials.mode !== "test" && credentials.mode !== "live") {
+        throw new RestaurantPaymentProviderError("paymob_mode_invalid");
+      }
       const integration = integrationId(credentials.publicConfig);
       const iframe = iframeId(credentials.publicConfig);
       const token = await authToken(credentials);
@@ -205,6 +234,8 @@ export function createPaymobRestaurantPaymentProvider(
       const providerOrderRef = String(order.id ?? "").trim();
       if (!providerOrderRef) throw new RestaurantPaymentProviderError("paymob_order_failed");
 
+      // Legacy Accept payment_keys does not take notification_url or redirection_url.
+      // The merchant registers the company webhook URL on the Paymob integration.
       const key = await postOk(
         "/acceptance/payment_keys",
         {
@@ -246,8 +277,19 @@ export function createPaymobRestaurantPaymentProvider(
         return { ok: false, reason: "invalid_signature" };
       }
 
+      const configuredIntegration = (
+        configValue(credentials.publicConfig, "integration_id") ||
+        configValue(credentials.publicConfig, "integration_ids").split(",")[0]?.trim() ||
+        ""
+      );
+      const callbackIntegration = String(transaction.integration_id ?? "").trim();
+      if (!configuredIntegration || !callbackIntegration || configuredIntegration !== callbackIntegration) {
+        return { ok: true, event: null };
+      }
+
+      const refundFailure = failedRefundOf(transaction);
       const status = paymentStatusOf(transaction);
-      if (!status) return { ok: true, event: null };
+      if (!status) return { ok: true, event: null, refundFailure };
       const transactionId = String(transaction.id);
       const cents = Number(transaction.amount_cents);
       return {

@@ -1,4 +1,4 @@
-﻿-- Forward fix for databases that already applied 587.
+-- Forward fix for databases that already applied 587.
 -- Driver WhatsApp notifications must not send after the assignment is cancelled or reassigned.
 create or replace function public.restaurant_driver_notification_resolve(p_notification_id uuid)
 returns jsonb

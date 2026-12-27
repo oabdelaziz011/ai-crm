@@ -43,18 +43,56 @@ async function callRestaurantRpcOnce(name: string, args?: Record<string, unknown
   }
 }
 
+function isRestaurantAuthError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /authentication_required|jwt expired|session expired/i.test(message);
+}
+
 export async function callRestaurantRpc(name: string, args?: Record<string, unknown>): Promise<unknown> {
   let lastError: unknown;
+  let authRetried = false;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return await callRestaurantRpcOnce(name, args);
     } catch (error) {
       lastError = error;
+      if (!authRetried && isRestaurantAuthError(error)) {
+        authRetried = true;
+        await supabase.auth.getSession();
+        try {
+          return await callRestaurantRpcOnce(name, args);
+        } catch (retryError) {
+          lastError = retryError;
+          error = retryError;
+        }
+      }
       if (!isTransientRestaurantError(error) || attempt === 2) throw error;
       await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
     }
   }
   throw lastError instanceof Error ? lastError : new Error("restaurant_request_timeout");
+}
+
+/** Keep the signed-in session fresh while kitchen and POS stay open. */
+export function useRestaurantLiveSession(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    const refresh = () => {
+      void supabase.auth.getSession();
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [enabled]);
 }
 
 export function useRestaurantOpsErrors() {
@@ -208,5 +246,6 @@ export function useRestaurantPageGate(access: ReturnType<typeof useRestaurantPag
 export function RestaurantQueryError({ error }: { error: Error | null }) {
   const { errorText } = useRestaurantOpsErrors();
   if (!error) return null;
+  if (/authentication_required|jwt expired|session expired/i.test(error.message)) return null;
   return <Alert variant="destructive"><AlertDescription>{errorText(error.message)}</AlertDescription></Alert>;
 }

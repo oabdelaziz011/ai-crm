@@ -435,14 +435,16 @@ export function RestaurantMenuPage() {
                     canEdit={canEdit}
                     categoryFilter={categoryFilter}
                     onCategoryFilterChange={setCategoryFilter}
+                    onEditItem={setSelectedId}
+                    onDeleteItem={setArchiveItem}
                   />
                   <DeleteDialog
                     open={Boolean(archiveItem)}
                     onClose={() => setArchiveItem(null)}
                     isPending={archiveAction.isPending}
-                    title={t("restaurantMenu.archiveTitle", { name: archiveItem?.name ?? "" })}
-                    description={t("restaurantMenu.archiveDescription")}
-                    confirmLabel={t("restaurantMenu.archive")}
+                    title={t("restaurantMenu.deleteItemTitle", { name: archiveItem?.name ?? "" })}
+                    description={t("restaurantMenu.deleteItemDescription")}
+                    confirmLabel={t("restaurantMenu.deleteItem")}
                     onConfirm={() => {
                       if (!archiveItem) return;
                       archiveAction.run(
@@ -475,10 +477,8 @@ export function RestaurantMenuPage() {
             <TabsContent value="publish" className="grid min-w-0 gap-4">
               {draft && itemsQuery.isSuccess && publishedQuery.isSuccess ? (
                 <PublishSection
-                  companyId={companyId}
                   draft={draft}
                   published={published}
-                  items={items}
                   includedCount={items.filter((item) => item.isPublished).length}
                   canPublish={canPublish}
                   onPublished={() => setSelectedId(null)}
@@ -778,6 +778,16 @@ function ItemForm({
     }
     const saved = data && typeof data === "object" ? data as { product?: { id?: string } } : null;
     const productId = item?.id ?? saved?.product?.id ?? null;
+    if (productId && (images.length > 0 || imagesCleared)) {
+      const imageSave = await supabase.rpc("restaurant_menu_item_image_save", {
+        p_product_id: productId,
+        p_image_urls: images.length > 0 ? images : [],
+      });
+      if (imageSave.error) {
+        action.showError(imageSave.error.message);
+        return;
+      }
+    }
     if (copies && productId) {
       try {
         await saveTranslations(productId, copies);
@@ -786,6 +796,7 @@ function ItemForm({
       }
     }
     await queryClient.invalidateQueries({ queryKey: [MENU_KEY] });
+    await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
     onClose();
   };
 
@@ -937,9 +948,9 @@ function ItemForm({
           <span>{t("restaurantMenu.includeInMenu")}</span>
           <input type="checkbox" checked={included} disabled={!canEdit} onChange={(event) => setIncluded(event.target.checked)} />
         </label>
-        {canEdit && item ? (
+        {canEdit && item && !item.isPublished ? (
           <Button type="button" variant="outline" className="w-fit text-destructive" disabled={action.isPending} onClick={() => setArchiving(true)}>
-            {t("restaurantMenu.archive")}
+            {t("restaurantMenu.deleteItem")}
           </Button>
         ) : null}
       </EditorSection>
@@ -948,9 +959,9 @@ function ItemForm({
           open={archiving}
           onClose={() => setArchiving(false)}
           isPending={action.isPending}
-          title={t("restaurantMenu.archiveTitle", { name: item.name })}
-          description={t("restaurantMenu.archiveDescription")}
-          confirmLabel={t("restaurantMenu.archive")}
+          title={t("restaurantMenu.deleteItemTitle", { name: item.name })}
+          description={t("restaurantMenu.deleteItemDescription")}
+          confirmLabel={t("restaurantMenu.deleteItem")}
           onConfirm={() =>
             action.run([{ name: "restaurant_menu_item_archive", args: { p_product_id: item.id } }], { onSuccess: onClose })
           }
@@ -1047,6 +1058,7 @@ const SizesSection = forwardRef<PendingEditorHandle, {
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
     await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId, "sizes"] });
+    await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
   };
 
   const ensureGroup = async () => {
@@ -1263,6 +1275,7 @@ const ExtrasSection = forwardRef<PendingEditorHandle, {
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
     await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId, "extras"] });
+    await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
   };
 
   const ensureGroup = async () => {
@@ -1909,62 +1922,39 @@ function TranslationForm({
 }
 
 function PublishSection({
-  companyId,
   draft,
   published,
-  items,
   includedCount,
   canPublish,
   onPublished,
 }: {
-  companyId: string;
   draft: RestaurantMenuVersionRow;
   published: RestaurantMenuVersionRow | null;
-  items: RestaurantMenuItem[];
   includedCount: number;
   canPublish: boolean;
   onPublished: () => void;
 }) {
   const { t } = useTranslation("common");
-  const action = useMenuAction({ success: "restaurantMenu.published", failure: "restaurantMenu.publishFailed" });
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const errorText = useMenuErrorText();
   const [preparing, setPreparing] = useState(false);
 
   const publishDraft = async () => {
     setPreparing(true);
     try {
-      const settings = await supabase
-        .from("restaurant_settings")
-        .select("default_content_language")
-        .eq("company_id", companyId)
-        .maybeSingle();
-      if (settings.error) throw new Error(settings.error.message);
-      const language = (settings.data as { default_content_language?: string | null } | null)?.default_content_language;
-      if (!isRestaurantContentLanguage(language)) throw new Error("default_content_language_required");
-      for (const item of items.filter((entry) => entry.isPublished)) {
-        if (item.sourceLanguage === language || !item.name.trim()) continue;
-        const existing = await supabase
-          .from("restaurant_content_translations")
-          .select("value")
-          .eq("company_id", companyId)
-          .eq("entity_type", "catalog_product")
-          .eq("entity_id", item.id)
-          .eq("field_name", "name")
-          .eq("language", language)
-          .maybeSingle();
-        if (existing.error) throw new Error(existing.error.message);
-        if ((existing.data as { value?: string | null } | null)?.value?.trim()) continue;
-        const saved = await supabase.rpc("restaurant_content_translation_save", {
-          p_entity_type: "catalog_product",
-          p_entity_id: item.id,
-          p_field_name: "name",
-          p_language: language,
-          p_value: item.name.trim(),
-        });
-        if (saved.error) throw new Error(saved.error.message);
-      }
-      action.run([{ name: "restaurant_menu_publish", args: { p_version_id: draft.id } }], { onSuccess: onPublished });
+      const { error } = await supabase.rpc("restaurant_menu_publish", { p_version_id: draft.id });
+      if (error) throw new Error(error.message);
+      toast({ title: t("restaurantMenu.published") });
+      onPublished();
+      await queryClient.invalidateQueries({ queryKey: [MENU_KEY] });
+      await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
     } catch (error) {
-      action.showError(error instanceof Error ? error.message : "publish_failed");
+      toast({
+        title: t("restaurantMenu.publishFailed"),
+        description: errorText(error instanceof Error ? error.message : "publish_failed"),
+        variant: "destructive",
+      });
     } finally {
       setPreparing(false);
     }
@@ -1988,7 +1978,7 @@ function PublishSection({
       {canPublish ? (
         <Button
           type="button"
-          disabled={action.isPending || preparing || includedCount === 0}
+          disabled={preparing || includedCount === 0}
           onClick={() => void publishDraft()}
         >
           {t("restaurantMenu.publish")}

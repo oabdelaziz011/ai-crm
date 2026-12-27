@@ -16,6 +16,7 @@ import {
   restaurantRpcRows,
   type RestaurantMenuItem,
 } from "@/lib/restaurants/restaurant-menu";
+import { repairRestaurantPublishedFoodImages } from "@/lib/restaurants/restaurant-menu-save-food-images";
 import {
   parseRestaurantCartPrice,
   restaurantDisplayedPriceChanged,
@@ -45,15 +46,21 @@ import {
   RestaurantPageHeader,
   RestaurantQueryError,
   useRestaurantBranches,
+  useRestaurantLiveSession,
   useRestaurantOpsErrors,
   useRestaurantPageAccess,
   useRestaurantPageGate,
 } from "./restaurant-ops-shared";
 import {
   bumpLocalPosItems,
+  emptyPosMenuRefs,
   isRestaurantNetworkError,
+  posDraftItemDisplay,
   priceLocalPosCart,
+  readPosMenuRefs,
+  remapPosSavedItems,
   type PosFeeSettings,
+  type PosMenuRefs,
   readPosDrafts,
   readPosMenuCache,
   writePosDrafts,
@@ -139,7 +146,7 @@ type PosDraftSnapshot = {
     instructions: string;
   }>;
   appendKey: string;
-  discountAmount: string;
+  discountApplied: boolean;
   taxPercent: string;
   items: PosSavedCartItem[];
   unsynced: boolean;
@@ -244,6 +251,7 @@ export function RestaurantPosPage() {
   const ready = Boolean(companyId) && access.isReady && access.canView;
   const branchState = useRestaurantBranches(companyId, ready);
   const { branchId } = branchState;
+  useRestaurantLiveSession(ready && Boolean(branchId));
 
   const [orderType, setOrderType] = useState<RestaurantOrderType>("takeaway");
   const [tableId, setTableId] = useState("");
@@ -295,7 +303,7 @@ export function RestaurantPosPage() {
   const [selectedModifiers, setSelectedModifiers] = useState<Record<string, Record<string, number>>>({});
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerId, setCustomerId] = useState("");
-  const [discountAmount, setDiscountAmount] = useState("");
+  const [discountApplied, setDiscountApplied] = useState(false);
   const [taxPercent, setTaxPercent] = useState("");
   const [servicePercent, setServicePercent] = useState("");
   const [offline, setOffline] = useState(false);
@@ -311,6 +319,7 @@ export function RestaurantPosPage() {
   const snapshotsRef = useRef<Record<string, PosDraftSnapshot>>({});
   const draftsBranchRef = useRef("");
   const openingComposerRef = useRef(false);
+  const repairedMenuRef = useRef("");
   const [draftsOwner, setDraftsOwner] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -345,7 +354,7 @@ export function RestaurantPosPage() {
         addressArea: draft.addressArea ?? "",
         addressNotes: draft.addressNotes ?? "",
         deliveryApplied: draft.deliveryApplied,
-        discountAmount: draft.discountAmount ?? "",
+        discountApplied: draft.discountApplied === true,
         taxPercent: draft.taxPercent ?? "",
         servicePercent: draft.servicePercent ?? "",
         customerId: draft.customerId ?? "",
@@ -378,7 +387,7 @@ export function RestaurantPosPage() {
     if (!companyId || !branchId || drafts.length === 0) return;
     if (draftsOwner !== `${companyId}:${branchId}`) return;
     persistDrafts();
-  }, [address, addressArea, addressGovernorate, addressNotes, branchId, cart, companyId, customerId, deliveryApplied, discountAmount, drafts, draftsOwner, guestName, guestPhone, orderType, paymentMethod, preview, savedItems, servicePercent, tableId, taxPercent, unsynced, zoneId]);
+  }, [address, addressArea, addressGovernorate, addressNotes, branchId, cart, companyId, customerId, deliveryApplied, discountApplied, drafts, draftsOwner, guestName, guestPhone, orderType, paymentMethod, preview, savedItems, servicePercent, tableId, taxPercent, unsynced, zoneId]);
 
   useEffect(() => {
     const goOffline = () => setOffline(true);
@@ -411,11 +420,68 @@ export function RestaurantPosPage() {
   const menuQuery = useQuery({
     queryKey: [POS_KEY, companyId, "menu", branchId],
     enabled: ready && Boolean(branchId),
+    refetchInterval: 8_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    refetchOnMount: "always",
     queryFn: () => loadPublishedMenu(companyId!, branchId, i18n.language.split("-")[0] ?? ""),
   });
+  useEffect(() => {
+    if (!companyId || !branchId || !menuQuery.data) return;
+    const repairKey = `${companyId}:${branchId}:${menuQuery.data.items.map((item) => item.id).join(",")}`;
+    if (repairedMenuRef.current === repairKey) return;
+    repairedMenuRef.current = repairKey;
+    void repairRestaurantPublishedFoodImages({
+      companyId,
+      items: menuQuery.data.items,
+      categories: menuQuery.data.categories,
+    }).then((repaired) => {
+      if (repaired > 0) {
+        void queryClient.invalidateQueries({ queryKey: [POS_KEY, companyId, "menu", branchId] });
+        void queryClient.invalidateQueries({ queryKey: [POS_KEY, companyId, "board", branchId] });
+      }
+    }).catch(() => {
+      repairedMenuRef.current = "";
+    });
+  }, [branchId, companyId, menuQuery.data, queryClient]);
+  const draftRefIds = (() => {
+    const productIds = new Set<string>();
+    const variantIds = new Set<string>();
+    const modifierIds = new Set<string>();
+    const collect = (rows: Array<{ productId: string; variantId: string | null; modifierIds: string[] }>) => {
+      for (const row of rows) {
+        if (row.productId) productIds.add(row.productId);
+        if (row.variantId) variantIds.add(row.variantId);
+        for (const modifierId of row.modifierIds) modifierIds.add(modifierId);
+      }
+    };
+    collect(savedItems);
+    collect(pendingItems);
+    for (const snapshot of Object.values(snapshotsRef.current)) {
+      collect(snapshot.items ?? []);
+      collect(snapshot.pendingItems ?? []);
+    }
+    return {
+      productIds: [...productIds].sort(),
+      variantIds: [...variantIds].sort(),
+      modifierIds: [...modifierIds].sort(),
+    };
+  })();
+  const menuRefsQuery = useQuery({
+    queryKey: [POS_KEY, companyId, "menu-refs", draftRefIds.productIds.join(","), draftRefIds.variantIds.join(","), draftRefIds.modifierIds.join(",")],
+    enabled: ready && Boolean(companyId) && draftRefIds.productIds.length > 0,
+    queryFn: async () => readPosMenuRefs(await callRestaurantRpc("restaurant_pos_resolve_menu_refs", {
+      p_company_id: companyId,
+      p_product_ids: draftRefIds.productIds,
+      p_variant_ids: draftRefIds.variantIds,
+      p_modifier_ids: draftRefIds.modifierIds,
+    })),
+  });
+  const menuRefs: PosMenuRefs = menuRefsQuery.data ?? emptyPosMenuRefs();
   const feesQuery = useQuery({
     queryKey: [POS_KEY, companyId, "fees", branchId],
     enabled: ready && Boolean(branchId),
+    refetchOnMount: "always",
     queryFn: async () => {
       const data = await callRestaurantRpc("restaurant_pos_fee_settings", { p_branch_id: branchId });
       if (!data || typeof data !== "object") return null;
@@ -427,6 +493,10 @@ export function RestaurantPosPage() {
         taxPercent: Number(row.taxPercent ?? 0) || 0,
         serviceEnabled: row.serviceEnabled === true,
         servicePercent: Number(row.servicePercent ?? 0) || 0,
+        discountEnabled: row.discountEnabled === true,
+        discountType: row.discountType === "amount" ? "amount" : "percent",
+        discountValue: Number(row.discountValue ?? 0) || 0,
+        discountPosEnabled: row.discountPosEnabled === true,
       } satisfies PosFeeSettings;
     },
   });
@@ -435,6 +505,9 @@ export function RestaurantPosPage() {
     queryKey: [POS_KEY, companyId, "board", branchId],
     enabled: ready && Boolean(branchId),
     refetchInterval: 10_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    refetchOnMount: "always",
     queryFn: async () => {
       const data = await callRestaurantRpc("restaurant_pos_order_board", {
         p_branch_id: branchId,
@@ -479,7 +552,7 @@ export function RestaurantPosPage() {
     setCustomerId("");
     setAppendOrder(null);
     setPendingItems([]);
-    setDiscountAmount("");
+    setDiscountApplied(false);
     setTaxPercent("");
     setServicePercent("");
     setSavedItems([]);
@@ -511,7 +584,7 @@ export function RestaurantPosPage() {
     appendOrder: null,
     pendingItems: [],
     appendKey: "",
-    discountAmount: "",
+    discountApplied: false,
     taxPercent: "",
     items: [],
     unsynced: false,
@@ -541,7 +614,7 @@ export function RestaurantPosPage() {
     appendOrder,
     pendingItems,
     appendKey: appendKeyRef.current,
-    discountAmount,
+    discountApplied,
     taxPercent,
     items: savedItems,
     unsynced,
@@ -572,7 +645,7 @@ export function RestaurantPosPage() {
     setAppendOrder(snapshot.appendOrder);
     setPendingItems(snapshot.pendingItems);
     appendKeyRef.current = snapshot.appendKey;
-    setDiscountAmount(snapshot.discountAmount ?? "");
+    setDiscountApplied(snapshot.discountApplied === true);
     setTaxPercent(snapshot.taxPercent ?? "");
     setServicePercent(snapshot.servicePercent ?? "");
     setCustomerId(snapshot.customerId ?? "");
@@ -602,7 +675,7 @@ export function RestaurantPosPage() {
         addressArea: snapshot.addressArea,
         addressNotes: snapshot.addressNotes,
         deliveryApplied: snapshot.deliveryApplied,
-        discountAmount: snapshot.discountAmount,
+        discountApplied: snapshot.discountApplied,
         taxPercent: snapshot.taxPercent,
         servicePercent: snapshot.servicePercent,
         customerId: snapshot.customerId,
@@ -688,7 +761,7 @@ export function RestaurantPosPage() {
     return changed;
   };
 
-  const showLocalDraft = (nextItems: PosSavedCartItem[], nextDiscount = discountAmount) => {
+  const showLocalDraft = (nextItems: PosSavedCartItem[], nextDiscount = discountApplied) => {
     setSavedItems(nextItems);
     setPreview(priceLocalPosCart(nextItems, menuQuery.data?.items ?? [], nextDiscount, preview, orderType, fees));
     setUnsynced(true);
@@ -699,7 +772,7 @@ export function RestaurantPosPage() {
     const type = snapshot?.orderType ?? orderType;
     const table = snapshot?.tableId ?? tableId;
     const draftItems = snapshot?.items ?? savedItems;
-    const discount = snapshot?.discountAmount ?? discountAmount;
+    const discount = snapshot?.discountApplied ?? discountApplied;
     if (!branchId) return;
     if (type === "dine_in" && !table) return;
     let target = snapshot?.cart ?? cart;
@@ -736,10 +809,10 @@ export function RestaurantPosPage() {
         p_session_key: target.sessionKey,
       });
     }
-    if (discount.trim()) {
+    if (access.can(RESTAURANT_POS_ADJUST)) {
       await callRestaurantRpc("restaurant_pos_cart_set_adjustments", {
         p_cart_id: target.id,
-        p_discount_amount: Number(discount || 0),
+        p_discount_applied: discount,
         p_tax_percent: null,
         p_session_key: target.sessionKey,
       });
@@ -790,7 +863,7 @@ export function RestaurantPosPage() {
           addressArea: saved.addressArea,
           addressNotes: saved.addressNotes,
           deliveryApplied: saved.deliveryApplied,
-          discountAmount: saved.discountAmount,
+          discountApplied: saved.discountApplied,
           taxPercent: saved.taxPercent,
           servicePercent: saved.servicePercent,
           customerId: saved.customerId,
@@ -913,7 +986,7 @@ export function RestaurantPosPage() {
             addressArea: saved.addressArea,
             addressNotes: saved.addressNotes,
             deliveryApplied: saved.deliveryApplied,
-            discountAmount: saved.discountAmount,
+            discountApplied: saved.discountApplied,
             taxPercent: saved.taxPercent,
             servicePercent: saved.servicePercent,
             customerId: saved.customerId,
@@ -1352,18 +1425,63 @@ export function RestaurantPosPage() {
   });
 
   const applyAdjustments = () => work.mutate(async () => {
+    const nextApplied = !discountApplied;
+    setDiscountApplied(nextApplied);
     if (!cart || offline || unsynced) {
-      showLocalDraft(savedItems, discountAmount);
+      showLocalDraft(savedItems, nextApplied);
       return;
     }
     await callRestaurantRpc("restaurant_pos_cart_set_adjustments", {
       p_cart_id: cart.id,
-      p_discount_amount: Number(discountAmount || 0),
+      p_discount_applied: nextApplied,
       p_tax_percent: null,
       p_session_key: cart.sessionKey,
     });
     await reprice(cart);
   });
+
+  useEffect(() => {
+    const menuItems = menuQuery.data?.items ?? [];
+    if (menuItems.length === 0) return;
+    const remap = (rows: PosSavedCartItem[]) => remapPosSavedItems(rows, menuItems, menuRefs);
+    setSavedItems((current) => {
+      const next = remap(current);
+      return next.every((row, index) => (
+        row.productId === current[index]?.productId
+        && row.variantId === current[index]?.variantId
+        && row.modifierIds.join(",") === current[index]?.modifierIds.join(",")
+      )) ? current : next;
+    });
+    setPendingItems((current) => {
+      const next = current.map((row) => {
+        const mapped = remap([{
+          productId: row.productId,
+          quantity: row.quantity,
+          variantId: row.variantId,
+          modifierIds: row.modifierIds,
+        }])[0];
+        return mapped ? { ...row, productId: mapped.productId, variantId: mapped.variantId, modifierIds: mapped.modifierIds } : row;
+      });
+      return next.every((row, index) => row.productId === current[index]?.productId && row.variantId === current[index]?.variantId)
+        ? current
+        : next;
+    });
+    for (const [draftId, snapshot] of Object.entries(snapshotsRef.current)) {
+      snapshotsRef.current[draftId] = {
+        ...snapshot,
+        items: remap(snapshot.items ?? []),
+        pendingItems: (snapshot.pendingItems ?? []).map((row) => {
+          const mapped = remap([{
+            productId: row.productId,
+            quantity: row.quantity,
+            variantId: row.variantId,
+            modifierIds: row.modifierIds,
+          }])[0];
+          return mapped ? { ...row, productId: mapped.productId, variantId: mapped.variantId, modifierIds: mapped.modifierIds } : row;
+        }),
+      };
+    }
+  }, [menuQuery.data, menuRefs]);
 
   const gate = useRestaurantPageGate(access);
   if (gate) {
@@ -1392,32 +1510,26 @@ export function RestaurantPosPage() {
           guestPhone,
           preview,
           items: savedItems,
+          discountApplied,
         }
       : snapshotsRef.current[draft.id];
     const pricedPreview = snapshot?.preview ?? priceLocalPosCart(
       snapshot?.items ?? [],
       items,
-      snapshot && "discountAmount" in snapshot ? snapshot.discountAmount : "",
+      snapshot?.discountApplied === true,
       snapshot?.preview ?? null,
       snapshot?.orderType ?? "",
       fees,
     );
     const draftItems: PosBoardItem[] = (snapshot?.items ?? []).map((row, index) => {
-      const menuItem = menuById.get(row.productId);
-      const size = menuItem?.variants.flatMap((group) => group.options).find((option) => option.id === row.variantId)?.name ?? "";
-      const extraCounts = new Map<string, number>();
-      for (const modifierId of row.modifierIds) extraCounts.set(modifierId, (extraCounts.get(modifierId) ?? 0) + 1);
-      const extras = [...extraCounts.entries()].map(([modifierId, quantity]) => {
-        const name = menuItem?.modifiers.flatMap((group) => group.options).find((option) => option.id === modifierId)?.name ?? modifierId;
-        return quantity > 1 ? `${name} ×${quantity}` : name;
-      });
+      const display = posDraftItemDisplay(row, items, menuRefs);
       const pricedLine = pricedPreview?.items[index];
       return {
-        name: menuItem?.name ?? row.productId,
+        name: display.name,
         quantity: row.quantity,
-        size,
-        extras,
-        imageUrl: menuItem?.imageUrls[0] ?? null,
+        size: display.size,
+        extras: display.extras,
+        imageUrl: display.imageUrl,
         lineSubtotal: pricedLine?.line_subtotal ?? null,
       };
     });
@@ -1499,8 +1611,8 @@ export function RestaurantPosPage() {
         quantity: Number(item.quantity ?? 0),
         size: item.size ?? "",
         extras: Array.isArray(item.extras) ? item.extras.filter((extra) => typeof extra === "string" && extra.trim()) : [],
-        imageUrl: item.image_url
-          ?? items.find((menuItem) => menuItem.name === item.name)?.imageUrls[0]
+        imageUrl: items.find((menuItem) => menuItem.name === item.name)?.imageUrls[0]
+          ?? item.image_url
           ?? null,
         lineSubtotal: item.line_subtotal ?? null,
       })),
@@ -1521,7 +1633,7 @@ export function RestaurantPosPage() {
         cart: saved.cart,
         items: saved.items,
         unsynced: Boolean(saved.unsynced),
-        discountAmount: saved.discountAmount,
+        discountApplied: saved.discountApplied === true,
         taxPercent: saved.taxPercent,
       } : null);
       if (!snapshot) return;
@@ -1575,6 +1687,7 @@ export function RestaurantPosPage() {
         </div>
         <RestaurantQueryError error={boardQuery.error} />
         <RestaurantPosBoard
+          companyId={companyId!}
           drafts={draftRows}
           orders={boardOrders}
           typeFilter={typeFilter}
@@ -1763,6 +1876,8 @@ export function RestaurantPosPage() {
                   return (
                     <RestaurantPosItemCard
                       key={item.id}
+                      companyId={companyId!}
+                      category={categories.find((category) => category.id === item.categoryId)?.name ?? ""}
                       item={item}
                       variantId={selectedVariants[item.id] ?? ""}
                       modifierQty={selectedModifiers[item.id] ?? {}}
@@ -1787,7 +1902,7 @@ export function RestaurantPosPage() {
                   <p className="text-sm">{t("restaurantPos.appendHint", { number: restaurantDisplayNumber(appendOrder.display_number, appendOrder.order_number, appendOrder.display_date) })}</p>
                   {pendingItems.map((item, index) => (
                     <p key={`${item.productId}-${index}`} className="text-sm">
-                      {item.quantity} × {items.find((row) => row.id === item.productId)?.name ?? item.productId}
+                      {item.quantity} × {posDraftItemDisplay(item, items, menuRefs).name}
                     </p>
                   ))}
                   <Button
@@ -1998,12 +2113,15 @@ export function RestaurantPosPage() {
                   {orderType === "dine_in" ? (
                     <p className="text-xs text-muted-foreground">{t("restaurantPos.payOnClose")}</p>
                   ) : null}
-                  {access.can(RESTAURANT_POS_ADJUST) ? (
+                  {access.can(RESTAURANT_POS_ADJUST) && fees?.discountPosEnabled ? (
                     <div className="grid gap-2">
-                      <Label htmlFor="restaurant-pos-discount">{t("restaurantPos.discount")}</Label>
-                      <Input id="restaurant-pos-discount" inputMode="decimal" value={discountAmount} onChange={(event) => setDiscountAmount(event.target.value)} />
-                      <Button type="button" variant="outline" disabled={work.isPending || !cart} onClick={applyAdjustments}>
-                        {t("restaurantPos.applyDiscount")}
+                      <p className="text-xs text-muted-foreground">
+                        {t("restaurantPos.configuredDiscount")}: {fees.discountType === "amount"
+                          ? formatRestaurantAmount(fees.discountValue, fees.currency || preview?.currency || "")
+                          : `${fees.discountValue}%`}
+                      </p>
+                      <Button type="button" variant="outline" disabled={work.isPending || (!cart && savedItems.length === 0)} onClick={applyAdjustments}>
+                        {discountApplied ? t("restaurantPos.removeDiscount") : t("restaurantPos.applyDiscount")}
                       </Button>
                     </div>
                   ) : null}

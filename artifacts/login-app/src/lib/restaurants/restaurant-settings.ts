@@ -42,6 +42,10 @@ export type RestaurantSettingsRow = {
   tax_enabled: boolean;
   service_enabled: boolean;
   service_percent: number;
+  discount_enabled?: boolean;
+  discount_type?: "percent" | "amount";
+  discount_value?: number;
+  discount_pos_enabled?: boolean;
   cart_ttl_minutes: number | null;
   description: string | null;
   ordering_instructions: string | null;

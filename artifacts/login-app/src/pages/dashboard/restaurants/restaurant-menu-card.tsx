@@ -17,9 +17,11 @@ export function menuPublicationCardClass(included: boolean, selected = false): s
 export function MenuCardImage({
   src,
   alt = "",
+  onError,
 }: {
   src?: string | null;
   alt?: string;
+  onError?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const imageSrc = src && !failed ? src : defaultMenuImage;
@@ -33,7 +35,10 @@ export function MenuCardImage({
       src={imageSrc}
       alt={alt}
       className="absolute inset-0 size-full object-cover"
-      onError={() => setFailed(true)}
+      onError={() => {
+        setFailed(true);
+        onError?.();
+      }}
     />
   );
 }

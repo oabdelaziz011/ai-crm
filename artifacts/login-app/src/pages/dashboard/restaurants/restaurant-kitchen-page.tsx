@@ -4,12 +4,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
   formatRestaurantDateTime,
+  paginateRestaurantKitchenTickets,
   readRestaurantKitchenQueue,
   RESTAURANT_KITCHEN_MANAGE,
   RESTAURANT_KITCHEN_VIEW,
   restaurantDisplayNumber,
   restaurantKitchenColumn,
   restaurantKitchenNextStatuses,
+  restaurantKitchenShouldRing,
   restaurantOrderTypeLabelKey,
   restaurantSourceChannelLabelKey,
   type RestaurantKitchenTicket,
@@ -26,6 +28,7 @@ import {
   RestaurantPageHeader,
   RestaurantQueryError,
   useRestaurantBranches,
+  useRestaurantLiveSession,
   useRestaurantOpsErrors,
   useRestaurantPageAccess,
   useRestaurantPageGate,
@@ -56,12 +59,17 @@ export function RestaurantKitchenPage() {
   const branchState = useRestaurantBranches(companyId, ready);
   const { branchId } = branchState;
   const [paper, setPaper] = useState<RestaurantPaperSize>("80mm");
+  const [page, setPage] = useState(1);
   const seenTickets = useRef<Set<string> | null>(null);
+  useRestaurantLiveSession(ready && Boolean(branchId));
 
   const queueQuery = useQuery({
     queryKey: [KITCHEN_KEY, companyId, branchId],
     enabled: ready && Boolean(branchId),
     refetchInterval: 10_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    refetchOnMount: "always",
     queryFn: async () =>
       readRestaurantKitchenQueue(await callRestaurantRpc("restaurant_kitchen_queue", { p_branch_id: branchId })),
   });
@@ -80,14 +88,20 @@ export function RestaurantKitchenPage() {
   });
 
   useEffect(() => {
-    const tickets = queueQuery.data ?? [];
+    seenTickets.current = null;
+    setPage(1);
+  }, [branchId]);
+
+  useEffect(() => {
+    if (!queueQuery.isSuccess || queueQuery.data === undefined) return;
+    const tickets = queueQuery.data;
     const ids = new Set(tickets.map((ticket) => ticket.ticket_id));
-    if (seenTickets.current) {
-      const arrived = tickets.some((ticket) => ticket.status === "new" && !seenTickets.current!.has(ticket.ticket_id));
-      if (arrived) playRestaurantKitchenRing();
+    if (restaurantKitchenShouldRing(seenTickets.current, tickets)) {
+      playRestaurantKitchenRing();
+      setPage(1);
     }
     seenTickets.current = ids;
-  }, [queueQuery.data]);
+  }, [queueQuery.data, queueQuery.isSuccess]);
 
   const gate = useRestaurantPageGate(access);
   if (gate) return <RestaurantPageFrame>{gate}</RestaurantPageFrame>;
@@ -95,6 +109,8 @@ export function RestaurantKitchenPage() {
   const printTicket = (ticket: RestaurantKitchenTicket) =>
     printRestaurantDocument(buildRestaurantKitchenTicketHtml(ticket, { t, locale: i18n.language, paper }));
   const tickets = queueQuery.data ?? [];
+  const paged = paginateRestaurantKitchenTickets(tickets, page);
+  const pageTickets = paged.tickets;
   const label = (key: string | null, fallback: string) => (key ? t(key) : fallback);
   const actionLabel = (status: string, orderType: string, ticketStatus: string) => {
     if (status === "preparing" && ticketStatus === "new") return t("restaurantKitchen.actions.accept");
@@ -120,12 +136,13 @@ export function RestaurantKitchenPage() {
       ) : null}
       <div className="grid items-start gap-4 xl:grid-cols-4">
         {KITCHEN_COLUMNS.map((column) => {
-          const columnTickets = tickets.filter((ticket) => restaurantKitchenColumn(ticket) === column);
+          const columnTickets = pageTickets.filter((ticket) => restaurantKitchenColumn(ticket) === column);
+          const columnTotal = tickets.filter((ticket) => restaurantKitchenColumn(ticket) === column).length;
           return (
             <RestaurantSurface key={column} className="grid min-h-52 content-start gap-3 p-3">
               <div className="flex items-center justify-between gap-2 px-1">
                 <h2 className="text-sm font-semibold">{t(`restaurantKitchen.statuses.${column}`)}</h2>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{columnTickets.length}</span>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{columnTotal}</span>
               </div>
               {columnTickets.length === 0 ? (
                 <p className="px-1 text-sm text-muted-foreground">{t("restaurantKitchen.columnEmpty")}</p>
@@ -211,6 +228,32 @@ export function RestaurantKitchenPage() {
           );
         })}
       </div>
+      {tickets.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p className="text-sm text-muted-foreground">
+            {t("restaurantKitchen.pageCount", { from: paged.from, to: paged.to, total: tickets.length })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={paged.safePage <= 1} onClick={() => setPage(paged.safePage - 1)}>
+              {t("restaurantKitchen.prevPage")}
+            </Button>
+            {Array.from({ length: paged.pageCount }, (_, index) => index + 1).map((pageNumber) => (
+              <Button
+                key={pageNumber}
+                type="button"
+                size="sm"
+                variant={pageNumber === paged.safePage ? "default" : "outline"}
+                onClick={() => setPage(pageNumber)}
+              >
+                {pageNumber}
+              </Button>
+            ))}
+            <Button type="button" variant="outline" size="sm" disabled={paged.safePage >= paged.pageCount} onClick={() => setPage(paged.safePage + 1)}>
+              {t("restaurantKitchen.nextPage")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </RestaurantPageFrame>
   );
 }

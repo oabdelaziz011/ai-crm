@@ -2,7 +2,7 @@ import { Minus, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { formatRestaurantAmount } from "@/lib/restaurants/restaurant-phase7";
-import { MenuCardImage } from "./restaurant-menu-card";
+import { RestaurantMenuFoodImage } from "./restaurant-menu-food-image";
 
 export type PosCardOption = {
   id: string;
@@ -45,6 +45,8 @@ export function posSellingPrice(item: PosCardItem, variantId: string): number {
 }
 
 export function RestaurantPosItemCard({
+  companyId,
+  category,
   item,
   variantId,
   modifierQty,
@@ -55,6 +57,8 @@ export function RestaurantPosItemCard({
   onIncrease,
   onDecrease,
 }: {
+  companyId: string;
+  category: string;
   item: PosCardItem;
   variantId: string;
   modifierQty: Record<string, number>;
@@ -69,12 +73,21 @@ export function RestaurantPosItemCard({
   const sizes = posItemSizes(item);
   const selected = posSelectedSize(item, variantId);
   const photo = selected?.imageUrl || item.imageUrls[0] || null;
+  const fallbackPhoto = selected?.imageUrl && item.imageUrls[0] && selected.imageUrl !== item.imageUrls[0]
+    ? item.imageUrls[0]
+    : null;
   const price = posSellingPrice(item, selected?.id ?? "");
 
   return (
     <article className="grid w-full min-w-0 content-start overflow-hidden rounded-xl border border-border/60 bg-background shadow-sm">
       <div className="relative aspect-[4/3] w-full min-w-0 max-w-full overflow-hidden bg-muted">
-        <MenuCardImage src={photo} alt={item.name} />
+        <RestaurantMenuFoodImage
+          companyId={companyId}
+          name={item.name}
+          category={category}
+          uploadedSrc={photo}
+          fallbackSrc={fallbackPhoto}
+        />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-16 bg-gradient-to-t from-black/60 to-transparent" />
         {quantity > 0 ? (
           <span className="absolute start-2 top-2 z-[2] rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">

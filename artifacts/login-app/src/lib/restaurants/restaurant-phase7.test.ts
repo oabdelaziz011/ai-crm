@@ -4,8 +4,12 @@ import { buildRestaurantReceiptHtml, restaurantPrintDirection } from "./restaura
 import {
   parseRestaurantRefundBalance,
   restaurantDisplayNumber,
+  paginateRestaurantKitchenTickets,
+  readRestaurantKitchenQueue,
   restaurantKitchenNextStatuses,
+  restaurantKitchenShouldRing,
   restaurantOpsErrorKey,
+  sortRestaurantKitchenTicketsNewestFirst,
   restaurantRefundAmountProblem,
 } from "./restaurant-phase7.ts";
 import type { RestaurantReceiptPayload } from "./restaurant-phase7.ts";
@@ -60,6 +64,33 @@ describe("restaurant phase 7 helpers", () => {
     assert.equal(restaurantOpsErrorKey("module_disabled"), "restaurantOps.errors.moduleDisabled");
     assert.equal(restaurantOpsErrorKey("feature_not_entitled:restaurants"), "restaurantOps.errors.featureNotEntitled");
     assert.equal(restaurantOpsErrorKey("paymob_hmac_secret_missing"), "restaurantOps.errors.paymobHmacMissing");
+  });
+
+  it("puts the newest kitchen tickets on the first numbered page and rings only after the first snapshot", () => {
+    const tickets = readRestaurantKitchenQueue([
+      { ticket_id: "old", sequence: 1, status: "new", created_at: "2026-12-26T10:00:00.000Z" },
+      { ticket_id: "new", sequence: 2, status: "preparing", created_at: "2026-12-26T12:00:00.000Z" },
+      { ticket_id: "mid", sequence: 3, status: "ready", created_at: "2026-12-26T11:00:00.000Z" },
+    ]);
+    assert.deepEqual(tickets.map((ticket) => ticket.ticket_id), ["new", "mid", "old"]);
+    assert.deepEqual(
+      sortRestaurantKitchenTicketsNewestFirst(tickets).map((ticket) => ticket.ticket_id),
+      ["new", "mid", "old"],
+    );
+    const page = paginateRestaurantKitchenTickets(tickets, 1, 2);
+    assert.equal(page.pageCount, 2);
+    assert.equal(page.from, 1);
+    assert.equal(page.to, 2);
+    assert.deepEqual(page.tickets.map((ticket) => ticket.ticket_id), ["new", "mid"]);
+    assert.equal(restaurantKitchenShouldRing(null, tickets), false);
+    assert.equal(restaurantKitchenShouldRing(new Set(["old", "mid"]), tickets), false);
+    assert.equal(
+      restaurantKitchenShouldRing(new Set(["old", "mid"]), [
+        ...tickets,
+        { ticket_id: "arrived", sequence: 4, status: "new", created_at: "2026-12-26T13:00:00.000Z" } as (typeof tickets)[number],
+      ]),
+      true,
+    );
   });
 
   it("prints Arabic receipts right to left and does not mark cash pending as paid", () => {

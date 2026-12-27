@@ -8,6 +8,7 @@ import {
   restaurantRpcRows,
   restaurantTranslationsFor,
 } from "./restaurant-menu.ts";
+import { isGeneratedMenuPlaceholderUrl } from "./restaurant-menu-auto-image.ts";
 
 describe("restaurant menu phase 2", () => {
   it("resolves requested, then default, then original text", () => {
@@ -80,6 +81,18 @@ describe("restaurant menu phase 2", () => {
     assert.equal(items[0]?.imageCleared, false);
   });
 
+  it("treats stored upload URLs as real photos, including English item names", () => {
+    assert.equal(
+      isGeneratedMenuPlaceholderUrl(
+        "http://localhost:3001/api/storage/object/company-branding/company/product-gallery/d64cba76-c992-46f3-9582-45ce459933ba-Validation-Burger.png",
+        "Validation Burger",
+      ),
+      false,
+    );
+    assert.equal(isGeneratedMenuPlaceholderUrl("Validation-Burger.png", "Validation Burger"), true);
+    assert.equal(isGeneratedMenuPlaceholderUrl("data:image/svg+xml,placeholder", "Validation Burger"), true);
+  });
+
   it("maps known RPC errors and leaves unknown ones alone", () => {
     assert.equal(restaurantMenuErrorKey("module_disabled"), "restaurantMenu.errors.moduleDisabled");
     assert.equal(restaurantMenuErrorKey("category_forbidden"), "restaurantMenu.errors.forbidden");
@@ -87,6 +100,7 @@ describe("restaurant menu phase 2", () => {
       restaurantMenuErrorKey("product_permission_denied: products.pricing"),
       "restaurantMenu.errors.productPermission",
     );
+    assert.equal(restaurantMenuErrorKey("item_still_published"), "restaurantMenu.errors.stillPublished");
     assert.equal(restaurantMenuErrorKey("connection reset"), null);
   });
 });

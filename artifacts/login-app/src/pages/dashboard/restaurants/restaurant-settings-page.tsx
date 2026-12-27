@@ -104,7 +104,7 @@ export function RestaurantSettingsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurant_settings")
-        .select("company_id, enabled, business_type, default_currency, default_content_language, tax_mode, tax_percent, tax_enabled, service_enabled, service_percent, cart_ttl_minutes, description, ordering_instructions, status")
+        .select("company_id, enabled, business_type, default_currency, default_content_language, tax_mode, tax_percent, tax_enabled, service_enabled, service_percent, discount_enabled, discount_type, discount_value, discount_pos_enabled, cart_ttl_minutes, description, ordering_instructions, status")
         .eq("company_id", companyId)
         .maybeSingle();
       if (error) throw new Error(error.message);
@@ -147,6 +147,10 @@ export function RestaurantSettingsPage() {
   const [taxPercent, setTaxPercent] = useState("0");
   const [serviceEnabled, setServiceEnabled] = useState(false);
   const [servicePercent, setServicePercent] = useState("0");
+  const [discountEnabled, setDiscountEnabled] = useState(false);
+  const [discountType, setDiscountType] = useState<"percent" | "amount">("percent");
+  const [discountValue, setDiscountValue] = useState("0");
+  const [discountPosEnabled, setDiscountPosEnabled] = useState(false);
   const [cartTtl, setCartTtl] = useState("");
   const [description, setDescription] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -162,6 +166,10 @@ export function RestaurantSettingsPage() {
     setTaxPercent(String(row?.tax_percent ?? 0));
     setServiceEnabled(row?.service_enabled === true);
     setServicePercent(String(row?.service_percent ?? 0));
+    setDiscountEnabled(row?.discount_enabled === true);
+    setDiscountType(row?.discount_type === "amount" ? "amount" : "percent");
+    setDiscountValue(String(row?.discount_value ?? 0));
+    setDiscountPosEnabled(row?.discount_pos_enabled === true);
     setCartTtl(row?.cart_ttl_minutes == null ? "" : String(row.cart_ttl_minutes));
     setDescription(row?.description ?? "");
     setInstructions(row?.ordering_instructions ?? "");
@@ -183,6 +191,13 @@ export function RestaurantSettingsPage() {
   const saveSettings = useMutation({
     mutationFn: async () => {
       const ttl = cartTtl.trim() ? Number(cartTtl) : null;
+      const parsedDiscount = Number(discountValue);
+      if (discountEnabled && (!Number.isFinite(parsedDiscount) || parsedDiscount <= 0)) {
+        throw new Error("invalid_discount");
+      }
+      if (discountEnabled && discountType === "percent" && parsedDiscount > 100) {
+        throw new Error("invalid_discount");
+      }
       const { error } = await supabase.rpc("restaurant_settings_save", {
         p_enabled: enabled,
         p_business_type: businessType,
@@ -198,6 +213,13 @@ export function RestaurantSettingsPage() {
         p_ordering_instructions: instructions,
       });
       if (error) throw new Error(error.message);
+      const discountSave = await supabase.rpc("restaurant_settings_save_discount", {
+        p_discount_enabled: discountEnabled,
+        p_discount_type: discountType,
+        p_discount_value: discountEnabled ? parsedDiscount : 0,
+        p_discount_pos_enabled: discountEnabled && discountPosEnabled,
+      });
+      if (discountSave.error) throw new Error(discountSave.error.message);
       if (kitchenSaveRef.current) await kitchenSaveRef.current();
     },
     onSuccess: async () => {
@@ -306,7 +328,7 @@ export function RestaurantSettingsPage() {
           <h3 className="text-sm font-semibold">{t("restaurantSettings.feesTitle")}</h3>
           <p className="mt-1 text-xs text-muted-foreground">{t("restaurantSettings.feesHint")}</p>
         </div>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-3">
           <div className="grid gap-3 rounded-xl border border-border/50 p-3">
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="restaurant-tax-enabled">{t("restaurantSettings.taxEnabled")}</Label>
@@ -341,6 +363,34 @@ export function RestaurantSettingsPage() {
               <Input id="restaurant-service" value={servicePercent} disabled={!canManage || !serviceEnabled} onChange={(event) => setServicePercent(event.target.value)} />
             </div>
             <p className="text-xs text-muted-foreground">{t("restaurantSettings.serviceHint")}</p>
+          </div>
+          <div className="grid gap-3 rounded-xl border border-border/50 p-3">
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="restaurant-discount-enabled">{t("restaurantSettings.discountEnabled")}</Label>
+              <Switch id="restaurant-discount-enabled" checked={discountEnabled} disabled={!canManage} onCheckedChange={setDiscountEnabled} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="restaurant-discount-type">{t("restaurantSettings.discountType")}</Label>
+              <select
+                id="restaurant-discount-type"
+                className="h-10 rounded-md border bg-background px-3"
+                value={discountType}
+                disabled={!canManage || !discountEnabled}
+                onChange={(event) => setDiscountType(event.target.value === "amount" ? "amount" : "percent")}
+              >
+                <option value="percent">{t("restaurantSettings.discountPercent")}</option>
+                <option value="amount">{t("restaurantSettings.discountAmount")}</option>
+              </select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="restaurant-discount-value">{t("restaurantSettings.discountValue")}</Label>
+              <Input id="restaurant-discount-value" value={discountValue} disabled={!canManage || !discountEnabled} onChange={(event) => setDiscountValue(event.target.value)} />
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="restaurant-discount-pos">{t("restaurantSettings.discountPosEnabled")}</Label>
+              <Switch id="restaurant-discount-pos" checked={discountPosEnabled} disabled={!canManage || !discountEnabled} onCheckedChange={setDiscountPosEnabled} />
+            </div>
+            <p className="text-xs text-muted-foreground">{t("restaurantSettings.discountHint")}</p>
           </div>
         </div>
       </section>

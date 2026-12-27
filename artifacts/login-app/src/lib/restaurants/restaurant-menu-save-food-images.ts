@@ -14,6 +14,39 @@ export function restaurantMenuItemNeedsFoodImage(
   return item.imageUrls.length === 0 || isGeneratedMenuPlaceholderUrl(item.imageUrls[0], item.name);
 }
 
+export function restaurantMenuImageUrlLoads(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(true);
+    image.onerror = () => resolve(false);
+    image.src = url;
+  });
+}
+
+/** Regenerates and stores photos for published items whose saved files no longer load. */
+export async function repairRestaurantPublishedFoodImages(input: {
+  companyId: string;
+  items: Array<Pick<RestaurantMenuItem, "id" | "name" | "categoryId" | "imageUrls">>;
+  categories: Array<Pick<RestaurantMenuCategoryRow, "id" | "name">>;
+}): Promise<number> {
+  let repaired = 0;
+  for (const item of input.items) {
+    const currentUrl = item.imageUrls[0] ?? "";
+    const missing = !currentUrl || !(await restaurantMenuImageUrlLoads(currentUrl));
+    if (!missing) continue;
+    const categoryName = input.categories.find((category) => category.id === item.categoryId)?.name ?? "";
+    const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, item.name, categoryName);
+    const publicUrl = await uploadRestaurantMenuFoodImage(input.companyId, dataUrl, item.name);
+    const { error } = await supabase.rpc("restaurant_menu_item_image_save", {
+      p_product_id: item.id,
+      p_image_urls: [publicUrl],
+    });
+    if (error) continue;
+    repaired += 1;
+  }
+  return repaired;
+}
+
 export function isStoredRestaurantMenuImageUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   return url.includes("/api/storage/object/company-branding/")
@@ -39,19 +72,9 @@ export async function saveRestaurantMenuFoodImages(input: {
     const categoryName = input.categories.find((category) => category.id === item.categoryId)?.name ?? "";
     const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, item.name, categoryName);
     const publicUrl = await uploadRestaurantMenuFoodImage(input.companyId, dataUrl, item.name);
-    const { error } = await supabase.rpc("restaurant_menu_item_save", {
+    const { error } = await supabase.rpc("restaurant_menu_item_image_save", {
       p_product_id: item.id,
-      p_menu_version_id: input.draftId,
-      p_category_id: item.categoryId,
-      p_name: item.name,
-      p_description: item.description,
-      p_base_price: item.basePrice,
-      p_currency: item.currency,
       p_image_urls: [publicUrl],
-      p_is_active: null,
-      p_sort_order: item.sortOrder,
-      p_source_language: item.sourceLanguage,
-      p_is_published: item.isPublished,
     });
     if (error) throw new Error(error.message);
   }

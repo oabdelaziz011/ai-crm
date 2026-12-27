@@ -258,10 +258,58 @@ export function formatRestaurantDateTime(
   }
 }
 
-/** The kitchen queue RPC returns a jsonb array, already oldest first. */
+export const RESTAURANT_KITCHEN_PAGE_SIZE = 8;
+
+/** The kitchen queue RPC returns a jsonb array. Newest tickets come first. */
 export function readRestaurantKitchenQueue(data: unknown): RestaurantKitchenTicket[] {
   if (!Array.isArray(data)) return [];
-  return (data as RestaurantKitchenTicket[]).filter((ticket) => Boolean(ticket?.ticket_id));
+  return sortRestaurantKitchenTicketsNewestFirst(
+    (data as RestaurantKitchenTicket[]).filter((ticket) => Boolean(ticket?.ticket_id)),
+  );
+}
+
+export function sortRestaurantKitchenTicketsNewestFirst(
+  tickets: RestaurantKitchenTicket[],
+): RestaurantKitchenTicket[] {
+  return [...tickets].sort((left, right) => {
+    const byTime = Date.parse(right.created_at) - Date.parse(left.created_at);
+    if (Number.isFinite(byTime) && byTime !== 0) return byTime;
+    return (right.sequence ?? 0) - (left.sequence ?? 0);
+  });
+}
+
+export function paginateRestaurantKitchenTickets(
+  tickets: RestaurantKitchenTicket[],
+  page: number,
+  pageSize: number = RESTAURANT_KITCHEN_PAGE_SIZE,
+): {
+  pageCount: number;
+  safePage: number;
+  from: number;
+  to: number;
+  tickets: RestaurantKitchenTicket[];
+} {
+  const size = Math.max(1, pageSize);
+  const pageCount = Math.max(1, Math.ceil(tickets.length / size));
+  const safePage = Math.min(Math.max(1, page), pageCount);
+  const start = (safePage - 1) * size;
+  const pageTickets = tickets.slice(start, start + size);
+  return {
+    pageCount,
+    safePage,
+    from: tickets.length === 0 ? 0 : start + 1,
+    to: Math.min(start + size, tickets.length),
+    tickets: pageTickets,
+  };
+}
+
+/** Ring only after the first successful queue snapshot, and only for a newly arrived new ticket. */
+export function restaurantKitchenShouldRing(
+  seenTicketIds: Set<string> | null,
+  tickets: RestaurantKitchenTicket[],
+): boolean {
+  if (seenTicketIds == null) return false;
+  return tickets.some((ticket) => ticket.status === "new" && !seenTicketIds.has(ticket.ticket_id));
 }
 
 export function restaurantKitchenNextStatuses(status: string, orderType?: string | null): string[] {
@@ -315,6 +363,7 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["invalid_max_orders_per_trip", "invalidNumber"],
   ["invalid_trip_settings", "invalidNumber"],
   ["branch_required", "branchRequired"],
+  ["invalid_discount", "invalidDiscount"],
   ["invalid_quota", "invalidNumber"],
   ["invalid_quantity", "invalidNumber"],
   ["invalid_kitchen_target", "invalidNumber"],

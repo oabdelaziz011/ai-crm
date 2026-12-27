@@ -9,7 +9,7 @@ import {
   type RestaurantOrderType,
 } from "@/lib/restaurants/restaurant-phase7";
 import { restaurantOrderStatusLabelKey } from "@/lib/restaurants/restaurant-ordering";
-import { MenuCardImage } from "./restaurant-menu-card";
+import { RestaurantMenuFoodImage } from "./restaurant-menu-food-image";
 import { RESTAURANT_SELECT_CLASS } from "./restaurant-ops-shared";
 import { RestaurantStatusBadge } from "./restaurant-ui";
 
@@ -84,7 +84,7 @@ function amountValue(value: number | string | null | undefined) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function PhotoStrip({ items }: { items: PosBoardItem[] }) {
+function PhotoStrip({ companyId, items }: { companyId: string; items: PosBoardItem[] }) {
   const shown = items.slice(0, 3);
   if (shown.length === 0) {
     return <div className="size-12 shrink-0 rounded-xl bg-muted" />;
@@ -97,7 +97,13 @@ function PhotoStrip({ items }: { items: PosBoardItem[] }) {
           className="relative size-12 overflow-hidden rounded-xl border-2 border-background bg-muted shadow-sm"
           style={{ marginInlineStart: index === 0 ? 0 : -10 }}
         >
-          <MenuCardImage src={item.imageUrl} alt={item.name} />
+          <RestaurantMenuFoodImage
+            companyId={companyId}
+            name={item.name}
+            category=""
+            uploadedSrc={item.imageUrl}
+            compact
+          />
         </div>
       ))}
     </div>
@@ -176,6 +182,7 @@ function TableLine({ orderType, tableName }: { orderType: RestaurantOrderType; t
 }
 
 export function RestaurantPosBoard({
+  companyId,
   drafts,
   orders,
   typeFilter,
@@ -189,6 +196,7 @@ export function RestaurantPosBoard({
   onOpenDraft,
   onDiscardDraft,
 }: {
+  companyId: string;
   drafts: PosBoardDraft[];
   orders: PosBoardOrder[];
   typeFilter: string;
@@ -275,7 +283,7 @@ export function RestaurantPosBoard({
                   <RestaurantStatusBadge status="pending" label={t("restaurantPos.draftStatus")} />
                 </div>
                 <div className="flex items-center gap-3">
-                  <PhotoStrip items={draft.items} />
+                  <PhotoStrip companyId={companyId} items={draft.items} />
                   <div className="min-w-0">
                     <p className="font-semibold">{t("restaurantPos.draftTab", { n: draft.n })}</p>
                     <TableLine orderType={draft.orderType} tableName={draft.tableName} />
@@ -324,7 +332,7 @@ export function RestaurantPosBoard({
                   <RestaurantStatusBadge status={order.status} label={statusLabel(t, order.status)} />
                 </div>
                 <div className="flex items-center gap-3">
-                  <PhotoStrip items={order.items} />
+                  <PhotoStrip companyId={companyId} items={order.items} />
                   <div className="min-w-0">
                     <p className="font-semibold">
                       {t("restaurantOrders.orderNumber", { number: restaurantDisplayNumber(order.displayNumber, order.orderNumber, order.displayDate) })}

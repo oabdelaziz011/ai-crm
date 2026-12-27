@@ -1,0 +1,184 @@
+name: Ops apply restaurant customer orders 607
+
+# Applies only migration 607 after 606 is already recorded.
+# Takes a fresh Production dump before any write, then records the version only after the file succeeds.
+# Inspect prints counts and flags. It never prints company ids, secrets, or connection strings.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect reads state only; backup writes a fresh dump; apply runs migration 607
+        required: true
+        type: choice
+        options:
+          - inspect
+          - backup
+          - apply
+      confirm:
+        description: Type inspect-restaurant-customer-orders-607, backup-restaurant-customer-orders-607, or apply-restaurant-customer-orders-607
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: >
+      (github.event.inputs.mode == 'inspect' && github.event.inputs.confirm == 'inspect-restaurant-customer-orders-607') ||
+      (github.event.inputs.mode == 'backup' && github.event.inputs.confirm == 'backup-restaurant-customer-orders-607') ||
+      (github.event.inputs.mode == 'apply' && github.event.inputs.confirm == 'apply-restaurant-customer-orders-607')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect, backup, or apply migration 607
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "git_sha=${GITHUB_SHA}"
+          echo "mode=${MODE}"
+
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          echo "db_container=${DB_CID:-missing}"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
+          }
+
+          echo "db_name=$(psql_admin -c 'select current_database();')"
+          echo "db_user=$(psql_admin -c 'select current_user;')"
+          if [[ "$(psql_admin -c 'select current_database();')" != "postgres" ]]; then
+            echo "refusing: unexpected database"
+            exit 3
+          fi
+
+          recorded() {
+            psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '$1';"
+          }
+
+          MAX_VERSION="$(psql_admin -c "select coalesce(max(version), 'none') from supabase_migrations.schema_migrations where version ~ '^[0-9]+$';")"
+          HAS_606="$(recorded 606)"
+          HAS_607="$(recorded 607)"
+          CUSTOMER_COMPANY_FN="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'internal' and p.proname = 'restaurant_crm_customer_company';")"
+          ORDERS_SCOPE="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_customer_orders(uuid)'::regprocedure) like '%restaurant_crm_customer_company%' then 1 else 0 end;")"
+          OPEN_ORDERS="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled';")"
+          CUSTOMERS="$(psql_admin -c "select count(*) from public.customers;")"
+
+          echo "max_version=${MAX_VERSION}"
+          echo "has_606=${HAS_606}"
+          echo "has_607=${HAS_607}"
+          echo "customer_company_fn=${CUSTOMER_COMPANY_FN}"
+          echo "orders_scope=${ORDERS_SCOPE}"
+          echo "open_orders=${OPEN_ORDERS}"
+          echo "customers=${CUSTOMERS}"
+
+          if [[ "${HAS_606}" != "1" ]]; then
+            echo "refusing: migration 606 is not recorded"
+            exit 6
+          fi
+
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_only=ok"
+            exit 0
+          fi
+
+          BACKUP_DIR=/opt/valueor-supabase/backups
+          if [[ -w "${BACKUP_DIR}" ]]; then
+            BACKUP_WRITE_DIR="${BACKUP_DIR}"
+          else
+            BACKUP_WRITE_DIR="/home/gha-runner/valueor-release-backups"
+            mkdir -p "${BACKUP_WRITE_DIR}"
+          fi
+          if [[ ! -w "${BACKUP_WRITE_DIR}" ]]; then
+            echo "refusing: no writable backup directory"
+            exit 4
+          fi
+
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          FRESH="${BACKUP_WRITE_DIR}/selfhost-pre-restaurant-607-${STAMP}.dump"
+          docker exec -i "${DB_CID}" pg_dump -U postgres -d postgres --format=custom --no-owner --no-acl > "${FRESH}"
+          sha256sum "${FRESH}" | tee "${FRESH}.sha256"
+          docker exec -i "${DB_CID}" pg_restore --list < "${FRESH}" > "${FRESH}.list"
+          LIST_LINES="$(wc -l < "${FRESH}.list")"
+          echo "fresh_dump=${FRESH}"
+          stat -c 'fresh_dump_bytes=%s' "${FRESH}"
+          echo "fresh_dump_list_lines=${LIST_LINES}"
+          if [[ ! -s "${FRESH}" || "${LIST_LINES}" -lt 100 ]]; then
+            echo "refusing: fresh backup failed validation"
+            exit 4
+          fi
+          (cd "${BACKUP_WRITE_DIR}" && sha256sum -c "$(basename "${FRESH}.sha256")")
+          echo "fresh_dump_checksum=ok"
+
+          if [[ "${MODE}" == "backup" ]]; then
+            echo "backup_status=ok"
+            exit 0
+          fi
+
+          if [[ "${MODE}" != "apply" ]]; then
+            echo "refusing: unknown mode"
+            exit 1
+          fi
+
+          FILE="supabase/migrations/607_restaurant_customer_orders_company_scope.sql"
+          if [[ ! -f "${FILE}" ]]; then
+            echo "refusing: missing migration file ${FILE}"
+            exit 6
+          fi
+          echo "migration_607_sha256=$(sha256sum "${FILE}" | awk '{print $1}')"
+
+          if [[ "${HAS_607}" == "1" ]]; then
+            echo "apply_607=already_applied"
+          else
+            if ! docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${FILE}"; then
+              echo "apply_607=failed"
+              exit 7
+            fi
+            psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('607', '607_restaurant_customer_orders_company_scope.sql');"
+            if [[ "$(recorded 607)" != "1" ]]; then
+              echo "refusing: migration 607 history insert was not verified"
+              exit 7
+            fi
+            echo "apply_607=applied"
+          fi
+
+          CUSTOMER_COMPANY_FN_AFTER="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'internal' and p.proname = 'restaurant_crm_customer_company';")"
+          ORDERS_SCOPE_AFTER="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_customer_orders(uuid)'::regprocedure) like '%restaurant_crm_customer_company%' then 1 else 0 end;")"
+          LINKS_SCOPE_AFTER="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_customer_crm_links(uuid)'::regprocedure) like '%restaurant_crm_customer_company%' then 1 else 0 end;")"
+          ORDER_GET_SCOPE_AFTER="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_crm_order_get(uuid)'::regprocedure) like '%super_admin_cross_company%' then 1 else 0 end;")"
+          OPEN_ORDERS_AFTER="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled';")"
+          CUSTOMERS_AFTER="$(psql_admin -c "select count(*) from public.customers;")"
+
+          echo "has_607_after=$(recorded 607)"
+          echo "customer_company_fn_after=${CUSTOMER_COMPANY_FN_AFTER}"
+          echo "orders_scope_after=${ORDERS_SCOPE_AFTER}"
+          echo "links_scope_after=${LINKS_SCOPE_AFTER}"
+          echo "order_get_scope_after=${ORDER_GET_SCOPE_AFTER}"
+          echo "open_orders_after=${OPEN_ORDERS_AFTER}"
+          echo "customers_after=${CUSTOMERS_AFTER}"
+
+          if [[ "$(recorded 607)" != "1" || "${CUSTOMER_COMPANY_FN_AFTER}" != "1" || "${ORDERS_SCOPE_AFTER}" != "1" || "${LINKS_SCOPE_AFTER}" != "1" || "${ORDER_GET_SCOPE_AFTER}" != "1" ]]; then
+            echo "refusing: migration 607 verification failed"
+            exit 7
+          fi
+          if [[ "${OPEN_ORDERS_AFTER}" != "${OPEN_ORDERS}" || "${CUSTOMERS_AFTER}" != "${CUSTOMERS}" ]]; then
+            echo "refusing: row counts changed during migration"
+            exit 7
+          fi
+          echo "apply_status=ok"

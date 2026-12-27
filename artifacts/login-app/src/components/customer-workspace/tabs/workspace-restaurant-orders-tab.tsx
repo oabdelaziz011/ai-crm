@@ -89,6 +89,19 @@ function labelOrValue(t: (key: string, options?: { defaultValue?: string }) => s
   return key ? t(key, { defaultValue: value }) : value;
 }
 
+function restaurantOrdersErrorMessage(
+  t: (key: string) => string,
+  message: string,
+): string {
+  if (message.includes("customer_not_found")) {
+    return t("dashboard.customerWorkspace.restaurantOrders.customerMissing");
+  }
+  if (message.includes("restaurant_orders_forbidden")) {
+    return t("dashboard.customerWorkspace.restaurantOrders.forbidden");
+  }
+  return message;
+}
+
 function asDetail(data: unknown): CustomerRestaurantOrderDetail | null {
   if (!data || typeof data !== "object") return null;
   const body = data as Partial<CustomerRestaurantOrderDetail>;
@@ -157,7 +170,7 @@ function OrderDetailPanel({
   if (detailQuery.error) {
     return (
       <div className="border-t border-border/60 px-3 py-3">
-        <DashboardErrorBanner message={detailQuery.error.message} />
+        <DashboardErrorBanner message={restaurantOrdersErrorMessage(t, detailQuery.error.message)} />
       </div>
     );
   }
@@ -348,7 +361,7 @@ export function WorkspaceRestaurantOrdersTab({ customerId }: { customerId: strin
         </div>
       ) : query.error ? (
         <div className="p-4">
-          <DashboardErrorBanner message={query.error.message} />
+          <DashboardErrorBanner message={restaurantOrdersErrorMessage(t, query.error.message)} />
         </div>
       ) : (
         <div className="space-y-4 p-4">
@@ -412,7 +425,7 @@ export function WorkspaceRestaurantOrdersTab({ customerId }: { customerId: strin
               {linksQuery.isLoading ? (
                 <p className="text-sm text-muted-foreground">{t("dashboard.customerWorkspace.restaurantOrders.loadingLinks")}</p>
               ) : null}
-              {linksQuery.error ? <DashboardErrorBanner message={linksQuery.error.message} /> : null}
+              {linksQuery.error ? <DashboardErrorBanner message={restaurantOrdersErrorMessage(t, linksQuery.error.message)} /> : null}
               {!linksQuery.isLoading && !linksQuery.error && (linksQuery.data?.leads.length ?? 0) === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("dashboard.customerWorkspace.restaurantOrders.noLeads")}</p>
               ) : null}

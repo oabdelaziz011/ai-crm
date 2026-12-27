@@ -1,0 +1,179 @@
+name: Ops apply restaurant menu 598-601
+
+# Applies only migrations 598 through 601 after 597 is already recorded.
+# Uses the production supabase-db container, the same path as the approved migration runner.
+# Inspect prints counts and flags. It never prints company ids, secrets, or connection strings.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect reads state only; apply runs migrations 598-601
+        required: true
+        type: choice
+        options:
+          - inspect
+          - apply
+      confirm:
+        description: Type inspect-restaurant-menu-598-601 or apply-restaurant-menu-598-601
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: >
+      (github.event.inputs.mode == 'inspect' && github.event.inputs.confirm == 'inspect-restaurant-menu-598-601') ||
+      (github.event.inputs.mode == 'apply' && github.event.inputs.confirm == 'apply-restaurant-menu-598-601')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect or apply migrations 598-601
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "git_sha=${GITHUB_SHA}"
+          echo "mode=${MODE}"
+
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          echo "db_container=${DB_CID:-missing}"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
+          }
+
+          echo "db_name=$(psql_admin -c 'select current_database();')"
+          echo "db_user=$(psql_admin -c 'select current_user;')"
+          if [[ "$(psql_admin -c 'select current_database();')" != "postgres" ]]; then
+            echo "refusing: unexpected database"
+            exit 3
+          fi
+
+          recorded() {
+            psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '$1';"
+          }
+
+          MAX_VERSION="$(psql_admin -c "select coalesce(max(version), 'none') from supabase_migrations.schema_migrations where version ~ '^[0-9]+$';")"
+          HAS_597="$(recorded 597)"
+          HAS_598="$(recorded 598)"
+          HAS_599="$(recorded 599)"
+          HAS_600="$(recorded 600)"
+          HAS_601="$(recorded 601)"
+          IMAGE_SAVE_FN="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'restaurant_menu_item_image_save';")"
+          RESOLVE_FN="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'restaurant_pos_resolve_menu_refs';")"
+          DISCOUNT_COL="$(psql_admin -c "select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'restaurant_settings' and column_name = 'discount_enabled';")"
+          DISCOUNT_FN="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'restaurant_settings_save_discount';")"
+          KITCHEN_NEWEST="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_kitchen_queue(uuid)'::regprocedure) like '%order by t.created_at desc%' then 1 else 0 end;")"
+          BOARD_LIVE_IMAGE="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_pos_order_board(uuid,integer)'::regprocedure) like '%restaurant_menu_current_published_product_id%' then 1 else 0 end;")"
+          OPEN_ORDERS="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled';")"
+
+          echo "max_version=${MAX_VERSION}"
+          echo "has_597=${HAS_597}"
+          echo "has_598=${HAS_598}"
+          echo "has_599=${HAS_599}"
+          echo "has_600=${HAS_600}"
+          echo "has_601=${HAS_601}"
+          echo "image_save_fn=${IMAGE_SAVE_FN}"
+          echo "resolve_fn=${RESOLVE_FN}"
+          echo "discount_col=${DISCOUNT_COL}"
+          echo "discount_fn=${DISCOUNT_FN}"
+          echo "kitchen_newest=${KITCHEN_NEWEST}"
+          echo "board_live_image=${BOARD_LIVE_IMAGE}"
+          echo "open_orders=${OPEN_ORDERS}"
+
+          if [[ "${HAS_597}" != "1" ]]; then
+            echo "refusing: migration 597 is not recorded"
+            exit 6
+          fi
+
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_only=ok"
+            exit 0
+          fi
+
+          if [[ "${MODE}" != "apply" ]]; then
+            echo "refusing: unknown mode"
+            exit 1
+          fi
+
+          apply_one() {
+            local version="$1"
+            local file="$2"
+            local already
+            already="$(recorded "${version}")"
+            if [[ ! -f "${file}" ]]; then
+              echo "refusing: missing migration file ${file}"
+              exit 6
+            fi
+            echo "migration_${version}_sha256=$(sha256sum "${file}" | awk '{print $1}')"
+            if [[ "${already}" == "1" ]]; then
+              echo "apply_${version}=already_applied"
+              return 0
+            fi
+            if ! docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${file}"; then
+              echo "apply_${version}=failed"
+              exit 7
+            fi
+            psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('${version}', '$(basename "${file}")');"
+            if [[ "$(recorded "${version}")" != "1" ]]; then
+              echo "refusing: migration ${version} history insert was not verified"
+              exit 7
+            fi
+            echo "apply_${version}=applied"
+          }
+
+          apply_one 598 supabase/migrations/598_restaurant_menu_publish_followup.sql
+          apply_one 599 supabase/migrations/599_restaurant_pos_draft_menu_refs.sql
+          apply_one 600 supabase/migrations/600_restaurant_discount_settings.sql
+          apply_one 601 supabase/migrations/601_restaurant_kitchen_live_images.sql
+
+          IMAGE_SAVE_FN_AFTER="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'restaurant_menu_item_image_save';")"
+          RESOLVE_FN_AFTER="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'restaurant_pos_resolve_menu_refs';")"
+          DISCOUNT_COL_AFTER="$(psql_admin -c "select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'restaurant_settings' and column_name = 'discount_enabled';")"
+          DISCOUNT_FN_AFTER="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'restaurant_settings_save_discount';")"
+          KITCHEN_NEWEST_AFTER="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_kitchen_queue(uuid)'::regprocedure) like '%order by t.created_at desc%' then 1 else 0 end;")"
+          BOARD_LIVE_IMAGE_AFTER="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_pos_order_board(uuid,integer)'::regprocedure) like '%restaurant_menu_current_published_product_id%' then 1 else 0 end;")"
+          OPEN_ORDERS_AFTER="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled';")"
+
+          echo "has_598_after=$(recorded 598)"
+          echo "has_599_after=$(recorded 599)"
+          echo "has_600_after=$(recorded 600)"
+          echo "has_601_after=$(recorded 601)"
+          echo "image_save_fn_after=${IMAGE_SAVE_FN_AFTER}"
+          echo "resolve_fn_after=${RESOLVE_FN_AFTER}"
+          echo "discount_col_after=${DISCOUNT_COL_AFTER}"
+          echo "discount_fn_after=${DISCOUNT_FN_AFTER}"
+          echo "kitchen_newest_after=${KITCHEN_NEWEST_AFTER}"
+          echo "board_live_image_after=${BOARD_LIVE_IMAGE_AFTER}"
+          echo "open_orders_after=${OPEN_ORDERS_AFTER}"
+
+          if [[ "$(recorded 598)" != "1" || "$(recorded 599)" != "1" || "$(recorded 600)" != "1" || "$(recorded 601)" != "1" ]]; then
+            echo "refusing: migrations 598-601 were not all recorded"
+            exit 7
+          fi
+          if [[ "${IMAGE_SAVE_FN_AFTER}" != "1" || "${RESOLVE_FN_AFTER}" != "1" || "${DISCOUNT_COL_AFTER}" != "1" || "${DISCOUNT_FN_AFTER}" != "1" || "${KITCHEN_NEWEST_AFTER}" != "1" || "${BOARD_LIVE_IMAGE_AFTER}" != "1" ]]; then
+            echo "refusing: migration 598-601 verification failed"
+            exit 7
+          fi
+          if [[ "${OPEN_ORDERS_AFTER}" != "${OPEN_ORDERS}" ]]; then
+            echo "refusing: open restaurant order count changed during migration"
+            exit 7
+          fi
+          echo "apply_status=ok"

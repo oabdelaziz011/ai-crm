@@ -2131,13 +2131,15 @@
       "driver_assigned": "Fahrer zugewiesen",
       "order_ready_for_pickup": "Bestellung abholbereit",
       "delivery_trip_started": "Liefertour gestartet",
-      "delivery_completed": "Lieferung abgeschlossen"
+      "delivery_completed": "Lieferung abgeschlossen",
+      "assignment_cancelled": "Zuweisung storniert"
     },
     "driverEventHints": {
       "driver_assigned": "Wird nach dem Speichern der Zuweisung gesendet. Enthält Bestellung, Abholung, Lieferadresse, Kontakt und Artikel.",
       "order_ready_for_pickup": "Wird gesendet, wenn die Küche die zugewiesene Bestellung als abholbereit markiert.",
       "delivery_trip_started": "Wird gesendet, wenn der Fahrer die Liefertour startet.",
-      "delivery_completed": "Wird gesendet, wenn die zugewiesene Lieferung als zugestellt markiert wird."
+      "delivery_completed": "Wird gesendet, wenn die zugewiesene Lieferung als zugestellt markiert wird.",
+      "assignment_cancelled": "Wird gesendet, wenn eine Lieferung storniert oder neu zugewiesen wird."
     },
     "cartTtl": "Warenkorbdauer in Minuten",
     "description": "Beschreibung",

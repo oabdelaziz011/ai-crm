@@ -80,15 +80,15 @@ export type RestaurantCustomerNotificationConfig = {
 };
 
 export const RESTAURANT_CUSTOMER_NOTIFICATION_PURPOSES: Record<RestaurantCustomerNotificationEvent, string> = {
-  order_confirmed: "restaurant_order_confirmation",
+  order_confirmed: "restaurant_order_receipt",
   payment_confirmed: "restaurant_customer_payment_confirmed",
   payment_failed: "restaurant_customer_order_status",
-  kitchen_preparing: "restaurant_customer_order_status",
-  order_ready: "restaurant_customer_pickup_ready",
-  order_cancelled: "restaurant_customer_order_status",
-  driver_assigned: "restaurant_customer_delivery_update",
-  delivery_started: "restaurant_customer_delivery_update",
-  delivery_delivered: "restaurant_customer_delivery_update",
+  kitchen_preparing: "restaurant_order_preparing",
+  order_ready: "restaurant_order_ready",
+  order_cancelled: "restaurant_order_cancelled",
+  driver_assigned: "restaurant_order_driver_assigned",
+  delivery_started: "restaurant_order_out_for_delivery",
+  delivery_delivered: "restaurant_order_delivered",
   delivery_failed: "restaurant_customer_delivery_update",
   payment_partially_refunded: "restaurant_customer_payment_partially_refunded",
   payment_refunded: "restaurant_customer_payment_refunded",
@@ -182,6 +182,7 @@ export const RESTAURANT_DRIVER_NOTIFICATION_EVENTS = [
   "order_ready_for_pickup",
   "delivery_trip_started",
   "delivery_completed",
+  "assignment_cancelled",
 ] as const;
 
 export type RestaurantDriverNotificationEvent = (typeof RESTAURANT_DRIVER_NOTIFICATION_EVENTS)[number];
@@ -191,6 +192,7 @@ export const RESTAURANT_DRIVER_NOTIFICATION_PURPOSES: Record<RestaurantDriverNot
   order_ready_for_pickup: "restaurant_driver_ready_for_pickup",
   delivery_trip_started: "restaurant_driver_trip_started",
   delivery_completed: "restaurant_driver_delivery_completed",
+  assignment_cancelled: "restaurant_driver_assignment_cancelled",
 };
 
 export type RestaurantDriverNotificationConfig = Partial<

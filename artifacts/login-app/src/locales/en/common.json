@@ -957,7 +957,8 @@
         "unpublished": "Unpublished"
       },
       "selectAll": "Select all",
-      "clearSelection": "Clear selection",
+      "clearAll": "Clear all",
+      "clearCategory": "Clear",
       "allCategories": "All categories",
       "markCategoryOnly": "Select this category only",
       "markItem": "Select",

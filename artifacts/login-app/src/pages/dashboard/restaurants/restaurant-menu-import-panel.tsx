@@ -520,6 +520,11 @@ export function RestaurantMenuImportPanel({
   const categoryChips = [...new Set((reviewCategories.length > 0 ? reviewCategories.map((category) => category.name) : categories.map((category) => category.name)).filter(Boolean))];
   const publishedCount = items.filter((item) => item.isPublished).length;
   const unpublishedCount = items.length - publishedCount;
+  const visiblePublishSelectionCount = visiblePublishItems.filter((item) => selectedPublishIds.includes(item.id)).length;
+  const visibleReviewSelectionCount = job?.status === "needs_review"
+    ? visibleReviewCategories.reduce((count, category) => count + category.items.filter((item) => item.confirmed).length, 0)
+    : 0;
+  const visibleSelectionCount = visiblePublishSelectionCount + visibleReviewSelectionCount;
 
   useEffect(() => {
     setReviewPage(1);
@@ -593,20 +598,16 @@ export function RestaurantMenuImportPanel({
     }));
   };
 
-  const selectVisiblePublishItems = async (included: boolean) => {
-    if (!canEdit || !draftId) return;
-    const ids = visiblePublishItems.filter((item) => item.isPublished !== included).map((item) => item.id);
-    if (ids.length === 0) return;
-    setPublishPendingId(ids[0] ?? null);
-    try {
-      await setItemsPublished(ids, included);
-      if (!included && canPublish && publishedVersion) await publishLiveMenu();
-      await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
-    } catch (error) {
-      showError("restaurantMenu.saveFailed", error instanceof Error ? error.message : "save_failed");
-    } finally {
-      setPublishPendingId(null);
-    }
+  const selectVisiblePublishItems = (selected: boolean) => {
+    const visibleIds = new Set(visiblePublishItems.map((item) => item.id));
+    setSelectedPublishIds((current) => {
+      if (!selected) return current.filter((id) => !visibleIds.has(id));
+      const next = [...current];
+      for (const id of visibleIds) {
+        if (!next.includes(id)) next.push(id);
+      }
+      return next;
+    });
   };
 
   const markFilteredCategoryOnly = async () => {
@@ -839,16 +840,18 @@ export function RestaurantMenuImportPanel({
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" className="h-8" disabled={busy} onClick={() => {
             if (draft) selectVisibleReview(true);
-            void selectVisiblePublishItems(true);
+            selectVisiblePublishItems(true);
           }}>
             {t("restaurantMenu.import.selectAll")}
           </Button>
-          <Button type="button" variant="outline" className="h-8" disabled={busy} onClick={() => {
-            if (draft) selectVisibleReview(false);
-            void selectVisiblePublishItems(false);
-          }}>
-            {t("restaurantMenu.import.clearSelection")}
-          </Button>
+          {visibleSelectionCount > 0 ? (
+            <Button type="button" variant="outline" className="h-8" disabled={busy} onClick={() => {
+              if (draft) selectVisibleReview(false);
+              selectVisiblePublishItems(false);
+            }}>
+              {t(categoryFilter === "all" ? "restaurantMenu.import.clearAll" : "restaurantMenu.import.clearCategory")}
+            </Button>
+          ) : null}
           {categoryFilter !== "all" ? (
             <Button type="button" variant="outline" className="h-8" disabled={busy} onClick={() => void markFilteredCategoryOnly()}>
               {t("restaurantMenu.import.markCategoryOnly")}

@@ -622,7 +622,8 @@
         "unpublished": "غير المنشور"
       },
       "selectAll": "تحديد الكل",
-      "clearSelection": "إلغاء التحديد",
+      "clearAll": "مسح الكل",
+      "clearCategory": "مسح",
       "allCategories": "كل الأقسام",
       "markCategoryOnly": "تحديد هذا القسم فقط",
       "markItem": "تحديد",

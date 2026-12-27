@@ -990,6 +990,8 @@
       "defaultLanguage": "Wählen Sie vor dem Veröffentlichen eine Standard-Inhaltssprache in den Restaurant-Einstellungen.",
       "missingTranslation": "Jeder aufgenommene Artikel braucht einen Namen in der Standard-Inhaltssprache.",
       "invalidName": "Geben Sie einen Namen ein.",
+      "duplicateCategory": "Eine Restaurantkategorie mit diesem Namen existiert bereits.",
+      "duplicateItem": "Ein Menüartikel mit diesem Namen existiert in diesem Menü bereits.",
       "invalidPrice": "Geben Sie einen gültigen Preis ein.",
       "invalidCurrency": "Verwenden Sie einen Währungscode mit drei Buchstaben.",
       "currencyMismatch": "Die Filialwährung passt nicht. Prüfen Sie die Filialwährung im Tab Filialen.",
@@ -15777,7 +15779,8 @@
     "paused": "Angehalten",
     "suspended": "Ausgesetzt",
     "trial": "Testversion",
-    "inactive": "Inaktiv"
+    "inactive": "Inaktiv",
+    "loading": "Wird geladen…"
   },
   "dialogs": {
     "delete": {

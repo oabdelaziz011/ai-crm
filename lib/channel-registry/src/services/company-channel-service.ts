@@ -37,7 +37,6 @@ function isMessengerChannel(channel: CompanyChannelRecord): boolean {
 }
 
 function assertCompanyAccess(ctx: ServiceContext, companyId: string): void {
-  if (ctx.isSuperAdmin) return;
   if (!ctx.companyId || ctx.companyId !== companyId) {
     throw new PermissionDeniedError(CHANNEL_PERMISSIONS.view);
   }

@@ -266,7 +266,10 @@ describe("contabo runtime foundation", () => {
       () => assertCompanyAccess({ actorCompanyId: "company-1", requestedCompanyId: "company-2", isSuperAdmin: false }),
       /cross_company_access_denied/,
     );
-    assertCompanyAccess({ actorCompanyId: "company-1", requestedCompanyId: "company-2", isSuperAdmin: true });
+    assert.throws(
+      () => assertCompanyAccess({ actorCompanyId: "company-1", requestedCompanyId: "company-2", isSuperAdmin: true }),
+      /cross_company_access_denied/,
+    );
     const context = tenantContextSql({
       userId: "user-1",
       role: "authenticated",

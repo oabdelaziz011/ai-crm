@@ -85,6 +85,7 @@ export function RestaurantPosItemCard({
           companyId={companyId}
           name={item.name}
           category={category}
+          productId={item.id}
           uploadedSrc={photo}
           fallbackSrc={fallbackPhoto}
         />

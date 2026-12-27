@@ -263,7 +263,6 @@ export class ChannelRouter {
   }
 
   private assertCompanyAccess(ctx: ServiceContext, companyId: string): void {
-    if (ctx.isSuperAdmin) return;
     if (!ctx.companyId || ctx.companyId !== companyId) {
       throw new PermissionDeniedError(CHANNEL_PLATFORM_PERMISSIONS.route);
     }

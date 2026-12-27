@@ -35,8 +35,8 @@ export async function repairRestaurantPublishedFoodImages(input: {
     const missing = !currentUrl || !(await restaurantMenuImageUrlLoads(currentUrl));
     if (!missing) continue;
     const categoryName = input.categories.find((category) => category.id === item.categoryId)?.name ?? "";
-    const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, item.name, categoryName);
-    const publicUrl = await uploadRestaurantMenuFoodImage(input.companyId, dataUrl, item.name);
+    const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, item.name, categoryName, item.id);
+    const publicUrl = await uploadRestaurantMenuFoodImage(input.companyId, dataUrl, item.name, item.id);
     const { error } = await supabase.rpc("restaurant_menu_item_image_save", {
       p_product_id: item.id,
       p_image_urls: [publicUrl],
@@ -53,8 +53,13 @@ export function isStoredRestaurantMenuImageUrl(url: string | null | undefined): 
     || url.includes("/storage/v1/object/public/company-branding/");
 }
 
-export async function uploadRestaurantMenuFoodImage(companyId: string, dataUrl: string, name: string): Promise<string> {
-  const file = await restaurantMenuFoodImageFile(dataUrl, name);
+export async function uploadRestaurantMenuFoodImage(
+  companyId: string,
+  dataUrl: string,
+  name: string,
+  productId = "",
+): Promise<string> {
+  const file = await restaurantMenuFoodImageFile(dataUrl, name, productId);
   const uploaded = await uploadCompanyBrandAsset({ companyId, slot: "product-gallery", file });
   if (!uploaded.publicUrl) throw new Error("image_render_failed");
   return uploaded.publicUrl;
@@ -70,8 +75,8 @@ export async function saveRestaurantMenuFoodImages(input: {
   const missing = input.items.filter(restaurantMenuItemNeedsFoodImage);
   for (const item of missing) {
     const categoryName = input.categories.find((category) => category.id === item.categoryId)?.name ?? "";
-    const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, item.name, categoryName);
-    const publicUrl = await uploadRestaurantMenuFoodImage(input.companyId, dataUrl, item.name);
+    const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, item.name, categoryName, item.id);
+    const publicUrl = await uploadRestaurantMenuFoodImage(input.companyId, dataUrl, item.name, item.id);
     const { error } = await supabase.rpc("restaurant_menu_item_image_save", {
       p_product_id: item.id,
       p_image_urls: [publicUrl],

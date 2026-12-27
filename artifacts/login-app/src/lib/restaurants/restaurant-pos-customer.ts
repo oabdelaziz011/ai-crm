@@ -33,7 +33,7 @@ export function readPosCustomer(value: unknown): PosCustomerRecord | null {
 }
 
 export function composePosCustomerAddress(parts: PosCustomerAddress): string {
-  return [parts.governorate, parts.cityArea, parts.address, parts.notes]
+  return [parts.governorate, parts.cityArea, parts.address]
     .map((part) => part.trim())
     .filter(Boolean)
     .join("، ");

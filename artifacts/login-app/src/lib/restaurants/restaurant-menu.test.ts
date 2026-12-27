@@ -90,6 +90,10 @@ describe("restaurant menu phase 2", () => {
       false,
     );
     assert.equal(isGeneratedMenuPlaceholderUrl("Validation-Burger.png", "Validation Burger"), true);
+    assert.equal(
+      isGeneratedMenuPlaceholderUrl("item-1-Validation-Burger.png", "Validation Burger", "item-1"),
+      true,
+    );
     assert.equal(isGeneratedMenuPlaceholderUrl("data:image/svg+xml,placeholder", "Validation Burger"), true);
   });
 

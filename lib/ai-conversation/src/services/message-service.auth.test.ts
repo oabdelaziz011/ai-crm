@@ -245,14 +245,10 @@ describe("MessageService auth (Phase 2A alignment)", () => {
     );
   });
 
-  it("super-admin can addMessage without permission codes (intentional)", async () => {
-    let added = false;
+  it("super-admin cannot addMessage to another company's conversation", async () => {
     const service = new MessageService(
       messageRepo({
-        add: async () => {
-          added = true;
-          return messageRecord();
-        },
+        add: async () => messageRecord(),
       }),
       conversationRepo({
         findById: async () => conversation({ company_id: "company-b" }),
@@ -260,19 +256,22 @@ describe("MessageService auth (Phase 2A alignment)", () => {
       { findById: async () => null } as never,
     );
 
-    await service.addMessage(
-      ctx({
-        isSuperAdmin: true,
-        companyId: "company-a",
-        hasPermission: () => false,
-      }),
-      {
-        conversationId: "conv-a",
-        messageType: "outgoing",
-        contentType: "text",
-        content: "sa",
-      },
+    await assert.rejects(
+      () =>
+        service.addMessage(
+          ctx({
+            isSuperAdmin: true,
+            companyId: "company-a",
+            hasPermission: () => false,
+          }),
+          {
+            conversationId: "conv-a",
+            messageType: "outgoing",
+            contentType: "text",
+            content: "sa",
+          },
+        ),
+      (err: unknown) => err instanceof PermissionDeniedError,
     );
-    assert.equal(added, true);
   });
 });

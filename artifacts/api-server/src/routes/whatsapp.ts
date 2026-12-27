@@ -48,6 +48,14 @@ import {
   updateWhatsAppBusinessProfile,
   updateWhatsAppBusinessProfilePicture,
 } from "../services/whatsapp-business-profile.js";
+import {
+  listCompanyWhatsAppConnections,
+  listCompanyWhatsAppWorkflowRoutes,
+  markWhatsAppConnectionVerified,
+  setDefaultWhatsAppConnection,
+  setWhatsAppWorkflowRoute,
+} from "../services/whatsapp-connections/whatsapp-connection-service.js";
+import type { WhatsAppWorkflowKey } from "../services/whatsapp-connections/whatsapp-connection-routing.js";
 
 /** Matches public.whatsapp_settings_can_manage (settings.edit). */
 const WHATSAPP_SETTINGS_MANAGE_PERMISSION = "settings.edit";
@@ -1039,6 +1047,135 @@ router.post("/whatsapp/business-profile/picture", async (req, res, next) => {
     } catch (mapped) {
       next(mapped);
     }
+  }
+});
+
+const WHATSAPP_WORKFLOW_KEYS = new Set<WhatsAppWorkflowKey>([
+  "appointment_reminder",
+  "notification",
+  "conversation_outbound",
+]);
+
+router.get("/whatsapp/connections", async (req, res, next) => {
+  try {
+    const companyId = String(req.query.companyId ?? req.body?.companyId ?? "");
+    if (!companyId) {
+      res.status(400).json({ error: "companyId required" });
+      return;
+    }
+    await assertWhatsAppBusinessProfileAccess(req, companyId);
+    const client = getServiceClient();
+    const connections = await listCompanyWhatsAppConnections(client, companyId);
+    const workflowRoutes = await listCompanyWhatsAppWorkflowRoutes(client, companyId);
+    res.json({
+      connections,
+      workflowRoutes,
+      defaultConnectionId: connections.find((row) => row.isDefault)?.id ?? null,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/whatsapp/connections/default", async (req, res, next) => {
+  try {
+    const companyId = String(req.body?.companyId ?? "");
+    const connectionId = String(req.body?.connectionId ?? "");
+    if (!companyId || !connectionId) {
+      res.status(400).json({ error: "companyId and connectionId required" });
+      return;
+    }
+    await assertWhatsAppBusinessProfileAccess(req, companyId);
+    const connection = await setDefaultWhatsAppConnection(getServiceClient(), companyId, connectionId);
+    res.json({ connection });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/whatsapp/connections/workflow", async (req, res, next) => {
+  try {
+    const companyId = String(req.body?.companyId ?? "");
+    const connectionId = String(req.body?.connectionId ?? "");
+    const workflowKey = String(req.body?.workflowKey ?? "") as WhatsAppWorkflowKey;
+    if (!companyId || !connectionId || !WHATSAPP_WORKFLOW_KEYS.has(workflowKey)) {
+      res.status(400).json({ error: "companyId, workflowKey, and connectionId required" });
+      return;
+    }
+    await assertWhatsAppBusinessProfileAccess(req, companyId);
+    await setWhatsAppWorkflowRoute(getServiceClient(), companyId, workflowKey, connectionId);
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/whatsapp/connections/test", async (req, res, next) => {
+  try {
+    const companyId = String(req.body?.companyId ?? "");
+    const connectionId = String(req.body?.connectionId ?? "");
+    if (!companyId || !connectionId) {
+      res.status(400).json({ error: "companyId and connectionId required" });
+      return;
+    }
+    await assertWhatsAppBusinessProfileAccess(req, companyId);
+    const client = getServiceClient();
+    const connections = await listCompanyWhatsAppConnections(client, companyId, { sync: true });
+    const connection = connections.find((row) => row.id === connectionId);
+    if (!connection) {
+      res.status(404).json({ ok: false, error: "connection_not_found" });
+      return;
+    }
+    if (connection.providerType === "evolution") {
+      const { loadEvolutionSettings } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
+      const settings = await loadEvolutionSettings(client, companyId);
+      const paired = settings.connectionState === "open";
+      await markWhatsAppConnectionVerified(client, companyId, connectionId, {
+        ok: paired,
+        error: paired ? null : "evolution_not_paired",
+        phoneNumber: settings.phoneNumber,
+      });
+      res.json({
+        ok: paired,
+        sentCustomerMessage: false,
+        paired,
+        connectionState: settings.connectionState,
+        displayPhoneNumber: settings.phoneNumber,
+      });
+      return;
+    }
+    const credentialsLoader = createSupabaseWhatsAppCredentialsLoader(client);
+    const credentials = await credentialsLoader.loadByCompanyId(companyId);
+    if (!credentials) {
+      await markWhatsAppConnectionVerified(client, companyId, connectionId, {
+        ok: false,
+        error: "credentials_missing",
+      });
+      res.json({ ok: false, sentCustomerMessage: false });
+      return;
+    }
+    const report = await performWhatsAppConnectionTest({
+      runtimeConfig: {
+        phoneNumberId: credentials.phoneNumberId,
+        accessToken: credentials.accessToken,
+        verifyToken: credentials.verifyToken,
+        appSecret: credentials.appSecret,
+        apiVersion: credentials.apiVersion,
+        businessAccountId: credentials.businessAccountId,
+      },
+    });
+    await markWhatsAppConnectionVerified(client, companyId, connectionId, {
+      ok: report.ok,
+      error: report.ok ? null : report.error ?? "connection_test_failed",
+      phoneNumber: report.phoneNumber.displayPhoneNumber ?? connection.phoneNumber,
+    });
+    res.json({
+      ok: report.ok,
+      sentCustomerMessage: false,
+      displayPhoneNumber: report.phoneNumber.displayPhoneNumber ?? connection.phoneNumber,
+    });
+  } catch (error) {
+    next(error);
   }
 });
 

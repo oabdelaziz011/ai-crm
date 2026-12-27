@@ -44,8 +44,7 @@ export class MessageService {
   ) {}
 
   private assertCompanyAccess(ctx: ServiceContext, conversation: ConversationRecord): void {
-    if (ctx.isSuperAdmin) return;
-    if (conversation.company_id !== ctx.companyId) {
+    if (!ctx.companyId || conversation.company_id !== ctx.companyId) {
       throw new PermissionDeniedError(CONVERSATION_PERMISSIONS.view);
     }
   }

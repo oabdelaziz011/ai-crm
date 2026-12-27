@@ -330,7 +330,7 @@ export function RestaurantMenuPage() {
     try {
       for (const item of missing) {
         const categoryName = draftCategories.find((category) => category.id === item.categoryId)?.name ?? "";
-        await loadRestaurantMenuFoodImage(companyId, item.name, categoryName);
+        await loadRestaurantMenuFoodImage(companyId, item.name, categoryName, item.id);
       }
       const saved = await saveRestaurantMenuFoodImages({
         companyId,
@@ -1083,8 +1083,8 @@ const SizesSection = forwardRef<PendingEditorHandle, {
   const saveSizePhotoFromName = async (sizeId: string, groupId: string, sizeName: string, priceDelta: number) => {
     try {
       const photoName = `${item.name} ${sizeName}`.trim();
-      const dataUrl = await loadRestaurantMenuFoodImage(companyId, photoName, "");
-      const imageUrl = await uploadRestaurantMenuFoodImage(companyId, dataUrl, photoName);
+      const dataUrl = await loadRestaurantMenuFoodImage(companyId, photoName, "", sizeId ?? "");
+      const imageUrl = await uploadRestaurantMenuFoodImage(companyId, dataUrl, photoName, sizeId ?? "");
       await supabase.rpc("restaurant_variant_save", {
         p_id: sizeId,
         p_group_id: groupId,

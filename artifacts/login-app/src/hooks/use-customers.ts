@@ -1,6 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import { isTenantCompanyHost } from "@/lib/platform/company-workspace-nav";
 import { useSession, useUser } from "@/context/auth-context";
 import { CUSTOMER_LIST_COLUMNS } from "@/lib/crm/crm-query-columns";
 import { CRM_ENRICHMENT_MAX_ROWS, CRM_LIST_MAX_ROWS, CRM_LIST_PAGE_SIZE } from "@/lib/crm/crm-list-config";
@@ -119,14 +118,15 @@ function resolveWritablePhoneIdentity(input: {
 }
 
 async function fetchCustomersPage(offset: number, limit: number, companyId?: string | null): Promise<CustomersPage> {
+  if (!companyId) return { rows: [], nextOffset: null };
   const from = offset;
   const to = offset + limit - 1;
-  let query = supabase
+  const query = supabase
     .from("customers")
     .select(CUSTOMER_LIST_COLUMNS)
+    .eq("company_id", companyId)
     .order("created_at", { ascending: false })
     .range(from, to);
-  if (companyId) query = query.eq("company_id", companyId);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as Customer[];
@@ -147,7 +147,7 @@ export function useCustomers(maxRows = CRM_LIST_MAX_ROWS) {
     enabled: Boolean(user),
     staleTime: APP_QUERY_STALE_MS,
     queryFn: async (): Promise<Customer[]> => {
-      const page = await fetchCustomersPage(0, maxRows, isTenantCompanyHost() ? companyId : null);
+      const page = await fetchCustomersPage(0, maxRows, companyId);
       return page.rows;
     },
   });
@@ -169,7 +169,7 @@ export function useCustomersInfinite(pageSize = CRM_LIST_PAGE_SIZE) {
     enabled: Boolean(user),
     staleTime: APP_QUERY_STALE_MS,
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => fetchCustomersPage(pageParam, pageSize, isTenantCompanyHost() ? companyId : null),
+    queryFn: ({ pageParam }) => fetchCustomersPage(pageParam, pageSize, companyId),
     getNextPageParam: (lastPage) => lastPage.nextOffset,
   });
 }

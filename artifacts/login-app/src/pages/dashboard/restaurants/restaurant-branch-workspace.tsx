@@ -862,6 +862,7 @@ function BranchEditor({
               city,
               address,
               hasLocation: point != null,
+              currency,
               hoursValid: restaurantHoursAreValid(hours),
               deliveryEnabled: delivery,
               driverCount: driverIds.length + pendingDrivers.length,

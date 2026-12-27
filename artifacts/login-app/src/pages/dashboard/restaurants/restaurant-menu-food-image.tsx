@@ -12,6 +12,7 @@ export function RestaurantMenuFoodImage({
   companyId,
   name,
   category,
+  productId = "",
   uploadedSrc,
   fallbackSrc,
   cleared = false,
@@ -21,6 +22,7 @@ export function RestaurantMenuFoodImage({
   companyId: string;
   name: string;
   category: string;
+  productId?: string;
   uploadedSrc?: string | null;
   fallbackSrc?: string | null;
   cleared?: boolean;
@@ -30,20 +32,20 @@ export function RestaurantMenuFoodImage({
   const { t } = useTranslation("common");
   const [uploadedFailed, setUploadedFailed] = useState(false);
   const [fallbackFailed, setFallbackFailed] = useState(false);
-  const keepUploaded = Boolean(uploadedSrc) && !uploadedFailed && !isGeneratedMenuPlaceholderUrl(uploadedSrc, name);
+  const keepUploaded = Boolean(uploadedSrc) && !uploadedFailed && !isGeneratedMenuPlaceholderUrl(uploadedSrc, name, productId);
   const keepFallback = !keepUploaded
     && Boolean(fallbackSrc)
     && fallbackSrc !== uploadedSrc
     && !fallbackFailed
-    && !isGeneratedMenuPlaceholderUrl(fallbackSrc, name);
+    && !isGeneratedMenuPlaceholderUrl(fallbackSrc, name, productId);
   const [generatedSrc, setGeneratedSrc] = useState<string | null>(() => (
-    companyId && name ? peekRestaurantMenuFoodImage(companyId, name, category) : null
+    companyId && name ? peekRestaurantMenuFoodImage(companyId, name, category, productId) : null
   ));
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     setUploadedFailed(false);
-    if (!uploadedSrc || isGeneratedMenuPlaceholderUrl(uploadedSrc, name)) return;
+    if (!uploadedSrc || isGeneratedMenuPlaceholderUrl(uploadedSrc, name, productId)) return;
     let active = true;
     const probe = new Image();
     probe.onload = () => {
@@ -56,11 +58,11 @@ export function RestaurantMenuFoodImage({
     return () => {
       active = false;
     };
-  }, [name, uploadedSrc]);
+  }, [name, productId, uploadedSrc]);
 
   useEffect(() => {
     setFallbackFailed(false);
-    if (keepUploaded || !fallbackSrc || fallbackSrc === uploadedSrc || isGeneratedMenuPlaceholderUrl(fallbackSrc, name)) return;
+    if (keepUploaded || !fallbackSrc || fallbackSrc === uploadedSrc || isGeneratedMenuPlaceholderUrl(fallbackSrc, name, productId)) return;
     let active = true;
     const probe = new Image();
     probe.onload = () => {
@@ -73,7 +75,7 @@ export function RestaurantMenuFoodImage({
     return () => {
       active = false;
     };
-  }, [fallbackSrc, keepUploaded, name, uploadedSrc]);
+  }, [fallbackSrc, keepUploaded, name, productId, uploadedSrc]);
 
   useEffect(() => {
     if (cleared || keepUploaded || keepFallback || !enabled || !companyId || !name.trim()) {
@@ -81,7 +83,7 @@ export function RestaurantMenuFoodImage({
       setLoading(false);
       return;
     }
-    const cached = peekRestaurantMenuFoodImage(companyId, name, category);
+    const cached = peekRestaurantMenuFoodImage(companyId, name, category, productId);
     if (cached) {
       setGeneratedSrc(cached);
       setLoading(false);
@@ -89,7 +91,7 @@ export function RestaurantMenuFoodImage({
     }
     let active = true;
     setLoading(true);
-    void loadRestaurantMenuFoodImage(companyId, name, category)
+    void loadRestaurantMenuFoodImage(companyId, name, category, productId)
       .then((src) => {
         if (!active) return;
         setGeneratedSrc(src);
@@ -103,7 +105,7 @@ export function RestaurantMenuFoodImage({
     return () => {
       active = false;
     };
-  }, [category, cleared, companyId, enabled, keepFallback, keepUploaded, name, uploadedSrc]);
+  }, [category, cleared, companyId, enabled, keepFallback, keepUploaded, name, productId, uploadedSrc]);
 
   const src = cleared ? null : keepUploaded ? uploadedSrc : keepFallback ? fallbackSrc : generatedSrc || fallbackSrc || null;
 

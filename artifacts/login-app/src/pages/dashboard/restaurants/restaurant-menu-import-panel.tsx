@@ -656,8 +656,8 @@ export function RestaurantMenuImportPanel({
     void (async () => {
       for (const item of pending) {
         try {
-          const dataUrl = await loadRestaurantMenuFoodImage(companyId, item.name, item.category);
-          const imageUrl = await uploadRestaurantMenuFoodImage(companyId, dataUrl, item.name);
+          const dataUrl = await loadRestaurantMenuFoodImage(companyId, item.name, item.category, item.clientId);
+          const imageUrl = await uploadRestaurantMenuFoodImage(companyId, dataUrl, item.name, item.clientId);
           if (!active) return;
           let saved: RestaurantMenuImportReviewPayload | null = null;
           setDraft((current) => {
@@ -968,6 +968,7 @@ export function RestaurantMenuImportPanel({
                       companyId={companyId}
                       name={item.name}
                       category={category.name}
+                      productId={item.client_id}
                       uploadedSrc={item.image_url}
                       cleared={Boolean(item.image_cleared)}
                       enabled={canEdit}

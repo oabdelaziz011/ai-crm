@@ -945,7 +945,11 @@ function OrderDetail({
         ) : null}
         <div>
           <dt className="text-muted-foreground">{t("restaurantOrders.fulfillmentStatus")}</dt>
-          <dd>{statusText(t, restaurantFulfillmentStatusLabelKey(order.fulfillment_status), order.fulfillment_status)}</dd>
+          <dd>{
+            order.fulfillment_method === "delivery" && order.status === "ready" && order.fulfillment_status === "preparing"
+              ? t("restaurantOrders.readyForDelivery")
+              : statusText(t, restaurantFulfillmentStatusLabelKey(order.fulfillment_status), order.fulfillment_status)
+          }</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">{t("restaurantOrders.paymentStatus")}</dt>
@@ -1189,14 +1193,21 @@ function CustomerNotificationState({ orderId }: { orderId: string }) {
     },
   });
   const state = query.data?.delivery_state;
+  const label = query.isLoading || query.isFetching
+    ? t("restaurantOrders.notificationLoading")
+    : query.isError
+      ? t("restaurantOrders.notificationLoadFailed")
+      : state
+        ? t(`restaurantOrders.notificationStates.${state}`, { defaultValue: state })
+        : t("restaurantOrders.notificationStates.none");
   return (
     <div>
       <dt className="text-muted-foreground">{t("restaurantOrders.customerNotification")}</dt>
       <dd>
-        {state
-          ? t(`restaurantOrders.notificationStates.${state}`, { defaultValue: state })
-          : t("restaurantOrders.notificationStates.none")}
-        {query.data?.last_error ? ` · ${query.data.last_error}` : ""}
+        {label}
+        {!query.isLoading && !query.isFetching && query.data?.last_error
+          ? ` · ${t(`restaurantOrders.notificationErrors.${query.data.last_error}`, { defaultValue: query.data.last_error })}`
+          : ""}
       </dd>
     </div>
   );

@@ -41,8 +41,11 @@ function tripLabel(
   t: (key: string, options?: { defaultValue?: string }) => string,
 ): string {
   if (deliveryStatus === "delivered" || status === "completed") return t("restaurantDrivers.deliveryStatuses.delivered");
-  if (status === "collecting") return t("restaurantDeliveryDashboard.collecting");
   if (status === "dispatched" || deliveryStatus === "out_for_delivery") return t("restaurantDeliveryDashboard.dispatched");
+  if (deliveryStatus === "assigned" || deliveryStatus === "picked_up") {
+    return t(`restaurantDrivers.deliveryStatuses.${deliveryStatus}`, { defaultValue: deliveryStatus });
+  }
+  if (status === "collecting") return t("restaurantDeliveryDashboard.collecting");
   if (status === "awaiting_manual") return t("restaurantDrivers.tripStatuses.awaiting_manual");
   if (status === "blocked") return t("restaurantDeliveryDashboard.blocked");
   if (!status) return t("restaurantDeliveryDashboard.unassigned");

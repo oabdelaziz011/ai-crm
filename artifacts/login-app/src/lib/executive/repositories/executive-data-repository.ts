@@ -103,11 +103,13 @@ export class ExecutiveDataRepository {
 
     const { count: total } = await this.client
       .from("customers")
-      .select("id", { count: "exact", head: true });
+      .select("id", { count: "exact", head: true })
+      .eq("company_id", companyId);
 
     const { count: newThisMonth } = await this.client
       .from("customers")
       .select("id", { count: "exact", head: true })
+      .eq("company_id", companyId)
       .gte("created_at", monthStart.toISOString());
 
     const { data: repeatData } = await this.client

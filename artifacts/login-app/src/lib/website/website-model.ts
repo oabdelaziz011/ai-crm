@@ -295,6 +295,9 @@ export function readWebsiteSections(value: unknown): WebsiteSections {
   for (const key of WEBSITE_SECTION_KEYS) {
     if (typeof source[key] === "boolean") sections[key] = source[key];
   }
+  if (typeof source.restaurant !== "boolean" && typeof source.restaurant_menu === "boolean") {
+    sections.restaurant = source.restaurant_menu;
+  }
   return sections;
 }
 

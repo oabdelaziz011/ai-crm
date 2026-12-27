@@ -95,7 +95,10 @@ function resolveNestedSegments(
       segments.push({ labelKey: "appShell.breadcrumbs.detail" });
       if (parts.length >= 2 && parts[1]) {
         // Keep tab segment as a readable current crumb (e.g. activity / invoices).
-        segments.push({ label: parts[1], isCurrent: true });
+        const tabKey = parts[1] === "restaurant-orders"
+          ? "dashboard.customerWorkspace.tabs.restaurant-orders"
+          : `dashboard.customerWorkspace.tabs.${parts[1]}`;
+        segments.push({ labelKey: tabKey, label: parts[1], isCurrent: true });
       }
     }
     return segments;

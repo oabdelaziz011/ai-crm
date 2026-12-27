@@ -576,7 +576,7 @@ describe("ConversationService visibility", () => {
     );
   });
 
-  it("N. Super Admin remains full access", async () => {
+  it("N. Super Admin remains full access inside the active company", async () => {
     const service = new ConversationService({
       findById: async () => conversation({ id: "conv-b", assigned_user_id: "agent-b", department_id: SUPPORT }),
     } as never);
@@ -586,6 +586,21 @@ describe("ConversationService visibility", () => {
       "conv-b",
     );
     assert.equal(row.id, "conv-b");
+  });
+
+  it("N2. Super Admin cannot read another company's conversation", async () => {
+    const service = new ConversationService({
+      findById: async () => conversation({ id: "conv-x", company_id: "company-2", assigned_user_id: "agent-b" }),
+    } as never);
+
+    await assert.rejects(
+      () =>
+        service.getConversation(
+          ctx({ companyId: "company-1", isSuperAdmin: true, hasPermission: () => false }),
+          "conv-x",
+        ),
+      PermissionDeniedError,
+    );
   });
 
   it("unassigned NULL ownership denied for View Assigned", () => {

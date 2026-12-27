@@ -133,9 +133,8 @@ export class ConversationService {
       .order("last_message_at", { ascending: false, nullsFirst: false })
       .limit(1);
 
-    if (companyId) {
-      query = query.eq("company_id", companyId);
-    }
+    if (!companyId) return null;
+    query = query.eq("company_id", companyId);
 
     const { data, error } = await query.maybeSingle();
     if (error) throw new Error(error.message);
@@ -161,9 +160,8 @@ export class ConversationService {
       .order("last_message_at", { ascending: false, nullsFirst: false })
       .limit(1);
 
-    if (companyId) {
-      query = query.eq("company_id", companyId);
-    }
+    if (!companyId) return null;
+    query = query.eq("company_id", companyId);
 
     const { data, error } = await query.maybeSingle();
     if (error) throw new Error(error.message);

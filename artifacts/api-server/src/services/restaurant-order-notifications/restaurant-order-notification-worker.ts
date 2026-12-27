@@ -1,6 +1,8 @@
 /**
  * Sends restaurant customer order notifications from the idempotent ledger.
- * Never reads guest phones. Local outbound stays blocked unless the local flags allow it.
+ * Social orders use the originating conversation. POS, website, and internal orders
+ * use the customer WhatsApp number resolved for that same company order.
+ * Local outbound stays blocked unless the local flags allow it.
  * The company opt-in is checked after claim and again immediately before send.
  * An in-flight provider call cannot be recalled if notifications are disabled after
  * the send has started. A durable provider_send_started marker is written before
@@ -48,6 +50,7 @@ export type RestaurantOrderNotificationRecipient =
       language: string;
       restaurantDefaultLanguage?: string;
       selectedPurpose?: string | null;
+      recipientPhone?: string | null;
     }
   | { ok: false; reason: string };
 
@@ -73,6 +76,7 @@ export type RestaurantOrderNotificationWorkerDeps = {
   sendWhatsAppTemplate?: (input: {
     companyId: string;
     conversationId: string;
+    recipientPhone?: string | null;
     orderId: string;
     language: string;
     restaurantDefaultLanguage?: string;
@@ -81,6 +85,11 @@ export type RestaurantOrderNotificationWorkerDeps = {
     eventKey: string;
     notificationId?: string;
   }) => Promise<{ sent: boolean; reason?: string; messageId?: string | null }>;
+  sendPhoneText?: (input: {
+    companyId: string;
+    recipientPhone: string;
+    text: string;
+  }) => Promise<{ externalMessageId?: string | null } | void>;
   sendPaymentReceipt?: (input: { companyId: string; orderId: string }) => Promise<{ sent: boolean; reason?: string }>;
   listPaymentReceiptRetries?: (limit: number) => Promise<Array<{ companyId: string; orderId: string }>>;
   notificationsEnabled?: (companyId: string) => Promise<boolean>;
@@ -152,6 +161,7 @@ async function defaultResolve(notificationId: string): Promise<RestaurantOrderNo
     language: String(row.language ?? "en"),
     restaurantDefaultLanguage: String(row.restaurantDefaultLanguage ?? "en"),
     selectedPurpose: typeof row.selectedPurpose === "string" ? row.selectedPurpose : null,
+    recipientPhone: typeof row.recipientPhone === "string" ? row.recipientPhone : null,
   };
 }
 
@@ -298,9 +308,34 @@ async function loadCustomerNotificationOrderFacts(
   };
 }
 
+async function defaultSendPhoneText(input: {
+  companyId: string;
+  recipientPhone: string;
+  text: string;
+}): Promise<{ externalMessageId: string | null }> {
+  const { assertLocalExternalOutboundAllowed } = await import("../../lib/local-outbound-guard.js");
+  assertLocalExternalOutboundAllowed("restaurant-order-notification");
+  const { getWebhookPlatform } = await import("../../platform/create-webhook-platform.js");
+  const client = getWebhookPlatform().client;
+  const { createEvolutionApiClientFromEnv, loadEvolutionSettings } = await import(
+    "../evolution-whatsapp/evolution-whatsapp-service.js"
+  );
+  const settings = await loadEvolutionSettings(client, input.companyId);
+  if (!settings.instanceName || settings.connectionState !== "open") {
+    throw new Error("evolution_not_paired");
+  }
+  const sent = await createEvolutionApiClientFromEnv().sendText({
+    instanceName: settings.instanceName,
+    to: input.recipientPhone,
+    text: input.text,
+  });
+  return { externalMessageId: sent.messageId ?? null };
+}
+
 async function defaultSendWhatsAppTemplate(input: {
   companyId: string;
   conversationId: string;
+  recipientPhone?: string | null;
   orderId: string;
   language: string;
   restaurantDefaultLanguage?: string;
@@ -380,7 +415,7 @@ async function defaultSendWhatsAppTemplate(input: {
   });
   if (!params) return { sent: false, reason: "missing_template_params" };
 
-  if (purpose === "restaurant_order_confirmation") {
+  if (purpose === "restaurant_order_confirmation" && input.conversationId) {
     const { createWebhookRestaurantOrderPorts } = await import("../../platform/webhook-restaurant-order-ports.js");
     const ports = createWebhookRestaurantOrderPorts(client);
     if (!ports.trySendWhatsAppOrderTemplate) return { sent: false, reason: "template_not_approved" };
@@ -411,16 +446,19 @@ async function defaultSendWhatsAppTemplate(input: {
   }
 
   const { resolveWhatsAppSenderPhoneE164 } = await import("@workspace/ai-tool-router");
-  const { data: session } = await client
-    .from("channel_sessions")
-    .select("sender_external_id, external_thread_id")
-    .eq("company_id", input.companyId)
-    .eq("conversation_id", input.conversationId)
-    .eq("channel_key", "whatsapp")
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const sender = String(session?.sender_external_id ?? session?.external_thread_id ?? "").trim();
+  let sender = String(input.recipientPhone ?? "").trim();
+  if (!sender && input.conversationId) {
+    const { data: session } = await client
+      .from("channel_sessions")
+      .select("sender_external_id, external_thread_id")
+      .eq("company_id", input.companyId)
+      .eq("conversation_id", input.conversationId)
+      .eq("channel_key", "whatsapp")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    sender = String(session?.sender_external_id ?? session?.external_thread_id ?? "").trim();
+  }
   const recipient = resolveWhatsAppSenderPhoneE164(sender) ?? sender;
   if (!recipient) return { sent: false, reason: "recipient_unknown" };
 
@@ -509,6 +547,7 @@ export async function processRestaurantOrderNotifications(
   const resolve = deps.resolve ?? defaultResolve;
   const mark = deps.mark ?? defaultMark;
   const sendConversation = deps.sendConversation ?? defaultSendConversation;
+  const sendPhoneText = deps.sendPhoneText ?? defaultSendPhoneText;
   const sendPaymentReceipt = deps.sendPaymentReceipt ?? defaultPaymentReceipt;
   const listPaymentReceiptRetries = deps.listPaymentReceiptRetries ?? defaultPaymentReceiptRetries;
   const sendWhatsAppTemplate = deps.sendWhatsAppTemplate ?? defaultSendWhatsAppTemplate;
@@ -599,19 +638,33 @@ export async function processRestaurantOrderNotifications(
       if (recipient.channel === "whatsapp" && provider === "evolution_api") {
         await beginProviderSend(mark, row.id);
         providerSendStarted = true;
-        const dispatched = await sendConversation({
-          companyId: recipient.companyId,
-          conversationId: recipient.conversationId,
-          companyChannelId: recipient.companyChannelId,
-          channel: recipient.channel,
-          externalThreadId: recipient.externalThreadId,
-          text: restaurantOrderNotificationText(
-            recipient.language || recipient.restaurantDefaultLanguage || row.language,
-            row.eventKey,
-            row.orderNumber,
-          ),
-          orderId: row.orderId,
-        });
+        const text = restaurantOrderNotificationText(
+          recipient.language || recipient.restaurantDefaultLanguage || row.language,
+          row.eventKey,
+          row.orderNumber,
+        );
+        const dispatched = recipient.conversationId
+          ? await sendConversation({
+              companyId: recipient.companyId,
+              conversationId: recipient.conversationId,
+              companyChannelId: recipient.companyChannelId,
+              channel: recipient.channel,
+              externalThreadId: recipient.externalThreadId,
+              text,
+              orderId: row.orderId,
+            })
+          : recipient.recipientPhone
+            ? await sendPhoneText({
+                companyId: recipient.companyId,
+                recipientPhone: recipient.recipientPhone,
+                text,
+              })
+            : null;
+        if (!recipient.conversationId && !recipient.recipientPhone) {
+          await mark({ id: row.id, state: "skipped", error: "recipient_unknown" });
+          result.skipped += 1;
+          continue;
+        }
         providerAccepted = true;
         await markAccepted(mark, row.id, dispatched?.externalMessageId ?? null);
         result.sent += 1;
@@ -655,6 +708,7 @@ export async function processRestaurantOrderNotifications(
         const template = await sendWhatsAppTemplate({
           companyId: recipient.companyId,
           conversationId: recipient.conversationId,
+          recipientPhone: recipient.recipientPhone,
           orderId: row.orderId,
           language: recipient.language,
           restaurantDefaultLanguage: recipient.restaurantDefaultLanguage,
@@ -710,6 +764,11 @@ export async function processRestaurantOrderNotifications(
 
       await beginProviderSend(mark, row.id);
       providerSendStarted = true;
+      if (!recipient.conversationId) {
+        await mark({ id: row.id, state: "skipped", error: "recipient_unknown" });
+        result.skipped += 1;
+        continue;
+      }
       const dispatched = await sendConversation({
         companyId: recipient.companyId,
         conversationId: recipient.conversationId,

@@ -1,5 +1,6 @@
 import { assertIdentifier, compileDataQuery, compileRpc, parseSelect, type DataQueryRequest } from "./query-builder.js";
 import { tenantContextSql, type TenantQueryContext } from "./tenant-context.js";
+import { assertRpcCompanyScope, scopeTenantDataQuery } from "./tenant-scope.js";
 import type { SqlClient } from "./postgres-auth-store.js";
 
 const PUBLIC_RPCS = new Set([
@@ -334,27 +335,28 @@ export async function executeDataQuery(
   context: TenantQueryContext | null,
 ): Promise<{ data: unknown; error: { message: string } | null; count: number | null }> {
   try {
-    const compiledMeta = compileDataQuery(request);
-    const parentRequest = expandParentSelectForEmbeds(request, compiledMeta.embeds);
+    const scopedRequest = scopeTenantDataQuery(request, context);
+    const compiledMeta = compileDataQuery(scopedRequest);
+    const parentRequest = expandParentSelectForEmbeds(scopedRequest, compiledMeta.embeds);
     const rows = await withTenant(pool, context, async (client) => {
       const columnTypes = parentRequest.action === "select" || parentRequest.action === "delete"
         ? {}
         : await loadTableColumnTypes(client, parentRequest.table);
       const compiled = compileDataQuery(parentRequest, columnTypes);
       const result = await client.query(compiled.sql, compiled.values);
-      if (request.count === "exact" && request.head === true) return result.rows;
-      const attached = await attachEmbeds(client, result.rows, compiledMeta.embeds, request.table);
-      const dataRows = projectEmbeddedSelect(attached, request.columns, compiledMeta.embeds);
-      if (request.count !== "exact") return dataRows;
-      const countQuery = compileDataQuery({ ...request, head: true });
+      if (scopedRequest.count === "exact" && scopedRequest.head === true) return result.rows;
+      const attached = await attachEmbeds(client, result.rows, compiledMeta.embeds, scopedRequest.table);
+      const dataRows = projectEmbeddedSelect(attached, scopedRequest.columns, compiledMeta.embeds);
+      if (scopedRequest.count !== "exact") return dataRows;
+      const countQuery = compileDataQuery({ ...scopedRequest, head: true });
       const counted = await client.query(countQuery.sql, countQuery.values);
       return { dataRows, count: Number(counted.rows[0]?.count ?? 0) };
     });
-    if (request.count === "exact" && request.head === true) {
+    if (scopedRequest.count === "exact" && scopedRequest.head === true) {
       const count = Number((rows as Array<{ count?: number }>)[0]?.count ?? 0);
       return { data: null, error: null, count };
     }
-    if (request.count === "exact") {
+    if (scopedRequest.count === "exact") {
       const counted = rows as { dataRows: Array<Record<string, unknown>>; count: number };
       return { data: counted.dataRows, error: null, count: counted.count };
     }
@@ -374,6 +376,7 @@ export async function executeRpc(
     if (!context && !isPublicRpc(name)) {
       return { data: null, error: { message: "authentication_required" } };
     }
+    assertRpcCompanyScope(args, context);
     const rpcName = assertIdentifier(name, "rpc");
     const argNames = Object.keys(args).map((key) => assertIdentifier(key, "rpc_arg"));
     let argTypes: Record<string, string> = {};

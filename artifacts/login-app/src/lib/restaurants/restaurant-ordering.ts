@@ -167,6 +167,8 @@ export type RestaurantBranchOption = {
   latitude?: number | null;
   longitude?: number | null;
   timezone?: string | null;
+  country?: string | null;
+  city?: string | null;
 };
 
 const ORDER_STATUS_NEXT: Record<RestaurantOrderStatus, readonly RestaurantOrderStatus[]> = {

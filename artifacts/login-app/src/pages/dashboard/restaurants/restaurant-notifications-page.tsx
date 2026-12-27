@@ -623,9 +623,14 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
           </details>
         ) : null}
 
-        {metaProvider && (customerNotifications || driverNotifications) ? (
+        {metaProvider && (customerNotifications || driverNotifications) && (pendingCount > 0 || queuedJobCount > 0) ? (
           <Alert>
             <AlertDescription>{t("restaurantNotifications.automaticSubmissionHint")}</AlertDescription>
+          </Alert>
+        ) : null}
+        {metaProvider && failedJobCount > 0 ? (
+          <Alert>
+            <AlertDescription>{t("restaurantNotifications.failedSubmissionHint")}</AlertDescription>
           </Alert>
         ) : null}
         {metaProvider ? (

@@ -407,6 +407,36 @@ describe("restaurant order notification worker", () => {
     assert.deepEqual(marks, [{ state: "skipped", error: "event_disabled" }]);
   });
 
+  it("sends a POS customer template to the resolved order phone when no conversation exists", async () => {
+    const phones: string[] = [];
+    const result = await processRestaurantOrderNotifications(5, {
+      ...enabled,
+      listPaymentReceiptRetries: async () => [],
+      claim: async () => [{ ...claim, eventKey: "delivery_started:trip" }],
+      resolve: async () => ({
+        ...recipient,
+        conversationId: "",
+        externalThreadId: "+201011404109",
+        senderExternalId: "+201011404109",
+        recipientPhone: "+201011404109",
+        lastInboundAt: null,
+      }),
+      mark: async () => undefined,
+      sendConversation: async () => {
+        throw new Error("conversation send should not run");
+      },
+      sendWhatsAppTemplate: async (input) => {
+        phones.push(String(input.recipientPhone ?? ""));
+        assert.equal(input.conversationId, "");
+        return { sent: true, messageId: "wamid.pos" };
+      },
+      outboundAllowed: () => true,
+      resolveProvider: async () => "meta_cloud",
+    });
+    assert.equal(result.sent, 1);
+    assert.deepEqual(phones, ["+201011404109"]);
+  });
+
   it("maps payment confirmation to the payment template when no purpose is stored", () => {
     assert.equal(customerTemplatePurpose("payment_confirmed", null), "restaurant_customer_payment_confirmed");
     assert.equal(customerTemplatePurpose("order_ready", null), "restaurant_customer_pickup_ready");

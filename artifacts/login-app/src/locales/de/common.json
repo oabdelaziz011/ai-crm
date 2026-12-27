@@ -921,7 +921,8 @@
         "unpublished": "Unveröffentlicht"
       },
       "selectAll": "Alle auswählen",
-      "clearSelection": "Auswahl aufheben",
+      "clearAll": "Alle abwählen",
+      "clearCategory": "Abwählen",
       "allCategories": "Alle Kategorien",
       "markCategoryOnly": "Nur diese Kategorie auswählen",
       "markItem": "Auswählen",

@@ -44,7 +44,7 @@ export async function loadRestaurantMenuFoodImage(companyId: string, name: strin
 
   const request = enqueue(async () => {
     let lastError: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         const result = await platformAiRestaurantMenuItemImage({
           companyId,
@@ -60,9 +60,9 @@ export async function loadRestaurantMenuFoodImage(companyId: string, name: strin
       } catch (error) {
         lastError = error;
         const message = error instanceof Error ? error.message : "";
-        const retryable = /Failed to fetch|timed out|provider_unavailable|PROVIDER_UNAVAILABLE|rate_limit/i.test(message);
-        if (!retryable || attempt === 2) break;
-        await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+        const retryable = /Failed to fetch|timed out|provider_unavailable|PROVIDER_UNAVAILABLE|rate_limit|429|Too Many/i.test(message);
+        if (!retryable || attempt === 4) break;
+        await new Promise((resolve) => setTimeout(resolve, 4000 * (attempt + 1)));
       }
     }
     throw lastError instanceof Error ? lastError : new Error("image_render_failed");
@@ -76,12 +76,13 @@ export async function loadRestaurantMenuFoodImage(companyId: string, name: strin
 
 export function isGeneratedMenuPlaceholderUrl(url: string | null | undefined, name: string): boolean {
   if (!url) return false;
+  if (url.startsWith("data:image/svg")) return true;
   const safeName = name.trim().replace(/[^\w\u0600-\u06FF-]+/g, "-").slice(0, 40) || "menu-item";
   try {
-    const path = new URL(url, "http://localhost").pathname;
-    return path.endsWith(`-${safeName}.png`) || path.endsWith(`/${safeName}.png`);
+    const file = decodeURIComponent(new URL(url, "http://localhost").pathname.split("/").pop() ?? "");
+    return file === `${safeName}.png`;
   } catch {
-    return url.includes(`${safeName}.png`);
+    return false;
   }
 }
 

@@ -331,31 +331,10 @@ export function RestaurantMenuImportPanel({
     );
   };
 
-  const includeDraftItem = async (item: RestaurantMenuItem) => {
-    if (!draftId) throw new Error("invalid_status");
-    const { error } = await supabase.rpc("restaurant_menu_item_save", {
-      p_product_id: item.id,
-      p_menu_version_id: draftId,
-      p_category_id: item.categoryId,
-      p_name: item.name,
-      p_description: item.description,
-      p_base_price: item.basePrice,
-      p_currency: item.currency,
-      p_image_urls: item.imageUrls,
-      p_is_active: null,
-      p_sort_order: item.sortOrder,
-      p_source_language: item.sourceLanguage,
-      p_is_published: true,
-    });
-    if (error) throw new Error(error.message);
-  };
-
   const includeConfirmedItems = async (names: Set<string>) => {
     const draftItems = await loadDraftItems();
-    for (const item of draftItems) {
-      if (!names.has(item.name) || item.isPublished) continue;
-      await includeDraftItem(item);
-    }
+    const ids = draftItems.filter((item) => names.has(item.name) && !item.isPublished).map((item) => item.id);
+    if (ids.length > 0) await setItemsPublished(ids, true);
   };
 
   const persistReviewImages = async (payload: RestaurantMenuImportReviewPayload) => {
@@ -384,56 +363,29 @@ export function RestaurantMenuImportPanel({
             ? [reviewItem.image_url!]
             : null;
         if (imageUrls == null) continue;
-        const { error } = await supabase.rpc("restaurant_menu_item_save", {
+        const { error } = await supabase.rpc("restaurant_menu_item_image_save", {
           p_product_id: match.id,
-          p_menu_version_id: draftId,
-          p_category_id: match.categoryId,
-          p_name: match.name,
-          p_description: match.description,
-          p_base_price: match.basePrice,
-          p_currency: match.currency,
           p_image_urls: imageUrls,
-          p_is_active: null,
-          p_sort_order: match.sortOrder,
-          p_source_language: match.sourceLanguage,
-          p_is_published: match.isPublished,
         });
         if (error) throw new Error(error.message);
       }
     }
   };
 
-  const ensurePublishNames = async (draftItems: RestaurantMenuItem[]) => {
-    const settings = await supabase
-      .from("restaurant_settings")
-      .select("default_content_language")
-      .eq("company_id", companyId)
-      .maybeSingle();
-    if (settings.error) throw new Error(settings.error.message);
-    const language = (settings.data as { default_content_language?: string | null } | null)?.default_content_language;
-    if (!isRestaurantContentLanguage(language)) throw new Error("default_content_language_required");
-    for (const item of draftItems.filter((entry) => entry.isPublished)) {
-      if (item.sourceLanguage === language || !item.name.trim()) continue;
-      const existing = await supabase
-        .from("restaurant_content_translations")
-        .select("value")
-        .eq("company_id", companyId)
-        .eq("entity_type", "catalog_product")
-        .eq("entity_id", item.id)
-        .eq("field_name", "name")
-        .eq("language", language)
-        .maybeSingle();
-      if (existing.error) throw new Error(existing.error.message);
-      if ((existing.data as { value?: string | null } | null)?.value?.trim()) continue;
-      const saved = await supabase.rpc("restaurant_content_translation_save", {
-        p_entity_type: "catalog_product",
-        p_entity_id: item.id,
-        p_field_name: "name",
-        p_language: language,
-        p_value: item.name.trim(),
-      });
-      if (saved.error) throw new Error(saved.error.message);
-    }
+  const setItemsPublished = async (productIds: string[] | null, included: boolean) => {
+    if (!draftId) throw new Error("invalid_status");
+    const { error } = await supabase.rpc("restaurant_menu_items_set_published", {
+      p_menu_version_id: draftId,
+      p_product_ids: productIds,
+      p_is_published: included,
+    });
+    if (error) throw new Error(error.message);
+  };
+
+  const publishLiveMenu = async () => {
+    if (!draftId) throw new Error("invalid_status");
+    const { error } = await supabase.rpc("restaurant_menu_publish", { p_version_id: draftId });
+    if (error) throw new Error(error.message);
   };
 
   const confirm = useMutation({
@@ -504,15 +456,18 @@ export function RestaurantMenuImportPanel({
           await saveConfirmedImages(payload);
         }
       }
+      if (selectedPublishIds.length > 0) {
+        await setItemsPublished(selectedPublishIds, true);
+      }
       const draftItems = await loadDraftItems();
       if (draftItems.filter((item) => item.isPublished).length === 0) throw new Error("invalid_price");
-      await ensurePublishNames(draftItems);
-      const { error } = await supabase.rpc("restaurant_menu_publish", { p_version_id: draftId });
-      if (error) throw new Error(error.message);
+      await publishLiveMenu();
     },
     onSuccess: async () => {
       toast({ title: t("restaurantMenu.published") });
+      setSelectedPublishIds([]);
       await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
+      await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
     },
     onError: (error: Error) => showError("restaurantMenu.publishFailed", error.message),
   });
@@ -520,20 +475,22 @@ export function RestaurantMenuImportPanel({
   const setItemIncluded = async (item: RestaurantMenuItem, included: boolean) => {
     if (!draftId || !canEdit) return;
     setPublishPendingId(item.id);
-    const { error } = await supabase.rpc("restaurant_menu_item_save", {
-      p_product_id: item.id,
-      p_menu_version_id: draftId,
-      p_category_id: item.categoryId,
-      p_name: item.name,
-      p_description: item.description,
-      p_base_price: item.basePrice,
-      p_currency: item.currency,
-      p_image_urls: item.imageUrls,
-      p_is_active: null,
-      p_sort_order: item.sortOrder,
-      p_source_language: item.sourceLanguage,
-      p_is_published: included,
-    });
+    try {
+      await setItemsPublished([item.id], included);
+      if (canPublish) await publishLiveMenu();
+      await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
+      await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
+    } catch (error) {
+      showError("restaurantMenu.saveFailed", error instanceof Error ? error.message : "save_failed");
+    } finally {
+      setPublishPendingId(null);
+    }
+  };
+
+  const deleteDraftItem = async (item: RestaurantMenuItem) => {
+    if (!canEdit || item.isPublished) return;
+    setPublishPendingId(item.id);
+    const { error } = await supabase.rpc("restaurant_menu_item_archive", { p_product_id: item.id });
     setPublishPendingId(null);
     if (error) {
       showError("restaurantMenu.saveFailed", error.message);
@@ -637,10 +594,18 @@ export function RestaurantMenuImportPanel({
   };
 
   const selectVisiblePublishItems = async (included: boolean) => {
-    if (!canEdit) return;
-    for (const item of visiblePublishItems) {
-      if (item.isPublished === included) continue;
-      await setItemIncluded(item, included);
+    if (!canEdit || !draftId) return;
+    const ids = visiblePublishItems.filter((item) => item.isPublished !== included).map((item) => item.id);
+    if (ids.length === 0) return;
+    setPublishPendingId(ids[0] ?? null);
+    try {
+      await setItemsPublished(ids, included);
+      if (!included && canPublish && publishedVersion) await publishLiveMenu();
+      await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
+    } catch (error) {
+      showError("restaurantMenu.saveFailed", error instanceof Error ? error.message : "save_failed");
+    } finally {
+      setPublishPendingId(null);
     }
   };
 
@@ -651,12 +616,24 @@ export function RestaurantMenuImportPanel({
         confirmed: (categoryFilter === "all" || owner.name === categoryFilter) && item.base_price != null && !item.price_missing,
       })));
     }
-    if (!canEdit) return;
-    for (const item of items) {
+    if (!canEdit || !draftId) return;
+    const includeIds = items.filter((item) => {
       const categoryName = categories.find((category) => category.id === item.categoryId)?.name ?? "";
-      const included = categoryFilter === "all" || categoryName === categoryFilter;
-      if (item.isPublished === included) continue;
-      await setItemIncluded(item, included);
+      return (categoryFilter === "all" || categoryName === categoryFilter) && !item.isPublished;
+    }).map((item) => item.id);
+    const excludeIds = items.filter((item) => {
+      const categoryName = categories.find((category) => category.id === item.categoryId)?.name ?? "";
+      return categoryFilter !== "all" && categoryName !== categoryFilter && item.isPublished;
+    }).map((item) => item.id);
+    setPublishPendingId(includeIds[0] ?? excludeIds[0] ?? null);
+    try {
+      if (includeIds.length > 0) await setItemsPublished(includeIds, true);
+      if (excludeIds.length > 0) await setItemsPublished(excludeIds, false);
+      await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
+    } catch (error) {
+      showError("restaurantMenu.saveFailed", error instanceof Error ? error.message : "save_failed");
+    } finally {
+      setPublishPendingId(null);
     }
   };
 
@@ -890,11 +867,20 @@ export function RestaurantMenuImportPanel({
               disabled={busy}
               onClick={() => {
                 void (async () => {
-                  for (const item of items) {
-                    if (!selectedPublishIds.includes(item.id) || !item.isPublished) continue;
-                    await setItemIncluded(item, false);
+                  const ids = items.filter((item) => selectedPublishIds.includes(item.id) && item.isPublished).map((item) => item.id);
+                  if (ids.length === 0) return;
+                  setPublishPendingId(ids[0] ?? null);
+                  try {
+                    await setItemsPublished(ids, false);
+                    if (canPublish) await publishLiveMenu();
+                    setSelectedPublishIds([]);
+                    await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
+                    await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
+                  } catch (error) {
+                    showError("restaurantMenu.saveFailed", error instanceof Error ? error.message : "save_failed");
+                  } finally {
+                    setPublishPendingId(null);
                   }
-                  setSelectedPublishIds([]);
                 })();
               }}
             >
@@ -906,7 +892,7 @@ export function RestaurantMenuImportPanel({
               type="button"
               className="h-8"
               title={publishedVersion ? t("restaurantMenu.publishReplaces", { version: publishedVersion }) : undefined}
-              disabled={busy || !draftId || (includedCount === 0 && (!draft || confirmedItemCount(draft) === 0))}
+              disabled={busy || !draftId || (includedCount === 0 && selectedPublishIds.length === 0 && (!draft || confirmedItemCount(draft) === 0))}
               onClick={() => publish.mutate()}
             >
               {t("restaurantMenu.publish")}
@@ -1208,6 +1194,17 @@ export function RestaurantMenuImportPanel({
                           {canEdit && onEditItem ? (
                             <Button type="button" variant="outline" className="h-8" onClick={() => onEditItem(item.id)}>
                               {t("restaurantMenu.edit")}
+                            </Button>
+                          ) : null}
+                          {canEdit && !item.isPublished ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-8 text-destructive"
+                              disabled={busy}
+                              onClick={() => void deleteDraftItem(item)}
+                            >
+                              {t("restaurantMenu.deleteItem")}
                             </Button>
                           ) : null}
                         </div>

@@ -24,7 +24,8 @@ export type PosSavedDraft = {
   addressArea?: string;
   addressNotes?: string;
   deliveryApplied: boolean;
-  discountAmount: string;
+  discountAmount?: string;
+  discountApplied?: boolean;
   taxPercent: string;
   servicePercent: string;
   customerId: string;
@@ -37,9 +38,88 @@ export type PosLocalMenuItem = {
   name: string;
   basePrice: number;
   currency: string;
+  imageUrls?: string[];
   variants: Array<{ options: Array<{ id: string; name: string; price: number }> }>;
   modifiers: Array<{ options: Array<{ id: string; name: string; price: number }> }>;
 };
+
+export type PosMenuRef = {
+  from: string;
+  id: string;
+  name: string;
+  imageUrl?: string | null;
+};
+
+export type PosMenuRefs = {
+  products: Record<string, PosMenuRef>;
+  variants: Record<string, PosMenuRef>;
+  modifiers: Record<string, PosMenuRef>;
+};
+
+export const emptyPosMenuRefs = (): PosMenuRefs => ({ products: {}, variants: {}, modifiers: {} });
+
+export function readPosMenuRefs(value: unknown): PosMenuRefs {
+  const refs = emptyPosMenuRefs();
+  if (!value || typeof value !== "object") return refs;
+  const row = value as { products?: unknown; variants?: unknown; modifiers?: unknown };
+  const read = (list: unknown) => (Array.isArray(list) ? list : []).flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const item = entry as { from?: string; id?: string; name?: string; imageUrl?: string | null };
+    if (!item.from || !item.id) return [];
+    return [{ from: item.from, id: item.id, name: item.name ?? "", imageUrl: item.imageUrl ?? null }];
+  });
+  for (const item of read(row.products)) refs.products[item.from] = item;
+  for (const item of read(row.variants)) refs.variants[item.from] = item;
+  for (const item of read(row.modifiers)) refs.modifiers[item.from] = item;
+  return refs;
+}
+
+export function remapPosSavedItems(
+  items: PosSavedCartItem[],
+  menu: PosLocalMenuItem[],
+  refs: PosMenuRefs,
+): PosSavedCartItem[] {
+  const menuIds = new Set(menu.map((item) => item.id));
+  return items.map((row) => {
+    const mappedProduct = menuIds.has(row.productId) ? row.productId : refs.products[row.productId]?.id ?? row.productId;
+    const menuItem = menu.find((item) => item.id === mappedProduct);
+    const variantIds = new Set(menuItem?.variants.flatMap((group) => group.options.map((option) => option.id)) ?? []);
+    const modifierIds = new Set(menuItem?.modifiers.flatMap((group) => group.options.map((option) => option.id)) ?? []);
+    return {
+      ...row,
+      productId: mappedProduct,
+      variantId: row.variantId
+        ? (variantIds.has(row.variantId) ? row.variantId : refs.variants[row.variantId]?.id ?? row.variantId)
+        : null,
+      modifierIds: row.modifierIds.map((id) => modifierIds.has(id) ? id : refs.modifiers[id]?.id ?? id),
+    };
+  });
+}
+
+export function posDraftItemDisplay(
+  row: PosSavedCartItem,
+  menu: PosLocalMenuItem[],
+  refs: PosMenuRefs,
+): { name: string; size: string; extras: string[]; imageUrl: string | null } {
+  const mapped = remapPosSavedItems([row], menu, refs)[0] ?? row;
+  const item = menu.find((entry) => entry.id === mapped.productId);
+  const size = item?.variants.flatMap((group) => group.options).find((option) => option.id === mapped.variantId)?.name
+    ?? (row.variantId ? refs.variants[row.variantId]?.name ?? "" : "");
+  const extraCounts = new Map<string, number>();
+  for (const modifierId of mapped.modifierIds) extraCounts.set(modifierId, (extraCounts.get(modifierId) ?? 0) + 1);
+  const extras = [...extraCounts.entries()].map(([modifierId, quantity]) => {
+    const name = item?.modifiers.flatMap((group) => group.options).find((option) => option.id === modifierId)?.name
+      ?? refs.modifiers[modifierId]?.name
+      ?? modifierId;
+    return quantity > 1 ? `${name} ×${quantity}` : name;
+  });
+  return {
+    name: item?.name || refs.products[row.productId]?.name || refs.products[mapped.productId]?.name || row.productId,
+    size,
+    extras,
+    imageUrl: item?.imageUrls?.[0] ?? refs.products[row.productId]?.imageUrl ?? null,
+  };
+}
 
 const sameIds = (left: string[], right: string[]) =>
   [...left].sort().join(",") === [...right].sort().join(",");
@@ -71,12 +151,30 @@ export type PosFeeSettings = {
   taxPercent: number;
   serviceEnabled: boolean;
   servicePercent: number;
+  discountEnabled: boolean;
+  discountType: "percent" | "amount";
+  discountValue: number;
+  discountPosEnabled: boolean;
 };
+
+export function configuredPosDiscountAmount(
+  subtotal: number,
+  fees: PosFeeSettings | null,
+  applied: boolean,
+): number {
+  if (!applied || !fees?.discountEnabled || !fees.discountPosEnabled) return 0;
+  const value = Number(fees.discountValue) || 0;
+  if (value <= 0) return 0;
+  const raw = fees.discountType === "amount"
+    ? Math.round(value * 100) / 100
+    : Math.round(subtotal * Math.min(value, 100)) / 100;
+  return Math.min(Math.max(raw, 0), subtotal);
+}
 
 export function priceLocalPosCart(
   saved: PosSavedCartItem[],
   menu: PosLocalMenuItem[],
-  discountAmount: string,
+  discountApplied: boolean,
   previous: RestaurantCartPriceSnapshot | null,
   orderType = "",
   fees: PosFeeSettings | null = null,
@@ -110,7 +208,7 @@ export function priceLocalPosCart(
     };
   });
   const subtotal = Math.round(lines.reduce((sum, line) => sum + Number(line.line_subtotal), 0) * 100) / 100;
-  const discount = Math.min(Math.max(Number(discountAmount || 0) || 0, 0), subtotal);
+  const discount = configuredPosDiscountAmount(subtotal, fees, discountApplied);
   const afterDiscount = Math.round((subtotal - discount) * 100) / 100;
   const serviceRate = orderType === "dine_in" && fees?.serviceEnabled
     ? Math.min(Math.max(Number(fees.servicePercent) || 0, 0), 100)

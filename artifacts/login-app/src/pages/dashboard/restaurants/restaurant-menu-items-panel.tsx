@@ -34,6 +34,8 @@ export function RestaurantMenuItemsPanel({
   canEdit,
   categoryFilter,
   onCategoryFilterChange,
+  onEditItem,
+  onDeleteItem,
 }: {
   companyId: string;
   items: RestaurantMenuItem[];
@@ -42,6 +44,8 @@ export function RestaurantMenuItemsPanel({
   canEdit: boolean;
   categoryFilter: string;
   onCategoryFilterChange: (value: string) => void;
+  onEditItem?: (id: string) => void;
+  onDeleteItem?: (item: RestaurantMenuItem) => void;
 }) {
   const { t, i18n } = useTranslation("common");
   const [search, setSearch] = useState("");
@@ -49,6 +53,7 @@ export function RestaurantMenuItemsPanel({
   const [page, setPage] = useState(1);
 
   const publishedItems = useMemo(() => items.filter((item) => item.isPublished), [items]);
+  const unpublishedItems = useMemo(() => items.filter((item) => !item.isPublished), [items]);
   const sizesQuery = useQuery({
     queryKey: ["restaurant-menu", companyId, "sizes"],
     enabled: Boolean(companyId),
@@ -64,7 +69,7 @@ export function RestaurantMenuItemsPanel({
   });
   const extrasByItem = extrasQuery.data ?? {};
 
-  const missingSizeSignature = publishedItems.flatMap((item) => (
+  const missingSizeSignature = items.flatMap((item) => (
     (sizesByItem[item.id] ?? []).filter((size) => !size.imageUrl).map((size) => `${item.id}:${size.id}`)
   )).join("|");
 
@@ -75,7 +80,7 @@ export function RestaurantMenuItemsPanel({
       try {
         const saved = await saveMissingRestaurantMenuSizePhotos({
           companyId,
-          items: publishedItems,
+          items,
           categories,
           sizesByItem,
         });
@@ -89,14 +94,14 @@ export function RestaurantMenuItemsPanel({
     };
   }, [canEdit, companyId, missingSizeSignature]);
   const filtersActive = search.trim() !== "" || categoryFilter !== "all" || sortKey !== "menu";
-  const showUncategorized = publishedItems.some((item) => !item.categoryId) || categoryFilter === "none";
+  const showUncategorized = items.some((item) => !item.categoryId) || categoryFilter === "none";
   const visibleCategories = categories.filter((category) => (
-    publishedItems.some((item) => item.categoryId === category.id) || categoryFilter === category.id
+    items.some((item) => item.categoryId === category.id) || categoryFilter === category.id
   ));
 
   const visibleItems = useMemo(() => {
     const query = search.trim().toLocaleLowerCase(i18n.language);
-    const filtered = publishedItems.filter((item) => {
+    const filtered = items.filter((item) => {
       if (query && !item.name.toLocaleLowerCase(i18n.language).includes(query)) return false;
       if (categoryFilter === "none" && item.categoryId) return false;
       if (categoryFilter !== "all" && categoryFilter !== "none" && item.categoryId !== categoryFilter) return false;
@@ -115,7 +120,7 @@ export function RestaurantMenuItemsPanel({
     }
     ordered.push(...sorted.filter((item) => !item.categoryId || !categories.some((category) => category.id === item.categoryId)));
     return ordered;
-  }, [categories, categoryFilter, i18n.language, publishedItems, search, sortKey]);
+  }, [categories, categoryFilter, i18n.language, items, search, sortKey]);
 
   useEffect(() => {
     setPage(1);
@@ -147,6 +152,7 @@ export function RestaurantMenuItemsPanel({
     <div className="grid min-w-0 gap-3">
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-border/70 py-2">
         <Stat label={t("restaurantMenu.itemsSummary.published")} value={loading ? null : publishedItems.length} />
+        <Stat label={t("restaurantMenu.itemsSummary.unpublished")} value={loading ? null : unpublishedItems.length} />
       </dl>
 
       <div className="min-w-0">
@@ -221,20 +227,20 @@ export function RestaurantMenuItemsPanel({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        {t("restaurantMenu.itemsShowing", { shown: visibleItems.length, total: publishedItems.length })}
+        {t("restaurantMenu.itemsShowing", { shown: visibleItems.length, total: items.length })}
       </p>
 
       {loading ? <ItemCardSkeletonGrid /> : null}
 
-      {!loading && publishedItems.length === 0 ? (
+      {!loading && items.length === 0 ? (
         <EnterpriseEmptyState
           compact
-          title={t("restaurantMenu.itemsPublishedEmptyTitle")}
-          description={t("restaurantMenu.itemsPublishedEmpty")}
+          title={t("restaurantMenu.itemsEmptyTitle")}
+          description={t("restaurantMenu.itemsEmpty")}
         />
       ) : null}
 
-      {!loading && publishedItems.length > 0 && visibleItems.length === 0 ? (
+      {!loading && items.length > 0 && visibleItems.length === 0 ? (
         <EnterpriseEmptyState
           compact
           title={t("restaurantMenu.itemsNoMatchTitle")}
@@ -259,6 +265,8 @@ export function RestaurantMenuItemsPanel({
                     canEdit={canEdit}
                     sizes={sizesByItem[item.id] ?? []}
                     extras={extrasByItem[item.id] ?? []}
+                    onEditItem={onEditItem}
+                    onDeleteItem={onDeleteItem}
                   />
                 ))}
               </div>
@@ -334,6 +342,8 @@ function MenuItemCard({
   canEdit,
   sizes,
   extras,
+  onEditItem,
+  onDeleteItem,
 }: {
   companyId: string;
   item: RestaurantMenuItem;
@@ -342,6 +352,8 @@ function MenuItemCard({
   canEdit: boolean;
   sizes: Array<RestaurantMenuSizeSlide & { priceDelta: number; groupId: string }>;
   extras: Array<{ id: string; name: string; price: number }>;
+  onEditItem?: (id: string) => void;
+  onDeleteItem?: (item: RestaurantMenuItem) => void;
 }) {
   const { t } = useTranslation("common");
 
@@ -381,12 +393,25 @@ function MenuItemCard({
         </div>
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">{categoryName}</p>
-          <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-            {t("restaurantMenu.included")}
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${item.isPublished ? "bg-emerald-500/15 text-emerald-700" : "bg-zinc-500/15 text-zinc-700"}`}>
+            {t(item.isPublished ? "restaurantMenu.included" : "restaurantMenu.excluded")}
           </span>
         </div>
+        {canEdit ? (
+          <div className="flex flex-wrap gap-2">
+            {onEditItem ? (
+              <Button type="button" variant="outline" className="h-8 flex-1" onClick={() => onEditItem(item.id)}>
+                {t("restaurantMenu.edit")}
+              </Button>
+            ) : null}
+            {!item.isPublished && onDeleteItem ? (
+              <Button type="button" variant="outline" className="h-8 text-destructive" onClick={() => onDeleteItem(item)}>
+                {t("restaurantMenu.deleteItem")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </article>
   );
 }
-

@@ -16,6 +16,7 @@ export function RestaurantMenuFoodImage({
   fallbackSrc,
   cleared = false,
   enabled = true,
+  compact = false,
 }: {
   companyId: string;
   name: string;
@@ -24,16 +25,58 @@ export function RestaurantMenuFoodImage({
   fallbackSrc?: string | null;
   cleared?: boolean;
   enabled?: boolean;
+  compact?: boolean;
 }) {
   const { t } = useTranslation("common");
-  const keepUploaded = Boolean(uploadedSrc) && !isGeneratedMenuPlaceholderUrl(uploadedSrc, name);
+  const [uploadedFailed, setUploadedFailed] = useState(false);
+  const [fallbackFailed, setFallbackFailed] = useState(false);
+  const keepUploaded = Boolean(uploadedSrc) && !uploadedFailed && !isGeneratedMenuPlaceholderUrl(uploadedSrc, name);
+  const keepFallback = !keepUploaded
+    && Boolean(fallbackSrc)
+    && fallbackSrc !== uploadedSrc
+    && !fallbackFailed
+    && !isGeneratedMenuPlaceholderUrl(fallbackSrc, name);
   const [generatedSrc, setGeneratedSrc] = useState<string | null>(() => (
     companyId && name ? peekRestaurantMenuFoodImage(companyId, name, category) : null
   ));
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (cleared || keepUploaded || !enabled || !companyId || !name.trim()) {
+    setUploadedFailed(false);
+    if (!uploadedSrc || isGeneratedMenuPlaceholderUrl(uploadedSrc, name)) return;
+    let active = true;
+    const probe = new Image();
+    probe.onload = () => {
+      if (active) setUploadedFailed(false);
+    };
+    probe.onerror = () => {
+      if (active) setUploadedFailed(true);
+    };
+    probe.src = uploadedSrc;
+    return () => {
+      active = false;
+    };
+  }, [name, uploadedSrc]);
+
+  useEffect(() => {
+    setFallbackFailed(false);
+    if (keepUploaded || !fallbackSrc || fallbackSrc === uploadedSrc || isGeneratedMenuPlaceholderUrl(fallbackSrc, name)) return;
+    let active = true;
+    const probe = new Image();
+    probe.onload = () => {
+      if (active) setFallbackFailed(false);
+    };
+    probe.onerror = () => {
+      if (active) setFallbackFailed(true);
+    };
+    probe.src = fallbackSrc;
+    return () => {
+      active = false;
+    };
+  }, [fallbackSrc, keepUploaded, name, uploadedSrc]);
+
+  useEffect(() => {
+    if (cleared || keepUploaded || keepFallback || !enabled || !companyId || !name.trim()) {
       setGeneratedSrc(null);
       setLoading(false);
       return;
@@ -60,17 +103,24 @@ export function RestaurantMenuFoodImage({
     return () => {
       active = false;
     };
-  }, [category, cleared, companyId, enabled, keepUploaded, name, uploadedSrc]);
+  }, [category, cleared, companyId, enabled, keepFallback, keepUploaded, name, uploadedSrc]);
 
-  const src = cleared ? null : keepUploaded ? uploadedSrc : generatedSrc || uploadedSrc || fallbackSrc;
+  const src = cleared ? null : keepUploaded ? uploadedSrc : keepFallback ? fallbackSrc : generatedSrc || fallbackSrc || null;
 
   return (
     <>
-      <MenuCardImage src={src} alt={name} />
-      {loading && !src ? (
+      <MenuCardImage
+        src={src}
+        alt={name}
+        onError={() => {
+          if (keepUploaded) setUploadedFailed(true);
+          else if (keepFallback) setFallbackFailed(true);
+        }}
+      />
+      {loading && !generatedSrc ? (
         <div className="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-2 bg-background/70 text-xs text-muted-foreground">
-          <Loader2 className="size-6 animate-spin text-primary" aria-hidden />
-          <span>{t("restaurantMenu.imageGenerating")}</span>
+          <Loader2 className={compact ? "size-4 animate-spin text-primary" : "size-6 animate-spin text-primary"} aria-hidden />
+          {compact ? null : <span>{t("restaurantMenu.imageGenerating")}</span>}
         </div>
       ) : null}
     </>

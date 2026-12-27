@@ -161,6 +161,7 @@ const ERROR_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["currency_mismatch", "currencyMismatch"],
   ["invalid_select_range", "invalidRange"],
   ["invalid_value", "invalidValue"],
+  ["item_still_published", "stillPublished"],
   ["_forbidden", "forbidden"],
 ];
 

@@ -104,8 +104,15 @@ export function formatCurrencyOptionLabel(
 ): string {
   const entry = getCurrencyCatalogEntry(code);
   if (!entry) return String(code ?? "").toUpperCase();
-  const isAr = String(locale ?? "").toLowerCase().startsWith("ar");
-  const name = isAr ? entry.nameAr : entry.nameEn;
+  const language = String(locale ?? "").toLowerCase();
+  let name = language.startsWith("ar") ? entry.nameAr : entry.nameEn;
+  if (!language.startsWith("ar") && !language.startsWith("en")) {
+    try {
+      name = new Intl.DisplayNames([language], { type: "currency" }).of(entry.code) || name;
+    } catch {
+      name = entry.nameEn;
+    }
+  }
   return `${entry.code} — ${name}`;
 }
 

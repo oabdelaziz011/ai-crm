@@ -165,6 +165,7 @@ describe("restaurant settings phase 1", () => {
       city: "",
       address: "",
       hasLocation: false,
+      currency: "",
       hoursValid: true,
       deliveryEnabled: false,
       driverCount: 0,
@@ -182,7 +183,15 @@ describe("restaurant settings phase 1", () => {
       city: "Cairo",
       address: "16B",
       hasLocation: true,
+      currency: "EGP",
     }), "complete");
+    assert.equal(restaurantBranchStepStatus("details", {
+      ...incomplete,
+      country: "EG",
+      city: "Cairo",
+      address: "16B",
+      hasLocation: true,
+    }), "review");
   });
 
   it("translates refund and return notification labels", () => {

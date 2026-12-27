@@ -23,6 +23,10 @@ export async function notifyRestaurantOrderStatus(orderId: string): Promise<{
     event_key?: string | null;
     last_error?: string | null;
   };
-  if (!response.ok) return payload;
+  if (!response.ok) {
+    throw new Error(typeof (payload as { error?: string }).error === "string"
+      ? (payload as { error?: string }).error
+      : "notification_load_failed");
+  }
   return payload;
 }

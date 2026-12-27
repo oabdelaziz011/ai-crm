@@ -407,6 +407,9 @@ function DriverCard({
         <InfoBlock icon={Package} label={t("restaurantDrivers.maxOrders")} value={t("restaurantDrivers.load", { count: driver.active_orders, max: driver.max_active_orders })} />
         <InfoBlock icon={Bike} label={t("restaurantDrivers.maxOrdersPerTrip")} value={t("restaurantDrivers.tripLimit", { max: driver.max_orders_per_trip })} />
       </div>
+      {driver.whatsapp_opt_in === true ? null : (
+        <p className="text-sm text-muted-foreground">{t("restaurantDrivers.whatsappOptInOff")}</p>
+      )}
       {canManage ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-4">
           <label className="flex items-center gap-2 text-sm">
@@ -898,9 +901,11 @@ function DeliveryOrderCard({
   const [noDriver, setNoDriver] = useState(false);
   const active = restaurantDeliveryIsActive(order.delivery_status);
   const automatic = strategy !== "manual";
-  const statusKey = order.trip_status === "collecting" || order.trip_status === "blocked" || order.trip_status === "awaiting_manual"
-    ? order.trip_status
-    : order.delivery_status;
+  const statusKey = restaurantDeliveryIsActive(order.delivery_status)
+    ? order.delivery_status
+    : order.trip_status === "collecting" || order.trip_status === "blocked" || order.trip_status === "awaiting_manual"
+      ? order.trip_status
+      : order.delivery_status;
 
   const action = useMutation({
     mutationFn: (call: { name: string; args: Record<string, unknown> }) => callRestaurantRpc(call.name, call.args),

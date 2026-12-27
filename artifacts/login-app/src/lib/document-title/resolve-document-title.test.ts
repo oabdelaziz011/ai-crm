@@ -40,6 +40,7 @@ const LABELS: Record<string, string> = {
   "dashboard.breadcrumbs.root": "Dashboard",
   "common.notifications": "Notifications",
   "appShell.breadcrumbs.detail": "Details",
+  "dashboard.customerWorkspace.tabs.restaurant-orders": "Restaurant orders",
 };
 
 function t(key: string, options?: { defaultValue?: string }): string {
@@ -74,6 +75,10 @@ describe("resolveDocumentTitle", () => {
 
   it("resolves known dashboard sections", () => {
     assert.equal(resolveDocumentTitle("/dashboard/customers", t), "Customers | ValueOR");
+    assert.equal(
+      resolveDocumentTitle("/dashboard/customers/8b810114-c2fe-4a30-bc65-cf4bf084d1fb/restaurant-orders", t),
+      "Restaurant orders | ValueOR",
+    );
     assert.equal(resolveDocumentTitle("/dashboard/tickets", t), "Tickets | ValueOR");
     assert.equal(resolveDocumentTitle("/dashboard/bookings", t), "Bookings | ValueOR");
     assert.equal(resolveDocumentTitle("/dashboard/agents", t), "AI Employees | ValueOR");

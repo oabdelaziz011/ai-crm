@@ -285,6 +285,7 @@ export function restaurantBranchStepStatus(
     city: string;
     address: string;
     hasLocation: boolean;
+    currency: string;
     hoursValid: boolean;
     deliveryEnabled: boolean;
     driverCount: number;
@@ -293,7 +294,7 @@ export function restaurantBranchStepStatus(
   },
 ): RestaurantBranchStepStatus {
   const detailsComplete = Boolean(
-    input.name.trim() && input.country.trim() && input.city.trim() && input.address.trim() && input.hasLocation,
+    input.name.trim() && input.country.trim() && input.city.trim() && input.address.trim() && input.hasLocation && input.currency.trim(),
   );
   if (step === "details") return detailsComplete ? "complete" : input.name.trim() ? "review" : "incomplete";
   if (step === "hours") return input.hoursValid ? "complete" : "review";

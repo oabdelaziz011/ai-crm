@@ -75,7 +75,6 @@ export type ConversationServiceOptions = {
 };
 
 function assertCompanyAccess(ctx: ServiceContext, companyId: string): void {
-  if (ctx.isSuperAdmin) return;
   if (!ctx.companyId || ctx.companyId !== companyId) {
     throw new PermissionDeniedError(CONVERSATION_PERMISSIONS.view);
   }

@@ -88,10 +88,13 @@ function canReadConversation(principal: Extract<MobilePrincipal, { ok: true }>):
 }
 
 async function liveConversation(principal: Extract<MobilePrincipal, { ok: true }>, id: string) {
+  const companyId = principal.company?.id ?? null;
+  if (!companyId) return null;
   const { data, error } = await principal.userClient
     .from("conversations")
     .select("id, company_id")
     .eq("id", id)
+    .eq("company_id", companyId)
     .is("deleted_at", null)
     .maybeSingle();
   if (error || !data?.id || !data.company_id) return null;

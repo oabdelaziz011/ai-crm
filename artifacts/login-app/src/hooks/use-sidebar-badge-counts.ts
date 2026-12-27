@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/context/auth-context";
 import { supabase } from "@/lib/supabase";
-import { isTenantCompanyHost } from "@/lib/platform/company-workspace-nav";
 
 export const SIDEBAR_BADGES_KEY = ["sidebar-badges"] as const;
 
@@ -79,7 +78,7 @@ export function useSidebarBadgeCounts(options: {
     staleTime: BADGE_STALE_MS,
     queryFn: () => countExact(
       "customers",
-      isTenantCompanyHost() && companyId ? [["company_id", "eq", companyId]] : [],
+      companyId ? [["company_id", "eq", companyId]] : [],
     ),
   });
 

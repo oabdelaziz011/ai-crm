@@ -88,8 +88,8 @@ export async function saveMissingRestaurantMenuSizePhotos(input: {
       if (size.imageUrl) continue;
       const categoryName = input.categories.find((category) => category.id === item.categoryId)?.name ?? "";
       const photoName = `${item.name} ${size.name}`.trim();
-      const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, photoName, categoryName);
-      const imageUrl = await uploadRestaurantMenuFoodImage(input.companyId, dataUrl, photoName);
+      const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, photoName, categoryName, size.id);
+      const imageUrl = await uploadRestaurantMenuFoodImage(input.companyId, dataUrl, photoName, size.id);
       const { error } = await supabase.rpc("restaurant_variant_image_save", {
         p_variant_id: size.id,
         p_image_url: imageUrl,

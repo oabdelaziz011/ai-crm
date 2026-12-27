@@ -16,6 +16,7 @@ import { RestaurantStatusBadge } from "./restaurant-ui";
 export const POS_BOARD_PAGE_SIZE = 6;
 
 export type PosBoardItem = {
+  productId?: string;
   name: string;
   quantity: number;
   size: string;
@@ -101,6 +102,7 @@ function PhotoStrip({ companyId, items }: { companyId: string; items: PosBoardIt
             companyId={companyId}
             name={item.name}
             category=""
+            productId={item.productId}
             uploadedSrc={item.imageUrl}
             compact
           />

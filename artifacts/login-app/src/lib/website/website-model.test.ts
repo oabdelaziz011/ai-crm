@@ -254,6 +254,7 @@ describe("website studio content", () => {
   it("keeps restaurant presentation off the menu catalog and hidden by default", () => {
     assert.equal(defaultWebsiteSections().restaurant, false);
     assert.equal(readWebsiteSections({ about: true }).restaurant, false);
+    assert.equal(readWebsiteSections({ restaurant_menu: true }).restaurant, true);
     const content = sanitizeWebsiteContent({
       restaurant: { layout: "list", showPrices: false, items: [{ name: "Burger", price: 12 }], menu: [] },
     });

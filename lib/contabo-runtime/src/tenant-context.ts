@@ -39,7 +39,6 @@ export function assertCompanyAccess(input: {
   requestedCompanyId: string;
   isSuperAdmin: boolean;
 }): void {
-  if (input.isSuperAdmin) return;
   if (!input.actorCompanyId || input.actorCompanyId !== input.requestedCompanyId) {
     throw new Error("cross_company_access_denied");
   }

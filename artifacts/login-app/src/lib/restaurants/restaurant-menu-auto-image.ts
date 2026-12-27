@@ -6,8 +6,12 @@ const queue: Array<() => void> = [];
 let active = 0;
 const MAX_CONCURRENT = 2;
 
-function cacheKey(companyId: string, name: string, category: string): string {
-  return `${companyId}|${name.trim()}|${category.trim()}`;
+function cacheKey(companyId: string, name: string, category: string, productId = ""): string {
+  return `${companyId}|${productId.trim()}|${name.trim()}|${category.trim()}`;
+}
+
+function safeImageName(name: string): string {
+  return name.trim().replace(/[^\w\u0600-\u06FF-]+/g, "-").slice(0, 40) || "menu-item";
 }
 
 function pump(): void {
@@ -31,12 +35,22 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   });
 }
 
-export function peekRestaurantMenuFoodImage(companyId: string, name: string, category: string): string | null {
-  return cache.get(cacheKey(companyId, name, category)) ?? null;
+export function peekRestaurantMenuFoodImage(
+  companyId: string,
+  name: string,
+  category: string,
+  productId = "",
+): string | null {
+  return cache.get(cacheKey(companyId, name, category, productId)) ?? null;
 }
 
-export async function loadRestaurantMenuFoodImage(companyId: string, name: string, category: string): Promise<string> {
-  const key = cacheKey(companyId, name, category);
+export async function loadRestaurantMenuFoodImage(
+  companyId: string,
+  name: string,
+  category: string,
+  productId = "",
+): Promise<string> {
+  const key = cacheKey(companyId, name, category, productId);
   const cached = cache.get(key);
   if (cached) return cached;
   const existing = pending.get(key);
@@ -74,22 +88,28 @@ export async function loadRestaurantMenuFoodImage(companyId: string, name: strin
   return request;
 }
 
-export function isGeneratedMenuPlaceholderUrl(url: string | null | undefined, name: string): boolean {
+export function isGeneratedMenuPlaceholderUrl(
+  url: string | null | undefined,
+  name: string,
+  productId = "",
+): boolean {
   if (!url) return false;
   if (url.startsWith("data:image/svg")) return true;
-  const safeName = name.trim().replace(/[^\w\u0600-\u06FF-]+/g, "-").slice(0, 40) || "menu-item";
+  const safeName = safeImageName(name);
   try {
     const file = decodeURIComponent(new URL(url, "http://localhost").pathname.split("/").pop() ?? "");
-    return file === `${safeName}.png`;
+    if (file === `${safeName}.png`) return true;
+    return Boolean(productId) && file === `${productId}-${safeName}.png`;
   } catch {
     return false;
   }
 }
 
-export async function restaurantMenuFoodImageFile(dataUrl: string, name: string): Promise<File> {
+export async function restaurantMenuFoodImageFile(dataUrl: string, name: string, productId = ""): Promise<File> {
   const response = await fetch(dataUrl);
   const blob = await response.blob();
-  const safeName = name.trim().replace(/[^\w\u0600-\u06FF-]+/g, "-").slice(0, 40) || "menu-item";
+  const safeName = safeImageName(name);
   const extension = blob.type === "image/jpeg" ? "jpg" : blob.type === "image/webp" ? "webp" : "png";
-  return new File([blob], `${safeName}.${extension}`, { type: blob.type || "image/png" });
+  const prefix = productId.trim() ? `${productId.trim()}-` : "";
+  return new File([blob], `${prefix}${safeName}.${extension}`, { type: blob.type || "image/png" });
 }

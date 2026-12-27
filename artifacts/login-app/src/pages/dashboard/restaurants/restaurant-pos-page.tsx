@@ -203,12 +203,24 @@ async function loadPublishedMenu(companyId: string, branchId: string, language: 
       return [{ id: item.id, name: item.name ?? "", is_active: true }];
     });
   });
+  const seenCategories = new Set<string>();
+  const categoryAlias = new Map<string, string>();
+  const categoryByName = new Map<string, string>();
   const categories = (Array.isArray(menu?.categories) ? menu.categories : []).flatMap((category) => {
     if (!category || typeof category !== "object") return [];
     const row = category as { id?: string; name?: string; description?: string | null; sortOrder?: number };
-    if (!row.id) return [];
+    if (!row.id || seenCategories.has(row.id)) return [];
+    seenCategories.add(row.id);
+    const nameKey = (row.name ?? "").trim().toLowerCase();
+    const existing = nameKey ? categoryByName.get(nameKey) : undefined;
+    if (existing) {
+      categoryAlias.set(row.id, existing);
+      return [];
+    }
+    if (nameKey) categoryByName.set(nameKey, row.id);
     return [{ id: row.id, name: row.name ?? "", description: row.description ?? null, sort_order: Number(row.sortOrder ?? 0), is_active: true }];
   });
+  const seenItems = new Set<string>();
   const items = (Array.isArray(menu?.items) ? menu.items : []).flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const row = item as {
@@ -222,10 +234,12 @@ async function loadPublishedMenu(companyId: string, branchId: string, language: 
       variants?: unknown;
       modifiers?: unknown;
     };
-    if (!row.id) return [];
+    if (!row.id || seenItems.has(row.id)) return [];
+    const categoryId = row.categoryId ? (categoryAlias.get(row.categoryId) ?? row.categoryId) : null;
+    seenItems.add(row.id);
     return [{
       id: row.id,
-      categoryId: row.categoryId ?? null,
+      categoryId,
       name: row.name ?? "",
       description: row.description ?? "",
       basePrice: Number(row.price ?? 0),
@@ -1255,7 +1269,7 @@ export function RestaurantPosPage() {
     setAddressGovernorate(customer.governorate);
     setAddressArea(customer.cityArea);
     setAddress(customer.address);
-    setAddressNotes(customer.notes);
+    setAddressNotes("");
     setCustomerSearch("");
     setCustomerCreating(false);
     setDeliveryApplied(false);
@@ -1421,7 +1435,7 @@ export function RestaurantPosPage() {
     if (remainingDrafts[0]) restoreSnapshot(snapshotsRef.current[remainingDrafts[0].id] ?? emptySnapshot());
     persistDrafts(remainingDrafts);
     void queryClient.invalidateQueries({ queryKey: [POS_KEY, companyId, "board", branchId] });
-    toast({ title: t("restaurantPos.confirmed") });
+    toast({ title: t("restaurantPos.orderPlaced") });
   });
 
   const applyAdjustments = () => work.mutate(async () => {
@@ -1580,6 +1594,7 @@ export function RestaurantPosPage() {
         size?: string;
         extras?: string[];
         image_url?: string | null;
+        product_id?: string;
       }>;
     };
     if (!order.id) return [];
@@ -1607,11 +1622,12 @@ export function RestaurantPosPage() {
         total: order.total ?? null,
       },
       items: (order.items ?? []).map((item) => ({
+        productId: item.product_id ?? "",
         name: item.name ?? "",
         quantity: Number(item.quantity ?? 0),
         size: item.size ?? "",
         extras: Array.isArray(item.extras) ? item.extras.filter((extra) => typeof extra === "string" && extra.trim()) : [],
-        imageUrl: items.find((menuItem) => menuItem.name === item.name)?.imageUrls[0]
+        imageUrl: items.find((menuItem) => item.product_id && menuItem.id === item.product_id)?.imageUrls[0]
           ?? item.image_url
           ?? null,
         lineSubtotal: item.line_subtotal ?? null,
@@ -1998,7 +2014,11 @@ export function RestaurantPosPage() {
                           <div className="flex flex-col gap-2 sm:flex-row">
                             <Input value={placeSearch} placeholder={t("restaurantPos.searchPlace")} onChange={(event) => setPlaceSearch(event.target.value)} />
                             <Button type="button" variant="outline" onClick={() => {
-                              void searchRestaurantPlaces(placeSearch, i18n.language.split("-")[0] ?? "en").then((hits) => {
+                              const branch = branchState.branches.find((item) => item.id === branchId);
+                              void searchRestaurantPlaces(placeSearch, i18n.language.split("-")[0] ?? "en", {
+                                country: branch?.country ?? "",
+                                city: branch?.city ?? "",
+                              }).then((hits) => {
                                 const hit = hits[0];
                                 if (hit) void resolveCustomerPoint({ lat: hit.lat, lng: hit.lng });
                               }).catch((searchError: Error) => showError(t("restaurantPos.failed"), searchError));
@@ -2013,7 +2033,7 @@ export function RestaurantPosPage() {
                             onPick={(point) => { void resolveCustomerPoint(point); }}
                             heightClass="h-72"
                           />
-                          {coverageFee ? <p className="text-sm">{t("restaurantPos.coveredFee", { fee: coverageFee })}</p> : null}
+                          {coverageFee ? <p className="text-sm">{t("restaurantPos.coveredFee", { fee: formatRestaurantAmount(Number(coverageFee), fees?.currency || "") })}</p> : null}
                           {coverageMessage ? <p className="text-sm text-destructive">{coverageMessage}</p> : null}
                           {!customerPoint ? <p className="text-sm text-muted-foreground">{t("restaurantPos.locationRequired")}</p> : null}
                         </div>

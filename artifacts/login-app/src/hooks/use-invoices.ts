@@ -19,14 +19,17 @@ export type InvoicesPage = {
   nextOffset: number | null;
 };
 
-async function fetchInvoicesPage(offset: number, limit: number): Promise<InvoicesPage> {
+async function fetchInvoicesPage(offset: number, limit: number, companyId: string | null): Promise<InvoicesPage> {
   const from = offset;
   const to = offset + limit - 1;
-  const { data, error } = await supabase
+  let query = supabase
     .from("invoices")
     .select(INVOICE_LIST_COLUMNS)
     .order("invoice_date", { ascending: false })
     .range(from, to);
+  if (!companyId) return { rows: [], nextOffset: null };
+  query = query.eq("company_id", companyId);
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as Invoice[];
   return {
@@ -46,7 +49,7 @@ export function useInvoices(maxRows = CRM_LIST_MAX_ROWS, options?: { enabled?: b
     enabled,
     staleTime: APP_QUERY_STALE_MS,
     queryFn: async (): Promise<Invoice[]> => {
-      const page = await fetchInvoicesPage(0, maxRows);
+      const page = await fetchInvoicesPage(0, maxRows, companyId);
       return page.rows;
     },
   });
@@ -66,7 +69,7 @@ export function useInvoicesInfinite(pageSize = CRM_LIST_PAGE_SIZE) {
     enabled: Boolean(user),
     staleTime: APP_QUERY_STALE_MS,
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => fetchInvoicesPage(pageParam, pageSize),
+    queryFn: ({ pageParam }) => fetchInvoicesPage(pageParam, pageSize, companyId),
     getNextPageParam: (lastPage) => lastPage.nextOffset,
   });
 }
@@ -100,12 +103,16 @@ export function useCreateInvoice() {
 
 export function useUpdateInvoice() {
   const qc = useQueryClient();
+  const { profile } = useUser();
   return useMutation({
     mutationFn: async ({ id, values }: { id: string; values: InvoiceUpdate }) => {
+      const companyId = profile?.company_id;
+      if (!companyId) throw new Error("company_required");
       const { data, error } = await supabase
         .from("invoices")
         .update(values)
         .eq("id", id)
+        .eq("company_id", companyId)
         .select("*, customers(id, name)")
         .single();
       if (error) throw new Error(error.message);
@@ -120,9 +127,12 @@ export function useUpdateInvoice() {
 
 export function useDeleteInvoice() {
   const qc = useQueryClient();
+  const { profile } = useUser();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("invoices").delete().eq("id", id);
+      const companyId = profile?.company_id;
+      if (!companyId) throw new Error("company_required");
+      const { error } = await supabase.from("invoices").delete().eq("id", id).eq("company_id", companyId);
       if (error) throw new Error(error.message);
     },
     onSuccess: () => {

@@ -105,6 +105,8 @@ describe("restaurant menu phase 2", () => {
       "restaurantMenu.errors.productPermission",
     );
     assert.equal(restaurantMenuErrorKey("item_still_published"), "restaurantMenu.errors.stillPublished");
+    assert.equal(restaurantMenuErrorKey("duplicate_category"), "restaurantMenu.errors.duplicateCategory");
+    assert.equal(restaurantMenuErrorKey("duplicate_item"), "restaurantMenu.errors.duplicateItem");
     assert.equal(restaurantMenuErrorKey("connection reset"), null);
   });
 });

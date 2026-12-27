@@ -1026,6 +1026,8 @@
       "defaultLanguage": "Choose a default content language in restaurant settings before publishing.",
       "missingTranslation": "Every included item needs a name in the default content language.",
       "invalidName": "Enter a name.",
+      "duplicateCategory": "A restaurant category with this name already exists.",
+      "duplicateItem": "A menu item with this name already exists in this menu.",
       "invalidPrice": "Enter a valid price.",
       "invalidCurrency": "Use a three-letter currency code.",
       "currencyMismatch": "The branch currency does not match. Check the branch currency on the Branches tab.",
@@ -15972,7 +15974,8 @@
     "paused": "Paused",
     "suspended": "Suspended",
     "trial": "Trial",
-    "inactive": "Inactive"
+    "inactive": "Inactive",
+    "loading": "Loading…"
   },
   "dialogs": {
     "delete": {

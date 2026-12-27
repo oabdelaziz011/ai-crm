@@ -1,0 +1,194 @@
+name: Ops apply restaurant cycle 605-606
+
+# Applies migrations 605 and 606 after 604 is already recorded.
+# Takes a fresh Production dump before any write, then records each version only after its file succeeds.
+# Inspect prints counts and flags. It never prints company ids, secrets, or connection strings.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect reads state only; backup writes a fresh dump; apply runs migrations 605 and 606
+        required: true
+        type: choice
+        options:
+          - inspect
+          - backup
+          - apply
+      confirm:
+        description: Type inspect-restaurant-cycle-605-606, backup-restaurant-cycle-605-606, or apply-restaurant-cycle-605-606
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: >
+      (github.event.inputs.mode == 'inspect' && github.event.inputs.confirm == 'inspect-restaurant-cycle-605-606') ||
+      (github.event.inputs.mode == 'backup' && github.event.inputs.confirm == 'backup-restaurant-cycle-605-606') ||
+      (github.event.inputs.mode == 'apply' && github.event.inputs.confirm == 'apply-restaurant-cycle-605-606')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect, backup, or apply migrations 605 and 606
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "git_sha=${GITHUB_SHA}"
+          echo "mode=${MODE}"
+
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          echo "db_container=${DB_CID:-missing}"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
+          }
+
+          echo "db_name=$(psql_admin -c 'select current_database();')"
+          echo "db_user=$(psql_admin -c 'select current_user;')"
+          if [[ "$(psql_admin -c 'select current_database();')" != "postgres" ]]; then
+            echo "refusing: unexpected database"
+            exit 3
+          fi
+
+          recorded() {
+            psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '$1';"
+          }
+
+          MAX_VERSION="$(psql_admin -c "select coalesce(max(version), 'none') from supabase_migrations.schema_migrations where version ~ '^[0-9]+$';")"
+          HAS_604="$(recorded 604)"
+          HAS_605="$(recorded 605)"
+          HAS_606="$(recorded 606)"
+          OPEN_ORDERS="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled';")"
+          CUSTOMERS="$(psql_admin -c "select count(*) from public.customers;")"
+          MENU_ITEMS="$(psql_admin -c "select count(*) from public.catalog_products where product_type = 'restaurant_menu' and deleted_at is null;")"
+          DUP_ITEMS="$(psql_admin -c "select count(*) from (select ip.company_id, ip.menu_version_id, lower(btrim(p.name)) from public.restaurant_item_profiles ip join public.catalog_products p on p.id = ip.product_id join public.restaurant_menu_versions v on v.id = ip.menu_version_id where p.deleted_at is null and p.product_type = 'restaurant_menu' and v.status in ('draft','review','published') group by 1,2,3 having count(*) > 1) d;")"
+          DUP_CATS="$(psql_admin -c "select count(*) from (select company_id, lower(btrim(name)) from public.product_categories where deleted_at is null and coalesce(metadata->>'restaurant_menu','false') = 'true' group by 1,2 having count(*) > 1) d;")"
+
+          echo "max_version=${MAX_VERSION}"
+          echo "has_604=${HAS_604}"
+          echo "has_605=${HAS_605}"
+          echo "has_606=${HAS_606}"
+          echo "open_orders=${OPEN_ORDERS}"
+          echo "customers=${CUSTOMERS}"
+          echo "menu_items=${MENU_ITEMS}"
+          echo "duplicate_item_groups=${DUP_ITEMS}"
+          echo "duplicate_category_groups=${DUP_CATS}"
+
+          if [[ "${HAS_604}" != "1" ]]; then
+            echo "refusing: migration 604 is not recorded"
+            exit 6
+          fi
+
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_only=ok"
+            exit 0
+          fi
+
+          BACKUP_DIR=/opt/valueor-supabase/backups
+          if [[ -w "${BACKUP_DIR}" ]]; then
+            BACKUP_WRITE_DIR="${BACKUP_DIR}"
+          else
+            BACKUP_WRITE_DIR="/home/gha-runner/valueor-release-backups"
+            mkdir -p "${BACKUP_WRITE_DIR}"
+          fi
+          if [[ ! -w "${BACKUP_WRITE_DIR}" ]]; then
+            echo "refusing: no writable backup directory"
+            exit 4
+          fi
+
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          FRESH="${BACKUP_WRITE_DIR}/selfhost-pre-restaurant-605-606-${STAMP}.dump"
+          docker exec -i "${DB_CID}" pg_dump -U postgres -d postgres --format=custom --no-owner --no-acl > "${FRESH}"
+          sha256sum "${FRESH}" | tee "${FRESH}.sha256"
+          docker exec -i "${DB_CID}" pg_restore --list < "${FRESH}" > "${FRESH}.list"
+          LIST_LINES="$(wc -l < "${FRESH}.list")"
+          echo "fresh_dump=${FRESH}"
+          stat -c 'fresh_dump_bytes=%s' "${FRESH}"
+          echo "fresh_dump_list_lines=${LIST_LINES}"
+          if [[ ! -s "${FRESH}" || "${LIST_LINES}" -lt 100 ]]; then
+            echo "refusing: fresh backup failed validation"
+            exit 4
+          fi
+          (cd "${BACKUP_WRITE_DIR}" && sha256sum -c "$(basename "${FRESH}.sha256")")
+          echo "fresh_dump_checksum=ok"
+
+          if [[ "${MODE}" == "backup" ]]; then
+            echo "backup_status=ok"
+            exit 0
+          fi
+
+          if [[ "${MODE}" != "apply" ]]; then
+            echo "refusing: unknown mode"
+            exit 1
+          fi
+
+          apply_one() {
+            local version="$1"
+            local file="$2"
+            if [[ ! -f "${file}" ]]; then
+              echo "refusing: missing migration file ${file}"
+              exit 6
+            fi
+            echo "migration_${version}_sha256=$(sha256sum "${file}" | awk '{print $1}')"
+            if [[ "$(recorded "${version}")" == "1" ]]; then
+              echo "apply_${version}=already_applied"
+              return
+            fi
+            if ! docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${file}"; then
+              echo "apply_${version}=failed"
+              exit 7
+            fi
+            psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('${version}', '$(basename "${file}")');"
+            if [[ "$(recorded "${version}")" != "1" ]]; then
+              echo "refusing: migration ${version} history insert was not verified"
+              exit 7
+            fi
+            echo "apply_${version}=applied"
+          }
+
+          apply_one 605 supabase/migrations/605_restaurant_menu_dedupe.sql
+          apply_one 606 supabase/migrations/606_restaurant_order_confirm_status.sql
+
+          DUP_ITEMS_AFTER="$(psql_admin -c "select count(*) from (select ip.company_id, ip.menu_version_id, lower(btrim(p.name)) from public.restaurant_item_profiles ip join public.catalog_products p on p.id = ip.product_id join public.restaurant_menu_versions v on v.id = ip.menu_version_id where p.deleted_at is null and p.product_type = 'restaurant_menu' and v.status in ('draft','review','published') group by 1,2,3 having count(*) > 1) d;")"
+          DUP_CATS_AFTER="$(psql_admin -c "select count(*) from (select company_id, lower(btrim(name)) from public.product_categories where deleted_at is null and coalesce(metadata->>'restaurant_menu','false') = 'true' group by 1,2 having count(*) > 1) d;")"
+          SAVE_GUARD="$(psql_admin -c "select case when pg_get_functiondef('public.restaurant_menu_item_save(uuid,uuid,uuid,text,text,numeric,text,text[],boolean,integer,text,boolean)'::regprocedure) like '%duplicate_item%' and pg_get_functiondef('public.restaurant_menu_category_save(uuid,text,text,integer,boolean)'::regprocedure) like '%duplicate_category%' then 1 else 0 end;")"
+          OPEN_ORDERS_AFTER="$(psql_admin -c "select count(*) from public.restaurant_orders where status <> 'cancelled';")"
+          CUSTOMERS_AFTER="$(psql_admin -c "select count(*) from public.customers;")"
+
+          echo "has_605_after=$(recorded 605)"
+          echo "has_606_after=$(recorded 606)"
+          CONFIRM_FN="$(psql_admin -c "select case when pg_get_functiondef('internal.restaurant_order_after_confirm(uuid)'::regprocedure) like '%restaurant_order_mark_confirmed%' then 1 else 0 end;")"
+          echo "confirm_status_fn=${CONFIRM_FN}"
+          echo "duplicate_item_groups_after=${DUP_ITEMS_AFTER}"
+          echo "duplicate_category_groups_after=${DUP_CATS_AFTER}"
+          echo "save_guard=${SAVE_GUARD}"
+          echo "open_orders_after=${OPEN_ORDERS_AFTER}"
+          echo "customers_after=${CUSTOMERS_AFTER}"
+
+          if [[ "$(recorded 605)" != "1" || "$(recorded 606)" != "1" || "${DUP_ITEMS_AFTER}" != "0" || "${DUP_CATS_AFTER}" != "0" || "${SAVE_GUARD}" != "1" || "${CONFIRM_FN}" != "1" ]]; then
+            echo "refusing: migration 605-606 verification failed"
+            exit 7
+          fi
+          if [[ "${OPEN_ORDERS_AFTER}" != "${OPEN_ORDERS}" || "${CUSTOMERS_AFTER}" != "${CUSTOMERS}" ]]; then
+            echo "refusing: row counts changed during migration"
+            exit 7
+          fi
+          echo "apply_status=ok"

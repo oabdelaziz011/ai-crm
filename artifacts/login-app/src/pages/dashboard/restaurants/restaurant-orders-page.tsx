@@ -421,7 +421,7 @@ export function RestaurantOrdersPage() {
   const query = search.trim().toLowerCase();
   const visibleOrders = orders
     .filter((order) => {
-      if (statusFilter !== "all" && order.status !== statusFilter) return false;
+      if (statusFilter !== "all" && order.status !== statusFilter && !(statusFilter === "pending" && order.status === "confirmed")) return false;
       if (paymentFilter !== "all" && order.payment_status !== paymentFilter) return false;
       if (branchFilter !== "all" && order.branch_id !== branchFilter) return false;
       if (channelFilter !== "all" && order.source_channel !== channelFilter) return false;
@@ -457,7 +457,7 @@ export function RestaurantOrdersPage() {
           {!canChangeStatus ? <p className="text-sm text-muted-foreground">{t("restaurantOrders.readOnly")}</p> : null}
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <DashboardStatCard label={t("restaurantOrders.kpiNew")} value={orders.filter((order) => order.status === "pending").length} icon={ClipboardList} onClick={() => setStatusFilter("pending")} />
+            <DashboardStatCard label={t("restaurantOrders.kpiNew")} value={orders.filter((order) => order.status === "pending" || order.status === "confirmed").length} icon={ClipboardList} onClick={() => setStatusFilter("pending")} />
             <DashboardStatCard label={t("restaurantOrders.kpiPreparing")} value={orders.filter((order) => order.status === "preparing").length} icon={ClipboardList} onClick={() => setStatusFilter("preparing")} />
             <DashboardStatCard label={t("restaurantOrders.kpiReady")} value={orders.filter((order) => order.status === "ready").length} icon={ClipboardList} onClick={() => setStatusFilter("ready")} />
             <DashboardStatCard label={t("restaurantOrders.kpiUnpaid")} value={orders.filter((order) => unpaidStatuses.has(order.payment_status)).length} icon={ClipboardList} onClick={() => setPaymentFilter("unpaid")} />
@@ -521,7 +521,7 @@ export function RestaurantOrdersPage() {
                   >
                     <td className="px-4 py-3 font-medium">
                       {restaurantDisplayNumber(order.display_number, order.order_number, order.display_date)}
-                      {order.status === "pending" ? <span className="ms-2 text-[11px] font-semibold text-warning">{t("restaurantOrders.newBadge")}</span> : null}
+                      {order.status === "pending" || order.status === "confirmed" ? <span className="ms-2 text-[11px] font-semibold text-warning">{t("restaurantOrders.newBadge")}</span> : null}
                     </td>
                     <td className="px-4 py-3">{statusText(t, restaurantOrderTypeLabelKey(order.order_type), order.order_type ?? "—")}</td>
                     <td className="px-4 py-3">{statusText(t, restaurantSourceChannelLabelKey(order.source_channel), order.source_channel)}</td>
@@ -1205,6 +1205,9 @@ function CustomerNotificationState({ orderId }: { orderId: string }) {
       <dt className="text-muted-foreground">{t("restaurantOrders.customerNotification")}</dt>
       <dd>
         {label}
+        {!query.isLoading && !query.isFetching && query.data?.event_key
+          ? ` · ${t(`restaurantSettings.customerEvents.${String(query.data.event_key).split(":")[0]}`, { defaultValue: query.data.event_key })}`
+          : ""}
         {!query.isLoading && !query.isFetching && query.data?.last_error
           ? ` · ${t(`restaurantOrders.notificationErrors.${query.data.last_error}`, { defaultValue: query.data.last_error })}`
           : ""}

@@ -339,11 +339,65 @@ export async function searchRestaurantPlaces(
     });
     if (response.ok) {
       const body = await response.json() as { results?: RestaurantPlaceHit[] };
-      if (Array.isArray(body.results)) return body.results.filter((row) => restaurantPlaceMatchesScope(row, scope));
+      const results = Array.isArray(body.results) ? body.results.filter((row) => restaurantPlaceMatchesScope(row, scope)) : [];
+      if (results.length > 0) return results;
     }
   } catch (error) {
     if (signal?.aborted) throw error;
     /* Fall through to the public geocoder when the local proxy is unavailable. */
   }
   return searchOpenMeteoPlaces(text, language, scope);
+}
+
+export async function searchRestaurantAddressPlaces(query: string, language: string): Promise<RestaurantPlaceHit[]> {
+  const hits = await searchRestaurantPlaces(query, language);
+  if (hits.length > 0) return hits;
+  const text = query.trim();
+  if (text.length < 2) return [];
+  try {
+    const url = new URL("https://nominatim.openstreetmap.org/search");
+    url.searchParams.set("q", text);
+    url.searchParams.set("format", "json");
+    url.searchParams.set("limit", "3");
+    url.searchParams.set("accept-language", language || "en");
+    const response = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!response.ok) return [];
+    const body = await response.json() as Array<{ lat?: string; lon?: string; display_name?: string }>;
+    if (!Array.isArray(body)) return [];
+    return body.flatMap((row) => {
+      const lat = Number(row.lat);
+      const lng = Number(row.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+      return [{
+        label: row.display_name ?? text,
+        lat,
+        lng,
+        city: "",
+        country: "",
+        timezone: "",
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function geocodeRestaurantAddress(
+  parts: { governorate?: string; cityArea?: string; address?: string },
+  language: string,
+): Promise<RestaurantPlaceHit[]> {
+  const queries = [
+    [parts.address, parts.cityArea, parts.governorate],
+    [parts.cityArea, parts.governorate],
+    [parts.address, parts.cityArea],
+    [parts.cityArea],
+    [parts.governorate],
+  ]
+    .map((row) => row.map((part) => (part ?? "").trim()).filter(Boolean).join("، "))
+    .filter((query, index, all) => query.length >= 2 && all.indexOf(query) === index);
+  for (const query of queries) {
+    const hits = await searchRestaurantAddressPlaces(query, language);
+    if (hits.length > 0) return hits;
+  }
+  return [];
 }

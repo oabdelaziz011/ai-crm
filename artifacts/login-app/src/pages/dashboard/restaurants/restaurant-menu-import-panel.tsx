@@ -496,7 +496,34 @@ export function RestaurantMenuImportPanel({
       showError("restaurantMenu.saveFailed", error.message);
       return;
     }
+    const remaining = await loadDraftItems();
+    if (canPublish && remaining.some((item) => item.isPublished)) await publishLiveMenu();
     await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
+    await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
+  };
+
+  const deleteSelectedUnpublished = async () => {
+    if (!canEdit) return;
+    const selected = items.filter((item) => selectedPublishIds.includes(item.id));
+    if (selected.some((item) => item.isPublished)) return;
+    const targets = selected.filter((item) => !item.isPublished);
+    if (targets.length === 0) return;
+    setPublishPendingId(targets[0]?.id ?? null);
+    try {
+      for (const item of targets) {
+        const { error } = await supabase.rpc("restaurant_menu_item_archive", { p_product_id: item.id });
+        if (error) throw new Error(error.message);
+      }
+      setSelectedPublishIds((current) => current.filter((id) => !targets.some((item) => item.id === id)));
+      const remaining = await loadDraftItems();
+      if (canPublish && remaining.some((item) => item.isPublished)) await publishLiveMenu();
+      await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
+      await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
+    } catch (error) {
+      showError("restaurantMenu.saveFailed", error instanceof Error ? error.message : "save_failed");
+    } finally {
+      setPublishPendingId(null);
+    }
   };
 
   const busy = start.isPending || retry.isPending || confirm.isPending || discard.isPending || publish.isPending || Boolean(publishPendingId);
@@ -844,13 +871,18 @@ export function RestaurantMenuImportPanel({
           }}>
             {t("restaurantMenu.import.selectAll")}
           </Button>
-          {visibleSelectionCount > 0 ? (
-            <Button type="button" variant="outline" className="h-8" disabled={busy} onClick={() => {
-              if (draft) selectVisibleReview(false);
-              selectVisiblePublishItems(false);
-            }}>
+          {visibleReviewSelectionCount > 0 && visiblePublishSelectionCount === 0 ? (
+            <Button type="button" variant="outline" className="h-8" disabled={busy} onClick={() => selectVisibleReview(false)}>
+              {t("restaurantMenu.import.clearSelection")}
+            </Button>
+          ) : null}
+          {canEdit && visiblePublishItems.some((item) => selectedPublishIds.includes(item.id) && !item.isPublished) && !items.some((item) => selectedPublishIds.includes(item.id) && item.isPublished) ? (
+            <Button type="button" variant="outline" className="h-8 text-destructive" disabled={busy} onClick={() => void deleteSelectedUnpublished()}>
               {t(categoryFilter === "all" ? "restaurantMenu.import.clearAll" : "restaurantMenu.import.clearCategory")}
             </Button>
+          ) : null}
+          {items.some((item) => selectedPublishIds.includes(item.id) && item.isPublished) ? (
+            <p className="text-xs text-muted-foreground">{t("restaurantMenu.import.deleteNeedsUnpublish")}</p>
           ) : null}
           {categoryFilter !== "all" ? (
             <Button type="button" variant="outline" className="h-8" disabled={busy} onClick={() => void markFilteredCategoryOnly()}>
@@ -876,7 +908,6 @@ export function RestaurantMenuImportPanel({
                   try {
                     await setItemsPublished(ids, false);
                     if (canPublish) await publishLiveMenu();
-                    setSelectedPublishIds([]);
                     await queryClient.invalidateQueries({ queryKey: [MENU_KEY, companyId] });
                     await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
                   } catch (error) {

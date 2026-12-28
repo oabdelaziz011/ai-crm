@@ -306,13 +306,16 @@ export function restaurantDriverNotificationTemplateParams(input: {
   deliveryInstructions: string;
 }): Record<string, string> | null {
   const none = input.language === "ar" ? "لا توجد" : input.language === "de" ? "Keine" : "None";
+  const unavailable = input.language === "ar" ? "غير متاح" : input.language === "de" ? "Nicht verfügbar" : "Not available";
+  const branchName = sanitizeWhatsAppTemplateParam(String(input.branchName ?? ""));
+  const pickupAddress = sanitizeWhatsAppTemplateParam(String(input.pickupAddress ?? "")) || branchName;
   const values = {
     orderNumber: sanitizeWhatsAppTemplateParam(String(input.orderNumber ?? "")),
-    branchName: sanitizeWhatsAppTemplateParam(String(input.branchName ?? "")),
-    pickupAddress: sanitizeWhatsAppTemplateParam(String(input.pickupAddress ?? "")),
-    deliveryAddress: sanitizeWhatsAppTemplateParam(String(input.deliveryAddress ?? "")),
-    customerContact: sanitizeWhatsAppTemplateParam(String(input.customerContact ?? "")),
-    orderSummary: sanitizeWhatsAppTemplateParam(String(input.orderSummary ?? "")),
+    branchName,
+    pickupAddress,
+    deliveryAddress: sanitizeWhatsAppTemplateParam(String(input.deliveryAddress ?? "")) || pickupAddress,
+    customerContact: sanitizeWhatsAppTemplateParam(String(input.customerContact ?? "")) || unavailable,
+    orderSummary: sanitizeWhatsAppTemplateParam(String(input.orderSummary ?? "")) || none,
     deliveryInstructions: sanitizeWhatsAppTemplateParam(String(input.deliveryInstructions ?? "")) || none,
   };
   if (input.purpose === "restaurant_driver_assignment_cancelled") {

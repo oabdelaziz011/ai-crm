@@ -276,24 +276,23 @@ describe("restaurant driver notification worker", () => {
     assert.deepEqual(marks, [{ state: "skipped", error: "notifications_disabled" }]);
   });
 
-  it("does not send a driver template when a required pickup field is missing", async () => {
+  it("sends a driver template when the branch street address is empty", async () => {
     let sends = 0;
-    const marks: Array<{ state: string; error?: string | null }> = [];
+    const sentParams: Array<Record<string, string>> = [];
     const result = await processRestaurantDriverNotifications(5, {
       claim: async () => [{ ...claim, eventKey: "order_ready_for_pickup" }],
       resolve: async () => ({ ...recipient, purpose: "restaurant_driver_ready_for_pickup", pickupAddress: "" }),
       notificationsEnabled: async () => true,
-      mark: async (input) => {
-        marks.push({ state: input.state, error: input.error });
-      },
-      sendTemplate: async () => {
+      mark: async () => {},
+      sendTemplate: async (input) => {
         sends += 1;
+        sentParams.push(input.params);
         return { sent: true };
       },
       outboundAllowed: () => true,
     });
-    assert.equal(sends, 0);
-    assert.equal(result.skipped, 1);
-    assert.deepEqual(marks, [{ state: "skipped", error: "missing_template_params" }]);
+    assert.equal(sends, 1);
+    assert.equal(result.sent, 1);
+    assert.equal(sentParams[0]?.pickupAddress, recipient.branchName);
   });
 });

@@ -15,6 +15,15 @@ import {
   restaurantProviderAcceptanceAmbiguous,
 } from "../restaurant-notifications/restaurant-notification-template-status.js";
 
+function normalizeDriverWhatsAppPhone(raw: string): string | null {
+  const value = String(raw ?? "").trim();
+  if (/^\+[1-9][0-9]{7,14}$/.test(value)) return value;
+  const digits = value.replace(/\D/g, "");
+  if (/^01[0-9]{9}$/.test(digits)) return `+20${digits.slice(1)}`;
+  if (/^201[0-9]{9}$/.test(digits)) return `+${digits}`;
+  return null;
+}
+
 const DRIVER_PURPOSES = new Set([
   "restaurant_driver_assigned",
   "restaurant_driver_ready_for_pickup",
@@ -226,7 +235,8 @@ async function defaultSendTemplate(input: {
 
   const { resolveWhatsAppSenderPhoneE164 } = await import("@workspace/ai-tool-router");
   const phone = resolveWhatsAppSenderPhoneE164(input.driverPhone) ?? input.driverPhone;
-  if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return { sent: false, reason: "invalid_driver_whatsapp" };
+  const normalizedPhone = normalizeDriverWhatsAppPhone(phone);
+  if (!normalizedPhone) return { sent: false, reason: "invalid_driver_whatsapp" };
 
   const { resolveWhatsAppProviderTransport } = await import("../../platform/resolve-whatsapp-provider-transport.js");
   const { WhatsAppRenderer } = await import(
@@ -258,7 +268,7 @@ async function defaultSendTemplate(input: {
     try {
       const result = await provider.sendPurposeTemplate(
         input.companyId,
-        phone,
+        normalizedPhone,
         input.purpose as WhatsAppMessagePurpose,
         input.params,
         {
@@ -321,7 +331,7 @@ async function defaultSendTemplate(input: {
   try {
     const result = await provider.sendPurposeTemplate(
       input.companyId,
-      phone,
+      normalizedPhone,
       input.purpose as WhatsAppMessagePurpose,
       input.params,
       { languageCode },
@@ -333,7 +343,7 @@ async function defaultSendTemplate(input: {
           .update({
             template_name: template.metaTemplateName,
             template_language: languageCode,
-            recipient: phone,
+            recipient: normalizedPhone,
             delivery_status: "sent",
           })
           .eq("id", input.notificationId)

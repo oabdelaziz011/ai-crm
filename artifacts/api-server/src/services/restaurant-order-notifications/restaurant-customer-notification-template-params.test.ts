@@ -103,4 +103,20 @@ describe("restaurant notification template params", () => {
     assert.equal(params?.deliveryInstructions, "None");
     assert.equal("totalAmount" in (params ?? {}), false);
   });
+
+  it("still builds a driver assignment when pickup address and customer phone are missing", () => {
+    const params = restaurantDriverNotificationTemplateParams({
+      purpose: "restaurant_driver_assigned",
+      language: "ar",
+      orderNumber: "R-1001",
+      branchName: "فرع القاهرة",
+      pickupAddress: "",
+      deliveryAddress: "",
+      customerContact: "",
+      orderSummary: "",
+      deliveryInstructions: "",
+    });
+    assert.equal(params?.pickupAddress, "فرع القاهرة");
+    assert.equal(params?.customerContact, "غير متاح");
+  });
 });

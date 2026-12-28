@@ -17,7 +17,7 @@ export function useCustomer(customerId: string | null | undefined) {
     queryFn: async (): Promise<Customer> => {
       const { data, error } = await supabase
         .from("customers")
-        .select("id, user_id, company_id, name, email, phone, phone_e164, phone_country_iso, phone_region_source, phone_national, age, date_of_birth, gender, company_name, notes, source, status, avatar_url, created_at, updated_at")
+        .select("id, user_id, company_id, name, email, phone, phone_e164, phone_country_iso, phone_region_source, phone_national, secondary_phone, secondary_phone_e164, delivery_address, delivery_governorate, delivery_city_area, delivery_city, delivery_district, delivery_country, delivery_lat, delivery_lng, age, date_of_birth, gender, company_name, notes, source, status, avatar_url, created_at, updated_at")
         .eq("id", customerId!)
         .eq("company_id", companyId!)
         .maybeSingle();

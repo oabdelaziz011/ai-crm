@@ -520,7 +520,7 @@ export function RestaurantOrdersPage() {
                     onClick={() => setSelectedId(order.id)}
                   >
                     <td className="px-4 py-3 font-medium">
-                      {restaurantDisplayNumber(order.display_number, order.order_number, order.display_date)}
+                      {restaurantDisplayNumber(order.display_number, order.order_number)}
                       {order.status === "pending" || order.status === "confirmed" ? <span className="ms-2 text-[11px] font-semibold text-warning">{t("restaurantOrders.newBadge")}</span> : null}
                     </td>
                     <td className="px-4 py-3">{statusText(t, restaurantOrderTypeLabelKey(order.order_type), order.order_type ?? "—")}</td>
@@ -900,7 +900,7 @@ function OrderDetail({
     <div className="grid gap-4 border-t pt-4">
       <div>
         <h3 className="text-lg font-semibold">
-          {restaurantDisplayNumber(order.display_number, order.order_number, order.display_date)}
+          {restaurantDisplayNumber(order.display_number, order.order_number)}
           {" · "}
           {t("restaurantOrders.orderNumber", { number: order.order_number })}
         </h3>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -85,18 +86,15 @@ import {
   type PosBoardOrder,
 } from "./restaurant-pos-board";
 import { RestaurantPosCustomerPanel } from "./restaurant-pos-customer-panel";
+import { geocodeRestaurantAddress } from "@/lib/restaurants/restaurant-geo";
 import {
-  geocodeRestaurantAddress,
-  restaurantDistanceMeters,
-  searchRestaurantAddressPlaces,
-} from "@/lib/restaurants/restaurant-geo";
-import {
-  branchServiceAreaQuery,
+  branchCountryIso,
+  decidePosDeliveryCoverage,
   driverServesDeliveryZone,
   matchDeliveryZone,
-  POS_UNMAPPED_SERVICE_RADIUS_M,
   posDeliveryAddressPayload,
   readPosCustomer,
+  type PosDeliveryZoneChoice,
   type PosCustomerRecord,
 } from "@/lib/restaurants/restaurant-pos-customer";
 
@@ -206,9 +204,15 @@ async function loadPublishedMenu(companyId: string, branchId: string, language: 
     if (row.id !== branchId || !Array.isArray(row.deliveryZones)) return [];
     return row.deliveryZones.flatMap((zone) => {
       if (!zone || typeof zone !== "object") return [];
-      const item = zone as { id?: string; name?: string; fee?: number | string };
+      const item = zone as { id?: string; name?: string; fee?: number | string; coverageKind?: string | null; coverage_kind?: string | null };
       if (!item.id) return [];
-      return [{ id: item.id, name: item.name ?? "", is_active: true, fee: item.fee == null ? null : String(item.fee) }];
+      return [{
+        id: item.id,
+        name: item.name ?? "",
+        is_active: true,
+        fee: item.fee == null ? null : String(item.fee),
+        coverageKind: item.coverageKind ?? item.coverage_kind ?? null,
+      }];
     });
   });
   const seenCategories = new Set<string>();
@@ -294,14 +298,28 @@ export function RestaurantPosPage() {
   const [addressArea, setAddressArea] = useState("");
   const [addressNotes, setAddressNotes] = useState("");
   const [customerCreating, setCustomerCreating] = useState(false);
+  const [customerEditing, setCustomerEditing] = useState(false);
   const [customerDraft, setCustomerDraft] = useState({
     name: "",
     phone: "",
+    secondaryPhone: "",
     governorate: "",
     cityArea: "",
     address: "",
     notes: "",
+    street: "",
+    buildingNumber: "",
+    floor: "",
+    apartment: "",
+    landmark: "",
   });
+  const [phoneRegion, setPhoneRegion] = useState<string | null>(null);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [addingAddress, setAddingAddress] = useState(false);
+  const [addressLatitude, setAddressLatitude] = useState<number | null>(null);
+  const [addressLongitude, setAddressLongitude] = useState<number | null>(null);
+  const [customerAddresses, setCustomerAddresses] = useState<PosCustomerRecord["addresses"]>([]);
+  const [selectedSecondaryPhone, setSelectedSecondaryPhone] = useState("");
   const [deliveryApplied, setDeliveryApplied] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
@@ -338,6 +356,8 @@ export function RestaurantPosPage() {
   const snapshotsRef = useRef<Record<string, PosDraftSnapshot>>({});
   const draftsBranchRef = useRef("");
   const openingComposerRef = useRef(false);
+  const holdComposerRef = useRef(false);
+  const holdComposerTimerRef = useRef<number | null>(null);
   const repairedMenuRef = useRef("");
   const [draftsOwner, setDraftsOwner] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -390,7 +410,9 @@ export function RestaurantPosPage() {
     setCoverageFee(null);
     setCoverageMessage(null);
     setZoneId("");
-  }, [branchId]);
+    const branch = branchState.branches.find((item) => item.id === branchId);
+    setPhoneRegion(branchCountryIso(branch?.country) ?? null);
+  }, [branchId, branchState.branches]);
 
   useEffect(() => {
     if (!companyId || !branchId || drafts.length === 0) return;
@@ -526,13 +548,35 @@ export function RestaurantPosPage() {
     },
   });
   const zones = menuQuery.data?.zones ?? [];
+  const zoneListQuery = useQuery({
+    queryKey: [POS_KEY, companyId, "zones", branchId],
+    enabled: ready && Boolean(branchId),
+    queryFn: async () => {
+      const rows = restaurantRpcRows<{
+        id: string;
+        name: string;
+        delivery_fee: number | string | null;
+        is_active: boolean;
+        coverage_kind: string | null;
+      }>(await callRestaurantRpc("restaurant_delivery_zone_list", { p_branch_id: branchId }));
+      return rows.map((zone) => ({
+        id: zone.id,
+        name: zone.name,
+        is_active: zone.is_active !== false,
+        fee: zone.delivery_fee == null ? null : String(zone.delivery_fee),
+        coverageKind: zone.coverage_kind,
+      } satisfies PosDeliveryZoneChoice));
+    },
+  });
+  const deliveryZones = zoneListQuery.data ?? zones;
   const customerLookup = useQuery({
-    queryKey: [POS_KEY, companyId, "customers", customerSearch.trim()],
+    queryKey: [POS_KEY, companyId, "customers", customerSearch.trim(), phoneRegion],
     enabled: composerOpen && Boolean(companyId) && customerSearch.trim().length >= 2,
     queryFn: async () => {
       const data = await callRestaurantRpc("restaurant_pos_customer_search", {
         p_company_id: companyId,
         p_query: customerSearch.trim(),
+        p_country_iso: phoneRegion,
       });
       return Array.isArray(data) ? data.flatMap((row) => {
         const customer = readPosCustomer(row);
@@ -541,7 +585,11 @@ export function RestaurantPosPage() {
     },
   });
   useEffect(() => {
-    if (!composerOpen || customerId || customerSearch.trim().length < 2) return;
+    if (customerId) {
+      setCustomerCreating(false);
+      return;
+    }
+    if (!composerOpen || customerSearch.trim().length < 2) return;
     if (!customerLookup.isSuccess || customerLookup.isFetching) return;
     const matches = customerLookup.data ?? [];
     if (matches.length > 0) {
@@ -549,14 +597,53 @@ export function RestaurantPosPage() {
       return;
     }
     const typed = customerSearch.trim();
-    const phoneLike = /^\+?\d[\d\s-]{5,}$/.test(typed);
+    const phoneLike = /^\+?\d[\d\s-]{1,}$/.test(typed);
     setCustomerCreating(true);
     setCustomerDraft((current) => ({
       ...current,
       name: current.name || (phoneLike ? "" : typed),
-      phone: current.phone || (phoneLike ? typed : ""),
+      phone: phoneLike && (!current.phone || typed.startsWith(current.phone) || current.phone.startsWith(typed))
+        ? typed
+        : current.phone,
     }));
   }, [composerOpen, customerId, customerLookup.data, customerLookup.isFetching, customerLookup.isSuccess, customerSearch]);
+  useEffect(() => {
+    if (!composerOpen || !customerId || !companyId || customerAddresses.length > 0) return;
+    const phone = guestPhone.trim();
+    if (phone.length < 2) return;
+    let cancelled = false;
+    void callRestaurantRpc("restaurant_pos_customer_search", {
+      p_company_id: companyId,
+      p_query: phone,
+      p_country_iso: phoneRegion,
+    }).then((data) => {
+      if (cancelled || !Array.isArray(data)) return;
+      const customer = data.flatMap((row) => {
+        const parsed = readPosCustomer(row);
+        return parsed && parsed.id === customerId ? [parsed] : [];
+      })[0];
+      if (!customer) return;
+      const preferred = customer.addresses.find((item) => item.isDefault) ?? customer.addresses[0];
+      setCustomerAddresses(customer.addresses);
+      setSelectedSecondaryPhone(customer.secondaryPhone);
+      setSelectedAddressId(preferred?.id ?? "");
+      if (preferred) {
+        setCustomerDraft((current) => ({
+          ...current,
+          street: preferred.street,
+          buildingNumber: preferred.buildingNumber,
+          floor: preferred.floor,
+          apartment: preferred.apartment,
+          landmark: preferred.landmark,
+          cityArea: preferred.district || preferred.city,
+          address: preferred.addressLine || preferred.street,
+        }));
+      }
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [composerOpen, companyId, customerAddresses.length, customerId, guestPhone, phoneRegion]);
   const resetOrder = () => {
     setCart(null);
     setPreview(null);
@@ -570,7 +657,11 @@ export function RestaurantPosPage() {
     setAddressArea("");
     setAddressNotes("");
     setCustomerCreating(false);
-    setCustomerDraft({ name: "", phone: "", governorate: "", cityArea: "", address: "", notes: "" });
+    setCustomerEditing(false);
+    setCustomerDraft({ name: "", phone: "", secondaryPhone: "", governorate: "", cityArea: "", address: "", notes: "", street: "", buildingNumber: "", floor: "", apartment: "", landmark: "" });
+    setSelectedAddressId("");
+    setAddressLatitude(null);
+    setAddressLongitude(null);
     setDeliveryApplied(false);
     setGuestName("");
     setGuestPhone("");
@@ -664,6 +755,7 @@ export function RestaurantPosPage() {
     setAddressArea(snapshot.addressArea ?? "");
     setAddressNotes(snapshot.addressNotes ?? "");
     setCustomerCreating(false);
+    setCustomerEditing(false);
     setDeliveryApplied(snapshot.deliveryApplied);
     setGuestName(snapshot.guestName);
     setGuestPhone(snapshot.guestPhone);
@@ -1299,16 +1391,53 @@ export function RestaurantPosPage() {
     }
   });
 
-  const attachCustomer = async (customer: PosCustomerRecord) => {
+  const attachCustomer = async (customer: PosCustomerRecord, preferredAddressId?: string) => {
     setCustomerId(customer.id);
     setGuestName(customer.name);
     setGuestPhone(customer.phone);
     setAddressGovernorate(customer.governorate);
     setAddressArea(customer.cityArea);
     setAddress(customer.address);
-    setAddressNotes("");
+    setAddressNotes(customer.notes);
+    setAddressLatitude(customer.latitude);
+    setAddressLongitude(customer.longitude);
+    const preferred = customer.addresses.find((item) => item.id === preferredAddressId)
+      ?? customer.addresses.find((item) => item.isDefault)
+      ?? customer.addresses[0];
+    setSelectedAddressId(preferred?.id ?? "");
+    setAddingAddress(false);
+    const preferredArea = preferred?.district || preferred?.city || customer.cityArea;
+    const preferredAddress = preferred
+      ? ([preferred.street, preferred.buildingNumber, preferred.floor, preferred.apartment, preferred.landmark, preferred.addressLine].filter(Boolean).join("، ") || preferred.addressLine || customer.address)
+      : customer.address;
+    if (preferred) {
+      setAddressGovernorate(preferred.governorate || customer.governorate);
+      setAddressArea(preferredArea);
+      setAddress(preferredAddress);
+      setAddressNotes(preferred.notes || customer.notes);
+      setAddressLatitude(preferred.latitude);
+      setAddressLongitude(preferred.longitude);
+    }
+    setCustomerDraft((current) => ({
+      ...current,
+      name: customer.name,
+      phone: customer.phone,
+      secondaryPhone: customer.secondaryPhone,
+      governorate: preferred?.governorate || customer.governorate,
+      cityArea: preferredArea,
+      address: preferred?.addressLine || preferredAddress,
+      street: preferred?.street || "",
+      buildingNumber: preferred?.buildingNumber || "",
+      floor: preferred?.floor || "",
+      apartment: preferred?.apartment || "",
+      landmark: preferred?.landmark || "",
+      notes: preferred?.notes || customer.notes,
+    }));
+    setCustomerAddresses(customer.addresses);
+    setSelectedSecondaryPhone(customer.secondaryPhone);
     setCustomerSearch("");
     setCustomerCreating(false);
+    setCustomerEditing(false);
     setDeliveryApplied(false);
     if (cart) {
       await callRestaurantRpc("restaurant_pos_cart_set_customer", {
@@ -1323,7 +1452,14 @@ export function RestaurantPosPage() {
       });
     }
     if ((cart?.orderType ?? orderType) === "delivery") {
-      await resolveDeliveryCoverage(customer, cart);
+      await resolveDeliveryCoverage({
+        governorate: preferred?.governorate || customer.governorate,
+        cityArea: preferredArea,
+        address: preferredAddress,
+        notes: preferred?.notes || customer.notes,
+        latitude: preferred?.latitude ?? customer.latitude,
+        longitude: preferred?.longitude ?? customer.longitude,
+      }, cart);
     }
   };
 
@@ -1336,10 +1472,59 @@ export function RestaurantPosPage() {
       p_city_area: customerDraft.cityArea,
       p_address: customerDraft.address,
       p_notes: customerDraft.notes,
+      p_country_iso: phoneRegion,
+      p_country: phoneRegion,
+      p_city: customerDraft.cityArea,
+      p_secondary_phone: customerDraft.secondaryPhone || null,
+      p_district: customerDraft.cityArea,
+      p_street: customerDraft.street || customerDraft.address,
+      p_building_number: customerDraft.buildingNumber || null,
+      p_floor: customerDraft.floor || null,
+      p_apartment: customerDraft.apartment || null,
+      p_landmark: customerDraft.landmark || null,
     }));
     if (!created) throw new Error("customer_not_found");
     await attachCustomer(created);
-    setCustomerDraft({ name: "", phone: "", governorate: "", cityArea: "", address: "", notes: "" });
+    void queryClient.invalidateQueries({ queryKey: ["customers"] });
+  });
+
+  const saveCustomerEdit = () => work.mutate(async () => {
+    if (!customerId) return;
+    const previousIds = new Set(customerAddresses.map((item) => item.id));
+    const creatingAddress = addingAddress || !selectedAddressId;
+    const addressLine = [customerDraft.street, customerDraft.buildingNumber, customerDraft.floor, customerDraft.apartment, customerDraft.landmark]
+      .map((part) => (part ?? "").trim())
+      .filter(Boolean)
+      .join("، ") || customerDraft.address;
+    const updated = readPosCustomer(await callRestaurantRpc("restaurant_pos_customer_update", {
+      p_company_id: companyId,
+      p_customer_id: customerId,
+      p_name: customerDraft.name,
+      p_phone: customerDraft.phone,
+      p_governorate: customerDraft.governorate,
+      p_city_area: customerDraft.cityArea,
+      p_address: addressLine,
+      p_notes: customerDraft.notes,
+      p_country_iso: phoneRegion,
+      p_secondary_phone: customerDraft.secondaryPhone || null,
+      p_country: phoneRegion,
+      p_city: customerDraft.cityArea,
+      p_district: customerDraft.cityArea,
+      p_street: customerDraft.street || null,
+      p_building_number: customerDraft.buildingNumber || null,
+      p_floor: customerDraft.floor || null,
+      p_apartment: customerDraft.apartment || null,
+      p_landmark: customerDraft.landmark || null,
+      p_latitude: creatingAddress ? null : addressLatitude,
+      p_longitude: creatingAddress ? null : addressLongitude,
+      p_address_id: creatingAddress ? null : selectedAddressId,
+      p_create_address: creatingAddress,
+    }));
+    if (!updated) throw new Error("customer_not_found");
+    const savedId = creatingAddress
+      ? updated.addresses.find((item) => !previousIds.has(item.id))?.id
+      : selectedAddressId;
+    await attachCustomer(updated, savedId);
     void queryClient.invalidateQueries({ queryKey: ["customers"] });
   });
 
@@ -1347,10 +1532,16 @@ export function RestaurantPosPage() {
     id: customerId,
     name: guestName,
     phone: guestPhone,
+    phoneE164: guestPhone,
+    phoneCountryIso: phoneRegion ?? "",
+    secondaryPhone: selectedSecondaryPhone,
     governorate: addressGovernorate,
     cityArea: addressArea,
     address,
     notes: addressNotes,
+    latitude: addressLatitude,
+    longitude: addressLongitude,
+    addresses: customerAddresses,
   } : null;
 
   const guestContact = () => {
@@ -1389,53 +1580,71 @@ export function RestaurantPosPage() {
     cityArea: string;
     address: string;
     notes: string;
+    latitude?: number | null;
+    longitude?: number | null;
   }, targetCart: PosCart | null) => {
     setDeliveryApplied(false);
     setCoverageFee(null);
     setCoverageMessage(null);
-    const activeZones = zones.filter((item) => item.is_active);
-    const language = i18n.language.split("-")[0] ?? "en";
-    const hits = await geocodeRestaurantAddress(parts, language);
-    let point = hits[0] ? { lat: hits[0].lat, lng: hits[0].lng } : null;
-    let zone = matchDeliveryZone(activeZones, parts);
-    let mapped = false;
-    if (branchId && hits.length > 0) {
-      for (const hit of hits.slice(0, 3)) {
-        const result = await callRestaurantRpc("restaurant_delivery_coverage_resolve", {
-          p_branch_id: branchId,
-          p_latitude: hit.lat,
-          p_longitude: hit.lng,
-        }) as { mapped?: boolean; covered?: boolean; zone_id?: string; delivery_fee?: number | string };
-        if (!result?.mapped) break;
-        mapped = true;
-        if (result.covered && result.zone_id) {
-          point = { lat: hit.lat, lng: hit.lng };
-          zone = activeZones.find((item) => item.id === result.zone_id) ?? {
-            id: result.zone_id,
-            name: "",
-            is_active: true,
-            fee: result.delivery_fee == null ? null : String(result.delivery_fee),
-          };
-          break;
-        }
-        zone = null;
-      }
+    const activeZones = deliveryZones.filter((item) => item.is_active);
+    let point = parts.latitude != null && parts.longitude != null
+      ? { lat: parts.latitude, lng: parts.longitude }
+      : addressLatitude != null && addressLongitude != null
+        ? { lat: addressLatitude, lng: addressLongitude }
+        : null;
+    if (!point) {
+      const language = i18n.language.split("-")[0] ?? "en";
+      const hits = await geocodeRestaurantAddress(parts, language);
+      if (hits[0]) point = { lat: hits[0].lat, lng: hits[0].lng };
     }
-    if (mapped && (!zone || !point)) {
+    let mapped = false;
+    let resolvedZoneId: string | null = null;
+    if (branchId && point) {
+      const result = await callRestaurantRpc("restaurant_delivery_coverage_resolve", {
+        p_branch_id: branchId,
+        p_latitude: point.lat,
+        p_longitude: point.lng,
+      }) as { mapped?: boolean; covered?: boolean; zone_id?: string; delivery_fee?: number | string };
+      mapped = result?.mapped === true;
+      if (result?.covered && result.zone_id) resolvedZoneId = result.zone_id;
+    } else if (branchId) {
+      const probe = await callRestaurantRpc("restaurant_delivery_coverage_resolve", {
+        p_branch_id: branchId,
+        p_latitude: null,
+        p_longitude: null,
+      }).catch(() => null) as { mapped?: boolean } | null;
+      mapped = probe?.mapped === true;
+    }
+    const matchedZone = matchDeliveryZone(activeZones, parts);
+    if (!matchedZone) {
+      setZoneId("");
+      setCoverageMessage(parts.cityArea.trim() ? t("restaurantPos.outOfCoverage") : t("restaurantPos.areaRequired"));
+      return false;
+    }
+    const decision = decidePosDeliveryCoverage({
+      zones: activeZones,
+      selectedZoneId: matchedZone.id,
+      mapped,
+      point,
+      resolvedZoneId,
+    });
+    if (decision.status === "needs_location") {
+      setZoneId("");
+      setCoverageMessage(t("restaurantPos.locationRequired"));
+      return false;
+    }
+    if (decision.status === "needs_zone") {
+      setZoneId("");
+      setCoverageMessage(parts.cityArea.trim() ? t("restaurantPos.outOfCoverage") : t("restaurantPos.areaRequired"));
+      return false;
+    }
+    if (decision.status !== "covered" || !branchId) {
       setZoneId("");
       setCoverageMessage(t("restaurantPos.outOfCoverage"));
       return false;
     }
-    if (!mapped && !zone && activeZones.length === 1 && point && branchId) {
-      const branch = branchState.branches.find((item) => item.id === branchId);
-      const anchor = branch?.latitude != null && branch?.longitude != null
-        ? { lat: Number(branch.latitude), lng: Number(branch.longitude) }
-        : (await searchRestaurantAddressPlaces(branchServiceAreaQuery(branch?.name ?? ""), language))[0] ?? null;
-      if (!anchor || restaurantDistanceMeters(point, anchor) <= POS_UNMAPPED_SERVICE_RADIUS_M) {
-        zone = activeZones[0] ?? null;
-      }
-    }
-    if (!zone || !branchId) {
+    const zone = activeZones.find((item) => item.id === decision.zoneId);
+    if (!zone || zone.fee == null) {
       setZoneId("");
       setCoverageMessage(t("restaurantPos.outOfCoverage"));
       return false;
@@ -1450,11 +1659,12 @@ export function RestaurantPosPage() {
     }
     if (driversChecked && !drivers.some((driver) => driverServesDeliveryZone(driver, branchId, zone.id))) {
       setZoneId("");
-      setCoverageMessage(t("restaurantPos.outOfCoverage"));
+      setCoverageMessage(t("restaurantDeliveryDetails.noDrivers"));
       return false;
     }
     setZoneId(zone.id);
-    setCoverageFee(zone.fee);
+    setCoverageFee(decision.fee);
+    setCoverageMessage(null);
     if (targetCart?.orderType === "delivery") {
       await applyDeliveryDetails(targetCart, zone.id, {
         ...parts,
@@ -1464,6 +1674,19 @@ export function RestaurantPosPage() {
     }
     return true;
   };
+
+  useEffect(() => {
+    if (!composerOpen || orderType !== "delivery" || !customerId || !branchId) return;
+    if (!zoneListQuery.isFetched || zoneListQuery.isFetching) return;
+    void resolveDeliveryCoverage({
+      governorate: addressGovernorate,
+      cityArea: addressArea,
+      address,
+      notes: addressNotes,
+      latitude: addressLatitude,
+      longitude: addressLongitude,
+    }, cart);
+  }, [address, addressArea, addressGovernorate, addressLatitude, addressLongitude, addressNotes, branchId, cart?.id, composerOpen, customerId, orderType, zoneListQuery.dataUpdatedAt, zoneListQuery.isFetched, zoneListQuery.isFetching]);
 
   const confirm = () => work.mutate(async () => {
     if (unsynced || offline) {
@@ -1525,8 +1748,26 @@ export function RestaurantPosPage() {
     persistDrafts(nextDrafts);
     if (branchId) await createCart(nextType, "");
     void queryClient.invalidateQueries({ queryKey: [POS_KEY, companyId, "board", branchId] });
+    holdComposer();
+    setPrintPrompt(order);
     toast({ title: t("restaurantPos.orderPlaced") });
   });
+
+  const holdComposer = () => {
+    holdComposerRef.current = true;
+    setComposerOpen(true);
+    if (holdComposerTimerRef.current != null) window.clearTimeout(holdComposerTimerRef.current);
+    holdComposerTimerRef.current = window.setTimeout(() => {
+      holdComposerRef.current = false;
+      holdComposerTimerRef.current = null;
+    }, 800);
+  };
+
+  const closePrintPrompt = () => {
+    holdComposer();
+    setPrintPrompt(null);
+    setComposerOpen(true);
+  };
 
   const applyAdjustments = () => work.mutate(async () => {
     const nextApplied = !discountApplied;
@@ -1813,59 +2054,183 @@ export function RestaurantPosPage() {
         <ConfirmedOrder key={confirmed.id} companyId={companyId!} order={confirmed} onUpdate={setConfirmed} />
       ) : null}
 
-      <Dialog open={Boolean(printPrompt)} onOpenChange={(open) => { if (!open) setPrintPrompt(null); }}>
-        <DialogContent>
+      <Dialog open={Boolean(printPrompt)} onOpenChange={(open) => { if (!open) closePrintPrompt(); }}>
+        <DialogContent
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>{t("restaurantPos.printAsk")}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-wrap gap-2">
-            {printPrompt ? <RestaurantReceiptPrint orderId={printPrompt.id} /> : null}
-            <Button type="button" variant="outline" onClick={() => setPrintPrompt(null)}>
+            {printPrompt ? <RestaurantReceiptPrint orderId={printPrompt.id} onBeforePrint={holdComposer} /> : null}
+            <Button type="button" variant="outline" onClick={closePrintPrompt}>
               {t("restaurantPos.skipPrint")}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={composerOpen} onOpenChange={(open) => { if (!open) { openingComposerRef.current = false; saveActiveDraft(); setComposerOpen(false); } }}>
-        <DialogContent className="flex h-[90vh] max-h-[90vh] w-[94vw] max-w-[1400px] flex-col gap-2 overflow-hidden p-3 sm:max-w-[1400px]">
+      <Dialog open={composerOpen} onOpenChange={(open) => {
+        if (open) {
+          setComposerOpen(true);
+          return;
+        }
+        if (printPrompt || holdComposerRef.current) {
+          setComposerOpen(true);
+          return;
+        }
+        openingComposerRef.current = false;
+        saveActiveDraft();
+        setComposerOpen(false);
+      }}>
+        <DialogContent
+          className="flex h-[90vh] max-h-[90vh] w-[94vw] max-w-[1400px] flex-col gap-2 overflow-hidden p-3 sm:max-w-[1400px]"
+          onPointerDownOutside={(event) => { if (printPrompt || holdComposerRef.current) event.preventDefault(); }}
+          onInteractOutside={(event) => { if (printPrompt || holdComposerRef.current) event.preventDefault(); }}
+          onFocusOutside={(event) => { if (printPrompt || holdComposerRef.current) event.preventDefault(); }}
+          onEscapeKeyDown={(event) => { if (printPrompt || holdComposerRef.current) event.preventDefault(); }}
+        >
           <DialogHeader className="space-y-0">
             <DialogTitle className="text-base">{t("restaurantPos.cart")}</DialogTitle>
           </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pe-1">
           <RestaurantQueryError error={customerLookup.error} />
           <div className="flex flex-wrap items-start gap-2">
             <RestaurantPosCustomerPanel
               search={customerSearch}
+              phoneRegion={phoneRegion}
               results={customerLookup.data ?? []}
               selected={selectedCustomer}
+              addresses={customerAddresses}
+              selectedAddressId={selectedAddressId}
+              zones={deliveryZones}
               creating={customerCreating}
+              editing={customerEditing}
+              addingAddress={addingAddress}
               draft={customerDraft}
               saving={work.isPending}
+              coverageMessage={orderType === "delivery" ? coverageMessage : null}
               onSearch={(value) => {
                 setCustomerSearch(value);
                 if (customerId) return;
                 const typed = value.trim();
-                if (/^\+?\d[\d\s-]{5,}$/.test(typed)) setGuestPhone(typed);
-                else setGuestName(typed);
+                const phoneLike = /^\+?\d[\d\s-]{1,}$/.test(typed);
+                if (phoneLike) {
+                  setGuestPhone(typed);
+                  setCustomerDraft((current) => (
+                    !current.phone || typed.startsWith(current.phone) || current.phone.startsWith(typed)
+                      ? { ...current, phone: typed }
+                      : current
+                  ));
+                } else {
+                  setGuestName(typed);
+                }
               }}
+              onPhoneRegionChange={setPhoneRegion}
               onSelect={(customer) => work.mutate(async () => { await attachCustomer(customer); })}
               onClear={() => {
                 setCustomerId("");
                 setGuestName("");
                 setGuestPhone("");
                 setCustomerSearch("");
+                setCustomerAddresses([]);
+                setSelectedAddressId("");
+                setAddingAddress(false);
+                setSelectedSecondaryPhone("");
+                setCustomerEditing(false);
+              }}
+              onSelectAddress={(address) => {
+                setAddingAddress(false);
+                setSelectedAddressId(address.id);
+                setAddressGovernorate(address.governorate);
+                setAddressArea(address.district || address.city);
+                setAddress([address.street, address.buildingNumber, address.floor, address.apartment, address.landmark, address.addressLine].filter(Boolean).join("، "));
+                setAddressNotes(address.notes);
+                setAddressLatitude(address.latitude);
+                setAddressLongitude(address.longitude);
+                setCustomerDraft((current) => ({
+                  ...current,
+                  governorate: address.governorate,
+                  cityArea: address.district || address.city,
+                  address: address.addressLine || address.street,
+                  street: address.street,
+                  buildingNumber: address.buildingNumber,
+                  floor: address.floor,
+                  apartment: address.apartment,
+                  landmark: address.landmark,
+                  notes: address.notes,
+                }));
+                setDeliveryApplied(false);
+                if (orderType === "delivery") {
+                  work.mutate(async () => {
+                    await resolveDeliveryCoverage({
+                      governorate: address.governorate,
+                      cityArea: address.district || address.city,
+                      address: address.addressLine || address.street,
+                      notes: address.notes,
+                      latitude: address.latitude,
+                      longitude: address.longitude,
+                    }, cart);
+                  });
+                }
               }}
               onStartCreate={() => {
                 setCustomerCreating(true);
+                setCustomerEditing(false);
                 setCustomerDraft((current) => ({
                   ...current,
-                  name: current.name || customerSearch.trim(),
-                  phone: current.phone || (/^\+?\d[\d\s-]{5,}$/.test(customerSearch.trim()) ? customerSearch.trim() : ""),
+                  name: current.name || (/^\+?\d[\d\s-]{1,}$/.test(customerSearch.trim()) ? "" : customerSearch.trim()),
+                  phone: /^\+?\d[\d\s-]{1,}$/.test(customerSearch.trim()) ? customerSearch.trim() : current.phone,
                 }));
               }}
               onCancelCreate={() => setCustomerCreating(false)}
+              onStartEdit={() => {
+                const current = customerAddresses.find((item) => item.id === selectedAddressId);
+                setAddingAddress(false);
+                setCustomerCreating(false);
+                setCustomerDraft({
+                  name: guestName,
+                  phone: guestPhone,
+                  secondaryPhone: selectedSecondaryPhone,
+                  governorate: current?.governorate || addressGovernorate,
+                  cityArea: current?.district || current?.city || addressArea,
+                  address: current?.addressLine || address,
+                  notes: current?.notes || addressNotes,
+                  street: current?.street || "",
+                  buildingNumber: current?.buildingNumber || "",
+                  floor: current?.floor || "",
+                  apartment: current?.apartment || "",
+                  landmark: current?.landmark || "",
+                });
+                setCustomerEditing(true);
+              }}
+              onCancelEdit={() => {
+                setCustomerEditing(false);
+                setAddingAddress(false);
+              }}
               onDraftChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
               onSave={saveNewCustomer}
+              onSaveEdit={saveCustomerEdit}
+              onAddAddress={() => {
+                if (!customerId) return;
+                setCustomerEditing(true);
+                setAddingAddress(true);
+                setSelectedAddressId("");
+                setAddressLatitude(null);
+                setAddressLongitude(null);
+                setCustomerDraft((current) => ({
+                  ...current,
+                  street: "",
+                  buildingNumber: "",
+                  floor: "",
+                  apartment: "",
+                  landmark: "",
+                  cityArea: "",
+                  address: "",
+                  notes: "",
+                }));
+              }}
             />
             <select
               id="restaurant-pos-order-type"
@@ -1917,16 +2282,27 @@ export function RestaurantPosPage() {
               </select>
             ) : null}
             {drafts.map((draft) => (
-              <Button
+              <div
                 key={draft.id}
-                type="button"
-                size="sm"
-                className="h-9"
-                variant={draft.id === activeDraftId ? "default" : "outline"}
-                onClick={() => switchDraft(draft.id)}
+                className={`inline-flex h-9 items-center rounded-md ${draft.id === activeDraftId ? "bg-primary text-primary-foreground" : "border border-input bg-background"}`}
               >
-                {t("restaurantPos.draftTab", { n: draft.n })}
-              </Button>
+                <button
+                  type="button"
+                  className="h-9 px-3 text-sm"
+                  onClick={() => switchDraft(draft.id)}
+                >
+                  {t("restaurantPos.draftTab", { n: draft.n })}
+                </button>
+                <button
+                  type="button"
+                  className="me-1 inline-flex h-5 w-5 items-center justify-center rounded-sm opacity-80 hover:opacity-100"
+                  aria-label={t("restaurantPos.closeDraft", { n: draft.n })}
+                  disabled={work.isPending}
+                  onClick={() => discardDraft(draft.id)}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
             ))}
             <Button type="button" size="sm" className="h-9" variant="outline" onClick={addDraft}>
               {t("restaurantPos.addDraft")}
@@ -1938,8 +2314,8 @@ export function RestaurantPosPage() {
             ) : null}
           </div>
 
-          <div className="grid min-h-0 flex-1 items-stretch gap-3 overflow-hidden lg:grid-cols-[minmax(0,1fr)_24rem]">
-            <RestaurantSurface className="grid min-h-0 gap-2 overflow-y-auto p-3">
+          <div className="mt-2 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
+            <RestaurantSurface className="grid gap-2 p-3">
               <h2 className="text-base font-semibold">{t("restaurantPos.menu")}</h2>
               <RestaurantQueryError error={menuQuery.error} />
               {menuQuery.error ? (
@@ -2001,7 +2377,7 @@ export function RestaurantPosPage() {
               </div>
             </RestaurantSurface>
 
-            <RestaurantSurface className="grid min-h-0 content-start gap-3 overflow-y-auto p-4">
+            <RestaurantSurface className="grid content-start gap-3 p-4">
               <h2 className="text-lg font-semibold">{t("restaurantPos.cart")}</h2>
               {offline ? <p className="text-sm text-amber-700">{t("restaurantPos.offline")}</p> : null}
               {!cart && !appendOrder && savedItems.length === 0 ? <p className="text-sm text-muted-foreground">{t("restaurantPos.startHint")}</p> : null}
@@ -2076,28 +2452,6 @@ export function RestaurantPosPage() {
                     </div>
                   ))}
 
-                  {!customerId && orderType !== "delivery" ? (
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <div className="grid gap-1">
-                        <Label htmlFor="restaurant-pos-guest-name">{t("restaurantPos.guestName")}</Label>
-                        <Input
-                          id="restaurant-pos-guest-name"
-                          value={guestName}
-                          onChange={(event) => setGuestName(event.target.value)}
-                        />
-                      </div>
-                      <div className="grid gap-1">
-                        <Label htmlFor="restaurant-pos-guest-phone">{t("restaurantPos.guestPhone")}</Label>
-                        <Input
-                          id="restaurant-pos-guest-phone"
-                          inputMode="tel"
-                          value={guestPhone}
-                          onChange={(event) => setGuestPhone(event.target.value)}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-
                   {orderType === "delivery" ? (
                     <div className="grid gap-1">
                       {coverageFee && !coverageMessage ? <p className="text-sm">{t("restaurantPos.coveredFee", { fee: formatRestaurantAmount(Number(coverageFee), fees?.currency || "") })}</p> : null}
@@ -2116,11 +2470,11 @@ export function RestaurantPosPage() {
                     {preview && Number(preview.tax_amount ?? 0) > 0 ? (
                       <p>{t("restaurantOrders.tax")}: {formatRestaurantAmount(preview.tax_amount, preview.currency)}</p>
                     ) : null}
-                    {preview && Number(preview.delivery_fee ?? 0) > 0 ? (
-                      <p>{t("restaurantPos.deliveryFee")}: {formatRestaurantAmount(preview.delivery_fee, preview.currency)}</p>
+                    {orderType === "delivery" && preview ? (
+                      <p>{t("restaurantPos.deliveryFee")}: {coverageMessage ? "—" : formatRestaurantAmount(preview.delivery_fee ?? 0, preview.currency)}</p>
                     ) : null}
                     <p className="text-xl font-semibold text-primary">
-                      {t("restaurantOrders.total")}: {preview ? formatRestaurantAmount(preview.total, preview.currency) : "—"}
+                      {t("restaurantOrders.total")}: {preview && !coverageMessage ? formatRestaurantAmount(preview.total, preview.currency) : "—"}
                     </p>
                     <p className="text-xs text-muted-foreground">{t("restaurantPos.serverTotal")}</p>
                   </div>
@@ -2167,6 +2521,7 @@ export function RestaurantPosPage() {
                 </>
               ) : null}
             </RestaurantSurface>
+          </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -2249,7 +2604,7 @@ function ConfirmedOrder({
       {order.order_type === "dine_in" && order.payment_status !== "paid" ? (
         <p className="text-sm text-muted-foreground">{t("restaurantPos.payOnClose")}</p>
       ) : null}
-      {order.order_type === "dine_in" ? null : <RestaurantReceiptPrint orderId={order.id} />}
+      <RestaurantReceiptPrint orderId={order.id} />
     </section>
   );
 }

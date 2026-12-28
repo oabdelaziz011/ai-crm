@@ -33,7 +33,7 @@ export function RestaurantPaperSelect({
 }
 
 /** Always reloads the receipt so the printed payment status is the current one. */
-export function RestaurantReceiptPrint({ orderId }: { orderId: string }) {
+export function RestaurantReceiptPrint({ orderId, onBeforePrint }: { orderId: string; onBeforePrint?: () => void }) {
   const { t, i18n } = useTranslation("common");
   const { hasCompanyPermission } = useCompanyPermissionAuth();
   const { showError } = useRestaurantOpsErrors();
@@ -55,7 +55,7 @@ export function RestaurantReceiptPrint({ orderId }: { orderId: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <RestaurantPaperSelect value={paper} onChange={setPaper} />
-      <Button type="button" variant="outline" disabled={print.isPending} onClick={() => print.mutate()}>
+      <Button type="button" variant="outline" disabled={print.isPending} onClick={() => { onBeforePrint?.(); print.mutate(); }}>
         {t("restaurantPrint.printReceipt")}
       </Button>
     </div>

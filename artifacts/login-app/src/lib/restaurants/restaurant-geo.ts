@@ -175,7 +175,7 @@ const RESTAURANT_CITY_ALIASES = [
   ["munich", "munchen", "münchen", "ميونخ"],
 ].map((group) => group.map((item) => normalizeRestaurantPlaceText(item)));
 
-function restaurantCityNeedles(city: string): string[] {
+export function restaurantCityNeedles(city: string): string[] {
   const wanted = normalizeRestaurantPlaceText(city);
   if (!wanted) return [];
   const group = RESTAURANT_CITY_ALIASES.find((items) => items.includes(wanted));

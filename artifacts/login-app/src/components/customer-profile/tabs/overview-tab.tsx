@@ -321,6 +321,39 @@ export function OverviewTab({
             canEdit={canEdit}
           />
           <CustomerFieldEditor
+            label={t("forms.customer.secondaryPhone")}
+            field="secondary_phone"
+            customerId={customer.id}
+            value={customer.secondary_phone ?? ""}
+            inputType="tel"
+            canEdit={canEdit}
+          />
+          <CustomerFieldEditor
+            label={t("forms.customer.detailedAddress")}
+            field="delivery_address"
+            customerId={customer.id}
+            value={customer.delivery_address ?? ""}
+            canEdit={canEdit}
+          />
+          <CustomerFieldEditor
+            label={t("forms.customer.district")}
+            field="delivery_city_area"
+            customerId={customer.id}
+            value={customer.delivery_city_area ?? ""}
+            canEdit={canEdit}
+          />
+          <InfoCell label={t("forms.customer.country")} value={customer.delivery_country || customer.phone_country_iso || notSet} />
+          <InfoCell label={t("forms.customer.governorate")} value={customer.delivery_governorate || notSet} />
+          <InfoCell label={t("forms.customer.city")} value={customer.delivery_city || notSet} />
+          <InfoCell
+            label={t("forms.customer.latitude")}
+            value={customer.delivery_lat == null ? notSet : String(customer.delivery_lat)}
+          />
+          <InfoCell
+            label={t("forms.customer.longitude")}
+            value={customer.delivery_lng == null ? notSet : String(customer.delivery_lng)}
+          />
+          <CustomerFieldEditor
             label={t("forms.customer.email")}
             field="email"
             customerId={customer.id}
@@ -355,7 +388,44 @@ export function OverviewTab({
             value={sourceLabel}
           />
         </div>
+        <CustomerAddressList customerId={customer.id} notSet={notSet} />
       </div>
+    </div>
+  );
+}
+
+function CustomerAddressList({ customerId, notSet }: { customerId: string; notSet: string }) {
+  const { t } = useTranslation("common");
+  const addresses = useQuery({
+    queryKey: ["customer-delivery-addresses", customerId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("customer_delivery_address_list", { p_customer_id: customerId });
+      if (error) throw new Error(error.message);
+      return Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
+    },
+  });
+  const rows = addresses.data ?? [];
+  return (
+    <div className="mt-3 grid gap-2">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {t("restaurantPos.savedAddresses")}
+      </p>
+      {rows.length === 0 ? <p className="text-sm text-muted-foreground">{notSet}</p> : rows.map((row) => {
+        const line = [row.street, row.building_number, row.floor, row.apartment, row.landmark, row.address_line, row.district, row.city, row.governorate]
+          .filter((part) => typeof part === "string" && part.trim())
+          .join("، ");
+        return (
+          <div key={String(row.id)} className="rounded-lg border border-white/10 bg-background/25 px-3 py-2.5">
+            <p className="text-sm font-medium">
+              {typeof row.label === "string" && row.label ? row.label : row.is_default === true ? t("restaurantPos.defaultAddress") : t("restaurantPos.savedAddress")}
+            </p>
+            <p className="text-xs text-muted-foreground">{line || notSet}</p>
+            {typeof row.latitude === "number" && typeof row.longitude === "number" ? (
+              <p className="text-xs text-muted-foreground" dir="ltr">{row.latitude}, {row.longitude}</p>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import {
   DollarSign,
   Sparkles,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import type { CustomerProfileQuickAction, CustomerProfileTab } from "@/components/customer-profile/types";
@@ -39,6 +40,7 @@ import {
   formatCustomerPhoneDisplay,
   localizedCountryName,
 } from "@/lib/customers/customer-phone-form";
+import { supabase } from "@/lib/supabase";
 
 type Props = {
   customer: Customer;
@@ -125,6 +127,8 @@ export function WorkspaceOverviewTab({
             ) : null}
           </div>
         </div>
+
+        <CustomerDeliveryDetails customer={customer} />
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {showFinance ? (
@@ -299,6 +303,58 @@ export function WorkspaceOverviewTab({
         ) : null}
       </div>
     </WorkspaceTabFrame>
+  );
+}
+
+function CustomerDeliveryDetails({ customer }: { customer: Customer }) {
+  const { t } = useTranslation("common");
+  const notSet = t("forms.customer.notSet");
+  const addresses = useQuery({
+    queryKey: ["customer-delivery-addresses", customer.id],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("customer_delivery_address_list", { p_customer_id: customer.id });
+      if (error) throw new Error(error.message);
+      return Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
+    },
+  });
+  const rows = [
+    [t("forms.customer.secondaryPhone"), customer.secondary_phone || notSet],
+    [t("forms.customer.country"), customer.delivery_country || customer.phone_country_iso || notSet],
+    [t("forms.customer.governorate"), customer.delivery_governorate || notSet],
+    [t("forms.customer.city"), customer.delivery_city || notSet],
+    [t("forms.customer.district"), customer.delivery_district || customer.delivery_city_area || notSet],
+    [t("forms.customer.detailedAddress"), customer.delivery_address || notSet],
+    [t("forms.customer.latitude"), customer.delivery_lat == null ? notSet : String(customer.delivery_lat)],
+    [t("forms.customer.longitude"), customer.delivery_lng == null ? notSet : String(customer.delivery_lng)],
+  ] as const;
+  return (
+    <section className="rounded-xl border border-border/60 bg-background p-3">
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {t("forms.customer.sections.delivery")}
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {rows.map(([label, value]) => (
+          <div key={label} className="rounded-lg border border-border/50 px-3 py-2">
+            <p className="text-[11px] text-muted-foreground">{label}</p>
+            <p className="text-sm font-medium">{value}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 grid gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("restaurantPos.savedAddresses")}</p>
+        {(addresses.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">{notSet}</p> : (addresses.data ?? []).map((row) => {
+          const line = [row.street, row.building_number, row.floor, row.apartment, row.landmark, row.address_line, row.district]
+            .filter((part) => typeof part === "string" && part.trim())
+            .join("، ");
+          return (
+            <div key={String(row.id)} className="rounded-lg border border-border/50 px-3 py-2">
+              <p className="text-sm font-medium">{row.is_default === true ? t("restaurantPos.defaultAddress") : t("restaurantPos.savedAddress")}</p>
+              <p className="text-xs text-muted-foreground">{line || notSet}</p>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

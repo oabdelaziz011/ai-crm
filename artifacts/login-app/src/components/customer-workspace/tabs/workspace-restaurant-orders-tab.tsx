@@ -386,7 +386,7 @@ export function WorkspaceRestaurantOrdersTab({ customerId }: { customerId: strin
                       <div className="min-w-0 grid gap-1.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <p className="text-sm font-semibold">
-                            {restaurantDisplayNumber(order.display_number, order.order_number, order.display_date)}
+                            {restaurantDisplayNumber(order.display_number, order.order_number)}
                           </p>
                           <WorkspaceStatusChip tone={statusTone(order.status)}>
                             {labelOrValue(t, restaurantOrderStatusLabelKey(order.status), order.status)}

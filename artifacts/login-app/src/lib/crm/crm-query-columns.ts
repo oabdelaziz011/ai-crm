@@ -1,7 +1,7 @@
 /** Shared Supabase column projections for CRM list queries (avoid select *). */
 
 export const CUSTOMER_LIST_COLUMNS =
-  "id, user_id, company_id, name, email, phone, phone_e164, phone_country_iso, phone_national, phone_region_source, age, date_of_birth, gender, company_name, notes, source, status, status_reason, status_changed_at, status_changed_by, avatar_url, created_at, updated_at";
+  "id, user_id, company_id, name, email, phone, phone_e164, phone_country_iso, phone_national, phone_region_source, secondary_phone, secondary_phone_e164, delivery_address, delivery_governorate, delivery_city_area, delivery_city, delivery_district, delivery_country, delivery_lat, delivery_lng, age, date_of_birth, gender, company_name, notes, source, status, status_reason, status_changed_at, status_changed_by, avatar_url, created_at, updated_at";
 
 export const INVOICE_LIST_COLUMNS = `
   id,

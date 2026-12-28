@@ -18,6 +18,34 @@ describe("restaurant notification template params", () => {
     );
   });
 
+  it("builds a professional receipt from the real invoice and order totals", () => {
+    const params = buildRestaurantCustomerNotificationTemplateParams({
+      purpose: "restaurant_order_receipt",
+      eventKey: "order_confirmed",
+      language: "ar",
+      order: {
+        orderNumber: "3",
+        total: 19.56,
+        currency: "EGP",
+        branchName: "القاهرة",
+        customerName: "عمر",
+        restaurantName: "ValueOR",
+        invoiceNumber: "INV-000047",
+        orderedAt: "28 Dec 2026 20:15",
+        orderItems: "1x صنف 19.56 EGP",
+        subtotal: 19.56,
+        discount: 0,
+        tax: 0,
+        deliveryFee: 0,
+        paymentMethod: "cash",
+        paymentStatus: "cod_pending",
+      },
+    });
+    assert.equal(params?.invoiceNumber, "INV-000047");
+    assert.equal(params?.paymentMethod, "نقداً");
+    assert.match(params?.total ?? "", /19\.56 EGP/);
+  });
+
   it("blocks confirmation when currency or total is missing", () => {
     assert.equal(
       buildRestaurantCustomerNotificationTemplateParams({
@@ -74,5 +102,21 @@ describe("restaurant notification template params", () => {
     });
     assert.equal(params?.deliveryInstructions, "None");
     assert.equal("totalAmount" in (params ?? {}), false);
+  });
+
+  it("still builds a driver assignment when pickup address and customer phone are missing", () => {
+    const params = restaurantDriverNotificationTemplateParams({
+      purpose: "restaurant_driver_assigned",
+      language: "ar",
+      orderNumber: "R-1001",
+      branchName: "فرع القاهرة",
+      pickupAddress: "",
+      deliveryAddress: "",
+      customerContact: "",
+      orderSummary: "",
+      deliveryInstructions: "",
+    });
+    assert.equal(params?.pickupAddress, "فرع القاهرة");
+    assert.equal(params?.customerContact, "غير متاح");
   });
 });

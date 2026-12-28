@@ -12,6 +12,9 @@ const PLATFORM_TABLES = new Set([
   "subscription_plans",
   "platform_admin_contexts",
   "communication_channels",
+  "feature_definitions",
+  "feature_definition_permissions",
+  "whatsapp_master_templates",
 ]);
 
 export function isPlatformTable(table: string): boolean {

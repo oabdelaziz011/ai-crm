@@ -756,6 +756,14 @@ async function processWhatsAppWebhookPost(
           channel.companyId,
           payload,
         );
+        const { applyWhatsAppDeliveryStatusesToRestaurantNotifications } = await import(
+          "../services/restaurant-notifications/restaurant-notification-delivery-webhook.js"
+        );
+        await applyWhatsAppDeliveryStatusesToRestaurantNotifications(
+          platform.client,
+          channel.companyId,
+          payload,
+        );
         if (updated > 0) {
           diag("post.reminder_delivery_status_updated", {
             companyId: channel.companyId,

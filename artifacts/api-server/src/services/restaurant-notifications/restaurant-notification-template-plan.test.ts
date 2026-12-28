@@ -15,6 +15,7 @@ describe("restaurant notification template plan", () => {
       driverEnabled: false,
       customerConfig: { events: { payment_failed: false, order_ready: false } },
     });
+    assert.equal(purposes.includes("restaurant_order_receipt"), true);
     assert.equal(purposes.includes("restaurant_order_confirmation"), true);
     assert.equal(purposes.includes("restaurant_customer_payment_confirmed"), true);
     assert.equal(purposes.includes("restaurant_customer_pickup_ready"), false);
@@ -40,7 +41,7 @@ describe("restaurant notification template plan", () => {
         delivery_completed: { enabled: false },
       },
     });
-    assert.deepEqual(purposes, ["restaurant_driver_assigned"]);
+    assert.deepEqual(purposes, ["restaurant_driver_assigned", "restaurant_driver_assignment_cancelled"]);
   });
 
   it("does not provision new-company customer events when every stored event is false", () => {

@@ -15,11 +15,21 @@ import {
   restaurantProviderAcceptanceAmbiguous,
 } from "../restaurant-notifications/restaurant-notification-template-status.js";
 
+function normalizeDriverWhatsAppPhone(raw: string): string | null {
+  const value = String(raw ?? "").trim();
+  if (/^\+[1-9][0-9]{7,14}$/.test(value)) return value;
+  const digits = value.replace(/\D/g, "");
+  if (/^01[0-9]{9}$/.test(digits)) return `+20${digits.slice(1)}`;
+  if (/^201[0-9]{9}$/.test(digits)) return `+${digits}`;
+  return null;
+}
+
 const DRIVER_PURPOSES = new Set([
   "restaurant_driver_assigned",
   "restaurant_driver_ready_for_pickup",
   "restaurant_driver_trip_started",
   "restaurant_driver_delivery_completed",
+  "restaurant_driver_assignment_cancelled",
 ]);
 
 export type RestaurantDriverNotificationClaim = {
@@ -225,7 +235,8 @@ async function defaultSendTemplate(input: {
 
   const { resolveWhatsAppSenderPhoneE164 } = await import("@workspace/ai-tool-router");
   const phone = resolveWhatsAppSenderPhoneE164(input.driverPhone) ?? input.driverPhone;
-  if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return { sent: false, reason: "invalid_driver_whatsapp" };
+  const normalizedPhone = normalizeDriverWhatsAppPhone(phone);
+  if (!normalizedPhone) return { sent: false, reason: "invalid_driver_whatsapp" };
 
   const { resolveWhatsAppProviderTransport } = await import("../../platform/resolve-whatsapp-provider-transport.js");
   const { WhatsAppRenderer } = await import(
@@ -257,7 +268,7 @@ async function defaultSendTemplate(input: {
     try {
       const result = await provider.sendPurposeTemplate(
         input.companyId,
-        phone,
+        normalizedPhone,
         input.purpose as WhatsAppMessagePurpose,
         input.params,
         {
@@ -266,8 +277,13 @@ async function defaultSendTemplate(input: {
         },
       );
       return { sent: true, messageId: result.messageId ?? null };
-    } catch {
-      return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "send_failed";
+      const safe = reason.replace(/(api[_-]?key|hmac|secret|token|password|bearer)\s*[:=]?\s*\S+/gi, "redacted").slice(0, 180);
+      if (/timeout|network|econn|socket|fetch failed|aborted/i.test(safe)) {
+        return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+      }
+      return { sent: false, reason: safe || "send_failed" };
     }
   }
 
@@ -315,14 +331,35 @@ async function defaultSendTemplate(input: {
   try {
     const result = await provider.sendPurposeTemplate(
       input.companyId,
-      phone,
+      normalizedPhone,
       input.purpose as WhatsAppMessagePurpose,
       input.params,
       { languageCode },
     );
+    if (input.notificationId) {
+      try {
+        await client
+          .from("restaurant_driver_notifications")
+          .update({
+            template_name: template.metaTemplateName,
+            template_language: languageCode,
+            recipient: normalizedPhone,
+            delivery_status: "sent",
+          })
+          .eq("id", input.notificationId)
+          .eq("company_id", input.companyId);
+      } catch {
+        // Provider accepted the message. Metadata failure must not resend.
+      }
+    }
     return { sent: true, messageId: result.messageId ?? null };
-  } catch {
-    return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "send_failed";
+    const safe = reason.replace(/(api[_-]?key|hmac|secret|token|password|bearer)\s*[:=]?\s*\S+/gi, "redacted").slice(0, 180);
+    if (/timeout|network|econn|socket|fetch failed|aborted/i.test(safe)) {
+      return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+    }
+    return { sent: false, reason: safe || "send_failed" };
   }
 }
 
@@ -428,14 +465,20 @@ export async function processRestaurantDriverNotifications(
       } else if (sent.reason === RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN) {
         await mark({ id: row.id, state: "blocked", error: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN });
         result.blocked += 1;
-      } else if (sent.reason === "send_failed" || sent.reason === "template_pending" || sent.reason === "template_not_ready") {
+      } else if (
+        sent.reason === "send_failed"
+        || sent.reason === "template_pending"
+        || sent.reason === "template_not_ready"
+        || (sent.reason && !["template_not_approved", "local_outbound_blocked", "unsupported_purpose", "invalid_driver_whatsapp", "whatsapp_provider_unavailable"].includes(sent.reason))
+      ) {
+        const blocked = sent.reason === "template_pending" || sent.reason === "template_not_ready";
         await mark({
           id: row.id,
-          state: sent.reason === "send_failed" ? "failed" : "blocked",
+          state: blocked ? "blocked" : "failed",
           error: sent.reason,
         });
-        if (sent.reason === "send_failed") result.failed += 1;
-        else result.blocked += 1;
+        if (blocked) result.blocked += 1;
+        else result.failed += 1;
       } else {
         await mark({ id: row.id, state: "skipped", error: sent.reason ?? "template_not_approved" });
         result.skipped += 1;

@@ -2167,13 +2167,15 @@
       "driver_assigned": "Driver assigned",
       "order_ready_for_pickup": "Order ready for pickup",
       "delivery_trip_started": "Delivery trip started",
-      "delivery_completed": "Delivery completed"
+      "delivery_completed": "Delivery completed",
+      "assignment_cancelled": "Assignment cancelled"
     },
     "driverEventHints": {
       "driver_assigned": "Sent after the assignment is saved. Includes order, pickup, delivery address, contact, and items.",
       "order_ready_for_pickup": "Sent when the kitchen marks the assigned order ready to collect.",
       "delivery_trip_started": "Sent when the driver starts the delivery trip.",
-      "delivery_completed": "Sent when the assigned delivery is marked delivered."
+      "delivery_completed": "Sent when the assigned delivery is marked delivered.",
+      "assignment_cancelled": "Sent when a delivery is cancelled or reassigned so the previous driver stops."
     },
     "cartTtl": "Cart lifetime (minutes)",
     "description": "Description",

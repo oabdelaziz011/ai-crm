@@ -1,0 +1,109 @@
+name: Ops apply restaurant WhatsApp 609
+
+# Applies only migration 609 after 608 is already recorded.
+# Takes a fresh Production dump before any write.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect reads state only; backup writes a fresh dump; apply runs migration 609
+        required: true
+        type: choice
+        options:
+          - inspect
+          - backup
+          - apply
+      confirm:
+        description: Type inspect-restaurant-whatsapp-609, backup-restaurant-whatsapp-609, or apply-restaurant-whatsapp-609
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: >
+      (github.event.inputs.mode == 'inspect' && github.event.inputs.confirm == 'inspect-restaurant-whatsapp-609') ||
+      (github.event.inputs.mode == 'backup' && github.event.inputs.confirm == 'backup-restaurant-whatsapp-609') ||
+      (github.event.inputs.mode == 'apply' && github.event.inputs.confirm == 'apply-restaurant-whatsapp-609')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect, backup, or apply migration 609
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "git_sha=${GITHUB_SHA}"
+          echo "mode=${MODE}"
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
+          }
+          recorded() {
+            psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '$1';"
+          }
+          echo "has_608=$(recorded 608)"
+          echo "has_609=$(recorded 609)"
+          echo "=== driver notification states ==="
+          psql_admin -c "select coalesce(state,'') || '|' || coalesce(last_error,'') || '|' || coalesce(event_key,'') || '|' || count(*) from restaurant_driver_notifications group by state, last_error, event_key order by 1;"
+          echo "=== driver readiness ==="
+          psql_admin -c "select 'drivers=' || count(*) || '|active=' || count(*) filter (where is_active) || '|opt_in=' || count(*) filter (where whatsapp_opt_in) || '|e164=' || count(*) filter (where phone ~ '^\\+[1-9][0-9]{7,14}$') || '|local_eg=' || count(*) filter (where phone ~ '^01[0-9]{9}$') from restaurant_drivers;"
+          echo "=== branch pickup blanks ==="
+          psql_admin -c "select 'branches=' || count(*) || '|blank_street=' || count(*) filter (where nullif(btrim(coalesce(address_line1,'')), '') is null and nullif(btrim(coalesce(address_line2,'')), '') is null) from branches;"
+          if [[ "$(recorded 608)" != "1" ]]; then
+            echo "refusing: migration 608 is not recorded"
+            exit 6
+          fi
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_only=ok"
+            exit 0
+          fi
+          BACKUP_DIR=/opt/valueor-supabase/backups
+          if [[ -w "${BACKUP_DIR}" ]]; then
+            BACKUP_WRITE_DIR="${BACKUP_DIR}"
+          else
+            BACKUP_WRITE_DIR="/home/gha-runner/valueor-release-backups"
+            mkdir -p "${BACKUP_WRITE_DIR}"
+          fi
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          FRESH="${BACKUP_WRITE_DIR}/selfhost-pre-restaurant-609-${STAMP}.dump"
+          docker exec -i "${DB_CID}" pg_dump -U postgres -d postgres --format=custom --no-owner --no-acl > "${FRESH}"
+          sha256sum "${FRESH}" | tee "${FRESH}.sha256"
+          docker exec -i "${DB_CID}" pg_restore --list < "${FRESH}" > "${FRESH}.list"
+          if [[ ! -s "${FRESH}" || "$(wc -l < "${FRESH}.list")" -lt 100 ]]; then
+            echo "refusing: fresh backup failed validation"
+            exit 4
+          fi
+          echo "fresh_dump_checksum=ok"
+          if [[ "${MODE}" == "backup" ]]; then
+            echo "backup_status=ok"
+            exit 0
+          fi
+          FILE="supabase/migrations/609_restaurant_driver_notification_delivery_fields.sql"
+          if [[ "$(recorded 609)" == "1" ]]; then
+            echo "apply_609=already_applied"
+          else
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${FILE}"
+            psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('609', '609_restaurant_driver_notification_delivery_fields.sql');"
+            echo "apply_609=applied"
+          fi
+          if [[ "$(recorded 609)" != "1" ]]; then
+            echo "refusing: migration 609 verification failed"
+            exit 7
+          fi
+          echo "apply_status=ok"

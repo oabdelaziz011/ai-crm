@@ -1832,13 +1832,15 @@
       "driver_assigned": "تعيين المندوب",
       "order_ready_for_pickup": "الطلب جاهز للاستلام",
       "delivery_trip_started": "بدأت رحلة التوصيل",
-      "delivery_completed": "اكتمل التوصيل"
+      "delivery_completed": "اكتمل التوصيل",
+      "assignment_cancelled": "أُلغي التعيين"
     },
     "driverEventHints": {
       "driver_assigned": "تُرسل بعد حفظ التعيين. تشمل الطلب ونقطة الاستلام وعنوان التسليم والتواصل والأصناف.",
       "order_ready_for_pickup": "تُرسل عندما يعلن المطبخ أن الطلب المعيّن جاهز للاستلام.",
       "delivery_trip_started": "تُرسل عندما يبدأ المندوب رحلة التوصيل.",
-      "delivery_completed": "تُرسل عندما يُعلَّم التوصيل المعيّن على أنه تم التسليم."
+      "delivery_completed": "تُرسل عندما يُعلَّم التوصيل المعيّن على أنه تم التسليم.",
+      "assignment_cancelled": "تُرسل عند إلغاء التوصيل أو إعادة إسناده حتى يتوقف المندوب السابق."
     },
     "cartTtl": "مدة السلة بالدقائق",
     "description": "الوصف",

@@ -1,0 +1,167 @@
+name: Ops apply restaurant WhatsApp 608
+
+# Applies only migration 608 after 607 is already recorded.
+# Takes a fresh Production dump before any write, then records the version only after the file succeeds.
+# Inspect prints aggregate notification and template states. It never prints phones, company ids, secrets, or connection strings.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect reads state only; backup writes a fresh dump; apply runs migration 608
+        required: true
+        type: choice
+        options:
+          - inspect
+          - backup
+          - apply
+      confirm:
+        description: Type inspect-restaurant-whatsapp-608, backup-restaurant-whatsapp-608, or apply-restaurant-whatsapp-608
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: >
+      (github.event.inputs.mode == 'inspect' && github.event.inputs.confirm == 'inspect-restaurant-whatsapp-608') ||
+      (github.event.inputs.mode == 'backup' && github.event.inputs.confirm == 'backup-restaurant-whatsapp-608') ||
+      (github.event.inputs.mode == 'apply' && github.event.inputs.confirm == 'apply-restaurant-whatsapp-608')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect, backup, or apply migration 608
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "git_sha=${GITHUB_SHA}"
+          echo "mode=${MODE}"
+
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          echo "db_container=${DB_CID:-missing}"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
+          }
+
+          echo "db_name=$(psql_admin -c 'select current_database();')"
+          if [[ "$(psql_admin -c 'select current_database();')" != "postgres" ]]; then
+            echo "refusing: unexpected database"
+            exit 3
+          fi
+
+          recorded() {
+            psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '$1';"
+          }
+
+          MAX_VERSION="$(psql_admin -c "select coalesce(max(version), 'none') from supabase_migrations.schema_migrations where version ~ '^[0-9]+$';")"
+          HAS_607="$(recorded 607)"
+          HAS_608="$(recorded 608)"
+          echo "max_version=${MAX_VERSION}"
+          echo "has_607=${HAS_607}"
+          echo "has_608=${HAS_608}"
+
+          echo "=== restaurant template states ==="
+          psql_admin -c "select purpose_key || '|' || language_code || '|' || coalesce(meta_status, 'missing') || '|' || count(*) from company_whatsapp_templates where purpose_key like 'restaurant_%' group by purpose_key, language_code, meta_status order by 1;"
+
+          echo "=== customer notification states ==="
+          psql_admin -c "select coalesce(state,'') || '|' || coalesce(last_error,'') || '|' || coalesce(channel,'') || '|' || count(*) from restaurant_order_customer_notifications group by state, last_error, channel order by 1;"
+
+          echo "=== driver notification states ==="
+          psql_admin -c "select coalesce(state,'') || '|' || coalesce(last_error,'') || '|' || coalesce(event_key,'') || '|' || count(*) from restaurant_driver_notifications group by state, last_error, event_key order by 1;"
+
+          echo "=== driver readiness ==="
+          psql_admin -c "select 'drivers=' || count(*) || '|active=' || count(*) filter (where is_active) || '|opt_in=' || count(*) filter (where whatsapp_opt_in) || '|e164=' || count(*) filter (where phone ~ '^\\+[1-9][0-9]{7,14}$') || '|local_eg=' || count(*) filter (where phone ~ '^01[0-9]{9}$') from restaurant_drivers;"
+
+          if [[ "${HAS_607}" != "1" ]]; then
+            echo "refusing: migration 607 is not recorded"
+            exit 6
+          fi
+
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_only=ok"
+            exit 0
+          fi
+
+          BACKUP_DIR=/opt/valueor-supabase/backups
+          if [[ -w "${BACKUP_DIR}" ]]; then
+            BACKUP_WRITE_DIR="${BACKUP_DIR}"
+          else
+            BACKUP_WRITE_DIR="/home/gha-runner/valueor-release-backups"
+            mkdir -p "${BACKUP_WRITE_DIR}"
+          fi
+          if [[ ! -w "${BACKUP_WRITE_DIR}" ]]; then
+            echo "refusing: no writable backup directory"
+            exit 4
+          fi
+
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          FRESH="${BACKUP_WRITE_DIR}/selfhost-pre-restaurant-608-${STAMP}.dump"
+          docker exec -i "${DB_CID}" pg_dump -U postgres -d postgres --format=custom --no-owner --no-acl > "${FRESH}"
+          sha256sum "${FRESH}" | tee "${FRESH}.sha256"
+          docker exec -i "${DB_CID}" pg_restore --list < "${FRESH}" > "${FRESH}.list"
+          LIST_LINES="$(wc -l < "${FRESH}.list")"
+          echo "fresh_dump=${FRESH}"
+          stat -c 'fresh_dump_bytes=%s' "${FRESH}"
+          echo "fresh_dump_list_lines=${LIST_LINES}"
+          if [[ ! -s "${FRESH}" || "${LIST_LINES}" -lt 100 ]]; then
+            echo "refusing: fresh backup failed validation"
+            exit 4
+          fi
+          (cd "${BACKUP_WRITE_DIR}" && sha256sum -c "$(basename "${FRESH}.sha256")")
+          echo "fresh_dump_checksum=ok"
+
+          if [[ "${MODE}" == "backup" ]]; then
+            echo "backup_status=ok"
+            exit 0
+          fi
+
+          FILE="supabase/migrations/608_restaurant_professional_whatsapp_notifications.sql"
+          if [[ ! -f "${FILE}" ]]; then
+            echo "refusing: missing migration file ${FILE}"
+            exit 6
+          fi
+          echo "migration_608_sha256=$(sha256sum "${FILE}" | awk '{print $1}')"
+
+          if [[ "${HAS_608}" == "1" ]]; then
+            echo "apply_608=already_applied"
+          else
+            if ! docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${FILE}"; then
+              echo "apply_608=failed"
+              exit 7
+            fi
+            psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('608', '608_restaurant_professional_whatsapp_notifications.sql');"
+            if [[ "$(recorded 608)" != "1" ]]; then
+              echo "refusing: migration 608 history insert was not verified"
+              exit 7
+            fi
+            echo "apply_608=applied"
+          fi
+
+          NEW_TEMPLATES="$(psql_admin -c "select count(*) from whatsapp_master_templates where purpose_key = 'restaurant_order_receipt' and status = 'active';")"
+          LANGUAGE_FN="$(psql_admin -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'internal' and p.proname = 'restaurant_order_notification_language';")"
+          echo "has_608_after=$(recorded 608)"
+          echo "receipt_templates=${NEW_TEMPLATES}"
+          echo "language_fn=${LANGUAGE_FN}"
+          if [[ "$(recorded 608)" != "1" || "${NEW_TEMPLATES}" != "3" || "${LANGUAGE_FN}" != "1" ]]; then
+            echo "refusing: migration 608 verification failed"
+            exit 7
+          fi
+          echo "apply_status=ok"

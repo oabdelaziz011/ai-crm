@@ -81,6 +81,14 @@ jobs:
           echo "=== restaurant template states ==="
           psql_admin -c "select purpose_key || '|' || language_code || '|' || coalesce(meta_status, 'missing') || '|' || count(*) from company_whatsapp_templates where purpose_key like 'restaurant_%' group by purpose_key, language_code, meta_status order by 1;"
 
+          echo "=== restaurant template errors ==="
+          psql_admin -c "select purpose_key || '|' || language_code || '|' || coalesce(meta_status, '') || '|' || coalesce(last_error_code, '') || '|' || left(regexp_replace(coalesce(last_error, ''), E'[\\n\\r]+', ' ', 'g'), 300) from company_whatsapp_templates where purpose_key like 'restaurant_%' and (coalesce(meta_status, '') <> 'APPROVED' or coalesce(last_error, '') <> '') order by 1, 2;" \
+            | sed -E 's/(access_token|token|secret|authorization|password|bearer)[=: ]+[^ |]+/\1=[redacted]/gi'
+
+          echo "=== restaurant template jobs ==="
+          psql_admin -c "select purpose_key || '|' || language_code || '|' || coalesce(state, '') || '|' || coalesce(attempt_count, 0) || '|' || coalesce(last_error_code, '') || '|' || left(regexp_replace(coalesce(last_error, ''), E'[\\n\\r]+', ' ', 'g'), 300) from restaurant_whatsapp_template_jobs where purpose_key like 'restaurant_%' and (coalesce(state, '') <> 'submitted' or coalesce(last_error, '') <> '') order by 1, 2;" \
+            | sed -E 's/(access_token|token|secret|authorization|password|bearer)[=: ]+[^ |]+/\1=[redacted]/gi'
+
           echo "=== customer notification states ==="
           psql_admin -c "select coalesce(state,'') || '|' || coalesce(last_error,'') || '|' || coalesce(channel,'') || '|' || count(*) from restaurant_order_customer_notifications group by state, last_error, channel order by 1;"
 

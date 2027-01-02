@@ -57,6 +57,55 @@ import {
   shouldInvalidatePriorSchedulingSeed,
 } from "./scheduling-operation-intent.js";
 import {
+  restaurantDeliveryCoverageConfirmationReply,
+  restaurantRuntimeContextAvailable,
+  restaurantServiceDiscoveryReply,
+  restaurantToolsOffered,
+} from "./restaurant-service-discovery.js";
+import {
+  ambiguousMultiDomainClarifyReply,
+  catalogOfferReply,
+  combinedServiceDiscoveryReply,
+  emptyBookingCatalogReply,
+  listOperationalBookingServiceNames,
+  looksLikeAppointmentAvailabilityQuestion,
+  looksLikeCatalogOfferQuestion,
+  looksLikeGeneralServicesQuestion,
+  looksLikeRestaurantOrderQuestion,
+  noActiveBookingServicesReply,
+} from "./multi-domain-intent.js";
+import {
+  classifyRestaurantCustomerIntent,
+  isExplicitRestaurantOrderConfirmation,
+  looksLikeRestaurantCartQuestion,
+  looksLikeRestaurantOffersQuestion,
+  looksLikeRestaurantItemOptionsTurn,
+  looksLikeRestaurantMenuBrowseTurn,
+} from "@workspace/ai-tool-router";
+import {
+  applyRestaurantMenuPresentation,
+  ensureRestaurantMenuToolResults,
+  ensureRestaurantSpokenCartAdds,
+  ensureRestaurantCartUpdates,
+  ensureRestaurantCartInspect,
+  ensureRestaurantModifierReconcile,
+  ensureRestaurantDeliveryDetails,
+  ensureRestaurantPickupChoice,
+} from "./restaurant-menu-reply.js";
+import { ensureRestaurantReturningCustomer } from "./restaurant-returning-customer.js";
+import {
+  formatRestaurantUnderstandingBriefing,
+  planRestaurantTurn,
+  looksLikeNonRestaurantCustomerTurn,
+  understandRestaurantTurn,
+  type RestaurantTurnUnderstanding,
+} from "./restaurant-turn-understanding.js";
+import {
+  configuredWelcomeFromBriefing,
+  restaurantWelcomeIdentityReply,
+} from "./restaurant-welcome-reply.js";
+import { restaurantBriefingFromMessages } from "./restaurant-service-discovery.js";
+import {
   arabicCatalogWordStem,
   detectProductTypeIntent,
   isProductTypeAlias,
@@ -1144,13 +1193,19 @@ export type CompanyContactKind = "location" | "address" | "phone" | "hours";
 export function customerSuppliesDeliveryAddress(value: string): boolean {
   const trimmed = stripTrailingChatPunctuation(value);
   if (!trimmed) return false;
+  if (
+    /(?:validate_delivery_zone|preview_sales_order|create_sales_order|customerConfirmed)/iu.test(trimmed)
+  ) {
+    return true;
+  }
+  const hasStreetOrNumber = /(?:شارع|street|strasse|straße|\d+)/iu.test(trimmed);
+  // Coverage questions name a place, but they are not an address the customer is supplying.
+  if (looksLikeDeliveryCoverageQuestion(trimmed) && !hasStreetOrNumber) return false;
   return (
-    /(?:validate_delivery_zone|preview_sales_order|create_sales_order|customerConfirmed)/iu.test(trimmed) ||
     /(?:توصيل|التوصيل|بتوصل|بتوصلو|بتوصلوا|توصلو|توصلون|محافظة|المحافظة|منطقة|المنطقة|governorate|zone\b|delivery|shipping|lieferung|liefer)/iu.test(
       trimmed,
     ) ||
-    (/(?:عنوان|العنوان|\baddress\b|adresse)/iu.test(trimmed) &&
-      /(?:شارع|street|strasse|straße|\d+)/iu.test(trimmed))
+    (/(?:عنوان|العنوان|\baddress\b|adresse)/iu.test(trimmed) && hasStreetOrNumber)
   );
 }
 
@@ -1609,9 +1664,9 @@ function priceInquiryReply(messages: RuntimeGatewayChatRequest["messages"]): str
 }
 
 function serviceCatalogReply(messages: RuntimeGatewayChatRequest["messages"]): string {
-  const names = listSchedulingServiceNames(messages);
+  const names = listOperationalBookingServiceNames(messages);
   if (names.length === 0) {
-    return "قوليلي الخدمة اللي تحب تعرف عنها، وأقولك التفاصيل.";
+    return noActiveBookingServicesReply("ar");
   }
   return `الخدمات المتاحة عندنا:\n${names.map((name) => `- ${name}`).join("\n")}\nلو حابب تحجز، قولي اسم الخدمة.`;
 }
@@ -4949,7 +5004,7 @@ function customerWantsOtherSlots(value: string): boolean {
   if (customerWantsFindNextAvailableFromText(trimmed) && !/غير\s*(?:ال)?[اأ]قرب/u.test(trimmed)) {
     return false;
   }
-  return /(?:مواعيد|ميعاد|معاد|موعد).{0,32}(?:متاح|تان|ثاني|غير|أخر|اخر|آخر)|(?:ايه|إيه|ما\s*هي|ماهي)\s+المواعيد|(?:غير).{0,16}(?:المعاد|الموعد|الميعاد)|other\s+(?:slots|times|appointments)|another\s+(?:slot|time|appointment)/iu.test(
+  return /(?:مواعيد|ميعاد|معاد|موعد).{0,32}(?:متاح|تان|ثاني|غير|أخر|اخر|آخر)|(?:ايه|إيه|ما\s*هي|ماهي)\s+المواعيد|(?:غير).{0,16}(?:المعاد|الموعد|الميعاد)|other\s+(?:slots|times|appointments)|another\s+(?:slot|time|appointment)|appointments?\s+available|available\s+appointments?/iu.test(
     trimmed,
   );
 }
@@ -4961,7 +5016,7 @@ function listCatalogServices(
 ): Array<{ name: string; id: string }> {
   const catalogBlob = messages.map((message) => String(message.content ?? "")).join("\n");
   const services: Array<{ name: string; id: string }> = [];
-  const pattern = /-\s*([^:\n]+?)\s*:\s*serviceId=([0-9a-f-]{36})/gi;
+  const pattern = /-\s*([^:\n]+?)\s*:\s*serviceId=([0-9a-f-]{36})(?!\s+offeringId=)/gi;
   let match: RegExpExecArray | null = pattern.exec(catalogBlob);
   while (match) {
     const name = match[1]?.trim();
@@ -10041,7 +10096,16 @@ function enabledCapabilityLines(
   tools: RuntimeToolPort | undefined,
 ): string[] {
   const offered = offeredToolKeys(input, tools);
+  const restaurantMenu =
+    offered.has("restaurant_browse_menu") || offered.has("restaurant_search_menu");
+  const restaurantOrder =
+    offered.has("restaurant_confirm_order") || offered.has("restaurant_cart_add_item");
+  const restaurantOrders =
+    offered.has("restaurant_get_order_status") || offered.has("restaurant_find_customer_orders");
   return [
+    restaurantMenu ? "تصفح منيو المطعم" : null,
+    restaurantOrder ? "طلب أكل من المطعم" : null,
+    restaurantOrders ? "متابعة طلبات المطعم" : null,
     offered.has("create_booking") ? "حجز موعد جديد" : null,
     offered.has("search_bookings") ? "معرفة حجوزاتك الجاية أو اللي فاتت" : null,
     offered.has("reschedule_booking") ? "تغيير ميعاد حجز" : null,
@@ -10085,7 +10149,10 @@ function agentIdentityReply(input: ToolCallLoopInput, tools: RuntimeToolPort | u
     return null;
   }
   const abilities = enabledCapabilityLines(input, tools);
-  const intro = "أنا المساعد الذكي للشركة على الشات.";
+  const welcome = configuredWelcomeFromBriefing(
+    restaurantBriefingFromMessages(input.gatewayRequest.messages),
+  );
+  const intro = welcome || "أنا المساعد الذكي للشركة على الشات.";
   if (abilities.length === 0) return `${intro} قولّي محتاج مساعدة في إيه.`;
   return [intro, "أقدر أساعدك في:", ...abilities.map((line) => `- ${line}`), "قولّي محتاج إيه؟"].join(
     "\n",
@@ -10508,12 +10575,29 @@ function shouldClarifyUnclearUtterance(
     bookingOriented: boolean;
     ticketTurn: boolean;
     salesOrderCollectionTurn: boolean;
+    restaurantContext: boolean;
   },
 ): boolean {
   const trimmed = text.trim();
   if (!trimmed || opts.clearProductIntent) return false;
   if (opts.bookingOriented || opts.ticketTurn || opts.salesOrderCollectionTurn) return false;
   if (looksLikeCasualReply(trimmed) || isHelpOrCapabilitiesAsk(trimmed)) return false;
+  if (
+    opts.restaurantContext &&
+    (
+      looksLikeRestaurantMenuBrowseTurn(trimmed) ||
+      looksLikeRestaurantItemOptionsTurn(trimmed) ||
+      looksLikeRestaurantOrderQuestion(trimmed) ||
+      looksLikeRestaurantCartQuestion(trimmed) ||
+      classifyRestaurantCustomerIntent(trimmed) === "menu_browse" ||
+      classifyRestaurantCustomerIntent(trimmed) === "order_request" ||
+      ["dish", "size", "cart_update", "cart_inspect", "fulfillment", "location", "contact", "payment", "confirm"].includes(
+        understandRestaurantTurn(trimmed, messages.map((message) => ({ role: message.role, content: String(message.content ?? "") }))).intent,
+      )
+    )
+  ) {
+    return false;
+  }
   if (looksLikeAgentIdentityQuestion(trimmed)) return false;
   if (looksLikeDemoRequest(trimmed) || looksLikeQuoteRequest(trimmed)) return false;
   if (looksLikeCompanyIntroQuestion(trimmed) || looksLikeCompanyPolicyQuestion(trimmed)) return false;
@@ -10680,9 +10764,6 @@ function unsupportedProductFactNote(
     /(?:ضريبه|ضريبة|الضرائب|\bvat\b|\btaxes?\b|steuern)/iu.test(folded)
   ) {
     claims.push({ ar: "الضرائب", en: "taxes", de: "Steuern" });
-  }
-  if (/(?:خصم|خصومات|تخفيض|discount|rabatt)/iu.test(folded)) {
-    claims.push({ ar: "الخصم", en: "the discount", de: "Rabatt" });
   }
   if (/(?:استرجاع|استرداد|مرتجع|refund|return policy|rückgabe)/iu.test(folded)) {
     claims.push({ ar: "الاسترجاع", en: "returns", de: "Rückgabe" });
@@ -11027,11 +11108,11 @@ function formatProductLine(record: Record<string, unknown>): string {
   return name || sku;
 }
 
-/** Browse-list line: Name (SKU) plus listed catalog amount when the tool exposed one. */
-function formatCatalogOfferLine(record: Record<string, unknown>): string {
+/** Browse-list block: Name (SKU) on the first line, then labeled price facts. */
+function formatCatalogOfferLine(record: Record<string, unknown>, language: CustomerReplyLanguage = "ar"): string {
   const title = formatProductLine(record);
-  const amount = formatProductAmountLine(record);
-  if (title && amount) return `${title} — ${amount}`;
+  const facts = formatProductPriceFacts(record, language);
+  if (title && facts.length > 0) return [title, ...facts.map((line) => `  ${line}`)].join("\n");
   return title;
 }
 
@@ -11184,9 +11265,7 @@ function formatProductDetail(
   if (includePrice) {
     const amountLine = formatProductAmountLine(record, language);
     if (amountLine) {
-      if (language === "en") lines.push(`Price: ${amountLine}`);
-      else if (language === "de") lines.push(`Preis: ${amountLine}`);
-      else lines.push(`السعر: ${amountLine}`);
+      lines.push(...amountLine.split("\n"));
       // Tax phrase rides with the price line only — never after description alone.
       const taxLine = formatProductTaxInclusion(record, { compact: true, language });
       if (taxLine) lines.push(taxLine);
@@ -11264,11 +11343,18 @@ function formatProductPhotoReply(
   return `مفيش صور مسجّلة لـ ${title} دلوقتي.`;
 }
 
-/** Amount + currency (+ subscription interval) without the "Price of Name" prefix. */
-function formatProductAmountLine(
+function formatDiscountPercent(original: number, price: number): string | null {
+  if (!(original > 0) || !(original > price)) return null;
+  const discountPercent = Math.round(((original - price) / original) * 10000) / 100;
+  if (!(discountPercent > 0)) return null;
+  return `${Number.isInteger(discountPercent) ? String(discountPercent) : discountPercent.toFixed(2)}%`;
+}
+
+/** Current price, original price, and discount on separate labeled lines. */
+function formatProductPriceFacts(
   record: Record<string, unknown>,
   language: CustomerReplyLanguage = "ar",
-): string | null {
+): string[] {
   const subscription = productRecord(record.subscription);
   if (
     subscription &&
@@ -11279,13 +11365,61 @@ function formatProductAmountLine(
       typeof subscription.interval === "string" && subscription.interval.trim()
         ? ` / ${subscriptionIntervalLabel(subscription.interval.trim(), language)}`
         : "";
-    return `${subscription.amount} ${subscription.currency}${interval}`;
+    const amount = `${subscription.amount} ${subscription.currency}${interval}`;
+    if (language === "en") return [`Price: ${amount}`];
+    if (language === "de") return [`Preis: ${amount}`];
+    return [`السعر: ${amount}`];
   }
   const price = productRecord(record.price);
-  if (price?.status === "listed" && typeof price.amount === "number" && typeof price.currency === "string") {
-    return `${price.amount} ${price.currency}`;
+  if (price?.status !== "listed" || typeof price.amount !== "number" || typeof price.currency !== "string") {
+    return [];
   }
-  return null;
+  const current = `${price.amount} ${price.currency}`;
+  const original = productRecord(record.originalPrice);
+  const hasOffer =
+    record.offer === true &&
+    original?.status === "listed" &&
+    typeof original.amount === "number" &&
+    typeof original.currency === "string" &&
+    original.amount > price.amount;
+  if (!hasOffer) {
+    if (language === "en") return [`Price: ${current}`];
+    if (language === "de") return [`Preis: ${current}`];
+    return [`السعر: ${current}`];
+  }
+  const before = `${original.amount} ${original.currency}`;
+  const percent =
+    typeof original.amount === "number" && typeof price.amount === "number"
+      ? formatDiscountPercent(original.amount, price.amount)
+      : null;
+  if (language === "en") {
+    return [
+      `Price: ${current}`,
+      `Was: ${before}`,
+      percent ? `Discount: ${percent}` : "Offer",
+    ];
+  }
+  if (language === "de") {
+    return [
+      `Preis: ${current}`,
+      `Vorher: ${before}`,
+      percent ? `Rabatt: ${percent}` : "Angebot",
+    ];
+  }
+  return [
+    `السعر: ${current}`,
+    `قبل الخصم: ${before}`,
+    percent ? `الخصم: ${percent}` : "عرض",
+  ];
+}
+
+/** Amount + currency (+ subscription interval) without the "Price of Name" prefix. */
+function formatProductAmountLine(
+  record: Record<string, unknown>,
+  language: CustomerReplyLanguage = "ar",
+): string | null {
+  const facts = formatProductPriceFacts(record, language);
+  return facts.length > 0 ? facts.join("\n") : null;
 }
 
 function subscriptionIntervalLabel(interval: string, language: CustomerReplyLanguage = "ar"): string {
@@ -11315,10 +11449,16 @@ function formatProductPriceOnly(
   const title = formatProductDisplayTitle(record, fallback);
   const pricePrefix =
     language === "en" ? `Price of ${title}` : language === "de" ? `Preis von ${title}` : `سعر ${title}`;
-  const amountLine = formatProductAmountLine(record, language);
-  if (amountLine) {
+  const facts = formatProductPriceFacts(record, language);
+  if (facts.length > 0) {
     const taxLine = formatProductTaxInclusion(record, { compact: true, language });
-    return taxLine ? `${pricePrefix}: ${amountLine}\n${taxLine}` : `${pricePrefix}: ${amountLine}`;
+    if (facts.length === 1) {
+      const amount = facts[0]!.replace(/^(?:السعر|Price|Preis):\s*/u, "");
+      const line = `${pricePrefix}: ${amount}`;
+      return taxLine ? `${line}\n${taxLine}` : line;
+    }
+    const body = [pricePrefix, ...facts].join("\n");
+    return taxLine ? `${body}\n${taxLine}` : body;
   }
   if (language === "en") return `The price of ${title} is not available right now.`;
   if (language === "de") return `Der Preis von ${title} ist derzeit nicht verfügbar.`;
@@ -11416,7 +11556,7 @@ function formatProductFacing(
         ? "Es gibt weitere Ergebnisse. Senden Sie einen genaueren Namen oder eine Kategorie."
         : "في نتائج تانية كمان — لو حابب قولي اسم أو فئة أدق."
     : null;
-  return [intro, ...products.map((record) => `- ${formatCatalogOfferLine(record)}`), nudge, more]
+  return [intro, ...products.map((record) => `- ${formatCatalogOfferLine(record, language)}`), nudge, more]
     .filter(Boolean)
     .join("\n");
 }
@@ -11582,7 +11722,7 @@ async function groundDeferredCatalogAnswer(
       // Multi-match: ask which product — include listed prices when available.
       const lines = products
         .slice(0, 5)
-        .map((record) => formatCatalogOfferLine(record))
+        .map((record) => formatCatalogOfferLine(record, language))
         .filter(Boolean);
       const ask =
         language === "ar"
@@ -12294,6 +12434,59 @@ export class ToolCallLoopService {
         };
       }
       const replyLanguage = customerReplyLanguage(sourceMessages);
+      const earlyAmbiguousReply = ambiguousMultiDomainClarifyReply({
+        latestCustomerText,
+        allowedToolKeys: input.allowedToolKeys,
+        tools: input.tools,
+        hasDomainContext:
+          Boolean(input.catalogFocus?.primary || (input.catalogFocus?.offered?.length ?? 0) > 0) ||
+          Boolean(input.entityMemory) ||
+          sourceMessages.some((message) => message.role === "assistant"),
+      });
+      if (earlyAmbiguousReply) {
+        return {
+          response: {
+            text: earlyAmbiguousReply,
+            model: input.gatewayRequest.model ?? "unknown",
+            providerKey: input.gatewayRequest.providerKey ?? "unknown",
+            finishReason: "stop",
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            latencyMs: 0,
+          },
+          messages,
+          toolExecutions,
+        };
+      }
+      // General "what services" must not fall through to catalog products when restaurant or booking is on.
+      const earlyCombinedServicesReply = combinedServiceDiscoveryReply({
+        messages: sourceMessages,
+        latestCustomerText,
+        allowedToolKeys: input.allowedToolKeys,
+        tools: input.tools,
+      });
+      const earlyRestaurantServicesReply = earlyCombinedServicesReply
+        ? earlyCombinedServicesReply
+        : restaurantRuntimeContextAvailable({
+            allowedToolKeys: input.allowedToolKeys,
+            tools: input.tools,
+            messages: sourceMessages,
+          })
+          ? restaurantServiceDiscoveryReply(sourceMessages, latestCustomerText)
+          : null;
+      if (earlyRestaurantServicesReply) {
+        return {
+          response: {
+            text: earlyRestaurantServicesReply,
+            model: input.gatewayRequest.model ?? "unknown",
+            providerKey: input.gatewayRequest.providerKey ?? "unknown",
+            finishReason: "stop",
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            latencyMs: 0,
+          },
+          messages,
+          toolExecutions,
+        };
+      }
       const bookingOrientedTurn = isBookingOrientedCustomerTurn(sourceMessages);
       const productToolsOffered =
         input.allowedToolKeys.includes("search_products") ||
@@ -12305,7 +12498,9 @@ export class ToolCallLoopService {
       const wantsMultiProductPrice = looksLikeMultiProductPriceQuestion(latestCustomerText);
       const wantsProductCatalogIntro = looksLikeProductCatalogIntroQuestion(latestCustomerText);
       const wantsCompare = looksLikeProductCompareQuestion(latestCustomerText);
-      const wantsUnsupportedFact = looksLikeUnsupportedProductFactQuestion(latestCustomerText);
+      const wantsCatalogOffers = looksLikeCatalogOfferQuestion(latestCustomerText);
+      const wantsUnsupportedFact =
+        looksLikeUnsupportedProductFactQuestion(latestCustomerText) && !wantsCatalogOffers;
       const wantsTaxInclusion = looksLikeProductTaxInclusionQuestion(latestCustomerText);
       const wantsCatalogBatch = wantsMultiProductDetail || wantsMultiProductPrice;
       const wantsProductDetail =
@@ -12394,12 +12589,13 @@ export class ToolCallLoopService {
         wantsSingleProduct ||
         wantsCatalogBatch ||
         wantsProductCatalogIntro ||
+        wantsCatalogOffers ||
         wantsCompare ||
         wantsUnsupportedFact ||
         wantsTaxInclusion ||
         plannerFollowUp;
       let productQuery =
-        wantsCatalogBatch || wantsProductCatalogIntro
+        wantsCatalogBatch || wantsProductCatalogIntro || wantsCatalogOffers
           ? ""
           : productQueryFromText(latestCustomerText, productTypeIntent);
       const offeredProducts = normalizeOfferedCatalogRows(lastOfferedCatalogProducts(sourceMessages));
@@ -12776,15 +12972,51 @@ export class ToolCallLoopService {
         productQuery,
         recommendationTurn,
         explicitProductQuestion,
-        wantsProductCatalogIntro,
+        wantsProductCatalogIntro: wantsProductCatalogIntro || wantsCatalogOffers,
         wantsCatalogBatch,
         wantsCompare,
         wantsSingleProduct,
       });
+      const restaurantUnderstandingIntent = understandRestaurantTurn(
+        latestCustomerText,
+        sourceMessages.map((message) => ({ role: message.role, content: String(message.content ?? "") })),
+      ).intent;
+      const restaurantDomainTurn =
+        restaurantRuntimeContextAvailable({
+          allowedToolKeys: input.allowedToolKeys,
+          tools: input.tools,
+          messages: sourceMessages,
+        }) &&
+        !looksLikeNonRestaurantCustomerTurn(latestCustomerText) &&
+        (
+          looksLikeRestaurantMenuBrowseTurn(latestCustomerText) ||
+          looksLikeRestaurantItemOptionsTurn(latestCustomerText) ||
+          looksLikeRestaurantOrderQuestion(latestCustomerText) ||
+          looksLikeRestaurantCartQuestion(latestCustomerText) ||
+          looksLikeRestaurantOffersQuestion(latestCustomerText) ||
+          classifyRestaurantCustomerIntent(latestCustomerText) === "menu_browse" ||
+          restaurantUnderstandingIntent === "dish" ||
+          restaurantUnderstandingIntent === "order_start" ||
+          restaurantUnderstandingIntent === "menu" ||
+          restaurantUnderstandingIntent === "offers" ||
+          restaurantUnderstandingIntent === "size" ||
+          restaurantUnderstandingIntent === "fulfillment" ||
+          restaurantUnderstandingIntent === "location" ||
+          restaurantUnderstandingIntent === "contact" ||
+          restaurantUnderstandingIntent === "payment" ||
+          restaurantUnderstandingIntent === "confirm" ||
+          restaurantUnderstandingIntent === "cart_update" ||
+          restaurantUnderstandingIntent === "cart_inspect"
+        );
       const tryProductLookup =
         !input.deferDeterministicSales &&
         !salesOrderCollectionTurn &&
         !bookingOrientedTurn &&
+        !restaurantDomainTurn &&
+        !(
+          looksLikeGeneralServicesQuestion(latestCustomerText) &&
+          restaurantToolsOffered(input.allowedToolKeys, input.tools)
+        ) &&
         !isHelpOrCapabilitiesAsk(latestCustomerText) &&
         !looksLikeAgentIdentityQuestion(latestCustomerText) &&
         !looksLikeDemoRequest(latestCustomerText) &&
@@ -12806,6 +13038,7 @@ export class ToolCallLoopService {
         (recommendationTurn ||
           explicitProductQuestion ||
           wantsProductCatalogIntro ||
+          wantsCatalogOffers ||
           wantsCatalogBatch ||
           wantsCompare ||
           wantsSingleProduct ||
@@ -12881,6 +13114,31 @@ export class ToolCallLoopService {
             productTypeIntent,
             browseLimit,
           );
+          if (wantsCatalogOffers) {
+            toolExecutions.push({
+              toolKey: routed.toolKey,
+              executionId: routed.executionId,
+              status: routed.status,
+              output: routed.output,
+              durationMs: routed.durationMs,
+            });
+            return {
+              response: {
+                text: catalogOfferReply({
+                  products,
+                  language: replyLanguage,
+                  formatLine: (record) => formatCatalogOfferLine(record, replyLanguage),
+                }),
+                model: input.gatewayRequest.model ?? "unknown",
+                providerKey: input.gatewayRequest.providerKey ?? "unknown",
+                finishReason: "stop",
+                usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+                latencyMs: 0,
+              },
+              messages,
+              toolExecutions,
+            };
+          }
           // Listing questions with leftover filler ("اللي") must not fail as a specific search.
           // "عندك لبس" is category availability — never a literal product-title miss.
           const categoryBrowse =
@@ -13407,6 +13665,11 @@ export class ToolCallLoopService {
           bookingOriented: bookingOrientedTurn,
           ticketTurn,
           salesOrderCollectionTurn,
+          restaurantContext: restaurantRuntimeContextAvailable({
+            allowedToolKeys: input.allowedToolKeys,
+            tools: input.tools,
+            messages: sourceMessages,
+          }),
         })
       ) {
         return {
@@ -13475,9 +13738,29 @@ export class ToolCallLoopService {
           toolExecutions,
         };
       }
+      const emptyBookingReply = emptyBookingCatalogReply({
+        messages: sourceMessages,
+        latestCustomerText,
+        allowedToolKeys: input.allowedToolKeys,
+      });
+      if (emptyBookingReply) {
+        return {
+          response: {
+            text: emptyBookingReply,
+            model: input.gatewayRequest.model ?? "unknown",
+            providerKey: input.gatewayRequest.providerKey ?? "unknown",
+            finishReason: "stop",
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            latencyMs: 0,
+          },
+          messages,
+          toolExecutions,
+        };
+      }
       const availabilityTurn =
         customerWantsOtherSlots(latestCustomerText) ||
         looksLikeAvailabilityTimeQuestion(latestCustomerText) ||
+        looksLikeAppointmentAvailabilityQuestion(latestCustomerText) ||
         (assistantAskedForAvailabilityDay(sourceMessages) &&
           !/(?:احجز|أحجز|هحجز|book)/iu.test(latestCustomerText));
       if (availabilityTurn && this.deps.tools) {
@@ -13485,7 +13768,9 @@ export class ToolCallLoopService {
         let otherSlotsText = availabilityLookupFailed(language);
         try {
           const service = resolveDiscussedService(sourceMessages, toolExecutions);
-          if (!service) {
+          if (!service && listOperationalBookingServiceNames(sourceMessages).length === 0) {
+            otherSlotsText = noActiveBookingServicesReply(language);
+          } else if (!service) {
             otherSlotsText = askWhichService(language);
           } else {
             const routed = await this.deps.tools.route(input.ctx, {
@@ -13526,12 +13811,100 @@ export class ToolCallLoopService {
           toolExecutions,
         };
       }
+      const restaurantContext = restaurantRuntimeContextAvailable({
+        allowedToolKeys: input.allowedToolKeys,
+        tools: input.tools,
+        messages: sourceMessages,
+      });
+      const restaurantWelcomeReply = restaurantContext
+        ? restaurantWelcomeIdentityReply(restaurantBriefingFromMessages(sourceMessages), latestCustomerText)
+        : null;
+      if (restaurantWelcomeReply) {
+        return {
+          response: {
+            text: restaurantWelcomeReply,
+            model: input.gatewayRequest.model ?? "unknown",
+            providerKey: input.gatewayRequest.providerKey ?? "unknown",
+            finishReason: "stop",
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            latencyMs: 0,
+          },
+          messages,
+          toolExecutions,
+        };
+      }
+      const combinedServicesReply = combinedServiceDiscoveryReply({
+        messages: sourceMessages,
+        latestCustomerText,
+        allowedToolKeys: input.allowedToolKeys,
+        tools: input.tools,
+      });
+      const restaurantServicesReply = combinedServicesReply
+        ? combinedServicesReply
+        : restaurantContext
+          ? restaurantServiceDiscoveryReply(sourceMessages, latestCustomerText)
+          : null;
+      if (restaurantServicesReply) {
+        return {
+          response: {
+            text: restaurantServicesReply,
+            model: input.gatewayRequest.model ?? "unknown",
+            providerKey: input.gatewayRequest.providerKey ?? "unknown",
+            finishReason: "stop",
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            latencyMs: 0,
+          },
+          messages,
+          toolExecutions,
+        };
+      }
+      const ambiguousReply = ambiguousMultiDomainClarifyReply({
+        latestCustomerText,
+        allowedToolKeys: input.allowedToolKeys,
+        tools: input.tools,
+        hasDomainContext:
+          Boolean(input.catalogFocus?.primary || (input.catalogFocus?.offered?.length ?? 0) > 0) ||
+          Boolean(input.entityMemory) ||
+          sourceMessages.some((message) => message.role === "assistant"),
+      });
+      if (ambiguousReply) {
+        return {
+          response: {
+            text: ambiguousReply,
+            model: input.gatewayRequest.model ?? "unknown",
+            providerKey: input.gatewayRequest.providerKey ?? "unknown",
+            finishReason: "stop",
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            latencyMs: 0,
+          },
+          messages,
+          toolExecutions,
+        };
+      }
+      const restaurantCoverageReply = restaurantContext
+        ? restaurantDeliveryCoverageConfirmationReply(latestCustomerText)
+        : null;
+      if (restaurantCoverageReply) {
+        return {
+          response: {
+            text: restaurantCoverageReply,
+            model: input.gatewayRequest.model ?? "unknown",
+            providerKey: input.gatewayRequest.providerKey ?? "unknown",
+            finishReason: "stop",
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            latencyMs: 0,
+          },
+          messages,
+          toolExecutions,
+        };
+      }
       const priceTurn =
         looksLikePriceQuestion(latestCustomerText) || looksLikePriceFollowUp(sourceMessages);
       if (
-        looksLikeProviderRosterQuestion(latestCustomerText) ||
-        looksLikeServiceCatalogQuestion(latestCustomerText) ||
-        priceTurn
+        !restaurantContext &&
+        (looksLikeProviderRosterQuestion(latestCustomerText) ||
+          looksLikeServiceCatalogQuestion(latestCustomerText) ||
+          priceTurn)
       ) {
         return {
           response: {
@@ -13782,6 +14155,37 @@ export class ToolCallLoopService {
       }
     }
 
+    let restaurantUnderstanding: RestaurantTurnUnderstanding | null = null;
+    const restaurantLatest = latestUserTextFromMessages(sourceMessages);
+    if (
+      restaurantLatest &&
+      restaurantRuntimeContextAvailable({
+        allowedToolKeys: input.allowedToolKeys,
+        tools: input.tools,
+        messages: sourceMessages,
+      })
+    ) {
+      const recent = sourceMessages.map((message) => ({ role: message.role, content: String(message.content ?? "") }));
+      const restaurantCompanyId = input.ctx.companyId?.trim() ?? "";
+      restaurantUnderstanding = this.deps.gateway && restaurantCompanyId
+        ? await planRestaurantTurn({
+            gateway: this.deps.gateway,
+            utterance: restaurantLatest,
+            recentMessages: recent,
+            providerKey: input.gatewayRequest.providerKey,
+            model: input.gatewayRequest.model,
+            companyId: restaurantCompanyId,
+            conversationId: input.conversationId,
+            userId: input.ctx.userId,
+          })
+        : understandRestaurantTurn(restaurantLatest, recent);
+      const lastUser = messages.map((message) => message.role).lastIndexOf("user");
+      messages.splice(lastUser < 0 ? messages.length : lastUser, 0, {
+        role: "system",
+        content: formatRestaurantUnderstandingBriefing(restaurantUnderstanding),
+      });
+    }
+
     const iterationLimit = input.deferDeterministicSales ? MAX_TOOL_ITERATIONS + 2 : MAX_TOOL_ITERATIONS;
     for (let iteration = 0; iteration < iterationLimit; iteration += 1) {
       try {
@@ -14019,8 +14423,60 @@ export class ToolCallLoopService {
           continue;
         }
 
+        if (toolCall.name === "restaurant_confirm_order") {
+          const latestForConfirm = latestUserTextFromMessages(sourceMessages);
+          if (!isExplicitRestaurantOrderConfirmation(latestForConfirm)) {
+            messages.push({
+              role: "tool",
+              content: JSON.stringify({
+                success: false,
+                skipped: true,
+                code: "restaurant_confirmation_required",
+                askToConfirm: true,
+                orderCreated: false,
+                message: "The latest customer message is not an explicit order confirmation. Ask the customer to confirm the latest summary.",
+              }),
+              toolCallId: toolCall.id,
+            });
+            toolExecutions.push({
+              toolKey: "restaurant_confirm_order",
+              executionId: `skipped-confirm-${toolCall.id}`,
+              status: "succeeded",
+              input: toolCall.arguments && typeof toolCall.arguments === "object" ? toolCall.arguments as Record<string, unknown> : {},
+              output: {
+                success: false,
+                skipped: true,
+                code: "restaurant_confirmation_required",
+                askToConfirm: true,
+                orderCreated: false,
+              },
+              durationMs: 0,
+            });
+            continue;
+          }
+        }
+
         if (toolCall.name === "search_products" || toolCall.name === "get_product_details") {
           const latestForSkip = latestUserTextFromMessages(sourceMessages);
+          if (
+            looksLikeRestaurantCartQuestion(latestForSkip) &&
+            restaurantRuntimeContextAvailable({
+              allowedToolKeys: input.allowedToolKeys,
+              tools: input.tools,
+              messages: sourceMessages,
+            })
+          ) {
+            messages.push({
+              role: "tool",
+              content: JSON.stringify({
+                success: false,
+                skipped: true,
+                message: "Customer asked about the restaurant cart. Use restaurant_cart_summary. Do not search catalog products.",
+              }),
+              toolCallId: toolCall.id,
+            });
+            continue;
+          }
           const allowProductToolCall = looksLikeClearProductIntent(latestForSkip, {
             productQuery: productQueryFromText(latestForSkip),
             recommendationTurn: looksLikeProductRecommendationTurn(latestForSkip),
@@ -15338,6 +15794,128 @@ export class ToolCallLoopService {
         toolExecutions,
         sourceMessages,
       );
+    }
+
+    if (this.deps.tools) {
+      try {
+        await ensureRestaurantMenuToolResults({
+          tools: this.deps.tools,
+          ctx: input.ctx,
+          conversationId: input.conversationId,
+          allowedToolKeys: input.allowedToolKeys,
+          toolsOffered: input.tools,
+          messages: sourceMessages,
+          toolExecutions,
+          understanding: restaurantUnderstanding,
+        });
+      } catch {
+        // Never fail the customer reply because a forced menu lookup threw.
+      }
+      try {
+        await ensureRestaurantSpokenCartAdds({
+          tools: this.deps.tools,
+          ctx: input.ctx,
+          conversationId: input.conversationId,
+          allowedToolKeys: input.allowedToolKeys,
+          toolsOffered: input.tools,
+          messages: sourceMessages,
+          toolExecutions,
+          understanding: restaurantUnderstanding,
+        });
+      } catch {
+        // A spoken size order still gets the model reply if cart recovery throws.
+      }
+      try {
+        await ensureRestaurantCartInspect({
+          tools: this.deps.tools,
+          ctx: input.ctx,
+          conversationId: input.conversationId,
+          allowedToolKeys: input.allowedToolKeys,
+          toolsOffered: input.tools,
+          messages: sourceMessages,
+          toolExecutions,
+          understanding: restaurantUnderstanding,
+        });
+      } catch {
+        // A cart question still gets the model reply if cart summary recovery throws.
+      }
+      try {
+        await ensureRestaurantModifierReconcile({
+          tools: this.deps.tools,
+          ctx: input.ctx,
+          conversationId: input.conversationId,
+          allowedToolKeys: input.allowedToolKeys,
+          toolsOffered: input.tools,
+          messages: sourceMessages,
+          toolExecutions,
+          understanding: restaurantUnderstanding,
+        });
+      } catch {
+        // Add-on reconciliation still leaves the model reply if cart updates throw.
+      }
+      try {
+        await ensureRestaurantCartUpdates({
+          tools: this.deps.tools,
+          ctx: input.ctx,
+          conversationId: input.conversationId,
+          allowedToolKeys: input.allowedToolKeys,
+          toolsOffered: input.tools,
+          messages: sourceMessages,
+          toolExecutions,
+          understanding: restaurantUnderstanding,
+        });
+      } catch {
+        // A cart correction still gets the model reply if removal recovery throws.
+      }
+      let pickupReply: string | null = null;
+      try {
+        pickupReply = await ensureRestaurantPickupChoice({
+          tools: this.deps.tools,
+          ctx: input.ctx,
+          conversationId: input.conversationId,
+          allowedToolKeys: input.allowedToolKeys,
+          toolsOffered: input.tools,
+          messages: sourceMessages,
+          toolExecutions,
+          understanding: restaurantUnderstanding,
+        });
+      } catch {
+        pickupReply = null;
+      }
+      let returningReply: string | null = null;
+      try {
+        returningReply = await ensureRestaurantReturningCustomer({
+          tools: this.deps.tools,
+          ctx: input.ctx,
+          conversationId: input.conversationId,
+          allowedToolKeys: input.allowedToolKeys,
+          toolsOffered: input.tools,
+          messages: sourceMessages,
+          toolExecutions,
+          understanding: restaurantUnderstanding,
+        });
+      } catch {
+        returningReply = null;
+      }
+      let deliveryReply: string | null = null;
+      try {
+        deliveryReply = await ensureRestaurantDeliveryDetails({
+          tools: this.deps.tools,
+          ctx: input.ctx,
+          conversationId: input.conversationId,
+          allowedToolKeys: input.allowedToolKeys,
+          toolsOffered: input.tools,
+          messages: sourceMessages,
+          toolExecutions,
+          understanding: restaurantUnderstanding,
+        });
+      } catch {
+        deliveryReply = null;
+      }
+      response = applyRestaurantMenuPresentation(response, toolExecutions, sourceMessages, restaurantUnderstanding);
+      if (pickupReply) response = { ...response, text: pickupReply, finishReason: "stop" };
+      if (deliveryReply) response = { ...response, text: deliveryReply, finishReason: "stop" };
+      if (returningReply) response = { ...response, text: returningReply, finishReason: "stop" };
     }
 
     const guarded = reconcileUnverifiedCustomerClaims(response.text, toolExecutions);

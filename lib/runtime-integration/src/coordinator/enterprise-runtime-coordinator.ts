@@ -246,6 +246,7 @@ export class EnterpriseRuntimeCoordinator {
             providerKey: input.providerKey ?? undefined,
             model: input.model ?? undefined,
             pageContext: input.pageContext,
+            messageText: input.messageText,
             policy: input.executionPolicy,
             onStreamChunk: input.onStreamChunk,
             abortSignal: input.abortSignal,

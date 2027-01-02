@@ -75,4 +75,21 @@ describe("restaurant notification template params", () => {
     assert.equal(params?.deliveryInstructions, "None");
     assert.equal("totalAmount" in (params ?? {}), false);
   });
+
+  it("includes delivery details when the order is ready for the driver", () => {
+    const params = restaurantDriverNotificationTemplateParams({
+      purpose: "restaurant_driver_ready_for_pickup",
+      language: "ar",
+      orderNumber: "R-1001",
+      branchName: "Nasr City",
+      pickupAddress: "12 Abbas",
+      deliveryAddress: "8 Makram",
+      customerContact: "+201001234567",
+      orderSummary: "1x Validation Burger",
+      deliveryInstructions: "",
+    });
+    assert.equal(params?.deliveryAddress, "8 Makram");
+    assert.equal(params?.customerContact, "+201001234567");
+    assert.equal(params?.orderSummary, "1x Validation Burger");
+  });
 });

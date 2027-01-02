@@ -79,7 +79,9 @@ export function buildBookingConfirmationMessageAr(input: {
 }
 
 export function buildExistingCustomerGreetingAr(customerName: string): string {
-  return `أهلًا يا ${customerName.trim()} 👋\nلقيت بياناتك عندنا، هنكمل الحجز على ملفك الحالي.`;
+  const name = customerName.trim();
+  if (!name) return `أهلًا 👋\nلقيت بياناتك عندنا، هنكمل الحجز على ملفك الحالي.`;
+  return `أهلًا يا ${name} 👋\nلقيت بياناتك عندنا، هنكمل الحجز على ملفك الحالي.`;
 }
 
 export function buildNewCustomerGreetingAr(customerName: string): string {

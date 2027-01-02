@@ -16,12 +16,14 @@ function memoryStore(): RestaurantWebsiteStore & {
   cartCreates: Array<{ branchId: string; sessionId: string }>;
   itemAdds: Array<Record<string, unknown>>;
   trackCalls: Array<{ slug: string; orderRef: string; token: string }>;
+  menuBranches: Array<string | null>;
 } {
   const sessions = new Map<string, WebsiteCheckoutSession>();
   const tracking = new Set<string>();
   const cartCreates: Array<{ branchId: string; sessionId: string }> = [];
   const itemAdds: Array<Record<string, unknown>> = [];
   const trackCalls: Array<{ slug: string; orderRef: string; token: string }> = [];
+  const menuBranches: Array<string | null> = [];
   let cartStatus = "open";
 
   const store: RestaurantWebsiteStore = {
@@ -29,7 +31,8 @@ function memoryStore(): RestaurantWebsiteStore & {
       if (slug !== "cafe") return null;
       return { companyId: COMPANY_ID, slug, cartTtlMinutes: 60, defaultLanguage: "en", currency: "USD" };
     },
-    async menu() {
+    async menu(_slug, _language, branchId) {
+      menuBranches.push(branchId);
       return { companyName: "Cafe", items: [] };
     },
     async insertSession(input) {
@@ -98,6 +101,9 @@ function memoryStore(): RestaurantWebsiteStore & {
     async cartRouteFulfillment(input) {
       return { cartId: input.cartId, branchId: BRANCH_ID };
     },
+    async cartAssignFulfillment(input) {
+      return { cartId: input.cartId, branchId: BRANCH_ID };
+    },
     async cartSetGuest() {},
     async cartPrice() {
       return { total: 12, currency: "USD" };
@@ -152,7 +158,7 @@ function memoryStore(): RestaurantWebsiteStore & {
     },
   };
 
-  return Object.assign(store, { cartCreates, itemAdds, trackCalls });
+  return Object.assign(store, { cartCreates, itemAdds, trackCalls, menuBranches });
 }
 
 async function withApp(
@@ -244,7 +250,7 @@ describe("public restaurant website routes", () => {
       });
       assert.equal(missingCsrf.status, 403);
 
-      const created = await fetch(`${base}/api/public/restaurant-website/cart/create`, {
+      const foreign = await fetch(`${base}/api/public/restaurant-website/cart/create`, {
         method: "POST",
         headers: {
           origin: ORIGIN,
@@ -254,7 +260,21 @@ describe("public restaurant website routes", () => {
         },
         body: JSON.stringify({ slug: "cafe", branchId: OTHER_COMPANY, companyId: OTHER_COMPANY, price: 1 }),
       });
-      assert.equal(created.status, 200);
+      assert.equal(foreign.status, 400);
+      assert.equal(store.cartCreates.length, 0);
+
+      const owned = await fetch(`${base}/api/public/restaurant-website/cart/create`, {
+        method: "POST",
+        headers: {
+          origin: ORIGIN,
+          "content-type": "application/json",
+          "x-csrf-token": session.csrfToken,
+          cookie: `vor_rw_sess=${encodeURIComponent(rawCookie)}`,
+        },
+        body: JSON.stringify({ slug: "cafe", branchId: BRANCH_ID, companyId: OTHER_COMPANY, price: 1 }),
+      });
+      assert.equal(owned.status, 200);
+      const created = owned;
       const cartBody = await created.json() as { cart: { id: string; company_id?: string } };
       assert.equal(cartBody.cart.company_id, undefined);
       assert.equal(store.cartCreates[0]?.branchId, BRANCH_ID);
@@ -287,6 +307,20 @@ describe("public restaurant website routes", () => {
       assert.equal(menu.status, 200);
       const menuBody = await menu.json() as { menu: { companyName: string } };
       assert.equal(menuBody.menu.companyName, "Cafe");
+      assert.equal(store.menuBranches.at(-1), BRANCH_ID);
+
+      const unpinnedPickup = await fetch(`${base}/api/public/restaurant-website/cart/fulfillment`, {
+        method: "POST",
+        headers: {
+          origin: ORIGIN,
+          "content-type": "application/json",
+          "x-csrf-token": session.csrfToken,
+          cookie: `vor_rw_sess=${encodeURIComponent(rawCookie)}`,
+        },
+        body: JSON.stringify({ slug: "cafe", method: "pickup" }),
+      });
+      assert.equal(unpinnedPickup.status, 400);
+      assert.equal((await unpinnedPickup.json() as { error?: string }).error, "delivery_location_required");
 
       const confirmed = await fetch(`${base}/api/public/restaurant-website/checkout/confirm`, {
         method: "POST",

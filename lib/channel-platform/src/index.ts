@@ -76,6 +76,7 @@ export * from "./engines/channel-session-engine.js";
 export * from "./engines/delivery-tracking-engine.js";
 export * from "./pipelines/delivery-status-pipeline.js";
 export * from "./pipelines/inbound-message-pipeline.js";
+export * from "./pipelines/whatsapp-outbound-split.js";
 export * from "./pipelines/outbound-message-pipeline.js";
 export * from "./router/channel-router.js";
 export * from "./dispatcher/channel-dispatcher.js";

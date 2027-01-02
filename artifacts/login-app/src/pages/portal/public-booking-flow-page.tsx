@@ -18,6 +18,7 @@ import type { PortalBookingStep } from "@/lib/customer-portal/types";
 import { PortalProvider } from "@/lib/customer-portal/context/portal-context";
 import { portalBrandingStyle } from "@/lib/customer-portal/utilities/portal-branding";
 import { useAuth } from "@/context/auth-context";
+import { loadPublicPaymentOptions, startPublicCompanyCheckout } from "@/lib/payments/company-payments-api";
 
 const STEPS: PortalBookingStep[] = ["service", "doctor", "date", "time", "customer", "review", "confirm"];
 
@@ -62,7 +63,7 @@ export function PublicBookingFlowPage(_props: PublicBookingFlowPageProps) {
   const confirm = async () => {
     if (!companyId || !serviceId || !resourceId || !date || !slotStart) return;
     try {
-      await createBooking.mutateAsync({
+      const booked = await createBooking.mutateAsync({
         companyId,
         serviceId,
         resourceId,
@@ -77,6 +78,26 @@ export function PublicBookingFlowPage(_props: PublicBookingFlowPageProps) {
       });
       toast.success(t("customerPortal.bookingConfirmed"));
       setStepIndex(STEPS.length - 1);
+      const options = await loadPublicPaymentOptions(slug).catch(() => null);
+      if (options?.reservations && booked.bookingId) {
+        try {
+          const checkoutUrl = await startPublicCompanyCheckout({
+            path: "booking-checkout",
+            slug,
+            targetId: booked.bookingId,
+            phone: phoneCheck.identity?.phone_e164 ?? phone,
+          });
+          window.location.assign(checkoutUrl);
+        } catch (paymentError) {
+          if (!(paymentError instanceof Error) || paymentError.message !== "nothing_to_pay") {
+            toast.error(
+              paymentError instanceof Error && paymentError.message === "currency_unsupported"
+                ? t("customerPortal.currencyUnsupported")
+                : t("websiteBuilder.visitor.onlinePaymentUnavailable"),
+            );
+          }
+        }
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("customerPortal.bookingFailed"));
     }

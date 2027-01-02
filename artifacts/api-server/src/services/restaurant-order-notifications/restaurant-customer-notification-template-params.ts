@@ -130,7 +130,7 @@ export function restaurantDriverNotificationTemplateParams(input: {
   };
   const required =
     input.purpose === "restaurant_driver_ready_for_pickup"
-      ? ["orderNumber", "branchName", "pickupAddress"]
+      ? ["orderNumber", "branchName", "pickupAddress", "deliveryAddress", "customerContact", "orderSummary"]
       : input.purpose === "restaurant_driver_trip_started"
         ? ["orderNumber", "deliveryAddress", "customerContact"]
         : input.purpose === "restaurant_driver_delivery_completed"

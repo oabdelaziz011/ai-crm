@@ -95,6 +95,7 @@ export async function createRestaurantWebsiteCart(input: {
   apiBaseUrl: string;
   slug: string;
   csrfToken: string;
+  branchId?: string | null;
   fetchImpl?: typeof fetch;
 }): Promise<RestaurantWebsiteResult<unknown>> {
   const result = await send({
@@ -102,7 +103,7 @@ export async function createRestaurantWebsiteCart(input: {
     method: "POST",
     credentials: "include",
     csrfToken: input.csrfToken,
-    body: { slug: input.slug },
+    body: { slug: input.slug, branchId: input.branchId ?? null },
     fetchImpl: input.fetchImpl,
   });
   if (!result.ok) return result;
@@ -222,7 +223,7 @@ export async function confirmRestaurantWebsiteCheckout(input: {
   paymentMethod?: "cash" | "online";
   returnUrl?: string;
   fetchImpl?: typeof fetch;
-}): Promise<RestaurantWebsiteResult<{ order: unknown; trackingToken: string | null; checkoutUrl: string | null }>> {
+}): Promise<RestaurantWebsiteResult<{ order: unknown; trackingToken: string | null; checkoutUrl: string | null; paymentError: string | null }>> {
   const result = await send({
     url: endpoint(input.apiBaseUrl, "/checkout/confirm"),
     method: "POST",
@@ -241,7 +242,8 @@ export async function confirmRestaurantWebsiteCheckout(input: {
   if (!result.ok) return result;
   const trackingToken = typeof result.value.trackingToken === "string" ? result.value.trackingToken : null;
   const checkoutUrl = typeof result.value.checkoutUrl === "string" ? result.value.checkoutUrl : null;
-  return { ok: true, status: result.status, value: { order: result.value.order, trackingToken, checkoutUrl } };
+  const paymentError = typeof result.value.paymentError === "string" ? result.value.paymentError : null;
+  return { ok: true, status: result.status, value: { order: result.value.order, trackingToken, checkoutUrl, paymentError } };
 }
 
 export async function trackRestaurantWebsiteOrder(input: {

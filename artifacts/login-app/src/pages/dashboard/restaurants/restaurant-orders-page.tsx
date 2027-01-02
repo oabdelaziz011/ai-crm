@@ -235,12 +235,13 @@ export function RestaurantOrdersPage() {
         p_language: ["ar", "en", "de"].includes(language) ? language : null,
       });
       if (error) throw new Error(error.message);
-      const menu = data as { items?: unknown } | null;
+      const menu = data as { currency?: unknown; items?: unknown } | null;
+      const menuCurrency = typeof menu?.currency === "string" ? menu.currency : "";
       return (Array.isArray(menu?.items) ? menu.items : []).flatMap((item) => {
         if (!item || typeof item !== "object") return [];
         const row = item as { id?: string; name?: string; price?: number; currency?: string };
         if (!row.id) return [];
-        return [{ id: row.id, name: row.name ?? "", price: Number(row.price ?? 0), currency: row.currency ?? "" }];
+        return [{ id: row.id, name: row.name ?? "", price: Number(row.price ?? 0), currency: menuCurrency || row.currency || "" }];
       });
     },
   });
@@ -1170,9 +1171,9 @@ function OrderItem({ item, currency }: { item: RestaurantOrderItemRow; currency:
     <div className="grid gap-1 rounded-xl border px-3 py-3 text-sm">
       <p className="font-medium">{item.quantity} × {item.product_name}</p>
       <p className="text-muted-foreground">
-        {formatMoney(item.unit_price, item.currency || currency)}
+        {formatMoney(item.unit_price, currency || item.currency)}
         {" · "}
-        {formatMoney(item.line_subtotal, item.currency || currency)}
+        {formatMoney(item.line_subtotal, currency || item.currency)}
       </p>
       {variant ? <p>{t("restaurantOrders.size")}: {variant}</p> : null}
       {modifiers.length > 0 ? <p>{t("restaurantOrders.extras")}: {modifiers.join("، ")}</p> : null}

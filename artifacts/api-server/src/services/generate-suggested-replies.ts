@@ -198,7 +198,7 @@ export async function generateSuggestedRepliesWithLlm(
 
   const commercial = createAiTokensCommercialPort(input.client);
   const executionId = `suggested-replies:${conversationId}:${Date.now()}:${input.refreshSeed ?? 0}`;
-  const access = await commercial.checkAccess({ companyId });
+  const access = await commercial.checkAccess({ companyId, actorUserId: input.userId });
   // Shared AI token quota applies when configured. Feature entitlement is gated separately
   // via ai_suggested_replies. If ai_assistant is not entitled, still allow (feature has its own gate).
   if (access.reason === "quota_exceeded") {

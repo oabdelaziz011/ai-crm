@@ -125,19 +125,26 @@ function initials(name: string): string {
 }
 
 function MessageBody({ text, searchQuery }: { text: string; searchQuery?: string }) {
-  const parts = highlightSearchText(text, searchQuery ?? "");
+  const lines = text.split("\n");
   return (
-    <p className="whitespace-pre-wrap text-[0.9375rem] leading-relaxed" dir="auto">
-      {parts.map((part, index) =>
-        part.highlight ? (
-          <mark key={index} className="rounded bg-[var(--ad-accent)]/25 px-0.5 text-inherit">
-            {part.text}
-          </mark>
-        ) : (
-          <span key={index}>{part.text}</span>
-        ),
-      )}
-    </p>
+    <div className="whitespace-pre-wrap text-[0.9375rem] leading-relaxed">
+      {lines.map((line, lineIndex) => {
+        const parts = highlightSearchText(line, searchQuery ?? "");
+        return (
+          <p key={lineIndex} className="ws-message-line min-h-[1.35em]" dir="auto">
+            {parts.map((part, index) =>
+              part.highlight ? (
+                <mark key={index} className="rounded bg-[var(--ad-accent)]/25 px-0.5 text-inherit">
+                  {part.text}
+                </mark>
+              ) : (
+                <span key={index}>{part.text}</span>
+              ),
+            )}
+          </p>
+        );
+      })}
+    </div>
   );
 }
 

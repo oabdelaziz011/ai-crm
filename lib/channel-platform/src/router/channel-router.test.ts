@@ -70,6 +70,51 @@ describe("ChannelRouter", () => {
     assert.equal(env.inboundEvents.length, 1);
   });
 
+  it("lets the webhook platform context route a company inbound event", async () => {
+    const env = createTestEnvironment();
+    const ctx = createContext({
+      userId: null,
+      companyId: null,
+      isSuperAdmin: true,
+      hasPermission: () => true,
+    });
+
+    const response = await env.router.routeInbound(ctx, {
+      companyId: "company-1",
+      companyChannelId: env.companyChannel.id,
+      channelKey: "web_chat",
+      source: "direct",
+      externalThreadId: "thread-webhook",
+      payload: { text: "Webhook platform inbound" },
+      aiAssistantId: "assistant-1",
+    });
+
+    assert.equal(response.duplicate ?? false, false);
+    assert.ok(response.conversationId);
+  });
+
+  it("keeps a company-scoped super admin inside the active company", async () => {
+    const env = createTestEnvironment();
+    const ctx = createContext({
+      companyId: "company-1",
+      isSuperAdmin: true,
+    });
+
+    await assert.rejects(
+      () =>
+        env.router.routeInbound(ctx, {
+          companyId: "company-2",
+          companyChannelId: env.companyChannel.id,
+          channelKey: "web_chat",
+          source: "direct",
+          externalThreadId: "thread-cross",
+          payload: { text: "Cross company" },
+          aiAssistantId: "assistant-1",
+        }),
+      PermissionDeniedError,
+    );
+  });
+
   it("requires route permission", async () => {
     const env = createTestEnvironment();
     const ctx = createContext({ hasPermission: () => false });

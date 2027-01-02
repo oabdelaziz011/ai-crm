@@ -7,6 +7,9 @@
 const LOCAL_COMPANY_BRANDING =
   /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/storage\/v1\/object\/public\/company-branding\/(.+)$/i;
 
+const LOCAL_SIGNED_STORAGE =
+  /^(https?):\/\/(?:localhost|127\.0\.0\.1)(:\d+)?(\/storage\/v1\/object\/(?:sign|public)\/[^\s]+)$/i;
+
 const PUBLIC_HTTPS = /^https:\/\/\S+$/i;
 const LOCAL_HTTPS_HOST = /^https:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\//i;
 
@@ -64,4 +67,18 @@ export function toWhatsAppFetchableProductImageUrl(
     .map((segment) => encodeURIComponent(segment))
     .join("/");
   return `${base}/api/public/company-branding/${encoded}`;
+}
+
+/**
+ * Local Evolution runs in Docker and cannot fetch 127.0.0.1 on the host.
+ * Rewrite a local signed or public storage URL to host.docker.internal.
+ * The signed query stays on the URL used by the provider fetch and is not a customer-facing link.
+ */
+export function toEvolutionReachableLocalStorageUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+  const match = LOCAL_SIGNED_STORAGE.exec(trimmed);
+  if (!match?.[1] || !match[3]) return null;
+  if (match[3].includes("..")) return null;
+  return `${match[1]}://host.docker.internal${match[2] ?? ""}${match[3]}`;
 }

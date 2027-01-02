@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   companyBrandingObjectPath,
   sanitizeCompanyBrandingObjectPath,
+  toEvolutionReachableLocalStorageUrl,
   toWhatsAppFetchableProductImageUrl,
 } from "./whatsapp-product-image-url.js";
 
@@ -27,6 +28,16 @@ describe("whatsapp product image urls", () => {
   it("drops local urls when no public webhook base is configured", () => {
     const local =
       "http://127.0.0.1:54321/storage/v1/object/public/company-branding/2d27f7fb-c15e-4d60-84e9-1793f36f2172/product-gallery/a.jpg";
+    assert.equal(toWhatsAppFetchableProductImageUrl(local, {}), null);
+  });
+
+  it("rewrites a local signed storage url so Evolution can fetch it", () => {
+    const local =
+      "http://127.0.0.1:54321/storage/v1/object/sign/entity-files/menu/page-1.jpg?token=abc";
+    assert.equal(
+      toEvolutionReachableLocalStorageUrl(local),
+      "http://host.docker.internal:54321/storage/v1/object/sign/entity-files/menu/page-1.jpg?token=abc",
+    );
     assert.equal(toWhatsAppFetchableProductImageUrl(local, {}), null);
   });
 

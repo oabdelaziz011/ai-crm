@@ -1,4 +1,4 @@
-import { resolveEffectivePrice } from "@workspace/product-platform";
+import { catalogOfferSellingPrice, resolveEffectivePrice } from "@workspace/product-platform";
 import {
   formatQuoteApprovedSummary,
   formatQuoteCreatedSummary,
@@ -544,11 +544,17 @@ export class QuoteCommandService {
     if (!product || !product.isActive) throw new QuoteValidationError("Product not found or inactive.");
 
     const regional = await this.deps.quotes.listRegionalPrices(input.companyId, product.id);
+    const regularPrice =
+      product.productType === "subscription" && product.subscriptionPrice != null
+        ? product.subscriptionPrice
+        : product.basePrice;
     const priced = resolveEffectivePrice({
-      basePrice:
-        product.productType === "subscription" && product.subscriptionPrice != null
-          ? product.subscriptionPrice
-          : product.basePrice,
+      basePrice: catalogOfferSellingPrice(regularPrice, {
+        basePrice: product.basePrice,
+        offerEnabled: product.offerEnabled,
+        offerOriginalPrice: product.offerOriginalPrice,
+        offerPrice: product.offerPrice,
+      }),
       currency: product.currency,
       regionalPrices: regional.map((r, i) => ({
         id: String(i),

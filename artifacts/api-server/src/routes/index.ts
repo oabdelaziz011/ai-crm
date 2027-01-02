@@ -40,6 +40,7 @@ import customerImportRouter from "./customer-import.js";
 import mobileSessionRouter from "./mobile-session.js";
 import mobileRecordsRouter from "./mobile-records.js";
 import restaurantPaymentsRouter from "./restaurant-payments.js";
+import companyPaymentsRouter from "./company-payments.js";
 import restaurantOrderStatusRouter from "./restaurant-order-status.js";
 import restaurantDeliveryRoutingRouter from "./restaurant-delivery-routing.js";
 import restaurantNotificationTemplatesRouter from "./restaurant-notification-templates.js";
@@ -71,6 +72,7 @@ router.use(mobileRecordsRouter);
 // Authenticates itself and takes the company from the session, so it sits before
 // the routers that require a companyId in the request.
 router.use(restaurantPaymentsRouter);
+router.use(companyPaymentsRouter);
 router.use(restaurantOrderStatusRouter);
 router.use(restaurantDeliveryRoutingRouter);
 router.use(restaurantNotificationTemplatesRouter);

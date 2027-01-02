@@ -18,14 +18,21 @@ export function ProductImageStage({
   alt: string;
   className?: string;
 }) {
-  const photos = images.filter((url) => url.trim()).slice(0, PRODUCT_PHOTO_LIMIT);
+  const source = (images ?? []).filter((url) => typeof url === "string" && url.trim()).slice(0, PRODUCT_PHOTO_LIMIT);
+  const [failed, setFailed] = useState<string[]>([]);
+  const photos = source.filter((url) => !failed.includes(url));
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const photoKey = photos.join("|");
+  const photoKey = source.join("|");
 
   useEffect(() => {
     setIndex(0);
+    setFailed([]);
   }, [photoKey]);
+
+  useEffect(() => {
+    if (index >= photos.length) setIndex(0);
+  }, [index, photos.length]);
 
   useEffect(() => {
     if (paused || photos.length < 2 || prefersReducedMotion()) return;
@@ -56,6 +63,7 @@ export function ProductImageStage({
           key={src}
           src={src}
           alt={src === visible ? alt : ""}
+          onError={() => setFailed((current) => current.includes(src) ? current : [...current, src])}
           className={cn(
             "absolute inset-0 h-full w-full object-cover transition-opacity duration-700",
             src === visible ? "opacity-100" : "opacity-0",

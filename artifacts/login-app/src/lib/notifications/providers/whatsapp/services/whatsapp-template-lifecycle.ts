@@ -22,6 +22,8 @@ const WORKFLOWS: Record<string, string[]> = {
   delivery_worker_cancellation: ["Delivery cancellation"],
   restaurant_order_confirmation: ["Restaurant order confirmation"],
   restaurant_customer_payment_confirmed: ["Restaurant payment confirmation"],
+  restaurant_customer_payment_link: ["Restaurant payment link"],
+  restaurant_customer_payment_failed: ["Restaurant payment failed"],
   restaurant_customer_order_status: ["Restaurant order status"],
   restaurant_customer_pickup_ready: ["Restaurant pickup ready"],
   restaurant_customer_delivery_update: ["Restaurant delivery update"],

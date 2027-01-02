@@ -8,6 +8,9 @@ import publicWebChatRouter from "./routes/public-web-chat.js";
 import publicRestaurantWebsiteRouter from "./routes/public-restaurant-website.js";
 import restaurantPaymentWebhooksRouter, { restaurantPaymentSandboxRouter } from "./routes/restaurant-payment-webhooks.js";
 import { RESTAURANT_PAYMENT_WEBHOOK_PREFIX } from "./services/restaurant-payments/restaurant-payment-service.js";
+import companyPaymentPublicRouter, { COMPANY_PAYMENT_PUBLIC_PREFIX } from "./routes/company-payment-public.js";
+import publicPortalRouter, { PUBLIC_PORTAL_PREFIX } from "./routes/public-portal.js";
+import companyPaymentWebhooksRouter, { COMPANY_PAYMENT_WEBHOOK_PREFIX } from "./routes/company-payment-webhooks.js";
 import publicCompanyBrandingRouter, {
   PUBLIC_COMPANY_BRANDING_ROUTE_PREFIX,
 } from "./routes/public-company-branding.js";
@@ -87,6 +90,13 @@ app.use(
   restaurantPaymentWebhooksRouter,
 );
 app.use("/api/public/restaurant-payments", restaurantPaymentSandboxRouter);
+app.use(
+  COMPANY_PAYMENT_WEBHOOK_PREFIX,
+  express.raw({ type: () => true, limit: WEBHOOK_JSON_LIMIT }),
+  companyPaymentWebhooksRouter,
+);
+app.use(COMPANY_PAYMENT_PUBLIC_PREFIX, express.json({ limit: "32kb" }), companyPaymentPublicRouter);
+app.use(PUBLIC_PORTAL_PREFIX, express.json({ limit: "32kb" }), publicPortalRouter);
 
 // Other webhook routes require raw body for Meta/signature validation.
 app.use(

@@ -84,23 +84,38 @@ export class EvolutionAwareWhatsAppAdapter implements ChannelAdapterPort {
       payload.type === "text" && payload.text && typeof payload.text === "object"
         ? String((payload.text as { body?: string }).body ?? "").trim()
         : String(payload.body ?? "").trim();
+    const image = payload.type === "image" && payload.image && typeof payload.image === "object"
+      ? payload.image as { link?: string; caption?: string }
+      : null;
+    const imageUrl = typeof image?.link === "string" ? image.link.trim() : "";
 
-    if (!to || !textBody) {
-      // Evolution MVP is text-first. Never silent-fall-back to Meta while Evolution is active.
+    if (!to || (!textBody && !imageUrl)) {
+      // Never silent-fall-back to Meta while Evolution is active.
       throw new ValidationError(
-        "Evolution WhatsApp currently supports text outbound only. Convert this reply to text or switch the active provider to Meta Cloud. Message was not sent via Meta.",
+        "Evolution WhatsApp could not send this reply. Message was not sent via Meta.",
       );
     }
 
     const response = await this.fetchFn(
-      `${creds.baseUrl.replace(/\/+$/, "")}/message/sendText/${encodeURIComponent(creds.instanceName)}`,
+      imageUrl
+        ? `${creds.baseUrl.replace(/\/+$/, "")}/message/sendMedia/${encodeURIComponent(creds.instanceName)}`
+        : `${creds.baseUrl.replace(/\/+$/, "")}/message/sendText/${encodeURIComponent(creds.instanceName)}`,
       {
         method: "POST",
         headers: {
           apikey: creds.apiKey,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ number: to, text: textBody }),
+        body: JSON.stringify(
+          imageUrl
+            ? {
+                number: to,
+                mediatype: "image",
+                media: imageUrl,
+                caption: typeof image?.caption === "string" ? image.caption : "",
+              }
+            : { number: to, text: textBody },
+        ),
       },
     );
     const body = (await response.json().catch(() => ({}))) as {

@@ -159,6 +159,9 @@ export function parseCompanyHost(hostname: string | null | undefined): ParsedCom
     if (!host.endsWith(`.${root}`)) continue;
     const label = host.slice(0, -(root.length + 1));
     if (!label || label.includes(".")) return { kind: "ignore" };
+    // Local-only: the existing ValueOR company already stores slug "valueor".
+    // Keep the label reserved for assignment and keep production valueor.valueor.org on the platform path.
+    if (host === "valueor.localhost") return { kind: "tenant", subdomain: "valueor" };
     if (RESERVED.has(label)) return { kind: "platform" };
     const subdomain = normalizeCompanySubdomain(label);
     if (!subdomain) return { kind: "ignore" };

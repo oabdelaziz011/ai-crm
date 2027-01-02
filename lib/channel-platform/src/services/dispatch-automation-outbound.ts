@@ -2,6 +2,7 @@ import type { ChannelConversationPort, ChannelDispatcherPort } from "../ports/ch
 import type { ServiceContext } from "../types.js";
 import type { AutomationOutboundDispatchMessage } from "./extract-automation-outbound.js";
 import { waPerfMeasure } from "../debug/whatsapp-pipeline-perf.js";
+import { splitWhatsAppOutboundText } from "../pipelines/whatsapp-outbound-split.js";
 
 export type DispatchAutomationOutboundInput = {
   companyId: string;
@@ -100,22 +101,30 @@ export async function dispatchAutomationOutboundMessages(
           hasStructuredPayload: Boolean(message.payload),
         });
 
-        const outbound = await dispatcher.dispatch(ctx, {
-          companyId: input.companyId,
-          companyChannelId: input.companyChannelId,
-          channelKey: input.channelKey,
-          conversationId: input.conversationId,
-          channelSessionId: input.channelSessionId,
-          externalThreadId: input.externalThreadId,
-          text: text || " ",
-          attachments: message.attachments,
-          outboundPayload: message.payload,
-          outboundMessageId: persisted.id,
-          metadata,
-          persistConversationMessage: false,
-        });
-
-        deliveryEventIds.push(outbound.deliveryEventId);
+        const outboundParts =
+          input.channelKey === "whatsapp" && !message.payload
+            ? splitWhatsAppOutboundText(text || " ")
+            : [text || " "];
+        for (const [index, part] of outboundParts.entries()) {
+          const outbound = await dispatcher.dispatch(ctx, {
+            companyId: input.companyId,
+            companyChannelId: input.companyChannelId,
+            channelKey: input.channelKey,
+            conversationId: input.conversationId,
+            channelSessionId: input.channelSessionId,
+            externalThreadId: input.externalThreadId,
+            text: part,
+            attachments: index === 0 ? message.attachments : undefined,
+            outboundPayload: index === 0 ? message.payload : undefined,
+            outboundMessageId: persisted.id,
+            metadata: {
+              ...metadata,
+              ...(outboundParts.length > 1 ? { whatsappPart: index + 1, whatsappPartCount: outboundParts.length } : {}),
+            },
+            persistConversationMessage: false,
+          });
+          deliveryEventIds.push(outbound.deliveryEventId);
+        }
       }
 
       const responseContent =

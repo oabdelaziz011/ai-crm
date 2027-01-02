@@ -8,6 +8,7 @@ import {
   buildCompanyPasswordSetupCallbackUrl,
   normalizeCompanySubdomain,
   parseCompanyHost,
+  RESERVED_COMPANY_SUBDOMAINS,
 } from "./company-subdomain.ts";
 
 describe("company subdomain", () => {
@@ -15,6 +16,8 @@ describe("company subdomain", () => {
     assert.equal(normalizeCompanySubdomain("  Acme Clinic  "), "acme-clinic");
     assert.equal(normalizeCompanySubdomain("app"), null);
     assert.equal(normalizeCompanySubdomain("api"), null);
+    assert.equal(normalizeCompanySubdomain("valueor"), null);
+    assert.equal(RESERVED_COMPANY_SUBDOMAINS.includes("valueor"), true);
     assert.equal(normalizeCompanySubdomain("supabase"), null);
     assert.equal(normalizeCompanySubdomain("www"), null);
     assert.equal(normalizeCompanySubdomain("a"), null);
@@ -35,9 +38,15 @@ describe("company subdomain", () => {
   it("resolves tenant hosts and leaves platform, reserved, and foreign hosts alone", () => {
     assert.deepEqual(parseCompanyHost("acme.valueor.org"), { kind: "tenant", subdomain: "acme" });
     assert.deepEqual(parseCompanyHost("clinic.localhost"), { kind: "tenant", subdomain: "clinic" });
+    assert.deepEqual(parseCompanyHost("valueor.localhost"), { kind: "tenant", subdomain: "valueor" });
+    assert.deepEqual(parseCompanyHost("valueor.localhost:5180"), { kind: "tenant", subdomain: "valueor" });
     assert.deepEqual(parseCompanyHost("app.valueor.org"), { kind: "platform" });
     assert.deepEqual(parseCompanyHost("www.valueor.org"), { kind: "platform" });
     assert.deepEqual(parseCompanyHost("localhost"), { kind: "platform" });
+    assert.deepEqual(parseCompanyHost("127.0.0.1"), { kind: "platform" });
+    assert.deepEqual(parseCompanyHost("api.localhost"), { kind: "platform" });
+    assert.deepEqual(parseCompanyHost("app.localhost"), { kind: "platform" });
+    assert.deepEqual(parseCompanyHost("valueor.valueor.org"), { kind: "platform" });
     assert.deepEqual(parseCompanyHost("api.valueor.org"), { kind: "platform" });
     assert.deepEqual(parseCompanyHost("webhook.valueor.org"), { kind: "platform" });
     assert.deepEqual(parseCompanyHost("unknown.example.com"), { kind: "ignore" });
@@ -79,6 +88,10 @@ describe("company subdomain migration", () => {
     new URL("../../../../../supabase/migrations/445_company_subdomains_and_platform_admin_context.sql", import.meta.url),
     "utf8",
   );
+  const productionSafeSql = readFileSync(
+    new URL("../../../../../supabase/migrations/498_company_subdomains_production_safe.sql", import.meta.url),
+    "utf8",
+  );
 
   it("keeps company identity separate from the subdomain and blocks tenant edits", () => {
     assert.match(sql, /add column if not exists subdomain text/);
@@ -89,5 +102,12 @@ describe("company subdomain migration", () => {
     assert.match(sql, /revoked_at/);
     assert.match(sql, /scope', 'platform'/);
     assert.doesNotMatch(sql, /grant execute on function public\.open_platform_company_context\(uuid\) to anon/);
+  });
+
+  it("keeps SQL host resolvers treating reserved valueor as a platform label", () => {
+    assert.match(sql, /'valueor'/);
+    assert.match(productionSafeSql, /v_label = any \(v_reserved\)/);
+    assert.match(productionSafeSql, /'platform'::text/);
+    assert.match(productionSafeSql, /resolve_company_by_host/);
   });
 });

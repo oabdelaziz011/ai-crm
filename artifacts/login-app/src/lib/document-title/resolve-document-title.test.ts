@@ -21,6 +21,9 @@ const LABELS: Record<string, string> = {
   "documentTitle.portal": "Customer Portal",
   "documentTitle.portalLogin": "Portal Login",
   "documentTitle.checkIn": "Check In",
+  "paymentReturn.title": "Payment return",
+  "websiteShop.title": "Shop",
+  "websiteOrder.title": "Order now",
   "documentTitle.workflowDebug": "Workflow Builder",
   "documentTitle.privacyPolicy": "ValueOR Privacy Policy",
   "documentTitle.dataDeletion": "Data Deletion",
@@ -108,6 +111,9 @@ describe("resolveDocumentTitle", () => {
     assert.equal(resolveDocumentTitle("/book/acme", t), "Book Appointment | ValueOR");
     assert.equal(resolveDocumentTitle("/portal/acme/login", t), "Portal Login | ValueOR");
     assert.equal(resolveDocumentTitle("/check-in/token-1", t), "Check In | ValueOR");
+    assert.equal(resolveDocumentTitle("/site/acme/shop", t), "Shop | ValueOR");
+    assert.equal(resolveDocumentTitle("/site/acme/order", t), "Order now | ValueOR");
+    assert.equal(resolveDocumentTitle("/payment-return", t), "Payment return | ValueOR");
   });
 
   it("uses page-not-found for unknown routes", () => {

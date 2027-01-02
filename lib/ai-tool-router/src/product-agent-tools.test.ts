@@ -1081,6 +1081,8 @@ describe("product price visibility", () => {
       {
         name: "Wireless Headphones",
         price: { status: "listed", amount: 249.5, currency: "USD" },
+        originalPrice: { status: "listed", amount: 300, currency: "USD" },
+        offer: true,
         subscription: { amount: 9.99, currency: "USD", interval: "month" },
         cost: 40,
         margin_percent: 60,
@@ -1101,10 +1103,13 @@ describe("product price visibility", () => {
     const output = applyProductPriceVisibility(priced, false);
     const product = (output.products as Array<Record<string, unknown>>)[0]!;
     assert.deepEqual(product.price, { status: "not_listed" });
+    assert.equal("originalPrice" in product, false);
+    assert.equal("offer" in product, false);
     assert.equal("subscription" in product, false);
     assert.equal("cost" in product, false);
     assert.ok(!JSON.stringify(output).includes("249.5"));
     assert.ok(!JSON.stringify(output).includes("9.99"));
+    assert.ok(!JSON.stringify(output).includes("300"));
   });
 
   it("keeps a listed EGP catalog price through the search tool when visibility is on", async () => {
@@ -1125,6 +1130,29 @@ describe("product price visibility", () => {
     assert.deepEqual(entry.price, { status: "listed", amount: 499.9, currency: "EGP" });
     assert.equal(entry.imageCount, 1);
     assert.equal("deliveryImages" in output, true);
+  });
+
+  it("quotes the offer selling price and keeps the original price", async () => {
+    const tables = seedTables();
+    tables.catalog_products = [
+      product(23, {
+        name: "Clinic Management Pack",
+        sku: "CLIN-OFFER",
+        product_type: "service",
+        base_price: 300,
+        offer_enabled: true,
+        offer_original_price: 300,
+        offer_price: 250,
+        currency: "EGP",
+        price_tax_mode: "inclusive",
+        tax_percent: 0,
+      }),
+    ];
+    const { output } = await runSearch({ query: "Clinic Management Pack" }, COMPANY_A, { tables });
+    const entry = (output.products as Array<Record<string, unknown>>)[0]!;
+    assert.deepEqual(entry.price, { status: "listed", amount: 250, currency: "EGP" });
+    assert.deepEqual(entry.originalPrice, { status: "listed", amount: 300, currency: "EGP" });
+    assert.equal(entry.offer, true);
   });
 
   it("does not invent images when the catalog image_urls list is empty", async () => {

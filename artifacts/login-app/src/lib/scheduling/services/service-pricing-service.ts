@@ -1,4 +1,7 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ServicePricingRepository } from "@/lib/scheduling/repositories/service-pricing-repository";
+import { getCompanyCurrency } from "@/lib/company-locale/runtime";
+import { readIsoCurrency } from "@/lib/website/module-currency";
 import type { SchedulingServiceCatalogRepository } from "@/lib/scheduling/repositories/service-catalog-repository";
 import type {
   SchedulingPricingRuleType,
@@ -22,7 +25,22 @@ export class ServicePricingService {
   constructor(
     private readonly pricingRepo: ServicePricingRepository,
     private readonly serviceRepo: SchedulingServiceCatalogRepository,
+    private readonly client?: SupabaseClient,
   ) {}
+
+  private async companyCurrency(companyId: string): Promise<string> {
+    if (this.client) {
+      const { data, error } = await this.client.rpc("resolve_company_operational_currency", {
+        p_company_id: companyId,
+      });
+      const currency = readIsoCurrency(data);
+      if (error || !currency) throw new Error("currency_unavailable");
+      return currency;
+    }
+    const currency = readIsoCurrency(getCompanyCurrency());
+    if (!currency) throw new Error("currency_unavailable");
+    return currency;
+  }
 
   listTypes(companyId: string): Promise<SchedulingPricingRuleType[]> {
     return this.pricingRepo.listTypes(companyId);
@@ -58,24 +76,29 @@ export class ServicePricingService {
       rule = await this.pricingRepo.getDefaultRule(companyId, serviceId);
     }
 
+    const companyCurrency = await this.companyCurrency(companyId);
     if (rule) {
+      const stored = readIsoCurrency(rule.currency);
+      if (stored && stored !== companyCurrency) throw new Error("currency_mismatch");
       return {
         ruleId: rule.id,
         typeCode: rule.type?.code ?? "New",
         typeLabel: rule.type?.label ?? rule.type?.code ?? "New",
         priceCents: Math.max(0, rule.price_cents),
-        currency: rule.currency.toUpperCase(),
+        currency: companyCurrency,
         durationMinutes: Math.max(1, rule.duration_minutes),
       };
     }
 
     const service = await this.serviceRepo.getById(serviceId, companyId);
+    const stored = readIsoCurrency(service?.currency);
+    if (stored && stored !== companyCurrency) throw new Error("currency_mismatch");
     return {
       ruleId: null,
       typeCode: options?.typeCode?.trim() || "New",
       typeLabel: options?.typeCode?.trim() || "New",
       priceCents: Math.max(0, Number(service?.price_cents) || 0),
-      currency: String(service?.currency ?? "USD").trim().toUpperCase() || "USD",
+      currency: companyCurrency,
       durationMinutes: Math.max(1, Number(service?.duration_minutes) || 30),
     };
   }

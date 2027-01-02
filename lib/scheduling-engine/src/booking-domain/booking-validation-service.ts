@@ -75,14 +75,30 @@ export class BookingValidationService {
       ? rows.find((row) => typeCodeOf(row).toLowerCase() === wanted && Number(row.price_cents) > 0)
       : undefined;
     const rule = matched ?? rows.find((row) => row.is_default && Number(row.price_cents) > 0) ?? rows.find((row) => Number(row.price_cents) > 0);
+    const companyCurrency = await this.companyCurrency(companyId);
     if (!rule) {
-      return { priceCents: 0, currency: "USD", typeCode: visitType?.trim() || "New" };
+      return { priceCents: 0, currency: companyCurrency, typeCode: visitType?.trim() || "New" };
+    }
+    const stored = String(rule.currency ?? "").trim().toUpperCase();
+    if (stored && stored !== companyCurrency) {
+      throw new Error("currency_mismatch");
     }
     return {
       priceCents: Math.max(0, Number(rule.price_cents) || 0),
-      currency: String(rule.currency ?? "USD").trim().toUpperCase() || "USD",
+      currency: companyCurrency,
       typeCode: typeCodeOf(rule) || visitType?.trim() || "New",
     };
+  }
+
+  private async companyCurrency(companyId: string): Promise<string> {
+    const { data, error } = await this.client.rpc("resolve_company_operational_currency", {
+      p_company_id: companyId,
+    });
+    const currency = String(data ?? "").trim().toUpperCase();
+    if (error || !/^[A-Z]{3}$/.test(currency)) {
+      throw new Error("currency_unavailable");
+    }
+    return currency;
   }
 
   constructor(

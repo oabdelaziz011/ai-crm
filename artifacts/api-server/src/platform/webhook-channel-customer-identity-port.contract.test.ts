@@ -17,7 +17,8 @@ describe("webhook customer identity mapping contract", () => {
 
   it("upgrades placeholder Instagram and Messenger names only when Graph returns a real name", () => {
     assert.match(source, /isMetaChannelPlaceholderCustomerName\(graphName\)/);
-    assert.match(source, /isMetaChannelPlaceholderCustomerName\(trustedName\)/);
+    assert.match(source, /isMetaChannelPlaceholderCustomerName\(existing\.name\)/);
+    assert.match(source, /resolveWhatsAppSenderPhoneE164/);
   });
 
   it("resolves restaurant-channel senders without creating a customer before an order", () => {

@@ -65,7 +65,11 @@ export function resolveAiEmployeeEngagement(input: {
   const employeeChanged =
     input.previousEngagement?.aiEmployeeId != null &&
     input.previousEngagement.aiEmployeeId !== input.aiEmployeeId;
-  const isNewEngagement = isFirstEverInbound || inactivityExceeded || employeeChanged;
+  // Existing WhatsApp sessions can have a last inbound timestamp and no engagement
+  // metadata. Treat that as a new engagement instead of reading startedAt from null.
+  const missingPreviousEngagement = input.previousEngagement == null;
+  const isNewEngagement =
+    isFirstEverInbound || inactivityExceeded || employeeChanged || missingPreviousEngagement;
 
   if (isNewEngagement) {
     // After idle/session expiry, welcome must be allowed again on the next customer message.
@@ -81,7 +85,7 @@ export function resolveAiEmployeeEngagement(input: {
   }
 
   const engagement: AiEmployeeEngagementState = {
-    startedAt: input.previousEngagement!.startedAt,
+    startedAt: input.previousEngagement?.startedAt ?? input.now.toISOString(),
     aiEmployeeId: input.aiEmployeeId,
     welcomeDeliveredAt: input.previousEngagement?.welcomeDeliveredAt ?? null,
   };

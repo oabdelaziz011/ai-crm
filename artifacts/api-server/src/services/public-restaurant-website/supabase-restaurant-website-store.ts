@@ -83,7 +83,9 @@ function readContext(data: unknown): RestaurantWebsiteContext | null {
     slug: row.slug,
     cartTtlMinutes: Number.isFinite(minutes) ? minutes : 60,
     defaultLanguage: typeof row.defaultLanguage === "string" ? row.defaultLanguage : null,
-    currency: typeof row.currency === "string" ? row.currency : "USD",
+    currency: typeof row.currency === "string" && /^[A-Z]{3}$/.test(row.currency.trim().toUpperCase())
+      ? row.currency.trim().toUpperCase()
+      : "",
   };
 }
 
@@ -260,6 +262,20 @@ export function createSupabaseRestaurantWebsiteStore(client: RestaurantWebsiteDb
       }));
       const cartId = typeof routed?.cartId === "string" ? routed.cartId : typeof routed?.cart_id === "string" ? routed.cart_id : null;
       const branchId = typeof routed?.branchId === "string" ? routed.branchId : typeof routed?.branch_id === "string" ? routed.branch_id : null;
+      if (!cartId || !branchId) throw restaurantWebsiteErrorFromMessage("unavailable");
+      return { cartId, branchId };
+    },
+
+    async cartAssignFulfillment(input) {
+      const assigned = asRecord(await rpc(client, "restaurant_website_assign_fulfillment", {
+        p_cart_id: input.cartId,
+        p_session_key: input.sessionKey,
+        p_method: input.method,
+        p_delivery_zone_id: input.deliveryZoneId,
+        p_delivery_address: input.deliveryAddress,
+      }));
+      const cartId = typeof assigned?.cartId === "string" ? assigned.cartId : typeof assigned?.cart_id === "string" ? assigned.cart_id : null;
+      const branchId = typeof assigned?.branchId === "string" ? assigned.branchId : typeof assigned?.branch_id === "string" ? assigned.branch_id : null;
       if (!cartId || !branchId) throw restaurantWebsiteErrorFromMessage("unavailable");
       return { cartId, branchId };
     },

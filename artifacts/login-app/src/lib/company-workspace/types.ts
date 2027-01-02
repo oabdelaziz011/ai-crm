@@ -6,7 +6,8 @@ export type CompanyWorkspaceTabId =
   | "branding"
   | "subscription"
   | "invoices"
-  | "requests";
+  | "requests"
+  | "payments";
 
 export type CompanyWorkspaceProfile = Readonly<{
   id: string;

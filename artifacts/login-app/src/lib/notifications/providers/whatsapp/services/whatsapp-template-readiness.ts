@@ -48,6 +48,8 @@ const PURPOSE_OPERATIONS: Record<WhatsAppMessagePurpose, string[]> = {
   customer_order_status_cancelled: ["customer_status_whatsapp_notify"],
   restaurant_order_confirmation: ["restaurant_order_whatsapp_confirmation"],
   restaurant_customer_payment_confirmed: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_payment_link: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_customer_payment_failed: ["restaurant_order_whatsapp_confirmation"],
   restaurant_customer_order_status: ["restaurant_order_whatsapp_confirmation"],
   restaurant_customer_pickup_ready: ["restaurant_order_whatsapp_confirmation"],
   restaurant_customer_delivery_update: ["restaurant_order_whatsapp_confirmation"],

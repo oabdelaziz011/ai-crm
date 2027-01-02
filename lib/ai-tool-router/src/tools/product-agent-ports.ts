@@ -15,6 +15,9 @@ export type ProductAgentRecord = {
   categoryName: string | null;
   /** Raw catalog price; 0 is the column default, so callers must not read it as "free". */
   basePrice: number | null;
+  offerEnabled?: boolean;
+  offerOriginalPrice?: number | null;
+  offerPrice?: number | null;
   currency: string | null;
   priceTaxMode: "inclusive" | "exclusive" | "unspecified";
   taxPercent: number;

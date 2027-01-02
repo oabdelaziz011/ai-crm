@@ -1,8 +1,19 @@
 export type ConversationMessage = {
   role: "customer" | "assistant" | "system";
   content: string;
-  createdAt?: string;
+  createdAt?: string | Date;
 };
+
+function timestampSortKey(value: string | Date | null | undefined): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString();
+  }
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? value : new Date(parsed).toISOString();
+  }
+  return "";
+}
 
 export type ConversationWindowConfig = {
   maxMessages?: number;
@@ -25,8 +36,10 @@ export class ConversationWindowManager {
     const tokenBudget = config.tokenBudget ?? 4096;
 
     const chronological = [...messages].sort((a, b) => {
-      if (!a.createdAt || !b.createdAt) return 0;
-      return a.createdAt.localeCompare(b.createdAt);
+      const left = timestampSortKey(a.createdAt);
+      const right = timestampSortKey(b.createdAt);
+      if (!left || !right) return 0;
+      return left.localeCompare(right);
     });
 
     let window = chronological.slice(-maxMessages);

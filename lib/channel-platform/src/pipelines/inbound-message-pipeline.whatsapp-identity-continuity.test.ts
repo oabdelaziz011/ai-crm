@@ -335,4 +335,35 @@ describe("WhatsApp identity continuity", () => {
     assert.equal(meta.trustedCustomerName, "عمر مجدي");
     assert.equal(meta.trustedChannelCustomerId, TRUSTED_ID);
   });
+
+  it("F. phone-fragment CRM name is not greeted or restamped", async () => {
+    const captureTrusted: { id?: string | null; name?: string | null } = {};
+    const { env, adapter } = whatsAppEnv({
+      employeeRuntime: createEmployeeRuntime({ captureTrusted }),
+    });
+    env.conversationMetadataById.set("pending", { trustedCustomerName: "0101" });
+
+    await routeWhatsApp(env, {
+      text: "مساء الخير",
+      customerIdentity: {
+        async resolveTrustedCustomer() {
+          return {
+            status: "known",
+            customerId: TRUSTED_ID,
+            trustedCustomerName: "0101",
+          };
+        },
+        async getCustomerById() {
+          return { id: TRUSTED_ID, name: "0101", phone: "+201011404109" };
+        },
+      },
+    });
+
+    const conversationId = env.conversations[0]!.id;
+    const meta = env.conversationMetadataById.get(conversationId) ?? {};
+    assert.equal(adapter.sentTexts[0], "أهلاً وسهلاً بك 👋");
+    assert.doesNotMatch(String(adapter.sentTexts[0]), /0101/);
+    assert.equal(meta.trustedCustomerName, undefined);
+    assert.equal(captureTrusted.name ?? null, null);
+  });
 });

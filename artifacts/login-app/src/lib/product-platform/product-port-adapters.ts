@@ -149,6 +149,9 @@ export function createLoginAppProductWritePort(
         brand: input.brand,
         description: input.description,
         basePrice: input.basePrice,
+        offerEnabled: input.offerEnabled,
+        offerOriginalPrice: input.offerOriginalPrice,
+        offerPrice: input.offerPrice,
         currency: input.currency,
         taxClass: input.taxClass,
         priceTaxMode: input.priceTaxMode,
@@ -162,6 +165,7 @@ export function createLoginAppProductWritePort(
         tags: input.tags ? [...input.tags] : undefined,
         aliases: input.aliases ? [...input.aliases] : undefined,
         imageUrls: input.imageUrls ? [...input.imageUrls] : undefined,
+        variants: input.variants,
       });
       return mapCatalogProduct(product);
     },
@@ -176,6 +180,9 @@ export function createLoginAppProductWritePort(
         brand: patch.brand,
         description: patch.description,
         basePrice: patch.basePrice,
+        offerEnabled: patch.offerEnabled,
+        offerOriginalPrice: patch.offerOriginalPrice,
+        offerPrice: patch.offerPrice,
         currency: patch.currency,
         taxClass: patch.taxClass,
         priceTaxMode: patch.priceTaxMode,
@@ -192,6 +199,7 @@ export function createLoginAppProductWritePort(
         aliases: patch.aliases ? [...patch.aliases] : undefined,
         documentUrls: patch.documentUrls ? [...patch.documentUrls] : undefined,
         imageUrls: patch.imageUrls ? [...patch.imageUrls] : undefined,
+        variants: patch.variants,
       });
       return mapCatalogProduct(product);
     },

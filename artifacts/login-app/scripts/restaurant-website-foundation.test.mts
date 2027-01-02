@@ -59,7 +59,15 @@ describe("restaurant website phase 5", () => {
       showPrices: false,
       showImages: false,
       showBranchPicker: false,
+      showOnSite: true,
+      homepageMode: "all",
+      homepageIds: [],
+      homepageFrame: "shelf",
+      menuTitle: "",
+      orderButton: { enabled: false, label: "", placement: "header", style: "solid" },
     });
+    assert.equal("items" in content.restaurant, false);
+    assert.equal("menu" in content.restaurant, false);
   });
 
   it("lists the public restaurant RPCs and does not price the cart in the browser", () => {
@@ -83,7 +91,9 @@ describe("restaurant website phase 5", () => {
     assert.match(ui, /deliveryProgress/);
     assert.match(ui, /websiteRestaurant\.refresh/);
     assert.match(ui, /searchParams\.delete\("token"\)/);
-    assert.doesNotMatch(ui, /price\s*\+\s*|priceDelta\s*\+|lineSubtotal\s*\+/);
+    assert.match(ui, /previewCart \? previewLineAmount/);
+    assert.match(ui, /priceRestaurantWebsiteCart/);
+    assert.doesNotMatch(ui, /lineSubtotal\s*\+/);
     const editor = read("artifacts/login-app/src/lib/website/website-editor-state.ts");
     assert.match(editor, /"restaurant"/);
   });
@@ -97,6 +107,15 @@ describe("restaurant website phase 5", () => {
     });
     assert.equal(menu.items[0]?.price, 42.5);
     assert.deepEqual(menu.items[0]?.imageUrls, []);
+    const mixed = parseRestaurantWebsiteMenu({
+      currency: "EGP",
+      branches: [{ id: "11111111-1111-4111-8111-111111111111", name: "Downtown", pickupEnabled: true, deliveryEnabled: true, acceptingOrders: true, deliveryZones: [] }],
+      categories: [{ id: "22222222-2222-4222-8222-222222222222", name: "Mains", sortOrder: 1 }],
+      items: [{ id: "33333333-3333-4333-8333-333333333333", categoryId: "22222222-2222-4222-8222-222222222222", name: "Kebab", price: "42.50", currency: "SAR", imageUrls: [], variants: [], modifiers: [] }],
+    });
+    assert.equal(mixed?.items[0]?.currency, "SAR");
+    assert.equal(mixed?.items[0]?.price, 42.5);
+    assert.equal(mixed?.currency, "EGP");
     const pricing = parseRestaurantWebsitePricing({
       currency: "EGP",
       subtotal: "40.00",

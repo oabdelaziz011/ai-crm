@@ -62,13 +62,43 @@ export function scopeTenantDataQuery(
   return { ...request, filters };
 }
 
+const LOCAL_PLATFORM_COMPANY_CONTEXT_RPC = "open_platform_company_context";
+
+/** Local development only. Production and staging keep the existing RPC company match. */
+export function isLocalPlatformCompanyContextRuntime(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const nodeEnv = String(env.NODE_ENV ?? "").trim().toLowerCase();
+  const valueorEnv = String(env.VALUEOR_ENV ?? "").trim().toLowerCase();
+  if (nodeEnv === "production" || valueorEnv === "production" || valueorEnv === "staging") {
+    return false;
+  }
+  return nodeEnv === "development" || nodeEnv === "test" || valueorEnv === "local";
+}
+
+function allowsLocalPlatformCompanyContextOpen(
+  rpcName: string | undefined,
+  context: TenantQueryContext,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  return (
+    rpcName === LOCAL_PLATFORM_COMPANY_CONTEXT_RPC &&
+    context.role === "authenticated" &&
+    context.isSuperAdmin === true &&
+    isLocalPlatformCompanyContextRuntime(env)
+  );
+}
+
 export function assertRpcCompanyScope(
   args: Record<string, unknown>,
   context: TenantQueryContext | null,
+  rpcName?: string,
+  env: NodeJS.ProcessEnv = process.env,
 ): void {
   if (!context || context.role === "service_role") return;
   const requested = args.p_company_id ?? args.company_id;
   if (typeof requested !== "string" || !requested) return;
+  if (allowsLocalPlatformCompanyContextOpen(rpcName, context, env)) return;
   if (!context.companyId || requested !== context.companyId) {
     throw new Error("cross_company_access_denied");
   }

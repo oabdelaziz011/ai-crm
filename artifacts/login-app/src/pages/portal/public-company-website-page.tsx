@@ -3,6 +3,7 @@ import { useRoute } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Pencil } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,16 +12,18 @@ import { WebsiteServiceBooking } from "@/components/website/website-service-book
 import { usePortalProfile } from "@/lib/customer-portal/hooks";
 import { orderedPreviewHours, WebsiteVisitorBody } from "@/components/website/website-visitor-body";
 import { supabase } from "@/lib/supabase";
-import { parsePublicWebsite, parseWebsiteProducts, type PublicWebsite, type WebsitePreviewProduct } from "@/lib/website/website-model";
+import { dedupeWebsiteCatalogItems, parseWebsiteProducts, websiteCatalogImages, type WebsitePreviewProduct } from "@/lib/website/website-model";
+import { catalogCustomerOriginalPrice, catalogCustomerUnitPrice, catalogTypeSupportsVariants, normalizeProductVariants } from "@workspace/product-platform";
+import { loadWebsiteStorefront } from "@/lib/website/website-storefront";
+import { loadPreviewRestaurantOptions } from "@/lib/website/website-preview-menu";
+import {
+  resolveRestaurantMenuDisplayCurrency,
+  restaurantMenuItemDisplayCurrency,
+} from "@/lib/restaurants/restaurant-menu-display-currency";
+import { readIsoCurrency } from "@/lib/website/module-currency";
 import { fetchRestaurantWebsiteMenu } from "@/lib/website/restaurant-website-api";
 import { parseRestaurantWebsiteMenu } from "@/lib/website/restaurant-website-menu";
 import { loadWebsiteBookingCatalog } from "@/lib/website/website-booking-catalog";
-
-async function loadPublicWebsite(slug: string): Promise<PublicWebsite | null> {
-  const { data, error } = await supabase.rpc("website_public_resolve", { p_slug: slug });
-  if (error) throw new Error(error.message);
-  return parsePublicWebsite(data);
-}
 
 export function PublicCompanyWebsitePage() {
   const [, params] = useRoute("/site/:slug");
@@ -30,13 +33,16 @@ export function PublicCompanyWebsitePage() {
   const apiBaseUrl = String(import.meta.env?.VITE_API_SERVER_URL ?? "").trim();
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingServiceId, setBookingServiceId] = useState<string | null>(null);
+  const [restaurantBranchId, setRestaurantBranchId] = useState<string | null>(null);
   const [contactPrefill, setContactPrefill] = useState<{ text: string; nonce: number } | null>(null);
   const query = useQuery({
     queryKey: ["public-website", slug],
     enabled: Boolean(slug),
-    queryFn: () => loadPublicWebsite(slug),
+    queryFn: () => loadWebsiteStorefront(slug),
   });
-  const companyId = profile.data?.companyId ?? null;
+  const site = query.data?.site ?? null;
+  const preview = Boolean(query.data?.preview);
+  const companyId = query.data?.companyId ?? profile.data?.companyId ?? null;
   const catalog = useQuery({
     queryKey: ["website-booking-catalog", companyId],
     enabled: Boolean(companyId),
@@ -44,42 +50,173 @@ export function PublicCompanyWebsitePage() {
   });
   const productsQuery = useQuery({
     queryKey: ["public-website-products", slug],
-    enabled: Boolean(slug && query.data?.sections.products),
+    enabled: Boolean(slug && site && (site.sections.products || site.content.shop.enabled)),
     queryFn: async () => {
+      if (preview && companyId) {
+        const { data, error } = await supabase
+          .from("catalog_products")
+          .select("id, name, description, base_price, offer_enabled, offer_original_price, offer_price, currency, image_urls, price_tax_mode, tax_percent, metadata, product_type")
+          .eq("company_id", companyId)
+          .eq("is_active", true)
+          .is("deleted_at", null)
+          .or("product_type.is.null,product_type.neq.restaurant_menu")
+          .order("name")
+          .limit(48);
+        if (error) throw new Error(error.message);
+        return (data ?? []).map((row) => {
+          const imageUrls = websiteCatalogImages(row.image_urls);
+          return {
+            id: String(row.id),
+            name: String(row.name ?? ""),
+            description: String(row.description ?? ""),
+            price: catalogCustomerUnitPrice({
+              basePrice: Number(row.base_price) || 0,
+              offerEnabled: row.offer_enabled === true,
+              offerOriginalPrice: row.offer_original_price == null ? null : Number(row.offer_original_price),
+              offerPrice: row.offer_price == null ? null : Number(row.offer_price),
+              priceTaxMode: row.price_tax_mode,
+              taxPercent: Number(row.tax_percent) || 0,
+            }),
+            originalPrice: catalogCustomerOriginalPrice({
+              basePrice: Number(row.base_price) || 0,
+              offerEnabled: row.offer_enabled === true,
+              offerOriginalPrice: row.offer_original_price == null ? null : Number(row.offer_original_price),
+              offerPrice: row.offer_price == null ? null : Number(row.offer_price),
+              priceTaxMode: row.price_tax_mode,
+              taxPercent: Number(row.tax_percent) || 0,
+            }),
+            offerEnabled: row.offer_enabled === true,
+            currency: String(row.currency || "").trim().toUpperCase(),
+            imageUrl: imageUrls[0] ?? null,
+            imageUrls,
+            variants: catalogTypeSupportsVariants(row.product_type)
+              ? normalizeProductVariants(
+                  row.metadata && typeof row.metadata === "object" ? (row.metadata as { variants?: unknown }).variants : null,
+                )
+              : undefined,
+          };
+        }).filter((product) => /^[A-Z]{3}$/.test(product.currency));
+      }
       const { data, error } = await supabase.rpc("website_public_products", { p_slug: slug });
       if (error) throw new Error(error.message);
       return parseWebsiteProducts(data);
     },
   });
   const restaurantMenuQuery = useQuery({
-    queryKey: ["public-website-restaurant-menu", slug, i18n.language],
-    enabled: Boolean(slug && query.data?.sections.restaurant),
+    queryKey: ["public-website-restaurant-menu", slug, i18n.language, preview, companyId, restaurantBranchId],
+    enabled: Boolean(slug && site && (preview || site.sections.restaurant || site.content.restaurant.orderButton.enabled)),
     queryFn: async () => {
+      if (preview && companyId) {
+        const { data, error } = await supabase
+          .from("catalog_products")
+          .select("id, name, description, base_price, offer_enabled, offer_original_price, offer_price, currency, image_urls, price_tax_mode, tax_percent, category_id")
+          .eq("company_id", companyId)
+          .eq("is_active", true)
+          .eq("product_type", "restaurant_menu")
+          .is("deleted_at", null)
+          .order("name")
+          .limit(600);
+        if (error) throw new Error(error.message);
+        const options = await loadPreviewRestaurantOptions(companyId);
+        const items = dedupeWebsiteCatalogItems((data ?? []).map((row) => {
+          const imageUrls = websiteCatalogImages(row.image_urls);
+          const id = String(row.id);
+          return {
+            id,
+            categoryId: typeof row.category_id === "string" ? row.category_id : null,
+            name: String(row.name ?? ""),
+            description: String(row.description ?? ""),
+            price: catalogCustomerUnitPrice({
+              basePrice: Number(row.base_price) || 0,
+              offerEnabled: row.offer_enabled === true,
+              offerOriginalPrice: row.offer_original_price == null ? null : Number(row.offer_original_price),
+              offerPrice: row.offer_price == null ? null : Number(row.offer_price),
+              priceTaxMode: row.price_tax_mode,
+              taxPercent: Number(row.tax_percent) || 0,
+            }),
+            originalPrice: catalogCustomerOriginalPrice({
+              basePrice: Number(row.base_price) || 0,
+              offerEnabled: row.offer_enabled === true,
+              offerOriginalPrice: row.offer_original_price == null ? null : Number(row.offer_original_price),
+              offerPrice: row.offer_price == null ? null : Number(row.offer_price),
+              priceTaxMode: row.price_tax_mode,
+              taxPercent: Number(row.tax_percent) || 0,
+            }),
+            offerEnabled: row.offer_enabled === true,
+            currency: readIsoCurrency(row.currency) ?? "",
+            imageUrls,
+            availableAtBranch: true,
+            variants: options.get(id)?.variants ?? [],
+            modifiers: options.get(id)?.modifiers ?? [],
+          };
+        }), site?.content.restaurant.homepageIds ?? []);
+        const { data: branchSettings } = await supabase
+          .from("restaurant_branch_settings")
+          .select("branch_id, currency, accepting_orders")
+          .eq("company_id", companyId);
+        const selected = (branchSettings ?? []).find((row) => String(row.branch_id) === restaurantBranchId);
+        const previewCurrency = resolveRestaurantMenuDisplayCurrency({
+          selectedBranchCurrency: selected?.currency,
+          branchCurrencies: (branchSettings ?? []).map((row) => row.currency),
+          itemCurrencies: items.map((item) => item.currency),
+        });
+        const previewBranches = (branchSettings ?? []).map((row) => row.currency);
+        if (!previewCurrency && items.some((item) => !readIsoCurrency(item.currency))) {
+          throw new Error("currency_unavailable");
+        }
+        return {
+          companyName: site?.name || "",
+          currency: previewCurrency || readIsoCurrency(items[0]?.currency) || "",
+          branches: [],
+          categories: [],
+          items: items.map((item) => ({
+            ...item,
+            currency: restaurantMenuItemDisplayCurrency(item.currency, previewCurrency, previewBranches),
+          })),
+        };
+      }
       const lang = (i18n.language || "en").slice(0, 2);
       if (apiBaseUrl) {
         const result = await fetchRestaurantWebsiteMenu({
           apiBaseUrl,
           slug,
           lang,
-          branchId: null,
+          branchId: restaurantBranchId,
         });
         if (!result.ok) throw new Error(result.error);
-        return parseRestaurantWebsiteMenu(result.value);
+        const menu = parseRestaurantWebsiteMenu(result.value);
+        if (!menu) throw new Error("currency_mismatch");
+        return { ...menu, items: dedupeWebsiteCatalogItems(menu.items, site?.content.restaurant.homepageIds ?? []) };
       }
       const { data, error } = await supabase.rpc("website_public_restaurant_menu", {
         p_slug: slug,
         p_language: lang,
-        p_branch_id: null,
+        p_branch_id: restaurantBranchId,
       });
       if (error) throw new Error(error.message);
-      return parseRestaurantWebsiteMenu(data);
+      const menu = parseRestaurantWebsiteMenu(data);
+      if (!menu) throw new Error("currency_mismatch");
+      return { ...menu, items: dedupeWebsiteCatalogItems(menu.items, site?.content.restaurant.homepageIds ?? []) };
     },
   });
+
+  useEffect(() => {
+    if (restaurantBranchId || !restaurantMenuQuery.data?.branches.length) return;
+    const next = restaurantMenuQuery.data.branches.find((branch) => branch.acceptingOrders) ?? restaurantMenuQuery.data.branches[0];
+    if (next?.id) setRestaurantBranchId(next.id);
+  }, [restaurantBranchId, restaurantMenuQuery.data]);
+
+  useEffect(() => {
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash.startsWith("website-") || query.isLoading || !site) return;
+    const timer = window.setTimeout(() => document.getElementById(hash)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    return () => window.clearTimeout(timer);
+  }, [query.isLoading, site]);
 
   if (query.isLoading) {
     return <div className="flex min-h-screen items-center justify-center text-sm">{t("common.loading")}</div>;
   }
-  if (!query.data) {
+  if (!site) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6 text-center text-sm">
         {t("websiteBuilder.visitor.notFound")}
@@ -87,12 +224,17 @@ export function PublicCompanyWebsitePage() {
     );
   }
 
-  const site = query.data;
   const restaurantState = restaurantMenuQuery.isError ? "error" : restaurantMenuQuery.isLoading ? "loading" : "ready";
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      {preview ? (
+        <a href="/dashboard/website" title={t("websiteBuilder.builder.previewEdit")} aria-label={t("websiteBuilder.builder.previewEdit")} className="fixed right-4 top-24 z-40 inline-flex size-11 items-center justify-center rounded-full border bg-background text-foreground shadow-lg">
+          <Pencil className="size-4" aria-hidden />
+        </a>
+      ) : null}
       <WebsiteVisitorBody
+        mode={preview ? "preview" : "published"}
         model={{
           companyName: site.name,
           logoUrl: site.branding.logoUrl,
@@ -115,8 +257,10 @@ export function PublicCompanyWebsitePage() {
           restaurantMenu: restaurantMenuQuery.data ?? null,
           restaurantState,
           restaurantSlug: site.slug,
+          restaurantCommerce: preview && query.data?.access.restaurants !== false,
+          commerceAccess: query.data?.access,
           apiBaseUrl,
-          restaurantBranchId: null,
+          restaurantBranchId,
           hours: orderedPreviewHours(site.workingHours),
           gallery: site.gallery,
           content: site.content,
@@ -124,6 +268,7 @@ export function PublicCompanyWebsitePage() {
         onBook={(serviceId) => { setBookingServiceId(serviceId); setBookingOpen(true); }}
         productsState={productsQuery.isError ? "error" : productsQuery.isLoading ? "loading" : "ready"}
         onRestaurantRetry={() => { void restaurantMenuQuery.refetch(); }}
+        onRestaurantBranch={(next) => setRestaurantBranchId(next || null)}
         onProductContact={(product: WebsitePreviewProduct) =>
           setContactPrefill((current) => ({
             text: t("websiteBuilder.visitor.productInquiry", { name: product.name }),

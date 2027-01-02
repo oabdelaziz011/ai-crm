@@ -1,23 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isImportPhoneWritable, resolveImportPhoneIdentity } from "@workspace/ai-tool-router";
-import { getBookingDomainServices } from "@/lib/scheduling/booking-domain";
-import { getSchedulingServices } from "@/lib/scheduling";
 import type {
   PortalBookingRequest,
   PortalBookingResult,
   PortalPolicySnapshot,
   PortalSlotView,
 } from "@/lib/customer-portal/types";
-import { PortalAuthRepository } from "@/lib/customer-portal/repositories/portal-auth-repository";
 import { portalBookingRateLimiter } from "@/lib/customer-portal/security/portal-rate-limiter";
+import {
+  createPublicPortalBooking,
+  loadPublicPortalSlots,
+} from "@/lib/customer-portal/public-portal-api";
 
-/** Public booking orchestration — delegates to BookingDomainService. */
+/** Public booking orchestration. Guests read slots and create bookings through the public API. */
 export class PublicBookingService {
-  private readonly authRepo: PortalAuthRepository;
-
-  constructor(private readonly client: SupabaseClient) {
-    this.authRepo = new PortalAuthRepository(client);
-  }
+  constructor(private readonly client: SupabaseClient) {}
 
   async getAvailableSlots(
     companyId: string,
@@ -26,21 +22,17 @@ export class PublicBookingService {
     date: string,
     durationMinutes?: number | null,
   ): Promise<PortalSlotView[]> {
-    const scheduling = getSchedulingServices();
-    const resolved = await scheduling.slotGenerationEngine.getAvailableSlots(
+    const rows = await loadPublicPortalSlots({
       companyId,
       resourceId,
       serviceId,
       date,
-      {
-        respectBookingRules: true,
-        durationMinutes: durationMinutes && durationMinutes > 0 ? durationMinutes : undefined,
-      },
-    );
-    return resolved.slots.map((startTime) => ({
-      startTime,
-      endTime: startTime,
-      available: true,
+      durationMinutes,
+    });
+    return rows.map((row) => ({
+      startTime: row.startTime,
+      endTime: row.endTime,
+      available: row.available,
     }));
   }
 
@@ -68,71 +60,12 @@ export class PublicBookingService {
 
   async createBooking(
     request: PortalBookingRequest,
-    ownerUserId?: string | null,
+    _ownerUserId?: string | null,
   ): Promise<PortalBookingResult> {
-    const phonePreview = resolveImportPhoneIdentity({
-      phone: request.customer.phone,
-      rowRegion: request.customer.phoneRegion ?? null,
-      source: "explicit",
-    });
-    if (!isImportPhoneWritable(phonePreview) || !phonePreview.identity?.phone_e164) {
-      throw new Error("INVALID_PHONE");
-    }
-
-    const rateKey = `${request.companyId}:${phonePreview.identity.phone_e164}`;
+    const rateKey = `${request.companyId}:${request.customer.phone}`;
     if (!portalBookingRateLimiter.isAllowed(rateKey)) {
       throw new Error("Too many booking attempts. Please try again later.");
     }
-
-    const customerId = await this.authRepo.upsertCustomer(
-      request.companyId,
-      request.customer,
-      ownerUserId ?? null,
-    );
-
-    const domain = getBookingDomainServices();
-    const validation = await domain.bookingDomain.validateBooking({
-      companyId: request.companyId,
-      customerId,
-      resourceId: request.resourceId,
-      serviceId: request.serviceId,
-      date: request.date,
-      slotStart: request.slotStart,
-      pricingRuleId: request.pricingRuleId ?? undefined,
-      visitType: request.visitType ?? undefined,
-    });
-
-    if (!validation.valid) {
-      throw new Error(validation.errors.join(", "));
-    }
-
-    const result = await domain.bookingDomain.createBooking({
-      companyId: request.companyId,
-      customerId,
-      resourceId: request.resourceId,
-      serviceId: request.serviceId,
-      date: request.date,
-      slotStart: request.slotStart,
-      source: "public_booking",
-      notes: request.notes ?? null,
-      branchId: request.branchId ?? null,
-      pricingRuleId: request.pricingRuleId ?? undefined,
-      visitType: request.visitType ?? undefined,
-      createdBy: null,
-    });
-
-    await this.client.from("portal_analytics_events").insert({
-      company_id: request.companyId,
-      event_type: "booking_completed",
-      metadata: { bookingId: result.booking.id, source: "public_booking" },
-    });
-
-    return {
-      bookingId: result.booking.id,
-      customerId,
-      status: result.booking.status,
-      startAt: result.booking.start_at,
-      endAt: result.booking.end_at,
-    };
+    return createPublicPortalBooking(request);
   }
 }

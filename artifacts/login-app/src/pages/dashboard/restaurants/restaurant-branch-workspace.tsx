@@ -349,6 +349,7 @@ function BranchEditor({
   const [accepting, setAccepting] = useState(settings?.accepting_orders === true);
   const [delivery, setDelivery] = useState(settings?.delivery_enabled === true);
   const [pickup, setPickup] = useState(settings?.pickup_enabled !== false);
+  const [online, setOnline] = useState(settings?.online_payment_enabled === true);
   const [driverIds, setDriverIds] = useState<string[]>([]);
   const [zones, setZones] = useState<ZoneDraft[]>([]);
   const [zoneName, setZoneName] = useState("");
@@ -465,6 +466,7 @@ function BranchEditor({
       setAccepting(settings.accepting_orders === true);
       setDelivery(settings.delivery_enabled === true);
       setPickup(settings.pickup_enabled !== false);
+      setOnline(settings.online_payment_enabled === true);
     }
   }, [profile, settings]);
 
@@ -600,7 +602,7 @@ function BranchEditor({
         p_delivery_enabled: delivery,
         p_pickup_enabled: pickup,
         p_cod_enabled: settings?.cod_enabled === true,
-        p_online_payment_enabled: settings?.online_payment_enabled === true,
+        p_online_payment_enabled: online,
       });
       const kept = new Set(zones.map((zone) => zone.id).filter((id): id is string => Boolean(id)));
       for (const zone of zonesQuery.data ?? []) {
@@ -1036,6 +1038,11 @@ function BranchEditor({
             <span>{t("restaurantSettings.acceptingOrders")}</span>
             <Switch checked={accepting} disabled={!canManage} onCheckedChange={(checked) => { settingsTouched.current = true; setAccepting(checked); }} />
           </label>
+          <label className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 px-3 py-2">
+            <span>{t("restaurantSettings.onlinePayment")}</span>
+            <Switch checked={online} disabled={!canManage} onCheckedChange={(checked) => { settingsTouched.current = true; setOnline(checked); }} />
+          </label>
+          <p className="text-sm text-muted-foreground">{t("restaurantSettings.onlinePaymentHint")}</p>
         </div>
       ) : null}
 
@@ -1250,6 +1257,11 @@ function BranchEditor({
           <p>{t("restaurantBranch.reviewHours", { count: RESTAURANT_WEEKDAYS.filter((day) => hours[day] && !hours[day]?.closed).length })}</p>
           <p>{currency || t("restaurantDeliveryDetails.currencyUnset")} · {timezone}</p>
           <p>{t("restaurantBranch.reviewDelivery", { drivers: driverIds.length + pendingDrivers.length, zones: zones.length })}</p>
+          <label className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 px-3 py-2">
+            <span>{t("restaurantSettings.onlinePayment")}</span>
+            <Switch checked={online} disabled={!canManage} onCheckedChange={(checked) => { settingsTouched.current = true; setOnline(checked); }} />
+          </label>
+          <p className="text-sm text-muted-foreground">{t("restaurantSettings.onlinePaymentHint")}</p>
         </div>
       ) : null}
 

@@ -39,6 +39,18 @@ describe("scheduling operation intent", () => {
     assert.equal(schedulingIntentAllowsTool(intent, "create_booking"), false);
   });
 
+  it("does not treat restaurant variant questions as booking reschedule", () => {
+    const intent = resolveSchedulingOperationIntent([
+      { role: "user", content: "اعرض تفاصيل Validation Burger والمتغيرات والإضافات" },
+    ]);
+    assert.equal(intent, "none");
+    assert.equal(schedulingIntentAllowsTool(intent, "restaurant_get_menu_item"), true);
+    assert.equal(
+      resolveSchedulingOperationIntent([{ role: "user", content: "أغير الميعاد" }]),
+      "reschedule",
+    );
+  });
+
   it("isolates ticket intent from booking tools", () => {
     assert.equal(
       resolveSchedulingOperationIntent([{ role: "user", content: "عايزة أرفع شكوى" }]),

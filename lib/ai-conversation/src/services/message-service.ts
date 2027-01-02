@@ -44,6 +44,9 @@ export class MessageService {
   ) {}
 
   private assertCompanyAccess(ctx: ServiceContext, conversation: ConversationRecord): void {
+    // Webhook platform context is super-admin with no active company. Dashboard
+    // super admins keep a companyId and stay inside that company.
+    if (ctx.isSuperAdmin && !ctx.companyId) return;
     if (!ctx.companyId || conversation.company_id !== ctx.companyId) {
       throw new PermissionDeniedError(CONVERSATION_PERMISSIONS.view);
     }

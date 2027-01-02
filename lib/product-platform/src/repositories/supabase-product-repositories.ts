@@ -49,6 +49,9 @@ function mapProduct(row: Record<string, unknown>): CatalogProductRecord {
     brand: String(row.brand ?? ""),
     description: String(row.description ?? ""),
     basePrice: Number(row.base_price ?? 0),
+    offerEnabled: row.offer_enabled === true,
+    offerOriginalPrice: num(row.offer_original_price),
+    offerPrice: num(row.offer_price),
     currency: String(row.currency ?? "USD"),
     taxClass: String(row.tax_class ?? "standard"),
     priceTaxMode: normalizePriceTaxMode(row.price_tax_mode),
@@ -230,6 +233,9 @@ export function createSupabaseProductRepository(client: SupabaseClient): Product
           brand: input.brand ?? "",
           description: input.description ?? "",
           base_price: input.basePrice,
+          offer_enabled: input.offerEnabled === true,
+          offer_original_price: input.offerOriginalPrice ?? null,
+          offer_price: input.offerPrice ?? null,
           currency: input.currency ?? "USD",
           tax_class: input.taxClass ?? "standard",
           price_tax_mode: input.priceTaxMode ?? "inclusive",
@@ -268,6 +274,9 @@ export function createSupabaseProductRepository(client: SupabaseClient): Product
       if (input.brand !== undefined) patch.brand = input.brand;
       if (input.description !== undefined) patch.description = input.description;
       if (input.basePrice !== undefined) patch.base_price = input.basePrice;
+      if (input.offerEnabled !== undefined) patch.offer_enabled = input.offerEnabled;
+      if (input.offerOriginalPrice !== undefined) patch.offer_original_price = input.offerOriginalPrice;
+      if (input.offerPrice !== undefined) patch.offer_price = input.offerPrice;
       if (input.currency !== undefined) patch.currency = input.currency;
       if (input.taxClass !== undefined) patch.tax_class = input.taxClass;
       if (input.priceTaxMode !== undefined) patch.price_tax_mode = input.priceTaxMode;

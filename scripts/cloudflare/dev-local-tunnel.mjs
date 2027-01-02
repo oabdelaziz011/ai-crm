@@ -7,7 +7,7 @@
  *
  * Prerequisites:
  *   - VALUEOR_ENV=local
- *   - Local API listening on localhost:3001
+ *   - Local API listening on this checkout's local API port (3001, or PORT / VALUEOR_LOCAL_API_PORT)
  *   - Per-developer cloudflared config (CLOUDFLARE_TUNNEL_CONFIG)
  *   - PUBLIC_WEBHOOK_BASE_URL set to that developer's public hostname
  *
@@ -15,15 +15,15 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   assertLocalDeveloperTunnelSafety,
   buildWebhookCallbackUrls,
-  LOCAL_API_ORIGIN,
-  LOCAL_API_PORT,
   LOCAL_INTEGRATION_ENV_FILE,
   readLocalIntegrationEnv,
+  resolveLocalApiPort,
   resolveLocalPublicWebhookBase,
 } from "../lib/local-integration.mjs";
 import { resolveValueorEnv, VALUEOR_ENV_LOCAL } from "../lib/env-mode.mjs";
@@ -36,12 +36,25 @@ function fail(message) {
   process.exit(1);
 }
 
-function probeLocalApi(port = LOCAL_API_PORT) {
+function readLocalstackPort(projectRoot) {
+  const envPath = resolve(projectRoot, ".env.localstack");
+  if (!existsSync(envPath)) return "";
+  const match = readFileSync(envPath, "utf8").match(/^PORT=(\d+)\s*$/m);
+  return match?.[1] ?? "";
+}
+
+function resolveCloudflaredBin() {
+  const localBin = resolve(homedir(), "AppData", "Local", "cloudflared", "cloudflared.exe");
+  if (process.platform === "win32" && existsSync(localBin)) return localBin;
+  return "cloudflared";
+}
+
+function probeLocalApi(port) {
   const pids = getListeningPids(port);
   return pids.length > 0;
 }
 
-async function probeReadyz(port = LOCAL_API_PORT) {
+async function probeReadyz(port) {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/api/readyz`, {
       signal: AbortSignal.timeout(4000),
@@ -90,6 +103,9 @@ async function main() {
       Object.entries(process.env).filter(([, v]) => typeof v === "string" && v.trim()),
     ),
   };
+  if (!String(env.PORT ?? "").trim()) env.PORT = readLocalstackPort(projectRoot);
+  const apiPort = resolveLocalApiPort(env);
+  const apiOrigin = `http://localhost:${apiPort}`;
 
   let safety;
   try {
@@ -102,21 +118,21 @@ async function main() {
     fail(error.message);
   }
 
-  if (!probeLocalApi(LOCAL_API_PORT)) {
+  if (!probeLocalApi(apiPort)) {
     fail(
       [
-        `Local API is not listening on port ${LOCAL_API_PORT}.`,
+        `Local API is not listening on port ${apiPort}.`,
         "Start it first:",
         "  pnpm dev:api:local",
-        `Expected target: ${LOCAL_API_ORIGIN}`,
+        `Expected target: ${apiOrigin}`,
       ].join("\n"),
     );
   }
 
-  const ready = await probeReadyz(LOCAL_API_PORT);
+  const ready = await probeReadyz(apiPort);
   if (!ready.ok) {
     console.warn(
-      `Warning: /api/readyz on :${LOCAL_API_PORT} is not ready yet (${ready.error || ready.status}). Tunnel will still start; fix API if webhooks fail.`,
+      `Warning: /api/readyz on :${apiPort} is not ready yet (${ready.error || ready.status}). Tunnel will still start; fix API if webhooks fail.`,
     );
   }
 
@@ -134,7 +150,7 @@ async function main() {
   const callbacks = buildWebhookCallbackUrls(publicBase);
   console.log("LOCAL developer tunnel");
   console.log(`  VALUEOR_ENV          = local`);
-  console.log(`  API target           = ${LOCAL_API_ORIGIN}`);
+  console.log(`  API target           = ${apiOrigin}`);
   console.log(`  Tunnel config        = ${safety.configPath}`);
   console.log(`  Public webhook base  = ${publicBase}`);
   console.log(`  Instagram callback   = ${callbacks.instagram}`);
@@ -155,7 +171,7 @@ async function main() {
 
   // Prefer config-file mode so production token in root .env cannot hijack this process.
   const args = ["tunnel", "--config", configPath, "run"];
-  const child = spawn("cloudflared", args, {
+  const child = spawn(resolveCloudflaredBin(), args, {
     stdio: "inherit",
     shell: false,
     cwd: projectRoot,

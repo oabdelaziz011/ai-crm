@@ -12,6 +12,7 @@ export type RestaurantConversationChannel = {
   companyChannelId: string | null;
   sourceChannel: RestaurantSourceChannel | null;
   trustedCustomerId: string | null;
+  channelPhone?: string | null;
 };
 
 export type RestaurantChannelOrdering = {
@@ -20,7 +21,17 @@ export type RestaurantChannelOrdering = {
   dedicatedBranchId: string | null;
 };
 
-export type RestaurantDeliveryZone = { id: string; name: string; fee: number };
+export type RestaurantDeliveryZone = { id: string; name: string; fee: number; coverageKind?: string | null };
+
+export type RestaurantBranchHours = Record<
+  string,
+  {
+    open?: string;
+    close?: string;
+    closed?: boolean;
+    periods?: Array<{ open?: string; close?: string }>;
+  }
+>;
 
 export type RestaurantBranch = {
   id: string;
@@ -29,6 +40,17 @@ export type RestaurantBranch = {
   deliveryEnabled: boolean;
   acceptingOrders: boolean;
   deliveryZones: RestaurantDeliveryZone[];
+  address?: string | null;
+  hours?: RestaurantBranchHours | null;
+  timezone?: string | null;
+  cashEnabled?: boolean;
+  onlinePaymentEnabled?: boolean;
+};
+
+export type RestaurantPublishedMenuImage = {
+  page: number;
+  url: string;
+  mimeType: string | null;
 };
 
 export type RestaurantOrderContext = {
@@ -87,6 +109,8 @@ export type RestaurantMenuItem = {
   name: string;
   description: string | null;
   price: number;
+  originalPrice?: number | null;
+  offerEnabled?: boolean;
   currency: string;
   imageUrls?: string[];
   available?: boolean;
@@ -96,6 +120,7 @@ export type RestaurantMenuItem = {
 };
 
 export type RestaurantMenu = {
+  companyName?: string | null;
   defaultLanguage: RestaurantContentLanguage | null;
   currency: string;
   branches: RestaurantBranch[];
@@ -141,6 +166,9 @@ export type RestaurantPricedLine = {
   lineSubtotal: number;
   variantName: string | null;
   modifierNames: string[];
+  modifierPrices?: number[];
+  variantId?: string | null;
+  modifierIds?: string[];
 };
 
 export type RestaurantCartPrice = {
@@ -171,6 +199,7 @@ export type RestaurantOrderSnapshot = {
   total: number;
   items: RestaurantPricedLine[];
   paymentMethod?: string | null;
+  kitchenStatus?: string | null;
 };
 
 export type RestaurantOrderTemplateResult =
@@ -181,6 +210,9 @@ export type RestaurantOrderTemplateResult =
 export const RESTAURANT_ORDER_ERROR_REASONS: Readonly<Record<string, string>> = {
   branch_forbidden: "That branch is not available.",
   branch_not_accepting: "This branch is not accepting orders right now.",
+  restaurant_closed: "The restaurant is closed right now.",
+  restaurant_schedule_unavailable: "Restaurant opening hours are temporarily unavailable.",
+  restaurant_service_closed: "That service is not available right now.",
   branch_not_found: "That branch does not exist.",
   branch_required: "A branch has to be selected first.",
   cart_empty: "The cart is empty.",
@@ -190,7 +222,10 @@ export const RESTAURANT_ORDER_ERROR_REASONS: Readonly<Record<string, string>> = 
   cart_not_open: "The cart is already closed.",
   channel_forbidden: "This channel cannot be used for restaurant ordering.",
   conversation_forbidden: "This conversation cannot be used for restaurant ordering.",
-  restaurant_branch_required: "The customer does not choose a branch. Resolve delivery from a precise location.",
+  restaurant_branch_required: "Select an eligible pickup branch, or resolve delivery from a precise location.",
+  restaurant_pickup_branch_required: "Ask the customer to choose a pickup branch. Do not assign a branch from a delivery zone.",
+  restaurant_pickup_unavailable: "No eligible pickup branch is available. Keep the cart and tell the customer.",
+  invalid_cart_ttl: "Cart lifetime must be between 1 and 60 minutes.",
   restaurant_confirmation_required: "Ask the customer to confirm before cancelling the order.",
   invalid_status_transition: "This order can no longer be cancelled under the restaurant order rules.",
   order_not_found: "That restaurant order was not found for this conversation.",
@@ -278,6 +313,12 @@ export type RestaurantOrderToolPorts = {
     language: RestaurantContentLanguage | null;
   }): Promise<RestaurantMenu | null>;
 
+  /** Controllable clock for opening-hours checks. Defaults to the current time. */
+  now?(): Date;
+
+  /** Published original menu pages only. Never unpublished or other-company files. */
+  listPublishedMenuImages?(input: { companyId: string }): Promise<RestaurantPublishedMenuImage[] | null>;
+
   cartCreate(input: {
     companyId: string;
     branchId: string;
@@ -317,12 +358,15 @@ export type RestaurantOrderToolPorts = {
     input: CartRef & {
       method: RestaurantFulfillmentMethod;
       deliveryZoneId: string | null;
-      deliveryAddress: Record<string, string> | null;
+      deliveryAddress: Record<string, unknown> | null;
     },
   ): Promise<void>;
 
   /** Contact snapshot only. Never links or merges a customer. */
   cartSetGuestContact(input: CartRef & { contact: RestaurantGuestContact }): Promise<void>;
+
+  /** Stores the typed delivery address on the open cart before zone routing. */
+  cartSetDeliveryAddress?(input: CartRef & { deliveryAddress: Record<string, unknown> }): Promise<void>;
 
   cartPrice(input: CartRef): Promise<RestaurantCartPrice>;
 
@@ -337,7 +381,14 @@ export type RestaurantOrderToolPorts = {
     companyId: string;
     orderId: string;
     idempotencyKey: string;
-  }): Promise<{ checkoutUrl: string; paymentStatus: string }>;
+  }): Promise<{
+    checkoutUrl: string;
+    paymentStatus: string;
+    amount?: number;
+    currency?: string;
+    expiresAt?: string;
+    orderNumber?: string;
+  }>;
 
   /** Sends the hosted checkout link in the conversation that placed the order. */
   sendOnlinePaymentLink?(input: {
@@ -346,12 +397,54 @@ export type RestaurantOrderToolPorts = {
     sourceChannel: RestaurantSourceChannel;
     checkoutUrl: string;
     language: RestaurantContentLanguage | null;
-  }): Promise<{ sent: boolean }>;
+    orderNumber?: string;
+    amount?: number;
+    currency?: string;
+  }): Promise<{ sent: boolean; reason?: string }>;
+
+  /** True when this conversation placed the order. */
+  conversationOwnsOrder?(input: {
+    companyId: string;
+    conversationId: string;
+    orderId: string;
+  }): Promise<boolean>;
 
   loadOrderSnapshot(input: {
     companyId: string;
     orderId: string;
   }): Promise<RestaurantOrderSnapshot | null>;
+
+  /** Turns a typed delivery address into coordinates. Name-only guesses are rejected by the caller. */
+  geocodeAddress?(input: { address: string }): Promise<{ latitude: number; longitude: number; label: string } | null>;
+
+  /** Saves the delivery name, phone, and address on the linked CRM customer. */
+  saveCustomerRestaurantDetails?(input: {
+    companyId: string;
+    conversationId: string;
+    name: string | null;
+    phone: string | null;
+    deliveryAddress: string | null;
+  }): Promise<{ saved: boolean; customerId: string | null }>;
+
+  /** Persists the shared delivery pin on this conversation only. */
+  saveConversationDeliveryPoint?(input: {
+    companyId: string;
+    conversationId: string;
+    latitude: number;
+    longitude: number;
+  }): Promise<void>;
+
+  /**
+   * Saves numeric CRM coordinates for the trusted customer of this conversation.
+   * Does not rewrite street, building, floor, apartment, or landmark fields.
+   */
+  saveCustomerDeliveryCoordinates?(input: {
+    companyId: string;
+    conversationId: string;
+    latitude: number;
+    longitude: number;
+    addressId?: string | null;
+  }): Promise<{ saved: boolean; customerId: string | null; addressBookUpdated: boolean }>;
 
   /** Links a confirmed channel order to CRM using the trusted channel identity. */
   attachOrderCustomer?(input: {
@@ -368,6 +461,12 @@ export type RestaurantOrderToolPorts = {
   routePickup?(input: {
     conversationId: string;
     location: Record<string, unknown>;
+  }): Promise<Record<string, unknown>>;
+
+  /** Marks a customer-selected pickup branch resolved. Requires the pickup-branch RPC. */
+  resolvePickupBranch?(input: {
+    conversationId: string;
+    branchId: string;
   }): Promise<Record<string, unknown>>;
 
   presentOrderSummary?(input: {
@@ -387,6 +486,37 @@ export type RestaurantOrderToolPorts = {
   readCustomerProfile?(input: {
     conversationId: string;
   }): Promise<Record<string, unknown>>;
+
+  listSavedAddresses?(input: {
+    companyId: string;
+    conversationId: string;
+  }): Promise<Array<Record<string, unknown>>>;
+
+  saveSavedAddress?(input: {
+    companyId: string;
+    conversationId: string;
+    address: Record<string, unknown>;
+    makeDefault: boolean;
+  }): Promise<{ saved: boolean; addressId: string | null }>;
+
+  updateSavedAddress?(input: {
+    companyId: string;
+    conversationId: string;
+    addressId: string;
+    address: Record<string, unknown>;
+  }): Promise<{ saved: boolean }>;
+
+  setDefaultSavedAddress?(input: {
+    companyId: string;
+    conversationId: string;
+    addressId: string;
+  }): Promise<{ saved: boolean }>;
+
+  linkCartCustomer?(input: {
+    companyId: string;
+    cartId: string;
+    customerId: string;
+  }): Promise<void>;
 
   checkDeliveryCoverage?(input: {
     conversationId: string;

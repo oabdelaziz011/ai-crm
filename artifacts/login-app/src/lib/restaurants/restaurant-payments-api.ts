@@ -34,13 +34,14 @@ export function verifyRestaurantMerchantAccount(companyId: string) {
   return postRestaurantPayments<{ verified: boolean; error: string | null }>("/account/verify", { companyId });
 }
 
-export function createRestaurantPaymentLink(companyId: string, orderId: string) {
+export function createRestaurantPaymentLink(companyId: string, orderId: string, replace = false) {
   return postRestaurantPayments<{ checkoutUrl: string; expiresAt: string }>(
     `/orders/${encodeURIComponent(orderId)}/payment-link`,
     {
       companyId,
       idempotencyKey: `staff:${orderId}:${crypto.randomUUID()}`,
       returnUrl: `${window.location.origin}/dashboard/restaurant-orders`,
+      replace,
     },
   );
 }

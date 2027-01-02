@@ -368,6 +368,8 @@ export function applyProductPriceVisibility(
       for (const field of INTERNAL_PRODUCT_FIELDS) delete next[field];
       if (!showProductPrices) {
         next.price = { status: "not_listed" };
+        delete next.originalPrice;
+        delete next.offer;
         delete next.subscription;
         for (const field of ["name", "brand", "summary", "description", "unit"]) {
           next[field] = redactTextField(next[field]);
@@ -403,7 +405,11 @@ function hideRecommendationPrices(
       if (!entry || typeof entry !== "object") return entry;
       const next: Record<string, unknown> = { ...(entry as Record<string, unknown>) };
       for (const field of INTERNAL_PRODUCT_FIELDS) delete next[field];
-      if (!showProductPrices) next.price = { status: "not_listed" };
+      if (!showProductPrices) {
+        next.price = { status: "not_listed" };
+        delete next.originalPrice;
+        delete next.offer;
+      }
       return next;
     }),
   };
@@ -444,13 +450,23 @@ function toProductSummary(record: ProductAgentRecord) {
     summary: sanitizeProductText(record.description, SUMMARY_MAX_CHARS),
     ...(aliases.length > 0 ? { aliases } : {}),
     price: productPrice(
-      customerListedAmount(record.basePrice, record.priceTaxMode, record.taxPercent),
+      customerListedAmount(agentSellingBase(record), record.priceTaxMode, record.taxPercent),
       record.currency,
     ),
+    ...(record.offerEnabled && record.offerOriginalPrice != null
+      ? { originalPrice: productPrice(customerListedAmount(record.offerOriginalPrice, record.priceTaxMode, record.taxPercent), record.currency), offer: true }
+      : {}),
     tax: productTaxFact(record),
     ...(subscription ? { subscription } : {}),
     imageCount: record.imageCount,
   };
+}
+
+function agentSellingBase(record: ProductAgentRecord): number | null {
+  if (record.offerEnabled && record.offerPrice != null && record.offerOriginalPrice != null && record.offerPrice < record.offerOriginalPrice) {
+    return record.offerPrice;
+  }
+  return record.basePrice;
 }
 
 function toProductDetails(record: ProductAgentRecord) {
@@ -472,9 +488,12 @@ function toProductDetails(record: ProductAgentRecord) {
     ...(aliases.length > 0 ? { aliases } : {}),
     unit: sanitizeProductText(record.unit, 30),
     price: productPrice(
-      customerListedAmount(record.basePrice, record.priceTaxMode, record.taxPercent),
+      customerListedAmount(agentSellingBase(record), record.priceTaxMode, record.taxPercent),
       record.currency,
     ),
+    ...(record.offerEnabled && record.offerOriginalPrice != null
+      ? { originalPrice: productPrice(customerListedAmount(record.offerOriginalPrice, record.priceTaxMode, record.taxPercent), record.currency), offer: true }
+      : {}),
     tax: productTaxFact(record),
     ...(subscription ? { subscription } : {}),
     imageCount: record.imageCount,

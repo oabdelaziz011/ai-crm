@@ -24,8 +24,12 @@ describe("AI employee core instructions", () => {
     assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /do not guess a year/);
     assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /list_demo_types/);
     // Character budget (system section stays outside history trim). Sales-order + cancel policy need room.
-    assert.ok(AI_EMPLOYEE_CORE_INSTRUCTIONS.length < 4000);
+    assert.ok(AI_EMPLOYEE_CORE_INSTRUCTIONS.length < 4200);
+    assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /Present every published item from restaurant_browse_menu/);
+    assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /restaurant_get_menu_item/);
     assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /restaurant_get_ordering_context/);
+    assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /List enabled services immediately/);
+    assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /Never ask which restaurant or menu type/);
     assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /explicit yes/);
     assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /Never ask the customer to choose a branch/);
     assert.match(AI_EMPLOYEE_CORE_INSTRUCTIONS, /NEEDS_PRECISE_LOCATION/);

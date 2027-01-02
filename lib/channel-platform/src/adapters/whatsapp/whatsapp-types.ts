@@ -17,6 +17,12 @@ export type WhatsAppWebhookMessage = {
   };
   /** Meta Cloud API reaction event — emoji empty string means removal. */
   reaction?: { message_id?: string; emoji?: string };
+  location?: {
+    latitude?: number;
+    longitude?: number;
+    name?: string;
+    address?: string;
+  };
 };
 
 export type WhatsAppMediaPayload = {

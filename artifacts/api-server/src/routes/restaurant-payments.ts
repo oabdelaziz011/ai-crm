@@ -53,7 +53,10 @@ router.post(
   handle(async (req) => {
     const companyId = companyOf(req);
     await requireRequestCompanyPermission(req, companyId, MANAGE);
-    return getRestaurantPaymentService().verifyAccount({ companyId });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const accountId = typeof body.accountId === "string" ? body.accountId : null;
+    if (accountId && !UUID_PATTERN.test(accountId)) throw new HttpError(404, "Payment account not found.", "merchant_account_not_found");
+    return getRestaurantPaymentService().verifyAccount({ companyId, accountId });
   }),
 );
 
@@ -72,7 +75,8 @@ router.post(
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw new HttpError(404, "Order not found.", "order_not_found");
-    return getRestaurantPaymentService().createPaymentLink({ companyId, orderId });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    return getRestaurantPaymentService().createPaymentLink({ companyId, orderId, replace: body.replace === true });
   }),
 );
 

@@ -260,6 +260,33 @@ describe("QuoteCommandService.createFromOpportunity", () => {
     assert.equal(added.line.currency, "USD");
     assert.equal(added.line.unitPrice, 100);
 
+    const offerQuotes = createRepository({
+      getCatalogProduct: async (_companyId, productId) => ({
+        id: productId,
+        productType: "product",
+        name: "Widget",
+        sku: "W-1",
+        basePrice: 100,
+        offerEnabled: productId === "prod-offer",
+        offerOriginalPrice: productId === "prod-offer" ? 100 : null,
+        offerPrice: productId === "prod-offer" ? 80 : null,
+        currency: "USD",
+        subscriptionPrice: null,
+        isActive: true,
+      }),
+    });
+    const offerService = new QuoteCommandService({ quotes: offerQuotes, events: noopEvents });
+    await offerService.createFromOpportunity(ctx, {
+      companyId: "company-1",
+      opportunityId: "opp-1",
+    });
+    const offered = await offerService.addCatalogProduct(ctx, {
+      companyId: "company-1",
+      quoteId: "quote-1",
+      productId: "prod-offer",
+    });
+    assert.equal(offered.line.unitPrice, 80);
+
     const zeroQuotes = createRepository({
       listOpportunityLines: async () => [],
       getCatalogProduct: async () => ({

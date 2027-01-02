@@ -130,6 +130,9 @@ export function useProductCommands() {
       sku: string;
       productType?: string;
       basePrice?: number;
+      offerEnabled?: boolean;
+      offerOriginalPrice?: number | null;
+      offerPrice?: number | null;
       currency?: string;
       categoryId?: string | null;
       description?: string;
@@ -146,6 +149,11 @@ export function useProductCommands() {
       tags?: string[];
       aliases?: string[];
       imageUrls?: string[];
+      variants?: {
+        colors: readonly { id: string; name: string; hex: string; imageUrl: string | null }[];
+        sizes: readonly { id: string; name: string }[];
+        combinations: readonly { colorId: string; sizeId: string }[];
+      };
     }) => {
       const result = await servicesFactory().product.createProduct(input, contextFactory());
       return unwrapCommandResult(result);
@@ -165,6 +173,9 @@ export function useProductCommands() {
         productType?: string;
         categoryId?: string | null;
         basePrice?: number;
+        offerEnabled?: boolean;
+        offerOriginalPrice?: number | null;
+        offerPrice?: number | null;
         currency?: string;
         cost?: number | null;
         priceTaxMode?: "inclusive" | "exclusive" | "unspecified";
@@ -176,6 +187,11 @@ export function useProductCommands() {
         trackInventory?: boolean;
         stockQuantity?: number | null;
         aliases?: string[];
+        variants?: {
+        colors: readonly { id: string; name: string; hex: string; imageUrl: string | null }[];
+        sizes: readonly { id: string; name: string }[];
+        combinations: readonly { colorId: string; sizeId: string }[];
+      };
       };
     }) => {
       const result = await servicesFactory().product.updateProduct(

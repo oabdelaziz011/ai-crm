@@ -44,6 +44,8 @@ const PURPOSE_CATEGORY: Partial<Record<WhatsAppMessagePurpose, WhatsAppTemplateL
   restaurant_customer_pickup_ready: "restaurant_customer",
   restaurant_customer_delivery_update: "restaurant_customer",
   restaurant_customer_payment_confirmed: "payment",
+  restaurant_customer_payment_link: "payment",
+  restaurant_customer_payment_failed: "payment",
   restaurant_customer_payment_refunded: "payment",
   restaurant_customer_payment_partially_refunded: "payment",
   restaurant_customer_delivery_returned: "restaurant_customer",
@@ -65,6 +67,8 @@ const PURPOSE_CATEGORY: Partial<Record<WhatsAppMessagePurpose, WhatsAppTemplateL
 const PURPOSE_DISPLAY_NAME: Partial<Record<WhatsAppMessagePurpose, string>> = {
   restaurant_order_confirmation: "Restaurant order confirmation",
   restaurant_customer_payment_confirmed: "Restaurant payment confirmation",
+  restaurant_customer_payment_link: "Restaurant payment link",
+  restaurant_customer_payment_failed: "Restaurant payment failed",
   restaurant_customer_payment_refunded: "Restaurant payment refund",
   restaurant_customer_payment_partially_refunded: "Restaurant partial payment refund",
   restaurant_customer_delivery_returned: "Restaurant delivery returned",

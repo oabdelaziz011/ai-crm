@@ -10,7 +10,17 @@ import { listRegisteredToolHandlerKeys as listHandlerKeys } from "./tool-handler
 
 describe("llm-tool-catalog", () => {
   it("registers every known tool with a classification", () => {
-    assert.equal(TOOL_REGISTRY.length, 76);
+    assert.equal(TOOL_REGISTRY.length, 97);
+    for (const key of [
+      "restaurant_list_saved_addresses",
+      "restaurant_select_saved_address",
+      "restaurant_save_customer_address",
+      "restaurant_update_customer_address",
+      "restaurant_set_default_address",
+      "restaurant_reorder_previous_order",
+    ]) {
+      assert.ok(TOOL_REGISTRY.some((entry) => entry.key === key), key);
+    }
     for (const entry of TOOL_REGISTRY) {
       assert.ok(entry.key);
       assert.ok(entry.classification);
@@ -53,7 +63,7 @@ describe("llm-tool-catalog", () => {
     const registered = listHandlerKeys({ customerService: {} as never });
     const exposure = resolveLlmToolExposure(registered);
     assert.deepEqual(exposure.allowedToolKeys, [CREATE_CUSTOMER_TOOL_KEY]);
-    assert.equal(exposure.gaps.length, 66);
+    assert.equal(exposure.gaps.length, 87);
   });
 
   it("builds audit report with newly exposed tools", () => {

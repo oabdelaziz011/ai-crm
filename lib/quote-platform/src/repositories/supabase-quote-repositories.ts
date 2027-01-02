@@ -562,7 +562,7 @@ export function createSupabaseQuoteRepository(client: SupabaseClient): QuoteRepo
     async getCatalogProduct(companyId, productId) {
       const { data, error } = await client
         .from("catalog_products")
-        .select("id, name, sku, product_type, base_price, currency, subscription_price, is_active")
+        .select("id, name, sku, product_type, base_price, offer_enabled, offer_original_price, offer_price, currency, subscription_price, is_active")
         .eq("company_id", companyId)
         .eq("id", productId)
         .is("deleted_at", null)
@@ -575,6 +575,9 @@ export function createSupabaseQuoteRepository(client: SupabaseClient): QuoteRepo
         sku: String(data.sku),
         productType: String(data.product_type),
         basePrice: Number(data.base_price ?? 0),
+        offerEnabled: data.offer_enabled === true,
+        offerOriginalPrice: data.offer_original_price == null ? null : Number(data.offer_original_price),
+        offerPrice: data.offer_price == null ? null : Number(data.offer_price),
         currency: String(data.currency ?? "USD"),
         subscriptionPrice: num(data.subscription_price),
         isActive: Boolean(data.is_active),

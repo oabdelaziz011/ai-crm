@@ -21,7 +21,12 @@ describe("tenant host binding", () => {
   it("allows a company subdomain origin and rejects reserved or foreign origins", () => {
     assert.equal(isAllowedCorsOrigin("https://nile-clinic.valueor.org"), true);
     assert.equal(isAllowedCorsOrigin("https://abc-company.valueor.org"), true);
+    assert.equal(isAllowedCorsOrigin("http://valueor.localhost:5180"), true);
+    assert.equal(isAllowedCorsOrigin("http://clinic.localhost:5180"), true);
     assert.equal(isAllowedCorsOrigin("https://api.valueor.org"), false);
+    assert.equal(isAllowedCorsOrigin("http://api.localhost:5180"), false);
+    assert.equal(isAllowedCorsOrigin("http://app.localhost:5180"), false);
+    assert.equal(isAllowedCorsOrigin("https://valueor.valueor.org"), false);
     assert.equal(isAllowedCorsOrigin("https://evil.example"), false);
     assert.equal(isAllowedCorsOrigin("https://nile-clinic.valueor.org.evil.test"), false);
   });
@@ -160,6 +165,60 @@ describe("tenant host binding", () => {
       evaluateTenantHostAccess({
         hostKind: "tenant",
         company: companyB,
+        userCompanyId: "company-a",
+        isSuperAdmin: false,
+        hasAdminContext: false,
+      }),
+      "forbidden",
+    );
+  });
+
+  it("lets a Super Admin use ValueOR only with an opened context, and keeps other companies out", () => {
+    const valueor = {
+      id: "company-valueor",
+      status: "Active",
+      approval_status: "approved",
+      subdomain_status: null,
+    };
+    assert.deepEqual(parseCompanyHost("valueor.localhost"), { kind: "tenant", subdomain: "valueor" });
+    assert.equal(
+      evaluateTenantHostAccess({
+        hostKind: "tenant",
+        company: valueor,
+        userCompanyId: null,
+        isSuperAdmin: true,
+        hasAdminContext: true,
+      }),
+      "ok",
+    );
+    assert.equal(
+      evaluateTenantHostAccess({
+        hostKind: "tenant",
+        company: valueor,
+        userCompanyId: null,
+        isSuperAdmin: true,
+        hasAdminContext: false,
+      }),
+      "admin_context_required",
+    );
+    assert.equal(
+      evaluateTenantHostAccess({
+        hostKind: "tenant",
+        company: valueor,
+        userCompanyId: "company-a",
+        isSuperAdmin: false,
+        hasAdminContext: false,
+      }),
+      "forbidden",
+    );
+    const hinted = resolveTenantHostHint("localhost", "http://valueor.localhost:5180", parseCompanyHost);
+    assert.deepEqual(hinted, { kind: "tenant", subdomain: "valueor" });
+    const forged = resolveTenantHostHint("localhost", "http://valueor.localhost:5180", parseCompanyHost);
+    assert.equal(forged.kind, "tenant");
+    assert.equal(
+      evaluateTenantHostAccess({
+        hostKind: forged.kind,
+        company: valueor,
         userCompanyId: "company-a",
         isSuperAdmin: false,
         hasAdminContext: false,

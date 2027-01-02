@@ -376,7 +376,10 @@ export async function generateTicketResolutionMessageServer(
   }
 
   const tokensCommercial = createAiTokensCommercialPort(input.client);
-  const tokenAccess = await tokensCommercial.checkAccess({ companyId: input.companyId });
+  const tokenAccess = await tokensCommercial.checkAccess({
+    companyId: input.companyId,
+    actorUserId: input.userId,
+  });
   if (tokenAccess.reason === "quota_exceeded") {
     throw new HttpError(429, "AI token quota exceeded", "AI_QUOTA_EXCEEDED");
   }

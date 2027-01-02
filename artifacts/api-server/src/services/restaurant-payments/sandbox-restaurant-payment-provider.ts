@@ -48,6 +48,22 @@ export function createSandboxRestaurantPaymentProvider(
       };
     },
 
+    async cancelCheckout() {
+      return { cancelled: true, reason: "sandbox_session_closed" };
+    },
+
+    async reconcileCheckout(_credentials, request) {
+      if (request.checkoutUrl) {
+        return {
+          outcome: "open",
+          providerOrderRef: request.providerOrderRef,
+          checkoutUrl: request.checkoutUrl,
+          providerTxnRef: null,
+        };
+      }
+      return { outcome: "none", providerOrderRef: request.providerOrderRef, checkoutUrl: null, providerTxnRef: null };
+    },
+
     verifyWebhook(credentials, request) {
       if (!credentials.webhookSecret) return { ok: false, reason: "missing_secret" };
       const header = request.headers[SANDBOX_SIGNATURE_HEADER];

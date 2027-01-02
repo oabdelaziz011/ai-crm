@@ -1,6 +1,7 @@
 import { createPaymobRestaurantPaymentProvider } from "./paymob-restaurant-payment-provider.js";
 import type { RestaurantPaymentProvider } from "./restaurant-payment-provider.js";
 import { createSandboxRestaurantPaymentProvider } from "./sandbox-restaurant-payment-provider.js";
+import { createStripeRestaurantPaymentProvider } from "./stripe-restaurant-payment-provider.js";
 
 export type RestaurantPaymentProviderRegistry = {
   get(key: unknown): RestaurantPaymentProvider | null;
@@ -22,6 +23,7 @@ export function createRestaurantPaymentProviderRegistry(
       createSandboxRestaurantPaymentProvider({
         publicBaseUrl: options.publicBaseUrl ?? resolveRestaurantPaymentPublicBaseUrl(),
       }),
+      createStripeRestaurantPaymentProvider({ fetchImpl: options.fetchImpl }),
     ].map((provider) => [provider.key, provider]),
   );
   return {

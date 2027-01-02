@@ -130,6 +130,45 @@ describe("createCreateCustomerTool — D5.1 global phone", () => {
     assert.equal(output.existing, true);
   });
 
+  it("saves a real name onto an existing customer whose CRM name is only a phone fragment", async () => {
+    const updates: Array<Record<string, unknown>> = [];
+    const tool = createCreateCustomerTool({
+      async findCustomer() {
+        return {
+          status: "found",
+          count: 1,
+          customer: { id: "existing-0101", name: "0101", email: null, phone: "+201011404109" },
+        };
+      },
+      async createCustomer() {
+        throw new Error("Should not create when the phone already exists.");
+      },
+      async updateCustomerName(input) {
+        updates.push(input as unknown as Record<string, unknown>);
+        return {
+          customer: {
+            id: input.customerId,
+            name: input.name,
+            email: null,
+            phone: "+201011404109",
+          },
+        };
+      },
+    });
+
+    const output = await tool.execute(
+      { companyId: "company-1", conversationId: "conv-1", conversationState: "waiting_user", userId: "user-1" },
+      { name: "Omar Abdelaziz", phone: "+201011404109" },
+    );
+
+    assert.equal(output.success, true);
+    assert.equal(output.customerId, "existing-0101");
+    assert.equal(output.customerName, "Omar Abdelaziz");
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0]?.name, "Omar Abdelaziz");
+    assert.doesNotMatch(String(output.customerGreeting ?? ""), /0101/);
+  });
+
   it("preserves the existing CRM name when the same phone sends a different conversational name", async () => {
     const updates: Array<Record<string, unknown>> = [];
     const tool = createCreateCustomerTool({

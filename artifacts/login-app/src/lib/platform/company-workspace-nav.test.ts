@@ -13,4 +13,10 @@ describe("company workspace navigation", () => {
     assert.equal(actsAsPlatformSuperAdmin(true, "swftwyr.valueor.org"), false);
     assert.equal(actsAsPlatformSuperAdmin(false, "swftwyr.valueor.org"), false);
   });
+
+  it("treats local valueor.localhost as the ValueOR company host", () => {
+    assert.equal(isTenantCompanyHost("valueor.localhost"), true);
+    assert.equal(actsAsPlatformSuperAdmin(true, "valueor.localhost"), false);
+    assert.equal(actsAsPlatformSuperAdmin(true, "valueor.valueor.org"), true);
+  });
 });

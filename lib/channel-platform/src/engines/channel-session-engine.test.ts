@@ -289,12 +289,17 @@ describe("ChannelSessionEngine closed-conversation rotation", () => {
   });
 });
 
-describe("ChannelSessionEngine Phase 2 rotation identity", () => {
-  it("Phase 2: rotation creates a fresh conversation without copying customer_id", async () => {
+describe("ChannelSessionEngine AI employee conversation reuse", () => {
+  it("reuses the canonical conversation and stamps AI session metadata", async () => {
     const createdConversations: Array<Record<string, unknown>> = [];
+    const metadataUpdates: Array<Record<string, unknown>> = [];
     const sessions: Array<{ id: string; conversation_id: string }> = [
-      { id: "session-1", conversation_id: "conv-automation-polluted" },
+      { id: "session-1", conversation_id: "conv-existing-thread" },
     ];
+    let currentMeta: Record<string, unknown> = {
+      customerLabel: "keep-me",
+      assignedNote: "preserve",
+    };
 
     const sessionRepository = {
       findByExternalThread: async () => ({
@@ -302,7 +307,7 @@ describe("ChannelSessionEngine Phase 2 rotation identity", () => {
         company_id: "company-1",
         company_channel_id: "channel-1",
         channel_key: "whatsapp",
-        conversation_id: "conv-automation-polluted",
+        conversation_id: "conv-existing-thread",
         external_thread_id: "thread-1",
         sender_external_id: "201011404109",
         metadata: {},
@@ -316,26 +321,8 @@ describe("ChannelSessionEngine Phase 2 rotation identity", () => {
       createSession: async () => {
         throw new Error("createSession should not run for existing thread");
       },
-      reattachConversation: async (sessionId: string, conversationId: string) => {
-        const session = sessions.find((item) => item.id === sessionId);
-        if (!session) throw new Error("session not found");
-        session.conversation_id = conversationId;
-        return {
-          id: session.id,
-          company_id: "company-1",
-          company_channel_id: "channel-1",
-          channel_key: "whatsapp",
-          conversation_id: conversationId,
-          external_thread_id: "thread-1",
-          sender_external_id: "201011404109",
-          metadata: {},
-          inbound_count: 1,
-          outbound_count: 0,
-          last_inbound_at: null,
-          last_outbound_at: null,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
+      reattachConversation: async () => {
+        throw new Error("reattachConversation should not run for AI session stamp");
       },
       touchInbound: async () => {
         throw new Error("not implemented");
@@ -354,31 +341,31 @@ describe("ChannelSessionEngine Phase 2 rotation identity", () => {
       conversation: {
         createConversation: async (input: Record<string, unknown>) => {
           createdConversations.push(input);
-          assert.equal(
-            Object.prototype.hasOwnProperty.call(input, "customerId") ||
-              Object.prototype.hasOwnProperty.call(input, "customer_id"),
-            false,
-            "rotation must not silently copy customer_id onto the new conversation",
-          );
-          return { id: "conv-ai-fresh" };
+          return { id: "conv-should-not-create" };
         },
         addIncomingMessage: async () => ({
           id: "msg-1",
-          conversationId: "conv-ai-fresh",
+          conversationId: "conv-existing-thread",
           messageType: "incoming",
           content: "hello",
           createdAt: new Date().toISOString(),
         }),
         addOutgoingMessage: async () => ({
           id: "msg-2",
-          conversationId: "conv-ai-fresh",
+          conversationId: "conv-existing-thread",
           messageType: "outgoing",
           content: "hi",
           createdAt: new Date().toISOString(),
         }),
-        getConversationMetadata: async () => ({
-          // No aiEmployeeInboundSession + different/missing employee => rotate
-        }),
+        getConversationMetadata: async () => currentMeta,
+        updateConversationMetadata: async (input: {
+          conversationId: string;
+          metadata: Record<string, unknown>;
+        }) => {
+          assert.equal(input.conversationId, "conv-existing-thread");
+          metadataUpdates.push(input.metadata);
+          currentMeta = input.metadata;
+        },
       },
       runtime: {
         execute: async () => ({
@@ -404,10 +391,14 @@ describe("ChannelSessionEngine Phase 2 rotation identity", () => {
       },
     );
 
-    assert.equal(resolved.conversation_id, "conv-ai-fresh");
-    assert.equal(createdConversations.length, 1);
-    // Phase 2 inbound pipeline re-resolves WhatsApp sender → CRM before AI execution
-    // on the fresh conversation (customer_id starts null and is bound only via resolver).
+    assert.equal(resolved.conversation_id, "conv-existing-thread");
+    assert.equal(sessions[0]?.conversation_id, "conv-existing-thread");
+    assert.equal(createdConversations.length, 0);
+    assert.equal(metadataUpdates.length, 1);
+    assert.equal(metadataUpdates[0]?.aiEmployeeId, "employee-1");
+    assert.equal(metadataUpdates[0]?.aiEmployeeInboundSession, true);
+    assert.equal(metadataUpdates[0]?.customerLabel, "keep-me");
+    assert.equal(metadataUpdates[0]?.assignedNote, "preserve");
   });
 });
 

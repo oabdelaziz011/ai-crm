@@ -1,12 +1,25 @@
 import { assertIdentifier, compileDataQuery, compileRpc, parseSelect, type DataQueryRequest } from "./query-builder.js";
 import { tenantContextSql, type TenantQueryContext } from "./tenant-context.js";
-import { assertRpcCompanyScope, scopeTenantDataQuery } from "./tenant-scope.js";
+import {
+  assertRpcCompanyScope,
+  isLocalPlatformCompanyContextRuntime,
+  scopeTenantDataQuery,
+} from "./tenant-scope.js";
 import type { SqlClient } from "./postgres-auth-store.js";
 
 const PUBLIC_RPCS = new Set([
   "resolve_public_company_host",
   "website_public_resolve",
+  "website_public_commerce_access",
   "website_public_products",
+  "website_company_currency",
+  "website_public_shop_zones",
+  "website_public_shop_order",
+  "website_public_shop_checkout",
+  "website_public_payment_options",
+  // Country catalog only. These RPCs return no merchant credentials.
+  "company_payment_providers_for_country",
+  "company_payment_recommend_for_country",
   // Published menu and token-gated order status only. Checkout session RPCs stay off this list.
   "website_public_restaurant_menu",
   "website_public_restaurant_order_track",
@@ -130,6 +143,29 @@ async function withTenant<T>(
   }
 }
 
+async function assertLocalOpenCompanyIsActive(
+  client: SqlClient,
+  args: Record<string, unknown>,
+  context: TenantQueryContext | null,
+): Promise<void> {
+  if (!context || context.role !== "authenticated" || context.isSuperAdmin !== true) return;
+  if (!isLocalPlatformCompanyContextRuntime()) return;
+  const companyId = typeof args.p_company_id === "string" ? args.p_company_id.trim() : "";
+  if (!companyId) throw new Error("company_not_found");
+  const result = await client.query(
+    `select status, approval_status
+       from public.companies
+      where id = $1
+      limit 1`,
+    [companyId],
+  );
+  const row = result.rows[0] as { status?: string | null; approval_status?: string | null } | undefined;
+  if (!row) throw new Error("company_not_found");
+  if (String(row.status ?? "") !== "Active" || String(row.approval_status ?? "") === "rejected") {
+    throw new Error("company_unavailable");
+  }
+}
+
 function unwrapRpcRows(rows: Array<Record<string, unknown>>): unknown {
   if (rows.length === 0) return null;
   const keys = Object.keys(rows[0] ?? {});
@@ -167,6 +203,10 @@ export function resolveEmbedForeignKey(
   if (embed.relation === "communication_channels") return "channel_id";
   // ai_provider_connections.provider_id references ai_provider_definitions.id
   if (embed.relation === "ai_provider_definitions" && row && "provider_id" in row) return "provider_id";
+  // Table names do not always match the foreign-key stem used by scheduling joins.
+  if (embed.relation === "branches" && row && "branch_id" in row) return "branch_id";
+  if (embed.relation === "scheduling_services" && row && "service_id" in row) return "service_id";
+  if (embed.relation === "scheduling_resources" && row && "resource_id" in row) return "resource_id";
   if (embed.foreignKey) return embed.foreignKey;
   if (row && `${embed.relation}_id` in row) return `${embed.relation}_id`;
   return guessed;
@@ -207,6 +247,48 @@ async function loadTableColumnTypes(client: SqlClient, table: string): Promise<R
     if (name) types[name] = udt;
   }
   return types;
+}
+
+function requestFiltersCompany(request: DataQueryRequest): boolean {
+  return (request.filters ?? []).some((filter) => filter.column === "company_id");
+}
+
+function requestValuesHaveCompany(request: DataQueryRequest): boolean {
+  const rows = Array.isArray(request.values) ? request.values : request.values ? [request.values] : [];
+  return rows.some((row) => typeof row.company_id === "string");
+}
+
+/** Child tables such as conversation_messages have no company_id. Keep tenant RLS, skip the missing column. */
+function omitMissingCompanyScope(
+  original: DataQueryRequest,
+  scoped: DataQueryRequest,
+  columnTypes: Record<string, string>,
+): DataQueryRequest {
+  if (columnTypes.company_id) return scoped;
+
+  const filters = requestFiltersCompany(original)
+    ? scoped.filters
+    : (scoped.filters ?? []).filter((filter) => filter.column !== "company_id");
+
+  if (scoped.action !== "insert" && scoped.action !== "upsert") {
+    return { ...scoped, filters };
+  }
+
+  if (requestValuesHaveCompany(original)) {
+    return { ...scoped, filters };
+  }
+
+  const strip = (row: Record<string, unknown>) => {
+    const next = { ...row };
+    delete next.company_id;
+    return next;
+  };
+  const values = Array.isArray(scoped.values)
+    ? scoped.values.map(strip)
+    : scoped.values
+      ? strip(scoped.values)
+      : scoped.values;
+  return { ...scoped, filters, values };
 }
 
 async function childHasColumn(client: SqlClient, table: string, column: string): Promise<boolean> {
@@ -336,19 +418,21 @@ export async function executeDataQuery(
 ): Promise<{ data: unknown; error: { message: string } | null; count: number | null }> {
   try {
     const scopedRequest = scopeTenantDataQuery(request, context);
-    const compiledMeta = compileDataQuery(scopedRequest);
-    const parentRequest = expandParentSelectForEmbeds(scopedRequest, compiledMeta.embeds);
     const rows = await withTenant(pool, context, async (client) => {
-      const columnTypes = parentRequest.action === "select" || parentRequest.action === "delete"
-        ? {}
-        : await loadTableColumnTypes(client, parentRequest.table);
-      const compiled = compileDataQuery(parentRequest, columnTypes);
+      const columnTypes = await loadTableColumnTypes(client, scopedRequest.table);
+      const tenantRequest = omitMissingCompanyScope(request, scopedRequest, columnTypes);
+      const compiledMeta = compileDataQuery(tenantRequest);
+      const parentRequest = expandParentSelectForEmbeds(tenantRequest, compiledMeta.embeds);
+      const compiled = compileDataQuery(
+        parentRequest,
+        parentRequest.action === "select" || parentRequest.action === "delete" ? {} : columnTypes,
+      );
       const result = await client.query(compiled.sql, compiled.values);
-      if (scopedRequest.count === "exact" && scopedRequest.head === true) return result.rows;
-      const attached = await attachEmbeds(client, result.rows, compiledMeta.embeds, scopedRequest.table);
-      const dataRows = projectEmbeddedSelect(attached, scopedRequest.columns, compiledMeta.embeds);
-      if (scopedRequest.count !== "exact") return dataRows;
-      const countQuery = compileDataQuery({ ...scopedRequest, head: true });
+      if (tenantRequest.count === "exact" && tenantRequest.head === true) return result.rows;
+      const attached = await attachEmbeds(client, result.rows, compiledMeta.embeds, tenantRequest.table);
+      const dataRows = projectEmbeddedSelect(attached, tenantRequest.columns, compiledMeta.embeds);
+      if (tenantRequest.count !== "exact") return dataRows;
+      const countQuery = compileDataQuery({ ...tenantRequest, head: true });
       const counted = await client.query(countQuery.sql, countQuery.values);
       return { dataRows, count: Number(counted.rows[0]?.count ?? 0) };
     });
@@ -376,8 +460,8 @@ export async function executeRpc(
     if (!context && !isPublicRpc(name)) {
       return { data: null, error: { message: "authentication_required" } };
     }
-    assertRpcCompanyScope(args, context);
     const rpcName = assertIdentifier(name, "rpc");
+    assertRpcCompanyScope(args, context, rpcName);
     const argNames = Object.keys(args).map((key) => assertIdentifier(key, "rpc_arg"));
     let argTypes: Record<string, string> = {};
     const result = await withTenant(
@@ -389,6 +473,9 @@ export async function executeRpc(
       },
       async (client) => {
         argTypes = await loadRpcArgumentTypes(client, rpcName, argNames);
+        if (rpcName === "open_platform_company_context") {
+          await assertLocalOpenCompanyIsActive(client, args, context);
+        }
       },
     );
     return { data: unwrapRpcRows(result.rows), error: null };

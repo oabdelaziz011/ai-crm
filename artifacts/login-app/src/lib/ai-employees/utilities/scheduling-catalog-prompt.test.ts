@@ -20,6 +20,45 @@ describe("scheduling catalog prompt gating", () => {
     assert.equal(employeeHasSchedulingCatalogTools([]), false);
   });
 
+  it("keeps an explicit empty catalog when scheduling tools are on and nothing is configured", async () => {
+    const client = {
+      from() {
+        const payload = { data: [], error: null };
+        const query = {
+          select() {
+            return query;
+          },
+          eq() {
+            return query;
+          },
+          is() {
+            return query;
+          },
+          order() {
+            return query;
+          },
+          limit() {
+            return query;
+          },
+          then(onFulfilled: (value: typeof payload) => unknown, onRejected?: (reason: unknown) => unknown) {
+            return Promise.resolve(payload).then(onFulfilled, onRejected);
+          },
+        };
+        return query;
+      },
+    };
+
+    const prompt = await resolveSchedulingCatalogPromptForEmployee(
+      client as never,
+      "company-a",
+      ["create_booking", "list_demo_types"],
+    );
+    assert.ok(prompt);
+    assert.match(prompt, /Operational services/);
+    assert.match(prompt, /- \(none configured\)/);
+    assert.match(prompt, /Sales demo types/);
+  });
+
   it("resolveSchedulingCatalogPromptForEmployee skips DB when scheduling tools are disabled", async () => {
     const client = {
       from() {

@@ -155,6 +155,25 @@ describe("WhatsAppCloudAdapter", () => {
     assert.equal(normalized.externalThreadId, "15551234567");
   });
 
+  it("normalizes a WhatsApp location pin into coordinates the restaurant tools can read", () => {
+    const adapter = createWhatsAppCloudAdapter();
+    const normalized = adapter.normalizeInbound(ctx, {
+      message: {
+        from: "15551234567",
+        id: "wamid.location-1",
+        timestamp: "1710000000",
+        type: "location",
+        location: { latitude: 30.05, longitude: 31.23, name: "Home", address: "12 Tahrir St" },
+      },
+    });
+    assert.match(normalized.text, /30\.05, 31\.23/);
+    assert.match(normalized.text, /12 Tahrir St/);
+    assert.equal(normalized.metadata?.whatsappMessageType, "location");
+    assert.equal(normalized.metadata?.latitude, 30.05);
+    assert.equal(normalized.metadata?.longitude, 31.23);
+    assert.doesNotMatch(normalized.text, /Unsupported WhatsApp message type/);
+  });
+
   it("normalizes inbound interactive button replies with resume metadata", () => {
     const adapter = createWhatsAppCloudAdapter();
     const normalized = adapter.normalizeInbound(ctx, {

@@ -20,6 +20,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EnterpriseEmptyState } from "@/components/enterprise";
 import { ProductDescriptionEditor } from "@/components/products/product-description-editor";
 import {
+  OfferPriceText,
+  ProductOfferFields,
+  productOfferDraftFromProduct,
+  readProductOfferDraft,
+  type ProductOfferDraft,
+} from "@/components/products/product-offer-fields";
+import {
   ENTITY_360_DIALOG_CONTENT_CLASS,
   ENTITY_360_TAB_TRIGGER_CLASS,
   ENTITY_360_TABS_LIST_CLASS,
@@ -33,12 +40,18 @@ import {
 } from "@/hooks/products/use-product-commands";
 import {
   GENERIC_PRODUCT_TYPES,
+  catalogCustomerOriginalPrice,
   catalogCustomerUnitPrice,
+  catalogOfferSellingPrice,
   computeProductTaxBreakdown,
   displayProductAliases,
   normalizePriceTaxMode,
   parseTaxPercentInput,
   type ProductPriceTaxMode,
+  catalogTypeSupportsVariants,
+  emptyProductVariants,
+  normalizeProductVariants,
+  type ProductVariants,
 } from "@workspace/product-platform";
 import { ProductTaxFields } from "@/components/products/product-tax-fields";
 import { useAuthUser } from "@/hooks/use-rbac";
@@ -53,6 +66,7 @@ import {
   aliasesListToText,
   aliasesTextToList,
 } from "@/components/products/product-aliases-field";
+import { ProductVariantFields } from "@/components/products/product-variant-fields";
 import { isLoginAppProductAliasGenerationEnabled } from "@/lib/product-platform/product-alias-generation-flag.js";
 import { localizeProductType } from "@/lib/sales/sales-localize";
 import { DeleteDialog } from "@/components/dashboard/delete-dialog";
@@ -91,9 +105,10 @@ function catalogLabel(t: TFunction, key: string, fallback: string) {
 }
 
 function productEnteredPrice(product: CatalogProductReadModel): number {
-  return product.subscriptionPrice != null && product.subscriptionInterval
+  const regular = product.subscriptionPrice != null && product.subscriptionInterval
     ? product.subscriptionPrice
     : product.basePrice;
+  return catalogOfferSellingPrice(regular, product);
 }
 
 function productTaxBreakdown(product: CatalogProductReadModel) {
@@ -299,7 +314,11 @@ function ProductDetailsEditor({
     trackInventory: boolean;
     stockQuantity: number | null;
     aliases?: string[];
+    variants?: ProductVariants;
     basePrice?: number;
+    offerEnabled?: boolean;
+    offerOriginalPrice?: number | null;
+    offerPrice?: number | null;
     currency?: string;
     cost?: number | null;
     priceTaxMode?: ProductPriceTaxMode;
@@ -317,6 +336,7 @@ function ProductDetailsEditor({
   const [description, setDescription] = useState(product.description);
   const [brand, setBrand] = useState(product.brand);
   const [aliasesText, setAliasesText] = useState(aliasesListToText(product.aliases));
+  const [variants, setVariants] = useState<ProductVariants>(normalizeProductVariants(product.variants));
   useEffect(() => {
     setAliasesText(aliasesListToText(product.aliases));
   }, [product.id, product.aliases, product.updatedAt]);
@@ -338,6 +358,7 @@ function ProductDetailsEditor({
   const [taxPercent, setTaxPercent] = useState(
     product.taxPercent == null || product.taxPercent === 0 ? "" : String(product.taxPercent),
   );
+  const [offer, setOffer] = useState<ProductOfferDraft>(() => productOfferDraftFromProduct(product));
   const [cost, setCost] = useState(product.cost == null ? "" : String(product.cost));
   const [unit, setUnit] = useState(product.unit || "each");
   const [trackInventory, setTrackInventory] = useState(product.trackInventory ? "yes" : "no");
@@ -354,7 +375,8 @@ function ProductDetailsEditor({
     name.trim().length > 0 &&
     sku.trim().length > 0 &&
     (!canPrice ||
-      (Number.isFinite(price) &&
+      (readProductOfferDraft(offer, Number(basePrice) || 0) != null &&
+        Number.isFinite(price) &&
         price >= 0 &&
         parsedTaxPercent != null &&
         (costValue == null || (Number.isFinite(costValue) && costValue >= 0))));
@@ -363,7 +385,12 @@ function ProductDetailsEditor({
     setProductType(nextType);
     if (nextType === "subscription") setBillingMode("month");
     else if (!supportsBilling(nextType)) setBillingMode("one_time");
+    if (!catalogTypeSupportsVariants(nextType)) setVariants(emptyProductVariants());
   };
+  const aliasGenerationStalled =
+    product.aliasGeneration?.status === "pending" &&
+    (!product.aliasGeneration.requestedAt ||
+      Date.now() - Date.parse(product.aliasGeneration.requestedAt) > 90_000);
 
   return (
     <form
@@ -392,9 +419,11 @@ function ProductDetailsEditor({
                 : Number(stockQuantity)
               : null,
           aliases: aliasesTextToList(aliasesText),
+          variants: catalogTypeSupportsVariants(productType) ? variants : emptyProductVariants(),
           ...(canPrice
             ? {
                 basePrice: price,
+                ...readProductOfferDraft(offer, price)!,
                 currency,
                 cost: costValue,
                 priceTaxMode,
@@ -468,10 +497,18 @@ function ProductDetailsEditor({
           value={aliasesText}
           onChange={setAliasesText}
           disabled={pending || aliasRetryPending}
-          generationStatus={product.aliasGeneration?.status}
+          generationStatus={aliasGenerationStalled ? "failed" : product.aliasGeneration?.status}
           onRetryGeneration={onRetryAliasGeneration}
           retryPending={aliasRetryPending}
         />
+        {catalogTypeSupportsVariants(productType) ? (
+          <ProductVariantFields
+            value={variants}
+            imageUrls={product.imageUrls}
+            disabled={pending}
+            onChange={setVariants}
+          />
+        ) : null}
         <div>
           <Label>{t("products.fields.unit")}</Label>
           <Select value={unit} onValueChange={setUnit}>
@@ -574,13 +611,16 @@ function ProductDetailsEditor({
                 <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {PRODUCT_CURRENCIES.map((code) => (
-                    <SelectItem key={code} value={code}>{code}</SelectItem>
+                    <SelectItem key={code} value={code}>{code} · {t(`sales.currency.${code}`, { defaultValue: code })}</SelectItem>
                   ))}
                   {PRODUCT_CURRENCIES.includes(currency as (typeof PRODUCT_CURRENCIES)[number]) ? null : (
                     <SelectItem value={currency}>{currency}</SelectItem>
                   )}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="sm:col-span-2">
+              <ProductOfferFields draft={offer} basePrice={price || 0} currency={currency} disabled={!canPrice} onChange={setOffer} />
             </div>
             <ProductTaxFields
               enteredPrice={basePrice}
@@ -700,7 +740,11 @@ export function Product360Workspace({
                       pending={commands.update.isPending}
                       aliasRetryPending={commands.regenerateAliases.isPending}
                       onRetryAliasGeneration={
-                        product.aliasGeneration?.status === "failed"
+                        product.aliasGeneration?.status === "failed" ||
+                        (product.aliasGeneration?.status === "pending" &&
+                          (!product.aliasGeneration.requestedAt ||
+                            Date.now() - Date.parse(product.aliasGeneration.requestedAt) > 90_000)) ||
+                        displayProductAliases(product.aliases).length === 0
                           ? () => {
                               commands.regenerateAliases.mutate(
                                 { productId: product.id },
@@ -807,7 +851,12 @@ export function Product360Workspace({
                             [
                               [
                                 t("products.workspace.fields.customerPrice"),
-                                money(catalogCustomerUnitPrice(product), product.currency),
+                                <OfferPriceText
+                                  price={catalogCustomerUnitPrice(product)}
+                                  originalPrice={catalogCustomerOriginalPrice(product)}
+                                  offerEnabled={product.offerEnabled}
+                                  format={(amount) => money(amount, product.currency)}
+                                />,
                               ],
                               [t("products.fields.currency"), product.currency],
                               [
@@ -940,8 +989,11 @@ export function Product360Workspace({
                         ) : null}
                         {canEdit &&
                         aliasGenerationEnabled &&
-                        product.aliasGeneration?.status !== "pending" &&
+                        (product.aliasGeneration?.status !== "pending" ||
+                          !product.aliasGeneration.requestedAt ||
+                          Date.now() - Date.parse(product.aliasGeneration.requestedAt) > 90_000) &&
                         (product.aliasGeneration?.status === "failed" ||
+                          product.aliasGeneration?.status === "pending" ||
                           displayProductAliases(product.aliases).length === 0) ? (
                           <Button
                             type="button"
@@ -985,14 +1037,21 @@ export function Product360Workspace({
                       {t("products.workspace.pricing.global")}
                     </h3>
                     <p className="mt-2 text-[18px] font-semibold tabular-nums">
-                      {product.subscriptionPrice != null && product.subscriptionInterval
+                      {product.subscriptionPrice != null && product.subscriptionInterval && !product.offerEnabled
                         ? t("products.billing.pricePer", {
                             price: money(catalogCustomerUnitPrice(product), product.currency),
                             interval: t(`products.billing.intervals.${product.subscriptionInterval}`, {
                               defaultValue: product.subscriptionInterval,
                             }),
                           })
-                        : money(catalogCustomerUnitPrice(product), product.currency)}
+                        : (
+                          <OfferPriceText
+                            price={catalogCustomerUnitPrice(product)}
+                            originalPrice={catalogCustomerOriginalPrice(product)}
+                            offerEnabled={product.offerEnabled}
+                            format={(amount) => money(amount, product.currency)}
+                          />
+                        )}
                     </p>
                     <dl className="mt-3 grid gap-2 text-[13px] sm:grid-cols-3">
                       <div>
@@ -1538,7 +1597,12 @@ export function OpportunityProductsPanel({
                       </span>
                     </span>
                     <span className="text-[13px] font-semibold tabular-nums">
-                      {opportunityMoney(product.basePrice, currency)}
+                      <OfferPriceText
+                        price={catalogCustomerUnitPrice(product)}
+                        originalPrice={catalogCustomerOriginalPrice(product)}
+                        offerEnabled={product.offerEnabled}
+                        format={(amount) => opportunityMoney(amount, product.currency || currency)}
+                      />
                     </span>
                   </button>
                 ))}

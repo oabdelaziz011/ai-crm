@@ -27,7 +27,12 @@ export {
 } from "./filesystem-storage.js";
 export { CompanyRealtimeHub, realtimeNotifyPayload, type RealtimeEvent } from "./realtime-hub.js";
 export { assertCompanyAccess, tenantContextSql, type TenantQueryContext } from "./tenant-context.js";
-export { assertRpcCompanyScope, isPlatformTable, scopeTenantDataQuery } from "./tenant-scope.js";
+export {
+  assertRpcCompanyScope,
+  isLocalPlatformCompanyContextRuntime,
+  isPlatformTable,
+  scopeTenantDataQuery,
+} from "./tenant-scope.js";
 export {
   FirstPartyAuthService,
   REFRESH_REPLAY_WINDOW_MS,

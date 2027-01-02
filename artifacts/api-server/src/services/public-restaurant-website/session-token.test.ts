@@ -41,6 +41,8 @@ describe("restaurant website session tokens", () => {
   it("maps database exceptions without treating a longer code as its prefix", () => {
     assert.equal(matchRestaurantWebsiteErrorCode("branch_not_accepting"), "branch_not_accepting");
     assert.equal(matchRestaurantWebsiteErrorCode("ERROR: payment_unavailable"), "payment_unavailable");
+    assert.equal(matchRestaurantWebsiteErrorCode("restaurant_closed"), "restaurant_closed");
+    assert.equal(matchRestaurantWebsiteErrorCode("restaurant_schedule_unavailable"), "restaurant_schedule_unavailable");
     assert.equal(matchRestaurantWebsiteErrorCode("relation does not exist"), null);
   });
 });

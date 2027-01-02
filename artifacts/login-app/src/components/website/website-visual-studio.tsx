@@ -14,6 +14,9 @@ import {
   uploadCompanyBrandAsset,
 } from "@/lib/company-workspace/services/company-brand-upload";
 import { WebsiteBuilderPreview, type WebsiteBuilderPreviewModel } from "@/components/website/website-builder-preview";
+import { WEBSITE_BACKGROUND_CATEGORIES, WEBSITE_BACKGROUNDS } from "@/lib/website/website-backgrounds";
+import { websiteSectionComplete } from "@/lib/website/website-section-completion";
+import { Check } from "lucide-react";
 import { WebsiteVideoPlayer } from "@/components/website/website-visitor-body";
 import { ProductFramePicker } from "@/components/website/website-product-showcase";
 import {
@@ -22,7 +25,11 @@ import {
 } from "@/lib/website/website-editor-state";
 import {
   defaultWebsiteFrames,
+  defaultWebsiteRestaurant,
   defaultWebsiteVideo,
+  homepageWebsiteRestaurantItems,
+  toggleWebsiteRestaurantHomepageItem,
+  WEBSITE_RESTAURANT_HOMEPAGE_LIMIT,
   addWebsitePlacePin,
   applySectionFrame,
   applyWebsiteTemplate,
@@ -43,6 +50,7 @@ import {
   visibleWebsiteServices,
   visibleWebsiteProducts,
   WEBSITE_CHANNEL_IDS,
+  WEBSITE_CTA_ACTIONS,
   WEBSITE_HEADER_NAV,
   WEBSITE_HEADER_STYLES,
   WEBSITE_HOURS_FRAMES,
@@ -54,6 +62,7 @@ import {
   type WebsiteChannelId,
   type WebsiteContent,
   type WebsitePreviewProduct,
+  type WebsiteRestaurantContent,
   type WebsiteCtaAction,
   type WebsiteHeaderStyle,
   type WebsiteBodyScale,
@@ -111,6 +120,7 @@ export function WebsiteVisualStudio({
   hours,
   selection,
   viewport,
+  entitlements,
   onSelect,
   onChange,
   onBook,
@@ -123,6 +133,7 @@ export function WebsiteVisualStudio({
   hours: { key: string; open: string; close: string }[];
   selection: string | null;
   viewport: "desktop" | "tablet" | "mobile";
+  entitlements: { products: boolean; restaurant: boolean; booking: boolean };
   onSelect: (id: string | null) => void;
   onChange: (next: WebsiteStudioSnapshot) => void;
   onBook: (serviceId: string) => void;
@@ -130,6 +141,27 @@ export function WebsiteVisualStudio({
   const { t, i18n } = useTranslation("common");
   const [tab, setTab] = useState<"elements" | "templates" | "selected">(selection ? "selected" : "elements");
   const content = draft.content;
+  const previewModel = preview;
+  const allowedCtas = WEBSITE_CTA_ACTIONS.filter((action) => {
+    if (action === "products") return entitlements.products;
+    if (action === "restaurant") return entitlements.restaurant;
+    if (action === "booking") return entitlements.booking;
+    return true;
+  });
+  const completion = {
+    companyName: preview.companyName,
+    headline: preview.headline,
+    description: preview.description,
+    sections: draft.sections,
+    content,
+    serviceCount: preview.services.length,
+    productCount: preview.products?.length ?? 0,
+    restaurantItemCount: preview.restaurantMenu?.items.length ?? 0,
+    galleryCount: draft.gallery.slides.length,
+    hoursCount: hours.length,
+    locationLine: preview.locationLine,
+    chatReady: draft.chatFeature,
+  };
 
   const patchContent = (partial: Partial<WebsiteContent>) => {
     onChange({ ...draft, content: { ...content, ...partial } });
@@ -173,7 +205,7 @@ export function WebsiteVisualStudio({
       <div className="flex min-h-0 flex-col overflow-hidden bg-muted/30" dir={i18n.dir()} onClick={() => { onSelect(null); setTab("elements"); }}>
         <div className="min-h-0 flex-1 overflow-hidden p-3" onClick={(event) => event.stopPropagation()}>
         <WebsiteBuilderPreview
-          model={preview}
+          model={previewModel}
           framed={false}
           viewport={viewport}
           onBook={onBook}
@@ -181,7 +213,8 @@ export function WebsiteVisualStudio({
           editor={{
             selected: selection,
             locked,
-            onSelect: choose,
+            onSelect: (id) => onSelect(id),
+            onEdit: choose,
             onCommitText: (field, value) => onChange({ ...draft, [field]: value }),
             onDropBlock: dropBlock,
             onMoveHero: (from, to) => patchContent({ hero: { ...content.hero, stack: reorderHeroSlots(content.hero.stack, from, to) } }),
@@ -207,6 +240,7 @@ export function WebsiteVisualStudio({
                 locked={locked}
                 content={content}
                 onPatch={patchContent}
+                allowedCtas={allowedCtas}
                 onMoveSection={(key, direction) => patchContent({ order: moveWebsiteSection(content.order, key, direction) })}
                 onToggleSection={(key) => onChange(setSectionVisible(draft, key, !draft.sections[key]))}
               />
@@ -233,13 +267,18 @@ export function WebsiteVisualStudio({
                 >
                   <PaletteMark block={block} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{block === "header" ? t("websiteBuilder.builder.visual.headerTitle") : t("websiteBuilder.builder.visual.heroTitle")}</span>
+                    <span className="flex items-center gap-1 truncate text-sm font-medium">{block === "header" ? t("websiteBuilder.builder.visual.headerTitle") : t("websiteBuilder.builder.visual.heroTitle")}{websiteSectionComplete(block, completion) ? <Check className="size-4 text-emerald-600" aria-label={t("websiteBuilder.commerce.complete")} /> : null}</span>
                     <span className="block text-[11px] text-muted-foreground">{t("websiteBuilder.builder.visual.shown")}</span>
                   </span>
                 </button>
               </li>
             ))}
-            {WEBSITE_PALETTE_BLOCKS.filter((block) => block !== "hero-title" && block !== "hero-text" && block !== "hero-image").map((block) => {
+            {WEBSITE_PALETTE_BLOCKS.filter((block) => block !== "hero-title" && block !== "hero-text" && block !== "hero-image").filter((block) => {
+              if (block === "products") return entitlements.products;
+              if (block === "restaurant") return entitlements.restaurant;
+              if (block === "booking") return entitlements.booking;
+              return true;
+            }).map((block) => {
               const removable = block !== "social";
               const active = block === "chat" ? draft.sections.chat : removable ? draft.sections[block as WebsiteBodySectionKey] : true;
               return (
@@ -247,7 +286,7 @@ export function WebsiteVisualStudio({
                   <button type="button" className="flex min-w-0 flex-1 items-center gap-2 py-1 text-start" onClick={() => openBlock(block)}>
                     <PaletteMark block={block} />
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{t(`websiteBuilder.builder.visual.block.${block}`)}</span>
+                      <span className="flex items-center gap-1 truncate text-sm font-medium">{t(`websiteBuilder.builder.visual.block.${block}`)}{active && websiteSectionComplete(block === "chat" ? "chat" : block === "social" ? "social" : `section:${block}`, completion) ? <Check className="size-3.5 text-emerald-600" aria-label={t("websiteBuilder.commerce.complete")} /> : null}</span>
                       <span className="block text-[11px] text-muted-foreground">{removable ? (active ? t("websiteBuilder.builder.visual.shown") : t("websiteBuilder.builder.visual.hidden")) : t("websiteBuilder.builder.visual.shown")}</span>
                     </span>
                   </button>
@@ -272,6 +311,16 @@ export function WebsiteVisualStudio({
         {tab === "templates" ? (
           <div className="space-y-3">
             <TemplateCards current={content.appearance.template} locked={locked} onPick={(template) => onChange({ ...draft, content: applyWebsiteTemplate(content, template) })} />
+            <WebsiteBackgroundLibrary
+              companyId={companyId}
+              currentId={content.appearance.backgroundId}
+              imageUrl={content.appearance.backgroundImageUrl}
+              locked={locked}
+              onPick={(backgroundId) => {
+                patchContent({ appearance: { ...content.appearance, backgroundId } });
+              }}
+              onImage={(backgroundImageUrl) => patchContent({ appearance: { ...content.appearance, backgroundImageUrl } })}
+            />
             <HeaderTemplatePicker value={content.appearance.headerStyle} locked={locked} onChange={(headerStyle) => patchContent({ appearance: { ...content.appearance, headerStyle } })} />
             <ColorFields appearance={content.appearance} locked={locked} onChange={(appearance) => patchContent({ appearance })} />
             <IconStylePicker
@@ -297,6 +346,8 @@ export function WebsiteVisualStudio({
               locationLine={preview.locationLine}
               branchLines={preview.branchLines ?? []}
               selection={selection}
+              allowedCtas={allowedCtas}
+              restaurantItems={preview.restaurantMenu?.items ?? []}
               onChange={onChange}
             />
           </div>
@@ -311,18 +362,20 @@ function CanvasToolbar({
   locked,
   content,
   onPatch,
+  allowedCtas,
   onMoveSection,
   onToggleSection,
 }: {
   id: string;
   locked: boolean;
   content: WebsiteContent;
+  allowedCtas: readonly WebsiteCtaAction[];
   onPatch: (partial: Partial<WebsiteContent>) => void;
   onMoveSection: (key: WebsiteBodySectionKey, direction: -1 | 1) => void;
   onToggleSection: (key: WebsiteBodySectionKey) => void;
 }) {
   const { t } = useTranslation("common");
-  const bar = "flex items-center gap-1 rounded-lg border bg-card p-1 shadow-sm";
+  const bar = "flex items-center gap-1 rounded-lg border bg-card p-1 text-foreground shadow-sm";
   if (id === "hero-title" || id === "hero-text") {
     return (
       <div className={bar}>
@@ -336,7 +389,7 @@ function CanvasToolbar({
     return (
       <div className={bar}>
         <Input className="h-8 w-36" value={content.hero.primaryCta} disabled={locked} onChange={(event) => onPatch({ hero: { ...content.hero, primaryCta: event.target.value } })} />
-        <ActionSelect value={content.hero.primaryAction} disabled={locked} onChange={(primaryAction) => onPatch({ hero: { ...content.hero, primaryAction } })} />
+        <ActionSelect value={content.hero.primaryAction} disabled={locked} allowed={allowedCtas} onChange={(primaryAction) => onPatch({ hero: { ...content.hero, primaryAction } })} />
       </div>
     );
   }
@@ -344,9 +397,9 @@ function CanvasToolbar({
     const key = id.slice("section:".length) as WebsiteBodySectionKey;
     return (
       <div className={bar}>
-        <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => onMoveSection(key, -1)}>↑</Button>
-        <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => onMoveSection(key, 1)}>↓</Button>
-        <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => onToggleSection(key)}>{t("websiteBuilder.builder.visual.hide")}</Button>
+        <Button type="button" size="sm" variant="ghost" className="text-foreground" disabled={locked} onClick={() => onMoveSection(key, -1)}>↑</Button>
+        <Button type="button" size="sm" variant="ghost" className="text-foreground" disabled={locked} onClick={() => onMoveSection(key, 1)}>↓</Button>
+        <Button type="button" size="sm" variant="ghost" className="text-foreground" disabled={locked} onClick={() => onToggleSection(key)}>{t("websiteBuilder.builder.visual.hide")}</Button>
       </div>
     );
   }
@@ -358,12 +411,14 @@ function PageTopInspector({
   draft,
   locked,
   focus,
+  allowedCtas,
   onChange,
 }: {
   companyId: string;
   draft: WebsiteStudioSnapshot;
   locked: boolean;
   focus: "header" | "hero";
+  allowedCtas: readonly WebsiteCtaAction[];
   onChange: (next: WebsiteStudioSnapshot) => void;
 }) {
   const { t } = useTranslation("common");
@@ -403,7 +458,7 @@ function PageTopInspector({
       {header.items.map((item, index) => (
         <div key={item.id} className="space-y-2 rounded-lg border p-2">
           <Input value={item.label} disabled={locked} onChange={(event) => patchContent({ header: { ...header, items: header.items.map((row, rowIndex) => rowIndex === index ? { ...row, label: event.target.value } : row) } })} />
-          <ActionSelect value={item.action === "url" ? "none" : item.action} disabled={locked} onChange={(action) => patchContent({ header: { ...header, items: header.items.map((row, rowIndex) => rowIndex === index ? { ...row, action, url: "" } : row) } })} />
+          <ActionSelect value={item.action === "url" ? "none" : item.action} disabled={locked} allowed={allowedCtas} onChange={(action) => patchContent({ header: { ...header, items: header.items.map((row, rowIndex) => rowIndex === index ? { ...row, action, url: "" } : row) } })} />
           <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => patchContent({ header: { ...header, items: header.items.filter((_, rowIndex) => rowIndex !== index) } })}>{t("websiteBuilder.builder.visual.removePiece")}</Button>
         </div>
       ))}
@@ -441,9 +496,9 @@ function PageTopInspector({
       {hero.hidden.includes("buttons") ? null : (
         <>
           <Input value={hero.primaryCta} disabled={locked} placeholder={t("websiteBuilder.builder.primaryCta")} onChange={(event) => patchContent({ hero: { ...hero, primaryCta: event.target.value, primaryAction: hero.primaryAction === "none" && event.target.value.trim() ? "booking" : hero.primaryAction } })} />
-          <ActionSelect value={hero.primaryAction} disabled={locked} onChange={(primaryAction) => patchContent({ hero: { ...hero, primaryAction } })} />
+          <ActionSelect value={hero.primaryAction} disabled={locked} allowed={allowedCtas} onChange={(primaryAction) => patchContent({ hero: { ...hero, primaryAction } })} />
           <Input value={hero.secondaryCta} disabled={locked} placeholder={t("websiteBuilder.builder.secondaryCta")} onChange={(event) => patchContent({ hero: { ...hero, secondaryCta: event.target.value } })} />
-          <ActionSelect value={hero.secondaryAction} disabled={locked} onChange={(secondaryAction) => patchContent({ hero: { ...hero, secondaryAction } })} />
+          <ActionSelect value={hero.secondaryAction} disabled={locked} allowed={allowedCtas} onChange={(secondaryAction) => patchContent({ hero: { ...hero, secondaryAction } })} />
         </>
       )}
       <p className="text-xs text-muted-foreground">{t("websiteBuilder.builder.dragSection")}</p>
@@ -747,6 +802,74 @@ function ColorFields({
   );
 }
 
+function RestaurantHomepagePicker({
+  restaurant,
+  items,
+  locked,
+  onChange,
+}: {
+  restaurant: WebsiteRestaurantContent;
+  items: { id: string; name: string; price: number | null; currency: string; imageUrls?: string[] | null; variants?: unknown[]; modifiers?: unknown[] }[];
+  locked: boolean;
+  onChange: (next: WebsiteRestaurantContent) => void;
+}) {
+  const { t } = useTranslation("common");
+  const [query, setQuery] = useState("");
+  const chosen = homepageWebsiteRestaurantItems(items, restaurant);
+  const chosenIds = new Set(chosen.map((item) => item.id));
+  const needle = query.trim().toLowerCase();
+  const matches = items.filter((item) => !chosenIds.has(item.id) && (!needle || item.name.toLowerCase().includes(needle))).slice(0, 8);
+  const move = (id: string, direction: -1 | 1) => {
+    const ids = chosen.map((item) => item.id);
+    const index = ids.indexOf(id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= ids.length) return;
+    const next = [...ids];
+    const [row] = next.splice(index, 1);
+    if (!row) return;
+    next.splice(target, 0, row);
+    onChange({ ...restaurant, homepageMode: "selected", homepageIds: next });
+  };
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">{t("websiteRestaurant.homepageHelp")}</p>
+      <p className="text-xs text-muted-foreground">{t("websiteRestaurant.homepageLimit", { count: WEBSITE_RESTAURANT_HOMEPAGE_LIMIT })}</p>
+      {items.length === 0 ? <p className="text-sm text-muted-foreground">{t("websiteRestaurant.empty")}</p> : null}
+      <div className="space-y-2">
+        <p className="text-sm font-medium">{t("websiteRestaurant.homepageSelected")}</p>
+        {chosen.length === 0 ? <p className="text-sm text-muted-foreground">{t("websiteRestaurant.homepageNone")}</p> : chosen.map((row, index) => (
+          <div key={row.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{row.name}</p>
+              {restaurant.showPrices && row.price != null ? <p className="text-xs text-muted-foreground">{row.price} {row.currency}</p> : null}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button type="button" size="sm" variant="outline" disabled={locked || index === 0} onClick={() => move(row.id, -1)}>↑</Button>
+              <Button type="button" size="sm" variant="outline" disabled={locked || index === chosen.length - 1} onClick={() => move(row.id, 1)}>↓</Button>
+              <Switch checked disabled={locked} onCheckedChange={() => onChange(toggleWebsiteRestaurantHomepageItem(items, restaurant, row.id, false))} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <label className="block space-y-1 text-sm">
+        <span>{t("websiteRestaurant.homepageSearch")}</span>
+        <Input value={query} disabled={locked || items.length === 0} onChange={(event) => setQuery(event.target.value)} placeholder={t("websiteRestaurant.homepageSearch")} />
+      </label>
+      {matches.map((row) => (
+        <div key={row.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{row.name}</p>
+            {restaurant.showPrices && row.price != null ? <p className="text-xs text-muted-foreground">{row.price} {row.currency}</p> : null}
+          </div>
+          <Button type="button" size="sm" variant="outline" disabled={locked || chosen.length >= WEBSITE_RESTAURANT_HOMEPAGE_LIMIT} onClick={() => onChange(toggleWebsiteRestaurantHomepageItem(items, restaurant, row.id, true))}>
+            {t("websiteRestaurant.homepageAdd")}
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SelectedInspector({
   companyId,
   draft,
@@ -754,9 +877,11 @@ function SelectedInspector({
   services,
   hours,
   products,
+  restaurantItems,
   locationLine,
   branchLines,
   selection,
+  allowedCtas,
   onChange,
 }: {
   companyId: string;
@@ -765,9 +890,11 @@ function SelectedInspector({
   services: ServiceRow[];
   hours: { key: string; open: string; close: string }[];
   products: WebsitePreviewProduct[];
+  restaurantItems: { id: string; name: string; price: number | null; currency: string; imageUrls?: string[] | null; variants?: unknown[]; modifiers?: unknown[] }[];
   locationLine: string | null;
   branchLines: string[];
   selection: string | null;
+  allowedCtas: readonly WebsiteCtaAction[];
   onChange: (next: WebsiteStudioSnapshot) => void;
 }) {
   const { t } = useTranslation("common");
@@ -782,6 +909,7 @@ function SelectedInspector({
         draft={draft}
         locked={locked}
         focus={selection === "header" ? "header" : "hero"}
+        allowedCtas={allowedCtas}
         onChange={onChange}
       />
     );
@@ -871,13 +999,24 @@ function SelectedInspector({
   }
 
   if (sectionKey === "products" || selection?.startsWith("product:")) {
-    const catalog = content.products ?? { mode: "all" as const, ids: [] as string[], images: {} as Record<string, string>, descriptions: {} as Record<string, string>, showPrice: true };
+    const catalog = content.products ?? { mode: "all" as const, ids: [] as string[], images: {} as Record<string, string>, descriptions: {} as Record<string, string>, showPrice: true, showOnSite: true };
     const productId = selection?.startsWith("product:") ? selection.slice("product:".length) : null;
     const focus = products.find((row) => row.id === productId) ?? null;
     const rows = focus ? [focus] : products;
     return (
       <div className="space-y-3">
         <SectionVisibilityRow label={t("websiteBuilder.section.products")} visible={draft.sections.products} locked={locked} onChange={(value) => onChange(setSectionVisible(draft, "products", value))} />
+        <label className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
+          <span>{t("websiteBuilder.builder.showProductsOnSite")}</span>
+          <Switch checked={catalog.showOnSite !== false} disabled={locked} onCheckedChange={(showOnSite) => patchContent({ products: { ...catalog, showOnSite } })} />
+        </label>
+        <CommerceButtonFields
+          title={t("websiteShop.settings")}
+          value={content.shop ?? { enabled: false, label: "", placement: "header", style: "solid" }}
+          locked={locked}
+          fallback={t("websiteShop.button")}
+          onChange={(shop) => patchContent({ shop })}
+        />
         <p className="text-xs text-muted-foreground">{t("websiteBuilder.builder.productCatalog")}</p>
         <label className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
           <span>{t("websiteBuilder.builder.showPrice")}</span>
@@ -961,10 +1100,42 @@ function SelectedInspector({
   }
 
   if (sectionKey === "restaurant") {
-    const restaurant = content.restaurant ?? { layout: "grid" as const, showPrices: true, showImages: true, showBranchPicker: false };
+    const restaurant = content.restaurant ?? defaultWebsiteRestaurant();
     return (
       <div className="space-y-3">
         <SectionVisibilityRow label={t("websiteBuilder.section.restaurant")} visible={draft.sections.restaurant} locked={locked} onChange={(value) => onChange(setSectionVisible(draft, "restaurant", value))} />
+        <label className="block space-y-1 text-sm">
+          <span>{t("websiteRestaurant.menuTitle")}</span>
+          <Input value={restaurant.menuTitle ?? ""} maxLength={80} disabled={locked} placeholder={t("websiteBuilder.section.restaurant")} onChange={(event) => patchContent({ restaurant: { ...restaurant, menuTitle: event.target.value } })} />
+        </label>
+        <label className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
+          <span>{t("websiteOrder.showOnSite")}</span>
+          <Switch checked={restaurant.showOnSite !== false} disabled={locked} onCheckedChange={(showOnSite) => patchContent({ restaurant: { ...restaurant, showOnSite } })} />
+        </label>
+        <RestaurantHomepagePicker
+          restaurant={restaurant}
+          items={restaurantItems}
+          locked={locked}
+          onChange={(next) => patchContent({ restaurant: next })}
+        />
+        <ProductFramePicker
+          value={restaurant.homepageFrame ?? "shelf"}
+          locked={locked}
+          name={t("websiteBuilder.builder.frame.layout")}
+          label={(frame) => t(`websiteBuilder.builder.frameValue.${frame}`)}
+          onChange={(homepageFrame) => patchContent({ restaurant: { ...restaurant, homepageFrame } })}
+        />
+        <CommerceButtonFields
+          title={t("websiteOrder.settings")}
+          value={restaurant.orderButton ?? { enabled: false, label: "", placement: "header", style: "solid" }}
+          locked={locked}
+          fallback={t("websiteOrder.button")}
+          onChange={(orderButton) => onChange({
+            ...draft,
+            sections: orderButton.enabled ? { ...draft.sections, restaurant: true } : draft.sections,
+            content: { ...content, restaurant: { ...restaurant, orderButton } },
+          })}
+        />
         <p className="text-xs text-muted-foreground">{t("websiteRestaurant.studioHelp")}</p>
         <label className="block space-y-1 text-sm">
           <span>{t("websiteRestaurant.layout")}</span>
@@ -1129,14 +1300,15 @@ function moveItems<T>(items: T[], index: number, direction: -1 | 1): T[] {
   return copy;
 }
 
-function ActionSelect({ value, disabled, onChange }: { value: WebsiteCtaAction; disabled: boolean; onChange: (value: WebsiteCtaAction) => void }) {
+function ActionSelect({ value, disabled, allowed, onChange }: { value: WebsiteCtaAction; disabled: boolean; allowed: readonly WebsiteCtaAction[]; onChange: (value: WebsiteCtaAction) => void }) {
   const { t } = useTranslation("common");
+  const actions = WEBSITE_CTA_ACTIONS.filter((action) => allowed.includes(action) || action === value);
   return (
     <select className={fieldSelectClass} value={value} disabled={disabled} onChange={(event) => {
       const next = event.target.value;
-      onChange(next === "services" || next === "contact" || next === "about" || next === "gallery" || next === "none" ? next : "booking");
+      onChange(WEBSITE_CTA_ACTIONS.includes(next as WebsiteCtaAction) ? next as WebsiteCtaAction : "none");
     }}>
-      {(["booking", "services", "contact", "about", "gallery", "none"] as const).map((action) => (
+      {actions.map((action) => (
         <option key={action} value={action}>{t(`websiteBuilder.builder.cta.${action}`)}</option>
       ))}
     </select>
@@ -1511,6 +1683,98 @@ function VideoField({ companyId, locked, video, onChange }: { companyId: string;
       <label className="flex items-center justify-between text-sm"><span>{t("websiteBuilder.builder.frame.loop")}</span><Switch checked={video.loop} disabled={locked} onCheckedChange={(loop) => onChange({ ...video, loop })} /></label>
       <label className="flex items-center justify-between text-sm"><span>{t("websiteBuilder.builder.frame.muted")}</span><Switch checked={video.muted || video.autoplay} disabled={locked || video.autoplay} onCheckedChange={(muted) => onChange({ ...video, muted })} /></label>
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
+    </div>
+  );
+}
+
+function CommerceButtonFields({
+  title,
+  value,
+  locked,
+  fallback,
+  onChange,
+}: {
+  title: string;
+  value: { enabled: boolean; label: string; placement: "header" | "hero"; style: "solid" | "soft" };
+  locked: boolean;
+  fallback: string;
+  onChange: (value: { enabled: boolean; label: string; placement: "header" | "hero"; style: "solid" | "soft" }) => void;
+}) {
+  const { t } = useTranslation("common");
+  return (
+    <div className="space-y-2 rounded-xl border p-3">
+      <p className="text-sm font-medium">{title}</p>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span>{t("websiteShop.enabled")}</span>
+        <Switch checked={value.enabled} disabled={locked} onCheckedChange={(enabled) => onChange({ ...value, enabled })} />
+      </label>
+      <Input value={value.label} disabled={locked || !value.enabled} placeholder={fallback} onChange={(event) => onChange({ ...value, label: event.target.value })} />
+      <select className={fieldSelectClass} value={value.placement} disabled={locked || !value.enabled} onChange={(event) => onChange({ ...value, placement: event.target.value === "hero" ? "hero" : "header" })}>
+        <option value="header">{t("websiteShop.header")}</option>
+        <option value="hero">{t("websiteShop.hero")}</option>
+      </select>
+      <select className={fieldSelectClass} value={value.style} disabled={locked || !value.enabled} onChange={(event) => onChange({ ...value, style: event.target.value === "soft" ? "soft" : "solid" })}>
+        <option value="solid">{t("websiteShop.solid")}</option>
+        <option value="soft">{t("websiteShop.soft")}</option>
+      </select>
+    </div>
+  );
+}
+
+function WebsiteBackgroundLibrary({
+  companyId,
+  currentId,
+  imageUrl,
+  locked,
+  onPick,
+  onImage,
+}: {
+  companyId: string;
+  currentId: string | null;
+  imageUrl: string | null;
+  locked: boolean;
+  onPick: (id: string | null) => void;
+  onImage: (url: string | null) => void;
+}) {
+  const { t } = useTranslation("common");
+  const [category, setCategory] = useState<(typeof WEBSITE_BACKGROUND_CATEGORIES)[number] | "all">("all");
+  const [previewId, setPreviewId] = useState<string | null>(currentId);
+  const preview = WEBSITE_BACKGROUNDS.find((item) => item.id === previewId) ?? null;
+  const items = WEBSITE_BACKGROUNDS.filter((item) => category === "all" || item.category === category);
+  return (
+    <div className="space-y-2">
+      <Label>{t("websiteBackground.title")}</Label>
+      <div className="flex flex-wrap gap-1">
+        <button type="button" className={`rounded-full border px-2 py-1 text-xs ${category === "all" ? "border-primary" : ""}`} onClick={() => setCategory("all")}>{t("websiteBackground.all")}</button>
+        {WEBSITE_BACKGROUND_CATEGORIES.map((item) => (
+          <button key={item} type="button" className={`rounded-full border px-2 py-1 text-xs ${category === item ? "border-primary" : ""}`} onClick={() => setCategory(item)}>{t(`websiteBackground.category.${item}`)}</button>
+        ))}
+      </div>
+      <div className="h-20 rounded-xl border" style={preview ? { background: preview.background } : undefined} />
+      <div className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto overscroll-contain [overflow-anchor:none]" onMouseLeave={() => setPreviewId(currentId)}>
+        {items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            disabled={locked}
+            className={`overflow-hidden rounded-xl border text-start ${currentId === item.id ? "border-primary ring-1 ring-primary" : ""}`}
+            onMouseEnter={() => setPreviewId(item.id)}
+            onFocus={() => setPreviewId(item.id)}
+            onClick={() => onPick(item.id)}
+          >
+            <span className="block h-12" style={{ background: item.background }} />
+            <span className="block px-2 py-1 text-xs">{t(`websiteBackground.name.${item.nameKey}`)}</span>
+          </button>
+        ))}
+      </div>
+      <Button type="button" size="sm" variant="ghost" disabled={locked || !currentId} onClick={() => onPick(null)}>{t("websiteBackground.clear")}</Button>
+      <ImageField
+        label={t("websiteBackground.image")}
+        url={imageUrl}
+        companyId={companyId}
+        locked={locked}
+        onChange={onImage}
+      />
     </div>
   );
 }

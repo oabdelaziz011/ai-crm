@@ -3,6 +3,7 @@ import {
   createProductPlatformServices,
   createNoopProductEventPublisher,
   readAliasGenerationMeta,
+  readProductVariants,
   type ProductEventPublisherPort,
   type ProductPlatformServices,
   type CatalogProductRecord,
@@ -13,13 +14,31 @@ import type { CatalogProductReadModel } from "@workspace/application-layer";
 import { getLoginAppPlatformEventBus } from "@/lib/application-layer/platform-event-bus-factory.js";
 import { createLoginAppProductAliasGenerationScheduler } from "@/lib/product-platform/product-alias-generation-scheduler.js";
 import { isLoginAppProductAliasGenerationEnabled } from "@/lib/product-platform/product-alias-generation-flag.js";
+import { isPlatformEventTelemetryFailure } from "@/lib/lead-platform/platform-event-telemetry.js";
+
+async function publishProductEvent(publish: () => Promise<unknown>): Promise<void> {
+  try {
+    await publish();
+  } catch (error) {
+    const message = error instanceof Error
+      ? error.message
+      : typeof error === "object" && error && "message" in error
+        ? String((error as { message?: unknown }).message ?? "")
+        : "";
+    if (isPlatformEventTelemetryFailure(error) || /platform_event_(audit|timeline|correlations|idempotency|subscriber_telemetry)/.test(message)) {
+      console.error("[product-events] platform event telemetry failed", error);
+      return;
+    }
+    throw error;
+  }
+}
 
 export function createProductEventBridge(): ProductEventPublisherPort {
   const bus = () => createModulePublisher(getLoginAppPlatformEventBus(), "products");
 
   return {
     async publishCreated(input) {
-      await bus().publish(
+      await publishProductEvent(() => bus().publish(
         "ProductCreated",
         {
           productId: input.productId,
@@ -37,10 +56,10 @@ export function createProductEventBridge(): ProductEventPublisherPort {
           entityType: "product",
           entityId: input.productId,
         },
-      );
+      ));
     },
     async publishUpdated(input) {
-      await bus().publish(
+      await publishProductEvent(() => bus().publish(
         "ProductUpdated",
         {
           productId: input.productId,
@@ -56,10 +75,10 @@ export function createProductEventBridge(): ProductEventPublisherPort {
           entityType: "product",
           entityId: input.productId,
         },
-      );
+      ));
     },
     async publishArchived(input) {
-      await bus().publish(
+      await publishProductEvent(() => bus().publish(
         "ProductArchived",
         { productId: input.productId, companyId: input.companyId },
         {
@@ -71,10 +90,10 @@ export function createProductEventBridge(): ProductEventPublisherPort {
           entityType: "product",
           entityId: input.productId,
         },
-      );
+      ));
     },
     async publishPriceChanged(input) {
-      await bus().publish(
+      await publishProductEvent(() => bus().publish(
         "PriceChanged",
         {
           productId: input.productId,
@@ -92,10 +111,10 @@ export function createProductEventBridge(): ProductEventPublisherPort {
           entityType: "product",
           entityId: input.productId,
         },
-      );
+      ));
     },
     async publishCategoryChanged(input) {
-      await bus().publish(
+      await publishProductEvent(() => bus().publish(
         "CategoryChanged",
         {
           productId: input.productId,
@@ -112,10 +131,10 @@ export function createProductEventBridge(): ProductEventPublisherPort {
           entityType: "product",
           entityId: input.productId,
         },
-      );
+      ));
     },
     async publishOpportunityProductsAdded(input) {
-      await bus().publish(
+      await publishProductEvent(() => bus().publish(
         "OpportunityProductsAdded",
         {
           opportunityId: input.opportunityId,
@@ -131,7 +150,7 @@ export function createProductEventBridge(): ProductEventPublisherPort {
           entityType: "opportunity",
           entityId: input.opportunityId,
         },
-      );
+      ));
     },
   };
 }
@@ -168,6 +187,9 @@ export function mapCatalogProduct(record: CatalogProductRecord): CatalogProductR
     brand: record.brand,
     description: record.description,
     basePrice: record.basePrice,
+    offerEnabled: record.offerEnabled,
+    offerOriginalPrice: record.offerOriginalPrice,
+    offerPrice: record.offerPrice,
     currency: record.currency,
     taxClass: record.taxClass,
     priceTaxMode: record.priceTaxMode,
@@ -184,11 +206,13 @@ export function mapCatalogProduct(record: CatalogProductRecord): CatalogProductR
     aliases: Object.freeze([...(record.aliases ?? [])]),
     imageUrls: Object.freeze([...record.imageUrls]),
     documentUrls: Object.freeze([...record.documentUrls]),
+    variants: readProductVariants(record.metadata),
     aliasGeneration: generation
       ? Object.freeze({
           status: generation.status,
           primaryLanguage: generation.primaryLanguage ?? null,
           errorCode: generation.errorCode ?? null,
+          requestedAt: generation.requestedAt ?? null,
         })
       : null,
     createdAt: record.createdAt,

@@ -368,7 +368,10 @@ export class EnterpriseAIRuntimeService {
     }
 
     if (this.deps.aiTokensCommercial) {
-      const access = await this.deps.aiTokensCommercial.checkAccess({ companyId: input.companyId });
+      const access = await this.deps.aiTokensCommercial.checkAccess({
+        companyId: input.companyId,
+        actorUserId: ctx.userId,
+      });
       if (!access.allowed) {
         throw new AICommercialDeniedError(access.reason);
       }

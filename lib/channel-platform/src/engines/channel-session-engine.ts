@@ -82,12 +82,12 @@ export class ChannelSessionEngine {
   }
 
   /**
-   * When AI Employee takes over a WhatsApp/Messenger thread that previously ran
-   * automation, reuse of the same conversation pollutes prompt context with
-   * booking-list replies. Rotate to a fresh conversation bound to the employee.
+   * When AI Employee takes over an existing WhatsApp/Messenger thread, keep the
+   * canonical inbox conversation and stamp the AI session marker onto it.
+   * Creating a second conversation for the same external thread duplicates inbox rows.
    */
   private async maybeRotateForAiEmployee(
-    ctx: ServiceContext,
+    _ctx: ServiceContext,
     input: ResolveSessionInput,
     existing: ChannelSessionRecord,
   ): Promise<ChannelSessionRecord | null> {
@@ -101,18 +101,20 @@ export class ChannelSessionEngine {
     );
     const currentEmployeeId = readAiEmployeeId(currentMeta);
     const cleanAiSession = currentMeta?.aiEmployeeInboundSession === true;
-    // Rotate when switching onto AI, or when the thread never got a clean AI session
-    // marker (e.g. AI previously wrote into an automation-polluted conversation).
     if (currentEmployeeId === desiredEmployeeId && cleanAiSession) return null;
 
-    const conversationId = await this.createConversationForSession({
-      ...input,
-      employeeConversationMetadata: {
-        ...(input.employeeConversationMetadata ?? {}),
-        aiEmployeeInboundSession: true,
-      },
-    });
-    return this.sessionRepository.reattachConversation(existing.id, conversationId);
+    if (this.ports.conversation.updateConversationMetadata) {
+      await this.ports.conversation.updateConversationMetadata({
+        conversationId: existing.conversation_id,
+        metadata: {
+          ...(currentMeta ?? {}),
+          ...(input.employeeConversationMetadata ?? {}),
+          aiEmployeeId: desiredEmployeeId,
+          aiEmployeeInboundSession: true,
+        },
+      });
+    }
+    return existing;
   }
 
   private async createConversationForSession(input: ResolveSessionInput): Promise<string> {

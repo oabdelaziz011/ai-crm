@@ -22,7 +22,11 @@ export type AiTokensAccessDecision =
  * Quantity is provider-reported total_tokens only.
  */
 export type AiTokensCommercialPort = {
-  checkAccess(input: { companyId: string }): Promise<AiTokensAccessDecision>;
+  checkAccess(input: {
+    companyId: string;
+    /** Trusted server actor id. Never taken from an untrusted request body. */
+    actorUserId?: string | null;
+  }): Promise<AiTokensAccessDecision>;
 
   /** Meter provider-reported tokens (idempotent by company + execution id). */
   recordUsage(input: {

@@ -113,7 +113,6 @@ export const DASHBOARD_SIDEBAR_GROUPS: readonly DashboardSidebarGroupDefinition[
       "restaurant-tables",
       "restaurant-kitchen",
       "restaurant-drivers",
-      "restaurant-payments",
       "restaurant-reports",
     ],
   },
@@ -247,10 +246,9 @@ export const DASHBOARD_ROUTE_REGISTRY: readonly DashboardRouteDefinition[] = [
     icon: WalletCards,
     permission: "restaurant.payments.view",
     commercialFeatureCode: "restaurants",
-    sidebarGroup: "restaurants",
     Page: lazyNamed(
-      () => import("@/pages/dashboard/restaurants/restaurant-payments-page"),
-      "RestaurantPaymentsPage",
+      () => import("@/pages/dashboard/restaurants/restaurant-payments-redirect"),
+      "RestaurantPaymentsRedirect",
     ),
   },
   {

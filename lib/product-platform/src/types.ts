@@ -34,6 +34,9 @@ export type CatalogProductRecord = {
   brand: string;
   description: string;
   basePrice: number;
+  offerEnabled: boolean;
+  offerOriginalPrice: number | null;
+  offerPrice: number | null;
   currency: string;
   taxClass: string;
   priceTaxMode: ProductPriceTaxMode;

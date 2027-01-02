@@ -1,7 +1,7 @@
 import type { ConversationState } from "@workspace/ai-conversation";
 import { customerSourceFromChannelType } from "@workspace/automation-platform";
 import type { Tool, ToolExecutionContext } from "./tool-contract.js";
-import type { ToolCustomerServicePort } from "./customer-service-port.js";
+import type { ToolCustomerRecord, ToolCustomerServicePort } from "./customer-service-port.js";
 import { validateAgainstSchema } from "../utils/tool-utils.js";
 import {
   buildExistingCustomerGreetingAr,
@@ -18,6 +18,7 @@ import {
 } from "../utils/customer-phone-identity-dual-write.js";
 import { resolvePhoneIdentity } from "../utils/phone-identity-resolver.js";
 import { messageHasExplicitPurchase } from "../utils/explicit-purchase.js";
+import { isMetaChannelPlaceholderCustomerName } from "../utils/customer-placeholder-name.js";
 
 const INPUT_SCHEMA = {
   type: "object",
@@ -190,16 +191,40 @@ async function findCustomerByPhoneVariants(
   return { status: "not_found" as const, count: 0 as const };
 }
 
+async function saveMissingCustomerName(
+  customerService: ToolCustomerServicePort,
+  context: ToolExecutionContext,
+  customer: ToolCustomerRecord,
+  collectedName: string,
+): Promise<ToolCustomerRecord> {
+  if (
+    !isMetaChannelPlaceholderCustomerName(customer.name) ||
+    isMetaChannelPlaceholderCustomerName(collectedName) ||
+    !customerService.updateCustomerName ||
+    !context.userId
+  ) {
+    return customer;
+  }
+  const updated = await customerService.updateCustomerName({
+    companyId: context.companyId,
+    userId: context.userId,
+    customerId: customer.id,
+    name: collectedName.trim(),
+  });
+  return updated.customer;
+}
+
 async function linkAndStampTrusted(
   customerService: ToolCustomerServicePort,
   conversationId: string,
   customerId: string,
   customerName: string,
 ) {
+  const trustedName = isMetaChannelPlaceholderCustomerName(customerName) ? "" : customerName.trim();
   await customerService.linkConversationCustomer?.({
     conversationId,
     customerId,
-    customerName,
+    customerName: trustedName || null,
     stampTrustedIdentity: true,
   });
 }
@@ -314,7 +339,7 @@ export function createCreateCustomerTool(customerService: ToolCustomerServicePor
       );
 
       if (duplicateCheck.status === "found" && duplicateCheck.customer) {
-        const customer = duplicateCheck.customer;
+        const customer = await saveMissingCustomerName(customerService, context, duplicateCheck.customer, name);
         await linkAndStampTrusted(
           customerService,
           context.conversationId,
@@ -328,7 +353,9 @@ export function createCreateCustomerTool(customerService: ToolCustomerServicePor
           existing: true,
           ...(purchaseLead ? { leadId: purchaseLead.leadId, leadCreated: purchaseLead.created } : {}),
           customerName: customer.name,
-          customerGreeting: buildExistingCustomerGreetingAr(customer.name),
+          customerGreeting: buildExistingCustomerGreetingAr(
+            isMetaChannelPlaceholderCustomerName(customer.name) ? "" : customer.name,
+          ),
           message: purchaseLead
             ? "Customer already exists. Use leadId for qualify_lead. Do not pass customerId as a lead id."
             : "Customer already exists. Use this customerId for create_booking.",
@@ -416,26 +443,29 @@ export function createCreateCustomerTool(customerService: ToolCustomerServicePor
             phoneIdentity.phone_e164,
           );
           if (raced.status === "found" && raced.customer) {
+            const customer = await saveMissingCustomerName(customerService, context, raced.customer, name);
             await linkAndStampTrusted(
               customerService,
               context.conversationId,
-              raced.customer.id,
-              raced.customer.name,
+              customer.id,
+              customer.name,
             );
             const purchaseLead = await attachPurchaseLead(
               customerService,
               context,
-              raced.customer,
+              customer,
               phone,
               email,
             );
             return {
               success: true,
-              customerId: raced.customer.id,
+              customerId: customer.id,
               existing: true,
               ...(purchaseLead ? { leadId: purchaseLead.leadId, leadCreated: purchaseLead.created } : {}),
-              customerName: raced.customer.name,
-              customerGreeting: buildExistingCustomerGreetingAr(raced.customer.name),
+              customerName: customer.name,
+              customerGreeting: buildExistingCustomerGreetingAr(
+                isMetaChannelPlaceholderCustomerName(customer.name) ? "" : customer.name,
+              ),
               message: purchaseLead
                 ? "Customer already exists. Use leadId for qualify_lead. Do not pass customerId as a lead id."
                 : "Customer already exists. Use this customerId for create_booking.",

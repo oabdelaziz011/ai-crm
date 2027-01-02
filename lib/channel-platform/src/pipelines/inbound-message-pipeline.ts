@@ -38,8 +38,22 @@ import {
   isWhatsAppDirectOutboundBypassAllowed,
 } from "../adapters/whatsapp/whatsapp-direct-outbound-bypass.js";
 import { logWhatsApp, logWhatsAppError } from "../debug/whatsapp-ai-pipeline-log.js";
+
+/** Phone fragments and channel phone labels must not be greeted or stamped as a customer name. */
+function usableTrustedCustomerName(value: string | null | undefined): string | null {
+  const trimmed = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  if (!trimmed) return null;
+  const digits = trimmed.replace(/[\s+\-()]/g, "");
+  if (/^\d{1,20}$/.test(digits)) return null;
+  if (/^(whatsapp|sms)\s+\+?\d{6,20}$/i.test(trimmed)) return null;
+  if (/^(messenger|instagram|facebook)\s+\d{8,}$/i.test(trimmed)) return null;
+  return trimmed;
+}
+import { channelReplyTokenLimit } from "./channel-reply-token-limit.js";
+import { splitWhatsAppOutboundText } from "./whatsapp-outbound-split.js";
 import {
   companyBrandingObjectPath,
+  toEvolutionReachableLocalStorageUrl,
   toWhatsAppFetchableProductImageUrl,
 } from "../services/whatsapp-product-image-url.js";
 import {
@@ -2154,15 +2168,16 @@ export class InboundMessagePipeline {
               ...(prepared.runtimeConfig.executionPolicy ?? {}),
               // Channel replies are sent only after the full text is ready.
               streaming: false,
-              // Keep WhatsApp replies short — large max_tokens inflate latency.
-              max_tokens: Math.min(
+              // Keep ordinary WhatsApp replies short. Menu browsing and item options use the
+              // employee limit so a complete published menu or size list can finish.
+              max_tokens: channelReplyTokenLimit(
                 Number(
                   (prepared.runtimeConfig.executionPolicy as { maxTokens?: number; max_tokens?: number } | undefined)
                     ?.max_tokens ??
                     (prepared.runtimeConfig.executionPolicy as { maxTokens?: number } | undefined)?.maxTokens ??
                     400,
                 ) || 400,
-                400,
+                inboundText,
               ),
             },
           };
@@ -2358,27 +2373,39 @@ export class InboundMessagePipeline {
             });
           }
 
-          const outbound = await this.dispatcher.dispatch(ctx, {
-            companyId: request.companyId,
-            companyChannelId: request.companyChannelId,
-            channelKey: request.channelKey,
-            conversationId: session.conversation_id,
-            channelSessionId: session.id,
-            externalThreadId: normalized.externalThreadId,
-            text: responseContent,
-            metadata: {
-              runtimeExecutionId,
-              correlationId: runtimeResult.correlationId,
-              ...outboundMetadata,
-            },
-            // Runtime already persisted the outgoing row — link it for confirm, never duplicate.
-            outboundMessageId: runtimeResult.outgoingMessageId ?? undefined,
-            persistConversationMessage: false,
-          });
+          const outboundParts =
+            request.channelKey === "whatsapp"
+              ? splitWhatsAppOutboundText(String(responseContent ?? ""))
+              : [String(responseContent ?? "")];
+          let outbound = { deliveryEventId: "" };
+          for (const [index, part] of outboundParts.entries()) {
+            outbound = await this.dispatcher.dispatch(ctx, {
+              companyId: request.companyId,
+              companyChannelId: request.companyChannelId,
+              channelKey: request.channelKey,
+              conversationId: session.conversation_id,
+              channelSessionId: session.id,
+              externalThreadId: normalized.externalThreadId,
+              text: part,
+              metadata: {
+                runtimeExecutionId,
+                correlationId: runtimeResult.correlationId,
+                ...outboundMetadata,
+                ...(outboundParts.length > 1 ? { whatsappPart: index + 1, whatsappPartCount: outboundParts.length } : {}),
+              },
+              // Runtime already persisted the outgoing row — link it for confirm, never duplicate.
+              outboundMessageId: index === 0 ? runtimeResult.outgoingMessageId ?? undefined : undefined,
+              persistConversationMessage: false,
+            });
+          }
 
           outboundDeliveryId = outbound.deliveryEventId;
 
-          if (request.channelKey === "whatsapp") {
+          if (
+            request.channelKey === "whatsapp" ||
+            request.channelKey === "messenger" ||
+            request.channelKey === "instagram"
+          ) {
             await sendWhatsAppProductPhotos(this.dispatcher, ctx, {
               companyId: request.companyId,
               companyChannelId: request.companyChannelId,
@@ -2906,8 +2933,11 @@ export class InboundMessagePipeline {
         // Explicit null is intentional — tells tool-router not to trust conversation.customer_id.
         trustedChannelCustomerId: stamp.trustedChannelCustomerId,
       };
-      if (stamp.trustedCustomerName?.trim()) {
-        nextMeta.trustedCustomerName = stamp.trustedCustomerName.trim();
+      const stampedName = usableTrustedCustomerName(stamp.trustedCustomerName);
+      if (stampedName) {
+        nextMeta.trustedCustomerName = stampedName;
+      } else {
+        delete nextMeta.trustedCustomerName;
       }
       await this.ports.conversation.updateConversationMetadata({
         conversationId: input.conversationId,
@@ -2919,14 +2949,14 @@ export class InboundMessagePipeline {
       customerId: string,
       preferredName: string | null,
     ): Promise<string | null> => {
-      if (preferredName?.trim()) return preferredName.trim();
+      const preferred = usableTrustedCustomerName(preferredName);
+      if (preferred) return preferred;
       const meta = this.ports.conversation.getConversationMetadata
         ? await this.ports.conversation.getConversationMetadata(input.conversationId)
         : null;
-      const fromMeta =
-        typeof meta?.trustedCustomerName === "string" && meta.trustedCustomerName.trim()
-          ? meta.trustedCustomerName.trim()
-          : null;
+      const fromMeta = usableTrustedCustomerName(
+        typeof meta?.trustedCustomerName === "string" ? meta.trustedCustomerName : null,
+      );
       if (fromMeta) return fromMeta;
       const row = this.ports.customerIdentity?.getCustomerById
         ? await this.ports.customerIdentity.getCustomerById({
@@ -2934,7 +2964,7 @@ export class InboundMessagePipeline {
             customerId,
           })
         : null;
-      return typeof row?.name === "string" && row.name.trim() ? row.name.trim() : null;
+      return usableTrustedCustomerName(typeof row?.name === "string" ? row.name : null);
     };
 
     // Ambiguous / invalid sender — fail closed. Do not overwrite or reuse stale bind.
@@ -3122,8 +3152,12 @@ async function sendWhatsAppProductPhotos(
     .map((image) => {
       const trimmed = image.url.trim();
       // Prefer local branding URLs: the WhatsApp adapter uploads bytes to Meta (tunnel https is optional).
-      if (companyBrandingObjectPath(trimmed)) return { url: trimmed, caption: image.caption };
-      const url = toWhatsAppFetchableProductImageUrl(trimmed);
+      if (input.channelKey === "whatsapp" && companyBrandingObjectPath(trimmed)) {
+        return { url: trimmed, caption: image.caption };
+      }
+      const url =
+        toWhatsAppFetchableProductImageUrl(trimmed) ??
+        (input.channelKey === "whatsapp" ? toEvolutionReachableLocalStorageUrl(trimmed) : null);
       return url ? { url, caption: image.caption } : null;
     })
     .filter((image): image is { url: string; caption: string } => Boolean(image))
@@ -3136,7 +3170,7 @@ async function sendWhatsAppProductPhotos(
         conversationId: input.conversationId,
         runtimeExecutionId: input.runtimeExecutionId ?? null,
         storedCount: input.images?.length ?? 0,
-        sample: input.images?.[0]?.url?.slice(0, 120) ?? null,
+        sample: input.images?.[0]?.url?.split("?")[0]?.slice(0, 80) ?? null,
       });
     }
     return;

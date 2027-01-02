@@ -13,7 +13,18 @@ import {
 export const PRODUCTION_TUNNEL_NAME = "vaultos-webhook";
 export const PRODUCTION_WEBHOOK_HOSTNAME = "webhook.valueor.org";
 export const LOCAL_INTEGRATION_ENV_FILE = ".env.local.integration";
-export const LOCAL_API_PORT = 3001;
+export const DEFAULT_LOCAL_API_PORT = 3001;
+
+/** Resolve this checkout's local API port. Defaults to 3001 when no override is set. */
+export function resolveLocalApiPort(env = process.env) {
+  for (const raw of [env.VALUEOR_LOCAL_API_PORT, env.PORT]) {
+    const port = Number(String(raw ?? "").trim());
+    if (Number.isInteger(port) && port > 0 && port !== 3000 && port < 65536) return port;
+  }
+  return DEFAULT_LOCAL_API_PORT;
+}
+
+export const LOCAL_API_PORT = resolveLocalApiPort();
 export const LOCAL_API_ORIGIN = `http://localhost:${LOCAL_API_PORT}`;
 
 /**
@@ -22,13 +33,15 @@ export const LOCAL_API_ORIGIN = `http://localhost:${LOCAL_API_PORT}`;
  */
 export function resolveLocalBrowserApiOrigin(sourceUrl) {
   const raw = typeof sourceUrl === "string" ? sourceUrl.trim() : "";
-  if (!raw) return LOCAL_API_ORIGIN;
+  if (!raw) {
+    return `http://localhost:${resolveLocalApiPort()}`;
+  }
   try {
     const url = new URL(raw);
     const host = url.hostname.toLowerCase();
     const isLoopback = host === "localhost" || host === "127.0.0.1";
     if (isLoopback && url.port === "3000") {
-      return LOCAL_API_ORIGIN;
+      return `http://localhost:${resolveLocalApiPort()}`;
     }
   } catch {
     /* keep raw */
@@ -174,7 +187,7 @@ export function buildWebhookCallbackUrls(baseUrl) {
   };
 }
 
-export function isLocalApiServiceTarget(serviceUrl, port = LOCAL_API_PORT) {
+export function isLocalApiServiceTarget(serviceUrl, port = resolveLocalApiPort()) {
   if (!serviceUrl?.trim()) return false;
   try {
     const url = new URL(serviceUrl.trim());
@@ -273,14 +286,15 @@ export function assertLocalDeveloperTunnelSafety({
           errors.push(`Tunnel config hostname must not be ${PRODUCTION_WEBHOOK_HOSTNAME} (got ${host}).`);
         }
       }
+      const apiPort = resolveLocalApiPort(env);
       const httpServices = summary.services.filter((s) => /^https?:\/\//i.test(s));
       if (httpServices.length === 0) {
-        errors.push("Tunnel config must ingress to an http(s) service (expected localhost:3001).");
+        errors.push(`Tunnel config must ingress to an http(s) service (expected localhost:${apiPort}).`);
       }
       for (const service of httpServices) {
-        if (!isLocalApiServiceTarget(service, LOCAL_API_PORT)) {
+        if (!isLocalApiServiceTarget(service, apiPort)) {
           errors.push(
-            `Tunnel ingress service must be ${LOCAL_API_ORIGIN} (or http://127.0.0.1:${LOCAL_API_PORT}); got ${service}.`,
+            `Tunnel ingress service must be http://localhost:${apiPort} (or http://127.0.0.1:${apiPort}); got ${service}.`,
           );
         }
       }

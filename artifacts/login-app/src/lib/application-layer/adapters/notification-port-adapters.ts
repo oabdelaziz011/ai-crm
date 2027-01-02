@@ -52,7 +52,12 @@ function mapDomainToReadModel(n: Notification): NotificationReadModel {
 }
 
 function canReadNotifications(ctx: LoginAppPortContext): boolean {
-  return ctx.isSuperAdmin || ctx.hasPermission("notification.read") || ctx.hasPermission("notifications.view");
+  return (
+    ctx.isSuperAdmin ||
+    ctx.hasPermission("notification.read") ||
+    ctx.hasPermission("notifications.view") ||
+    Boolean(ctx.actorUserId)
+  );
 }
 
 function canWriteNotifications(ctx: LoginAppPortContext): boolean {

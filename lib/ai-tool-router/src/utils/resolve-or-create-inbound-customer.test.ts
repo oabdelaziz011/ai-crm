@@ -75,6 +75,9 @@ describe("buildInboundCustomerCreateDraft", () => {
     assert.equal(isMetaChannelPlaceholderCustomerName("Instagram diag.sender.1795733216223"), true);
     assert.equal(isMetaChannelPlaceholderCustomerName("Instagram 1099795657585556"), true);
     assert.equal(isMetaChannelPlaceholderCustomerName("Omar Abd El-Aziz Mokhtar"), false);
+    assert.equal(isMetaChannelPlaceholderCustomerName("0101"), true);
+    assert.equal(isMetaChannelPlaceholderCustomerName("+201011404109"), true);
+    assert.equal(isMetaChannelPlaceholderCustomerName("WhatsApp +201011404109"), true);
     const draft = buildInboundCustomerCreateDraft({
       channelKey: "instagram",
       senderExternalId: "9876543210987654",

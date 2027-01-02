@@ -273,8 +273,6 @@ export async function buildSchedulingCatalogPromptAddon(
   ]);
 
   const operationalServices = services.filter((service) => service.serviceKind === "operational");
-  if (operationalServices.length === 0 && productDemos.length === 0) return null;
-
   const operationalIds = new Set(operationalServices.map((service) => service.id));
   const clinicSalesDemoIds = new Set(
     services.filter((service) => service.serviceKind === "sales_demo").map((service) => service.id),

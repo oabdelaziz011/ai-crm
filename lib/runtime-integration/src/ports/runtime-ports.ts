@@ -86,6 +86,7 @@ export interface ExecutionReadPort {
       providerKey?: string;
       model?: string | null;
       pageContext?: Record<string, unknown>;
+      messageText?: string;
       policy?: { streaming?: boolean; temperature?: number; maxTokens?: number; max_tokens?: number };
       onStreamChunk?: (chunk: string) => void;
       abortSignal?: AbortSignal | null;

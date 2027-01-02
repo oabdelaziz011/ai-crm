@@ -58,6 +58,8 @@ describe("whatsapp deterministic welcome helpers", () => {
     assert.equal(isGreetingOnlyInboundText("صباحًا الخير"), true);
     assert.equal(isGreetingOnlyInboundText("السلام عليكم"), true);
     assert.equal(isGreetingOnlyInboundText("hello"), true);
+    assert.equal(isGreetingOnlyInboundText("ازيك"), true);
+    assert.equal(isGreetingOnlyInboundText("إزيك؟"), true);
     assert.equal(isGreetingOnlyInboundText("عايز أحجز عيادة"), false);
     assert.equal(isGreetingOnlyInboundText("مساء الخير عايز أحجز"), false);
     assert.equal(isGreetingOnlyInboundText("حجز"), false);

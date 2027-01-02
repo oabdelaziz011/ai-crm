@@ -16,6 +16,7 @@ export const COMPANY_ROUTES = {
   subscription: "/workspace?tab=subscription",
   invoices: "/workspace?tab=invoices",
   requests: "/workspace?tab=requests",
+  payments: "/workspace?tab=payments",
 } as const satisfies Record<CompanyWorkspaceTabId, string>;
 
 /** Strip accidental dashboard absolute prefixes from a nest path. */

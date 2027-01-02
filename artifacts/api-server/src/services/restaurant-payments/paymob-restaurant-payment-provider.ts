@@ -12,6 +12,7 @@ import {
   type RestaurantPaymentProvider,
   type RestaurantProviderPaymentStatus,
 } from "./restaurant-payment-provider.js";
+import { paymobApiBaseUrl } from "../company-payments/payment-provider-routing.js";
 
 export const PAYMOB_BASE_URL = "https://accept.paymob.com/api";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -142,11 +143,19 @@ function billingData(customer: { name: string | null; phone: string | null; emai
 export function createPaymobRestaurantPaymentProvider(
   options: { fetchImpl?: typeof fetch } = {},
 ): RestaurantPaymentProvider {
-  async function post(path: string, body: Json): Promise<{ status: number; body: Json }> {
+  function baseUrl(credentials?: RestaurantMerchantCredentials): string {
+    return credentials ? paymobApiBaseUrl(credentials.countryCode) : PAYMOB_BASE_URL;
+  }
+
+  async function post(
+    path: string,
+    body: Json,
+    credentials?: RestaurantMerchantCredentials,
+  ): Promise<{ status: number; body: Json }> {
     const fetchImpl = options.fetchImpl ?? fetch;
     let response: Response;
     try {
-      response = await fetchImpl(`${PAYMOB_BASE_URL}${path}`, {
+      response = await fetchImpl(`${baseUrl(credentials)}${path}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
@@ -164,17 +173,66 @@ export function createPaymobRestaurantPaymentProvider(
     return { status: response.status, body: parsed };
   }
 
-  async function postOk(path: string, body: Json, step: string): Promise<Json> {
-    const result = await post(path, body);
+  async function postOk(
+    path: string,
+    body: Json,
+    step: string,
+    credentials?: RestaurantMerchantCredentials,
+  ): Promise<Json> {
+    const result = await post(path, body, credentials);
     if (result.status < 200 || result.status >= 300) {
       throw new RestaurantPaymentProviderError(`paymob_${step}_failed_${result.status}`);
     }
     return result.body;
   }
 
+  async function getJson(
+    path: string,
+    credentials?: RestaurantMerchantCredentials,
+  ): Promise<{ status: number; body: Json }> {
+    const fetchImpl = options.fetchImpl ?? fetch;
+    let response: Response;
+    try {
+      response = await fetchImpl(`${baseUrl(credentials)}${path}`, {
+        method: "GET",
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch {
+      throw new RestaurantPaymentProviderError("paymob_unreachable");
+    }
+    let parsed: Json = {};
+    try {
+      parsed = asRecord(await response.json()) ?? {};
+    } catch {
+      // Non-JSON answers are handled through the status code.
+    }
+    return { status: response.status, body: parsed };
+  }
+
+  /** Paymob payment keys must use the integration currency. Amounts are never converted. */
+  async function integrationCurrency(
+    token: string,
+    integration: number,
+    credentials: RestaurantMerchantCredentials,
+  ): Promise<string> {
+    const result = await getJson(
+      `/ecommerce/integrations/${integration}?token=${encodeURIComponent(token)}`,
+      credentials,
+    );
+    if (result.status < 200 || result.status >= 300) {
+      throw new RestaurantPaymentProviderError("paymob_integration_lookup_failed");
+    }
+    const currency = String(result.body.currency ?? "").trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      throw new RestaurantPaymentProviderError("paymob_integration_lookup_failed");
+    }
+    return currency;
+  }
+
   async function authToken(credentials: RestaurantMerchantCredentials): Promise<string> {
     if (!credentials.apiKey) throw new RestaurantPaymentProviderError("paymob_api_key_missing");
-    const body = await postOk("/auth/tokens", { api_key: credentials.apiKey }, "auth");
+    const body = await postOk("/auth/tokens", { api_key: credentials.apiKey }, "auth", credentials);
     if (typeof body.token !== "string" || !body.token) {
       throw new RestaurantPaymentProviderError("paymob_auth_failed");
     }
@@ -197,9 +255,10 @@ export function createPaymobRestaurantPaymentProvider(
         // secret can sign. A later signed callback is what proves the secret matches.
         const probe = hmacHex("sha512", credentials.hmacSecret, "valueor-paymob-hmac-probe");
         if (!/^[0-9a-f]{128}$/.test(probe)) return { ok: false, error: "paymob_hmac_secret_invalid" };
-        integrationId(credentials.publicConfig);
+        const integration = integrationId(credentials.publicConfig);
         iframeId(credentials.publicConfig);
-        await authToken(credentials);
+        const token = await authToken(credentials);
+        await integrationCurrency(token, integration, credentials);
         return { ok: true };
       } catch (error) {
         return {
@@ -209,14 +268,77 @@ export function createPaymobRestaurantPaymentProvider(
       }
     },
 
+    async readVerifiedCurrency(credentials) {
+      const integration = integrationId(credentials.publicConfig);
+      const token = await authToken(credentials);
+      return integrationCurrency(token, integration, credentials);
+    },
+
+    async cancelCheckout() {
+      // Accept payment keys stay payable until their own expiration. There is no
+      // reliable unpaid-session cancel, so replacement must wait or be refused.
+      return { cancelled: false, reason: "paymob_unpaid_session_cancel_unsupported" };
+    },
+
+    async reconcileCheckout(credentials, request) {
+      try {
+        const token = await authToken(credentials);
+        let order: Json | null = null;
+        if (request.providerOrderRef) {
+          const result = await getJson(
+            `/ecommerce/orders/${encodeURIComponent(request.providerOrderRef)}?token=${encodeURIComponent(token)}`,
+            credentials,
+          );
+          if (result.status === 404) {
+            return { outcome: "none", providerOrderRef: request.providerOrderRef, checkoutUrl: null, providerTxnRef: null };
+          }
+          if (result.status < 200 || result.status >= 300) {
+            return { outcome: "unknown", providerOrderRef: request.providerOrderRef, checkoutUrl: request.checkoutUrl, providerTxnRef: null };
+          }
+          order = result.body;
+        } else {
+          const inquiry = await post(
+            "/ecommerce/orders/transaction_inquiry",
+            { auth_token: token, merchant_order_id: request.attemptId },
+            credentials,
+          );
+          if (inquiry.status === 404) {
+            return { outcome: "none", providerOrderRef: null, checkoutUrl: null, providerTxnRef: null };
+          }
+          if (inquiry.status < 200 || inquiry.status >= 300) {
+            return { outcome: "unknown", providerOrderRef: null, checkoutUrl: request.checkoutUrl, providerTxnRef: null };
+          }
+          order = inquiry.body;
+        }
+        const providerOrderRef = String(order.id ?? request.providerOrderRef ?? "").trim() || request.providerOrderRef;
+        const paid = isTrue(order.paid_amount_cents) || Number(order.paid_amount_cents) > 0 || isTrue(order.is_payment_locked);
+        const txn = asRecord(Array.isArray(order.transactions) ? order.transactions[0] : null);
+        const providerTxnRef = txn ? String(txn.id ?? "").trim() || null : null;
+        if (paid) {
+          return { outcome: "paid", providerOrderRef, checkoutUrl: request.checkoutUrl, providerTxnRef };
+        }
+        if (providerOrderRef) {
+          return { outcome: "open", providerOrderRef, checkoutUrl: request.checkoutUrl, providerTxnRef };
+        }
+        return { outcome: "none", providerOrderRef: null, checkoutUrl: null, providerTxnRef: null };
+      } catch {
+        return { outcome: "unknown", providerOrderRef: request.providerOrderRef, checkoutUrl: request.checkoutUrl, providerTxnRef: null };
+      }
+    },
+
     async createCheckout(credentials, request) {
-      // Egypt test and live share accept.paymob.com. The API key and integration id select the mode.
+      // Regional hosts follow the merchant country. The API key and integration id select the mode.
       if (credentials.mode !== "test" && credentials.mode !== "live") {
         throw new RestaurantPaymentProviderError("paymob_mode_invalid");
       }
       const integration = integrationId(credentials.publicConfig);
       const iframe = iframeId(credentials.publicConfig);
       const token = await authToken(credentials);
+      const requestedCurrency = request.currency.trim().toUpperCase();
+      const supportedCurrency = await integrationCurrency(token, integration, credentials);
+      if (!/^[A-Z]{3}$/.test(requestedCurrency) || requestedCurrency !== supportedCurrency) {
+        throw new RestaurantPaymentProviderError("paymob_currency_unsupported");
+      }
       const amountCents = String(request.amountCents);
 
       const order = await postOk(
@@ -225,11 +347,12 @@ export function createPaymobRestaurantPaymentProvider(
           auth_token: token,
           delivery_needed: "false",
           amount_cents: amountCents,
-          currency: request.currency,
+          currency: requestedCurrency,
           merchant_order_id: request.attemptId,
           items: [],
         },
         "order",
+        credentials,
       );
       const providerOrderRef = String(order.id ?? "").trim();
       if (!providerOrderRef) throw new RestaurantPaymentProviderError("paymob_order_failed");
@@ -244,18 +367,19 @@ export function createPaymobRestaurantPaymentProvider(
           expiration: request.expiresInSeconds,
           order_id: providerOrderRef,
           billing_data: billingData(request.customer),
-          currency: request.currency,
+          currency: requestedCurrency,
           integration_id: integration,
           lock_order_when_paid: "true",
         },
         "payment_key",
+        credentials,
       );
       if (typeof key.token !== "string" || !key.token) {
         throw new RestaurantPaymentProviderError("paymob_payment_key_failed");
       }
       return {
         providerOrderRef,
-        checkoutUrl: `${PAYMOB_BASE_URL}/acceptance/iframes/${iframe}?payment_token=${encodeURIComponent(key.token)}`,
+        checkoutUrl: `${baseUrl(credentials)}/acceptance/iframes/${iframe}?payment_token=${encodeURIComponent(key.token)}`,
       };
     },
 
@@ -331,7 +455,7 @@ export function createPaymobRestaurantPaymentProvider(
           auth_token: token,
           transaction_id: request.providerTxnRef,
           amount_cents: String(request.amountCents),
-        });
+        }, credentials);
       } catch {
         return { outcome: "unknown" };
       }

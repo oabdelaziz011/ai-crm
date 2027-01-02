@@ -198,8 +198,8 @@ function formatSimpleProductReply(
   return ["لقيت الآتي:", ...lines].join("\n");
 }
 
-function identityIntroReply(capabilityLines: readonly string[]): string {
-  const intro = "أنا المساعد الذكي للشركة على الشات.";
+function identityIntroReply(capabilityLines: readonly string[], welcome?: string | null): string {
+  const intro = welcome?.trim() || "أنا المساعد الذكي للشركة على الشات.";
   if (capabilityLines.length === 0) return `${intro} قولّي محتاج مساعدة في إيه.`;
   return [intro, "أقدر أساعدك في:", ...capabilityLines.map((line) => `- ${line}`), "قولّي محتاج إيه؟"].join(
     "\n",

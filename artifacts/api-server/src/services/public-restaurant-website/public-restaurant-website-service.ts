@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { RESTAURANT_WEBSITE_DEFAULT_TTL_MINUTES, RESTAURANT_WEBSITE_TRACKING_TTL_MS } from "./public-restaurant-website-config.js";
+import { RestaurantPaymentError } from "../restaurant-payments/restaurant-payment-service.js";
 import { RestaurantWebsiteError } from "./restaurant-website-errors.js";
 import type { RestaurantWebsiteStore, WebsiteCheckoutSession } from "./restaurant-website-store.js";
 import {
@@ -35,6 +36,7 @@ export type RestaurantWebsiteService = {
     trackingToken: string | null;
     checkoutUrl: string | null;
     paymentLinkUnavailable: boolean;
+    paymentError: string | null;
   }>;
   track(slug: unknown, orderRef: unknown, token: unknown): Promise<unknown>;
 };
@@ -152,13 +154,24 @@ function readFulfillment(body: Record<string, unknown>): {
   const deliveryAddress = readAddress(source.deliveryAddress ?? source.delivery_address);
   const latitude = readCoordinate(deliveryAddress?.latitude);
   const longitude = readCoordinate(deliveryAddress?.longitude);
-  if (latitude == null || longitude == null || !deliveryAddress) {
-    throw new RestaurantWebsiteError(400, "delivery_location_required");
+  const deliveryZoneId = optionalUuid(source.deliveryZoneId ?? source.delivery_zone_id, "delivery_zone_required");
+  if (method === "delivery") {
+    if (!deliveryZoneId) throw new RestaurantWebsiteError(400, "delivery_zone_required");
+    if (!deliveryAddress || typeof deliveryAddress.line1 !== "string" || !deliveryAddress.line1.trim()) {
+      throw new RestaurantWebsiteError(400, "invalid_delivery_address");
+    }
   }
+  const address = deliveryAddress
+    ? {
+      ...deliveryAddress,
+      ...(latitude != null ? { latitude } : {}),
+      ...(longitude != null ? { longitude } : {}),
+    }
+    : null;
   return {
     method,
-    deliveryZoneId: null,
-    deliveryAddress: { ...deliveryAddress, latitude, longitude },
+    deliveryZoneId: method === "delivery" ? deliveryZoneId : null,
+    deliveryAddress: address ?? {},
   };
 }
 
@@ -261,12 +274,25 @@ export function createPublicRestaurantWebsiteService(
     fulfillment: ReturnType<typeof readFulfillment>,
   ): Promise<void> {
     const cartId = await requireCart(session);
-    const routed = await store.cartRouteFulfillment({
-      cartId,
-      sessionKey: session.id,
-      method: fulfillment.method,
-      deliveryAddress: fulfillment.deliveryAddress,
-    });
+    const latitude = readCoordinate(fulfillment.deliveryAddress.latitude);
+    const longitude = readCoordinate(fulfillment.deliveryAddress.longitude);
+    if (latitude == null || longitude == null) {
+      throw new RestaurantWebsiteError(400, "delivery_location_required");
+    }
+    const routed = fulfillment.method === "delivery" && fulfillment.deliveryZoneId
+      ? await store.cartAssignFulfillment({
+        cartId,
+        sessionKey: session.id,
+        method: fulfillment.method,
+        deliveryZoneId: fulfillment.deliveryZoneId,
+        deliveryAddress: fulfillment.deliveryAddress,
+      })
+      : await store.cartRouteFulfillment({
+        cartId,
+        sessionKey: session.id,
+        method: fulfillment.method,
+        deliveryAddress: fulfillment.deliveryAddress,
+      });
     if (routed.cartId !== session.cartId || routed.branchId !== session.branchId) {
       const rebound = await store.rebindCart({
         sessionId: session.id,
@@ -302,17 +328,29 @@ export function createPublicRestaurantWebsiteService(
       return { sessionId: id, csrfToken, expiresAt, cookieToken };
     },
 
-    async menu(slugValue, language, _branchId) {
+    async menu(slugValue, language, branchValue) {
       const slug = requireSlug(slugValue);
-      const menu = await store.menu(slug, readLanguage(language), null);
+      const requested = optionalUuid(branchValue, "invalid_branch");
+      let branchId = requested;
+      if (!branchId) {
+        const context = await store.serviceContext(slug);
+        if (!context || context.slug !== slug) throw new RestaurantWebsiteError(404, "website_unavailable");
+        try {
+          branchId = await store.holdingBranch(context.companyId);
+        } catch {
+          branchId = null;
+        }
+      }
+      const menu = await store.menu(slug, readLanguage(language), branchId);
       if (menu == null) throw new RestaurantWebsiteError(404, "website_unavailable");
       return menu;
     },
 
-    async createCart(proof, _branchValue) {
+    async createCart(proof, branchValue) {
       const session = await requireSession(proof);
       if (session.cartId) return cartView(session);
-      const branchId = await store.holdingBranch(session.companyId);
+      const requested = optionalUuid(branchValue, "invalid_branch");
+      const branchId = requested ?? await store.holdingBranch(session.companyId);
       const owned = await store.branchInCompany(session.companyId, branchId);
       if (!owned) throw new RestaurantWebsiteError(400, "branch_not_found");
       const created = await store.cartCreate(branchId, session.id);
@@ -453,6 +491,7 @@ export function createPublicRestaurantWebsiteService(
         trackingToken: minted === "inserted" ? trackingToken : null,
         checkoutUrl: null as string | null,
         paymentLinkUnavailable: false,
+        paymentError: null as string | null,
       };
       if (paymentMethod === "online") {
         if (!payments) {
@@ -465,9 +504,12 @@ export function createPublicRestaurantWebsiteService(
             });
             confirmed.checkoutUrl = link.checkoutUrl;
             confirmed.order.paymentStatus = link.paymentStatus;
-          } catch {
+          } catch (error) {
             confirmed.checkoutUrl = null;
             confirmed.paymentLinkUnavailable = true;
+            if (error instanceof RestaurantPaymentError && error.code === "currency_unsupported") {
+              confirmed.paymentError = "currency_unsupported";
+            }
           }
         }
       }

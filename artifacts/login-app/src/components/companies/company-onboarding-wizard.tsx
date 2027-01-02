@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CompanyAcquisitionSourceField } from "@/components/companies/company-acquisition-source-field";
+import { PaymentGatewayRecommendation } from "@/components/payments/payment-gateway-recommendation";
 import { OnboardingPhoneField } from "@/components/companies/onboarding-phone-field";
 import { useAuth } from "@/context/auth-context";
 import { useMyProfile } from "@/hooks/use-my-profile";
@@ -633,6 +634,9 @@ export function CompanyOnboardingWizard({
                   ))}
                 </select>
                 <FieldError message={fieldErrors.country && t(`companyOnboarding.validation.${fieldErrors.country}`, { defaultValue: fieldErrors.country })} />
+                <div className="mt-3">
+                  <PaymentGatewayRecommendation country={values.country} />
+                </div>
               </div>
               <div>
                 <Label htmlFor="co-city">

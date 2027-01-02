@@ -146,16 +146,24 @@ if (!anonKey || !serviceRoleKey) {
   process.exit(1);
 }
 
-// Local API must use LOCAL_API_PORT (3001) so it never collides with production :3000.
-// Do not inherit a shell PORT=3000 from a production API session.
-const listenPort = String(LOCAL_API_PORT);
-const apiServerUrl = LOCAL_API_ORIGIN;
+/** Preserve Development Meta / WhatsApp ES secrets across ensure rewrites (never Production). */
+const priorLocalstack = parseEnvFile(localstackPath);
+
+// Local API defaults to 3001 so it never collides with production :3000.
+// A loopback override is allowed when this checkout cannot bind 3001.
+function localApiPort() {
+  const candidates = [process.env.VALUEOR_LOCAL_API_PORT, priorLocalstack.PORT];
+  for (const raw of candidates) {
+    const port = Number(String(raw ?? "").trim());
+    if (Number.isInteger(port) && port > 0 && port !== 3000 && port < 65536) return port;
+  }
+  return LOCAL_API_PORT;
+}
+const listenPort = String(localApiPort());
+const apiServerUrl = `http://localhost:${listenPort}`;
 
 const cryptoResolved = await resolveLocalPlatformCryptoSecret(dbUrl);
 const platformAiCryptoSecret = cryptoResolved.secret;
-
-/** Preserve Development Meta / WhatsApp ES secrets across ensure rewrites (never Production). */
-const priorLocalstack = parseEnvFile(localstackPath);
 const firstPartyAuthSecret =
   String(priorLocalstack.FIRST_PARTY_AUTH_SECRET ?? "").trim() || randomBytes(32).toString("hex");
 const PRESERVED_META_KEYS = [
@@ -312,7 +320,9 @@ lines.push("EMBEDDING_WORKER_ENABLED=false");
 lines.push("EMAIL_POLL_WORKER_ENABLED=false");
 lines.push("BILLING_LIFECYCLE_WORKER_ENABLED=false");
 lines.push("BILLING_LIFECYCLE_WORKER_CONFIRMED=false");
-lines.push("WEBHOOK_EXECUTE_AI=false");
+// Keep an intentional local true so a login-app restart does not silence inbound AI replies.
+const priorExecuteAi = String(priorLocalstack.WEBHOOK_EXECUTE_AI ?? "").trim().toLowerCase();
+lines.push(`WEBHOOK_EXECUTE_AI=${priorExecuteAi === "true" ? "true" : "false"}`);
 lines.push("ALLOW_LOCAL_EXTERNAL_OUTBOUND=0");
 if (!integrationWebhookBase) {
   // No developer tunnel: bind webhook bases to Local API only (never production).

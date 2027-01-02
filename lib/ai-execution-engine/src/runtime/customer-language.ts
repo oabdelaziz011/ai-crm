@@ -9,13 +9,13 @@ const SHORT_ACK =
   /^(?:ok|okay|k|yes|no|yep|yeah|thanks|thank you|danke|ja|nein|تمام|ماشي|حاضر)\.?$/iu;
 
 const OPAQUE_NAME_WORDS =
-  /\b(?:welche|welcher|welches|termine|termin|uhr|frei|morgen|bitte|nicht|gibt|können|kann|möchte|moechte|buchen|leistung|ich|für|fuer|what|which|when|where|tomorrow|please|the|is|are|open|available|from|this|times|role|front|desk|product|want|book|appointment|hallo|guten|angebot|kostet|kaufen|preis)\b/iu;
+  /\b(?:welche|welcher|welches|termine|termin|uhr|frei|morgen|bitte|nicht|gibt|können|kann|möchte|moechte|buchen|leistung|ich|für|fuer|what|which|when|where|tomorrow|please|the|is|are|open|available|from|this|times|role|front|desk|product|want|book|appointment|hallo|guten|angebot|kostet|kaufen|preis|do|have|discount|discounts|offer|offers|menu)\b/iu;
 
 const GERMAN =
   /\b(?:welche|welcher|welches|termine|termin|uhr|frei|morgen|heute|bitte|nicht|gibt|können|kann|möchte|moechte|buchen|leistung|ich|für|fuer|preis|produkt|angebot|kostet|kaufen|brauche|suche|hallo|guten|nächst(?:e|er|en|em|es)?)\b/iu;
 
 const ENGLISH =
-  /\b(?:what|which|when|where|tomorrow|please|the|is|are|open|available|from|this|times|role|front|desk|product|want|book|appointment|hi|hello|compare|battery|waterproof|specification|specs|price|quote|demo|information|help|need|would|about|service|services)\b/i;
+  /\b(?:what|which|when|where|tomorrow|please|the|is|are|open|available|from|this|times|role|front|desk|product|want|book|appointment|hi|hello|compare|battery|waterproof|specification|specs|price|quote|demo|information|help|need|would|about|service|services|do|have|discount|discounts|offer|offers|menu)\b/i;
 
 export function detectCustomerLanguage(text: string): CustomerLanguage | null {
   const trimmed = text.trim();

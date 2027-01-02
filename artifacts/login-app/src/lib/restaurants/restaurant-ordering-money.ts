@@ -132,9 +132,11 @@ export function restaurantPriceChanged(
   return Math.trunc(previousTotalMinor) !== Math.trunc(nextTotalMinor);
 }
 
+export const RESTAURANT_CART_MAX_TTL_MINUTES = 60;
+
 export function resolveRestaurantCartTtlMinutes(settingsTtl: number | null | undefined): number {
   if (typeof settingsTtl === "number" && Number.isInteger(settingsTtl) && settingsTtl > 0) {
-    return settingsTtl;
+    return Math.min(settingsTtl, RESTAURANT_CART_MAX_TTL_MINUTES);
   }
   return RESTAURANT_CART_DEFAULT_TTL_MINUTES;
 }

@@ -89,6 +89,13 @@ export type RestaurantWebsiteStore = {
     method: "pickup" | "delivery";
     deliveryAddress: Record<string, string | number | boolean>;
   }): Promise<{ cartId: string; branchId: string }>;
+  cartAssignFulfillment(input: {
+    cartId: string;
+    sessionKey: string;
+    method: "pickup" | "delivery";
+    deliveryZoneId: string | null;
+    deliveryAddress: Record<string, string | number | boolean> | null;
+  }): Promise<{ cartId: string; branchId: string }>;
   cartSetGuest(cartId: string, sessionKey: string, guestContact: { name: string | null; phone: string | null; email: string | null }): Promise<void>;
   cartPrice(cartId: string, sessionKey: string): Promise<unknown>;
   orderConfirm(

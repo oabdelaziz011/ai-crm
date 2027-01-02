@@ -19,6 +19,14 @@ export const PUBLIC_BOOKING_ROUTES: PortalRouteDefinition[] = [
     Page: lazyNamed(() => import("@/pages/portal/public-company-website-page"), "PublicCompanyWebsitePage"),
   },
   {
+    path: "/site/:slug/shop",
+    Page: lazyNamed(() => import("@/pages/portal/public-website-shop-page"), "PublicWebsiteShopPage"),
+  },
+  {
+    path: "/site/:slug/order",
+    Page: lazyNamed(() => import("@/pages/portal/public-website-order-page"), "PublicWebsiteOrderPage"),
+  },
+  {
     path: "/book/:slug",
     Page: lazyNamed(() => import("@/pages/portal/public-booking-landing-page"), "PublicBookingLandingPage"),
   },
@@ -37,5 +45,9 @@ export const PUBLIC_BOOKING_ROUTES: PortalRouteDefinition[] = [
   {
     path: "/check-in/:token",
     Page: lazyNamed(() => import("@/pages/portal/customer-check-in-page"), "CustomerCheckInPage"),
+  },
+  {
+    path: "/payment-return",
+    Page: lazyNamed(() => import("@/pages/portal/public-payment-return-page"), "PublicPaymentReturnPage"),
   },
 ];

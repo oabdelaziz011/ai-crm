@@ -1021,6 +1021,7 @@ export type CatalogProductAliasGenerationReadModel = Readonly<{
   status: "pending" | "completed" | "failed";
   primaryLanguage: string | null;
   errorCode: string | null;
+  requestedAt?: string | null;
 }>;
 
 export type CatalogProductReadModel = Readonly<{
@@ -1033,6 +1034,9 @@ export type CatalogProductReadModel = Readonly<{
   brand: string;
   description: string;
   basePrice: number;
+  offerEnabled?: boolean;
+  offerOriginalPrice?: number | null;
+  offerPrice?: number | null;
   currency: string;
   taxClass: string;
   priceTaxMode: "inclusive" | "exclusive" | "unspecified";
@@ -1049,6 +1053,11 @@ export type CatalogProductReadModel = Readonly<{
   aliases: readonly string[];
   imageUrls: readonly string[];
   documentUrls: readonly string[];
+  variants?: {
+    colors: readonly { id: string; name: string; hex: string; imageUrl: string | null }[];
+    sizes: readonly { id: string; name: string }[];
+    combinations: readonly { colorId: string; sizeId: string }[];
+  };
   /** Present when AI alias generation has been scheduled or finished for this product. */
   aliasGeneration?: CatalogProductAliasGenerationReadModel | null;
   createdAt: string;
@@ -1148,6 +1157,9 @@ export type ProductCreateInput = Readonly<{
   brand?: string;
   description?: string;
   basePrice?: number;
+  offerEnabled?: boolean;
+  offerOriginalPrice?: number | null;
+  offerPrice?: number | null;
   currency?: string;
   taxClass?: string;
   priceTaxMode?: "inclusive" | "exclusive" | "unspecified";
@@ -1161,6 +1173,7 @@ export type ProductCreateInput = Readonly<{
   tags?: string[];
   aliases?: string[];
   imageUrls?: string[];
+  variants?: CatalogProductReadModel["variants"];
   actorUserId: string;
 }>;
 
@@ -1171,6 +1184,9 @@ export type ProductUpdateInput = Readonly<{
   brand?: string;
   description?: string;
   basePrice?: number;
+  offerEnabled?: boolean;
+  offerOriginalPrice?: number | null;
+  offerPrice?: number | null;
   currency?: string;
   taxClass?: string;
   priceTaxMode?: "inclusive" | "exclusive" | "unspecified";
@@ -1187,6 +1203,7 @@ export type ProductUpdateInput = Readonly<{
   aliases?: string[];
   documentUrls?: string[];
   imageUrls?: string[];
+  variants?: CatalogProductReadModel["variants"];
   actorUserId: string;
 }>;
 

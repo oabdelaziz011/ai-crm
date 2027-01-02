@@ -9,6 +9,7 @@
  */
 
 import { normalizeEgyptMobilePhone } from "./customer-phone-normalization.js";
+import { isMetaChannelPlaceholderCustomerName } from "./customer-placeholder-name.js";
 
 /** Company-scoped: WhatsApp Meta `from` → trusted CRM customer_id. */
 export const WHATSAPP_SENDER_TRUSTED_CUSTOMER_OVERRIDES: ReadonlyArray<{
@@ -63,5 +64,7 @@ export function resolveTrustedCustomerWelcomeDisplayName(
   const id = customerId.trim();
   const override = id ? TRUSTED_CUSTOMER_WELCOME_DISPLAY_NAME_OVERRIDES[id] : undefined;
   if (typeof override === "string" && override.trim()) return override.trim();
-  return typeof crmName === "string" ? crmName.trim() : "";
+  const name = typeof crmName === "string" ? crmName.trim() : "";
+  if (!name || isMetaChannelPlaceholderCustomerName(name)) return "";
+  return name;
 }

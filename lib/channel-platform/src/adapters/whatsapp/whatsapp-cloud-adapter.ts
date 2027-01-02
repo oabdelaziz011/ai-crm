@@ -136,6 +136,21 @@ export class WhatsAppCloudAdapter implements ChannelAdapterPort {
       };
     }
 
+    if (message.type === "location") {
+      const latitude = Number(message.location?.latitude);
+      const longitude = Number(message.location?.longitude);
+      if (Number.isFinite(latitude) && Number.isFinite(longitude) && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180) {
+        metadata.latitude = latitude;
+        metadata.longitude = longitude;
+        if (typeof message.location?.name === "string" && message.location.name.trim()) {
+          metadata.locationName = message.location.name.trim();
+        }
+        if (typeof message.location?.address === "string" && message.location.address.trim()) {
+          metadata.locationAddress = message.location.address.trim();
+        }
+      }
+    }
+
     if (message.type === "interactive") {
       const buttonReply = message.interactive?.button_reply;
       const listReply = message.interactive?.list_reply;
@@ -448,6 +463,26 @@ export class WhatsAppCloudAdapter implements ChannelAdapterPort {
         return this.mediaMessage("image", message.sticker);
       case "reaction":
         return { text: "", attachments: [] };
+      case "location": {
+        const latitude = Number(message.location?.latitude);
+        const longitude = Number(message.location?.longitude);
+        if (
+          !Number.isFinite(latitude) ||
+          !Number.isFinite(longitude) ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180
+        ) {
+          return { text: "", attachments: [] };
+        }
+        const lines = [
+          message.location?.name?.trim(),
+          message.location?.address?.trim(),
+          `${latitude}, ${longitude}`,
+        ].filter((line): line is string => Boolean(line));
+        return { text: lines.join("\n"), attachments: [] };
+      }
       default:
         return {
           text: `[Unsupported WhatsApp message type: ${message.type}]`,

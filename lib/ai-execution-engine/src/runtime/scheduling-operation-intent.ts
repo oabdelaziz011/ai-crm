@@ -98,7 +98,14 @@ export function customerWantsRescheduleFromText(text: string): boolean {
   ) {
     return false;
   }
-  return /(?:أغير|اغير|تغيير|تغير|عدّل|عدل|تأجيل|تاجيل|إعادة\s*جدولة|اعادة\s*جدولة|reschedule|change\s+(?:the\s+)?(?:appointment|booking|time|slot)|غير(?:ي)?\s+(?:ميعاد|موعد|الحجز)|أغير\s+ميعاد|عايز(?:ة)?\s+(?:أغير|اغير|أأجل|ااجل|أعدل|اعدل)|غيّر(?:ي)?\s+(?:الميعاد|الموعد|الحجز))/i.test(
+  // Menu variant questions use المتغيرات, which contains تغير but is not a booking change.
+  if (
+    /(?:المتغيرات|متغيرات|الإضافات|الاضافات|إضافات|اضافات|variants?|add-?ons?)/iu.test(trimmed) &&
+    !/(?:حجز|موعد|ميعاد|booking|appointment)/i.test(trimmed)
+  ) {
+    return false;
+  }
+  return /(?:أغير|اغير|تغيير|(?<![\u0600-\u06FF])تغير(?![\u0600-\u06FF])|عدّل|عدل|تأجيل|تاجيل|إعادة\s*جدولة|اعادة\s*جدولة|reschedule|change\s+(?:the\s+)?(?:appointment|booking|time|slot)|غير(?:ي)?\s+(?:ميعاد|موعد|الحجز)|أغير\s+ميعاد|عايز(?:ة)?\s+(?:أغير|اغير|أأجل|ااجل|أعدل|اعدل)|غيّر(?:ي)?\s+(?:الميعاد|الموعد|الحجز))/i.test(
     trimmed,
   );
 }

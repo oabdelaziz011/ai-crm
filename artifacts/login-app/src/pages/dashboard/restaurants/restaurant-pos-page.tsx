@@ -71,6 +71,7 @@ import {
 
 const POS_ITEM_GRID_CLASS =
   "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] items-start gap-3";
+import { OfferPriceText } from "@/components/products/product-offer-fields";
 import { RestaurantReceiptPrint } from "./restaurant-receipt-print";
 import {
   posSelectedSize,
@@ -229,6 +230,8 @@ async function loadPublishedMenu(companyId: string, branchId: string, language: 
       name?: string;
       description?: string;
       price?: number;
+      originalPrice?: number | null;
+      offerEnabled?: boolean;
       currency?: string;
       imageUrls?: string[];
       variants?: unknown;
@@ -243,6 +246,10 @@ async function loadPublishedMenu(companyId: string, branchId: string, language: 
       name: row.name ?? "",
       description: row.description ?? "",
       basePrice: Number(row.price ?? 0),
+      originalPrice: row.originalPrice == null ? null : Number(row.originalPrice),
+      offerEnabled: row.offerEnabled === true,
+      offerOriginalPrice: row.originalPrice == null ? null : Number(row.originalPrice),
+      offerPrice: row.offerEnabled === true ? Number(row.price ?? 0) : null,
       currency: row.currency ?? "",
       imageUrls: row.imageUrls ?? [],
       sortOrder: 0,
@@ -1504,7 +1511,7 @@ export function RestaurantPosPage() {
 
   const tables = (tablesQuery.data ?? []).filter((table) => table.is_active && (table.occupancy === "vacant" || table.id === tableId));
   const categories = menuQuery.data?.categories ?? [];
-  const items = (menuQuery.data?.items ?? []).map((item) => ({ ...item, currency: fees?.currency || item.currency }));
+  const items = (menuQuery.data?.items ?? []).map((item) => ({ ...item, currency: item.currency || fees?.currency || "" }));
   const searched = menuSearch.trim().toLowerCase();
   const visibleItems = items.filter((item) => {
     if (categoryId && item.categoryId !== categoryId) return false;
@@ -1979,7 +1986,22 @@ export function RestaurantPosPage() {
                             +
                           </Button>
                         </div>
-                        <span>{formatRestaurantAmount(line.line_subtotal, preview?.currency)}</span>
+                        {(() => {
+                          const menuItem = items.find((item) => item.id === line.product_id);
+                          const charged = Number(line.line_subtotal ?? 0);
+                          const quantity = Number(line.quantity ?? 1);
+                          const discount = menuItem?.offerEnabled && menuItem.offerOriginalPrice != null
+                            ? Math.max(0, menuItem.offerOriginalPrice - menuItem.basePrice) * quantity
+                            : 0;
+                          return (
+                            <OfferPriceText
+                              price={charged}
+                              originalPrice={discount > 0 ? charged + discount : null}
+                              offerEnabled={discount > 0}
+                              format={(amount) => formatRestaurantAmount(amount, preview?.currency)}
+                            />
+                          );
+                        })()}
                       </div>
                     </div>
                   ))}

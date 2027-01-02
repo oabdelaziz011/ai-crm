@@ -5,13 +5,24 @@ import { Button } from "@/components/ui/button";
 import { usePortalProfile, usePortalResources, usePortalServices } from "@/lib/customer-portal/hooks";
 import { PortalProvider } from "@/lib/customer-portal/context/portal-context";
 import { portalBrandingStyle } from "@/lib/customer-portal/utilities/portal-branding";
+import { readIsoCurrency } from "@/lib/website/module-currency";
+
+function formatServicePrice(priceCents: number, currency: string, language: string): string {
+  const code = readIsoCurrency(currency);
+  if (!code) return "";
+  try {
+    return new Intl.NumberFormat(language, { style: "currency", currency: code }).format(priceCents / 100);
+  } catch {
+    return `${(priceCents / 100).toFixed(2)} ${code}`;
+  }
+}
 
 type PublicBookingLandingPageProps = Record<string, never>;
 
 export function PublicBookingLandingPage(_props: PublicBookingLandingPageProps) {
   const [, params] = useRoute("/book/:slug");
   const slug = params?.slug ?? "";
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const { data: profile, isLoading } = usePortalProfile(slug);
   const { data: services = [] } = usePortalServices(profile?.companyId ?? null);
   const { data: doctors = [] } = usePortalResources(profile?.companyId ?? null);
@@ -77,7 +88,7 @@ export function PublicBookingLandingPage(_props: PublicBookingLandingPageProps) 
                   <div className="font-medium">{service.name}</div>
                   <div className="text-sm text-muted-foreground">
                     {service.durationMinutes} {t("scheduling.operations.minutes")} ·{" "}
-                    {service.priceCents > 0 ? `$${(service.priceCents / 100).toFixed(2)}` : t("customerPortal.contactForPrice")}
+                    {service.priceCents > 0 ? formatServicePrice(service.priceCents, service.currency, i18n.language) : t("customerPortal.contactForPrice")}
                   </div>
                   {service.description ? (
                     <p className="mt-2 text-sm text-muted-foreground">{service.description}</p>

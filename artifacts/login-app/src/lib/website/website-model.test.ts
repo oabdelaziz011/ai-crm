@@ -29,6 +29,15 @@ import {
   websiteCatalogImages,
   websiteProductDisplayImages,
   websiteVisitorUrl,
+  websiteActionHref,
+  websiteShopOpen,
+  websiteRestaurantOrderOpen,
+  visibleWebsiteRestaurantItems,
+  homepageWebsiteRestaurantItems,
+  dedupeWebsiteCatalogItems,
+  toggleWebsiteRestaurantHomepageItem,
+  defaultWebsiteRestaurant,
+  defaultWebsiteContent,
   branchWebsiteFacts,
   defaultWebsiteSections,
   readWebsiteSections,
@@ -205,6 +214,8 @@ describe("website save plan", () => {
   it("recognizes the public site path and ignores chat payloads without a widget key", () => {
     assert.equal(isPublicCompanyWebsitePath("/site/dr-ahmed"), true);
     assert.equal(isPublicCompanyWebsitePath("/site/dr-ahmed/"), true);
+    assert.equal(isPublicCompanyWebsitePath("/site/dr-ahmed/shop"), true);
+    assert.equal(isPublicCompanyWebsitePath("/site/dr-ahmed/order"), true);
     assert.equal(isPublicCompanyWebsitePath("/dashboard/website"), false);
     const site = parsePublicWebsite({
       slug: "dr-ahmed",
@@ -262,7 +273,19 @@ describe("website studio content", () => {
     assert.equal(content.restaurant.showPrices, false);
     assert.equal(content.restaurant.showImages, true);
     assert.equal(content.restaurant.showBranchPicker, false);
-    assert.deepEqual(Object.keys(content.restaurant).sort(), ["layout", "showBranchPicker", "showImages", "showPrices"]);
+    assert.deepEqual(Object.keys(content.restaurant).sort(), ["homepageFrame", "homepageIds", "homepageMode", "layout", "menuTitle", "orderButton", "showBranchPicker", "showImages", "showOnSite", "showPrices"]);
+    assert.equal(content.restaurant.menuTitle, "");
+    assert.equal(sanitizeWebsiteContent({ restaurant: { menuTitle: "  عروض اليوم  " } }).restaurant.menuTitle, "عروض اليوم");
+    assert.equal(content.restaurant.homepageFrame, "shelf");
+    assert.equal(content.restaurant.orderButton.enabled, false);
+    assert.equal(content.shop.enabled, false);
+    assert.equal(content.restaurant.homepageMode, "all");
+    assert.deepEqual(content.restaurant.homepageIds, []);
+    assert.equal(sanitizeWebsiteContent({ products: { showOnSite: false } }).products.showOnSite, false);
+    assert.equal(sanitizeWebsiteContent({ hero: { primaryAction: "products", secondaryAction: "restaurant" } }).hero.primaryAction, "products");
+    assert.equal(sanitizeWebsiteContent({ hero: { primaryAction: "products", secondaryAction: "restaurant" } }).hero.secondaryAction, "restaurant");
+    assert.equal(sanitizeWebsiteContent({ appearance: { backgroundId: "aurora-mesh" } }).appearance.backgroundId, "aurora-mesh");
+    assert.equal(sanitizeWebsiteContent({ appearance: { backgroundId: "nope" } }).appearance.backgroundId, null);
     assert.equal(content.order.includes("restaurant"), true);
   });
 
@@ -562,6 +585,20 @@ describe("website product images", () => {
     );
   });
 
+  it("keeps local catalog photos served by the app storage route", () => {
+    assert.deepEqual(
+      websiteCatalogImages([
+        "http://localhost:3001/api/storage/object/company-branding/company/product-gallery/chair.jpg",
+        "http://127.0.0.1:54321/storage/v1/object/public/company-branding/company/chair.jpg",
+        "http://example.com/not-allowed.jpg",
+      ]),
+      [
+        "http://localhost:3001/api/storage/object/company-branding/company/product-gallery/chair.jpg",
+        "http://127.0.0.1:54321/storage/v1/object/public/company-branding/company/chair.jpg",
+      ],
+    );
+  });
+
   it("uses the site override only for display and restores catalog photos when it is cleared", () => {
     const catalog = ["https://cdn.example/catalog-a.jpg", "https://cdn.example/catalog-b.jpg"];
     assert.deepEqual(websiteProductDisplayImages(catalog, "https://cdn.example/override.jpg"), [
@@ -622,7 +659,7 @@ describe("website products order and description caps", () => {
     assert.equal(withProducts({ descriptions: { [A]: detail } }).products.descriptions[A], detail);
     const parsed = parseWebsiteProducts([{ id: A, name: "Item", description: ` ${long} `, price: 5, currency: "EGP" }]);
     assert.equal(parsed[0]?.description.length, WEBSITE_PRODUCT_DESCRIPTION_MAX);
-    assert.equal(parseWebsiteProducts([{ id: A, name: "Item", description: detail, price: 5 }])[0]?.description, detail);
+    assert.equal(parseWebsiteProducts([{ id: A, name: "Item", description: detail, price: 5, currency: "EGP" }])[0]?.description, detail);
   });
 
   it("parses every product the selected-mode RPC can return and keeps RPC order", () => {
@@ -630,11 +667,21 @@ describe("website products order and description caps", () => {
       id: `p-${String(index).padStart(2, "0")}`,
       name: `Product ${index}`,
       price: index,
+      currency: "EGP",
     }));
     const parsed = parseWebsiteProducts(rows);
     assert.equal(parsed.length, WEBSITE_PRODUCT_LIMIT);
     assert.deepEqual(parsed.map((product) => product.id), rows.slice(0, WEBSITE_PRODUCT_LIMIT).map((row) => row.id));
     assert.deepEqual(parseWebsiteProducts([{ id: "x", name: "  " }, { name: "no id" }, null, 4]), []);
+    const service = parseWebsiteProducts([{
+      id: A,
+      name: "Clinic",
+      price: 5,
+      currency: "EGP",
+      productType: "service",
+      variants: { colors: [{ id: "black", name: "أسود", hex: "#111111", imageUrl: null }], sizes: [], combinations: [] },
+    }]);
+    assert.equal(service[0]?.variants, undefined);
   });
 });
 
@@ -662,5 +709,73 @@ describe("516 website products studio order", () => {
     assert.match(sql, /left\(coalesce\(item.description, ''\), 1000\)/);
     assert.match(sql, /customer_price/);
     assert.doesNotMatch(sql, /create table/);
+  });
+});
+
+describe("website commerce navigation", () => {
+  it("opens shop and restaurant order pages from homepage actions and item clicks", () => {
+    assert.equal(websiteActionHref("products", "valueor"), "/site/valueor/shop");
+    assert.equal(websiteActionHref("products", "valueor", "item-1"), "/site/valueor/shop?product=item-1");
+    assert.equal(websiteActionHref("restaurant", "valueor"), "/site/valueor/order");
+    assert.equal(websiteActionHref("restaurant", "valueor", "offer-1"), "/site/valueor/order?item=offer-1");
+    assert.equal(websiteActionHref("booking", "valueor"), null);
+  });
+
+  it("keeps shop and order pages reachable when homepage sections or header buttons are on", () => {
+    const content = defaultWebsiteContent();
+    assert.equal(websiteShopOpen(content, false), false);
+    assert.equal(websiteShopOpen(content, true), true);
+    assert.equal(websiteShopOpen({ ...content, hero: { ...content.hero, primaryAction: "products" } }, false), true);
+    assert.equal(websiteRestaurantOrderOpen(content, false), false);
+    assert.equal(websiteRestaurantOrderOpen({ ...content, shop: { ...content.shop, enabled: true } }, false), false);
+    assert.equal(websiteRestaurantOrderOpen(content, true), true);
+    assert.equal(websiteRestaurantOrderOpen({ ...content, hero: { ...content.hero, secondaryAction: "restaurant" } }, false), true);
+  });
+
+  it("shows only the restaurant offers chosen for the homepage", () => {
+    const restaurant = { ...defaultWebsiteRestaurant(), homepageMode: "selected" as const, homepageIds: ["22222222-2222-4222-8222-222222222222"] };
+    const items = [
+      { id: "11111111-1111-4111-8111-111111111111", name: "Soup" },
+      { id: "22222222-2222-4222-8222-222222222222", name: "Cards UX Check" },
+    ];
+    assert.deepEqual(visibleWebsiteRestaurantItems(items, restaurant).map((item) => item.name), ["Cards UX Check"]);
+    assert.equal(visibleWebsiteRestaurantItems(items, defaultWebsiteRestaurant()).length, 2);
+    const many = Array.from({ length: 20 }, (_, index) => ({ id: `item-${index}`, name: `Dish ${index}` }));
+    assert.equal(visibleWebsiteRestaurantItems(many, defaultWebsiteRestaurant()).length, 12);
+    const afterHide = toggleWebsiteRestaurantHomepageItem(many, defaultWebsiteRestaurant(), "item-3", false);
+    assert.deepEqual(visibleWebsiteRestaurantItems(many, afterHide).map((item) => item.id), ["item-0", "item-1", "item-2", "item-4", "item-5", "item-6", "item-7", "item-8", "item-9", "item-10", "item-11"]);
+  });
+
+  it("shows one restaurant card when the same dish was imported more than once", () => {
+    const items = [
+      { id: "a", name: "Cards UX Check", imageUrls: [] as string[] },
+      { id: "b", name: "Cards UX Check", imageUrls: ["https://cdn.example/cards.jpg"] },
+      { id: "c", name: "تبولة", imageUrls: [] as string[] },
+    ];
+    assert.deepEqual(dedupeWebsiteCatalogItems(items).map((item) => item.id), ["b", "c"]);
+    assert.deepEqual(dedupeWebsiteCatalogItems(items, ["a"]).map((item) => item.id), ["a", "c"]);
+    assert.deepEqual(dedupeWebsiteCatalogItems(items, ["a"])[0]?.imageUrls, ["https://cdn.example/cards.jpg"]);
+    const sized = [
+      { id: "small", name: "Burger", imageUrls: ["https://cdn.example/a.jpg"], variants: [{ options: [{}, {}] }], modifiers: [{ options: [{}, {}] }] },
+      { id: "full", name: "Burger", imageUrls: ["https://cdn.example/b.jpg"], variants: [{ options: [{}, {}, {}, {}] }], modifiers: [{ options: [{}] }] },
+    ];
+    assert.equal(dedupeWebsiteCatalogItems(sized)[0]?.id, "full");
+  });
+
+  it("keeps a moved homepage dish in the chosen order when its saved id is a duplicate", () => {
+    const restaurant = {
+      ...defaultWebsiteRestaurant(),
+      homepageMode: "selected" as const,
+      homepageIds: ["soup", "burger-copy", "salad"],
+    };
+    const items = [
+      { id: "burger", name: "Burger", imageUrls: ["https://cdn.example/burger.jpg"], variants: [{ id: "size" }], modifiers: [] },
+      { id: "burger-copy", name: "Burger", imageUrls: [] as string[], variants: [], modifiers: [] },
+      { id: "soup", name: "Soup", imageUrls: [] as string[], variants: [], modifiers: [] },
+      { id: "salad", name: "Salad", imageUrls: [] as string[], variants: [], modifiers: [] },
+    ];
+    assert.deepEqual(homepageWebsiteRestaurantItems(items, restaurant).map((item) => item.id), ["soup", "burger-copy", "salad"]);
+    const moved = { ...restaurant, homepageIds: ["burger-copy", "soup", "salad"] };
+    assert.deepEqual(homepageWebsiteRestaurantItems(items, moved).map((item) => item.id), ["burger-copy", "soup", "salad"]);
   });
 });

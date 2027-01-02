@@ -1,3 +1,5 @@
+import { catalogTypeSupportsVariants, normalizeProductVariants } from "@workspace/product-platform";
+
 export const WEBSITE_SECTION_KEYS = [
   "about",
   "features",
@@ -41,12 +43,14 @@ export const WEBSITE_PRODUCT_FRAMES = ["shelf", "catalog", "spotlight", "list", 
 export const WEBSITE_RESTAURANT_LAYOUTS = ["grid", "list"] as const;
 export const WEBSITE_SOCIAL_PLACEMENTS = ["header", "hero", "services", "hours", "contact", "footer", "floating"] as const;
 
-export const WEBSITE_CTA_ACTIONS = ["booking", "services", "contact", "about", "gallery", "none"] as const;
+export const WEBSITE_CTA_ACTIONS = ["booking", "services", "contact", "about", "gallery", "products", "restaurant", "none"] as const;
 
 export const WEBSITE_GALLERY_LIMIT = 8;
 /** Matches website_public_products (516): description clip and the selected-mode row cap. */
 export const WEBSITE_PRODUCT_DESCRIPTION_MAX = 1000;
 export const WEBSITE_PRODUCT_LIMIT = 48;
+/** Homepage restaurant cards stay a short featured set. The full menu stays on the order page. */
+export const WEBSITE_RESTAURANT_HOMEPAGE_LIMIT = 12;
 
 export type WebsiteGalleryDirection = "left" | "right";
 export type WebsiteImagePosition = "left" | "center" | "right";
@@ -64,7 +68,7 @@ export type WebsiteGallery = {
 };
 
 const GALLERY_URL =
-  /^(https:\/\/[^\s]+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/storage\/v1\/object\/public\/company-branding\/[^\s]+)$/;
+  /^(https:\/\/[^\s]+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/(?:storage\/v1\/object\/public\/company-branding|api\/storage\/object\/company-branding)\/[^\s]+)$/;
 
 export type WebsiteSectionKey = (typeof WEBSITE_SECTION_KEYS)[number];
 export type WebsiteBodySectionKey = (typeof WEBSITE_BODY_SECTION_KEYS)[number];
@@ -120,9 +124,24 @@ export type WebsitePreviewProduct = {
   name: string;
   description: string;
   price: number;
+  originalPrice?: number | null;
+  offerEnabled?: boolean;
   currency: string;
   imageUrl: string | null;
   imageUrls?: string[];
+  categoryId?: string | null;
+  categoryName?: string | null;
+  sizes?: WebsitePreviewChoice[];
+  extras?: WebsitePreviewChoice[];
+  variants?: {
+    colors: { id: string; name: string; hex: string; imageUrl: string | null }[];
+    sizes: { id: string; name: string }[];
+    combinations: { colorId: string; sizeId: string }[];
+  };
+};
+export type WebsitePreviewChoice = {
+  name: string;
+  priceLabel?: string;
 };
 export type WebsiteVideo = {
   url: string | null;
@@ -145,11 +164,25 @@ export type WebsitePlace = {
 };
 
 /** Presentation only. Menu rows stay on the restaurant catalog, never in website content. */
+export type WebsiteCommerceButton = {
+  enabled: boolean;
+  label: string;
+  placement: "header" | "hero";
+  style: "solid" | "soft";
+};
+
+/** Presentation only. Menu rows stay on the restaurant catalog, never in website content. */
 export type WebsiteRestaurantContent = {
   layout: WebsiteRestaurantLayout;
   showPrices: boolean;
   showImages: boolean;
   showBranchPicker: boolean;
+  showOnSite: boolean;
+  homepageMode: "all" | "selected";
+  homepageIds: string[];
+  homepageFrame: WebsiteProductFrame;
+  menuTitle: string;
+  orderButton: WebsiteCommerceButton;
 };
 
 export type WebsiteHeaderItem = {
@@ -181,7 +214,8 @@ export type WebsiteContent = {
   contact: { heading: string; description: string };
   booking: { heading: string; cta: string };
   services: { mode: "all" | "selected"; ids: string[]; images: Record<string, string> };
-  products: { mode: "all" | "selected"; ids: string[]; images: Record<string, string>; descriptions: Record<string, string>; showPrice: boolean };
+  products: { mode: "all" | "selected"; ids: string[]; images: Record<string, string>; descriptions: Record<string, string>; showPrice: boolean; showOnSite: boolean };
+  shop: WebsiteCommerceButton;
   social: {
     facebook: string;
     instagram: string;
@@ -203,6 +237,8 @@ export type WebsiteContent = {
     primary: string | null;
     secondary: string | null;
     background: string | null;
+    backgroundId: string | null;
+    backgroundImageUrl: string | null;
     text: string | null;
     heading: string | null;
     button: "solid" | "soft";
@@ -455,7 +491,8 @@ export function defaultWebsiteContent(): WebsiteContent {
     contact: { heading: "", description: "" },
     booking: { heading: "", cta: "" },
     services: { mode: "all", ids: [], images: {} },
-    products: { mode: "all", ids: [], images: {}, descriptions: {}, showPrice: true },
+    products: { mode: "all", ids: [], images: {}, descriptions: {}, showPrice: true, showOnSite: true },
+    shop: defaultWebsiteCommerceButton(),
     social: { facebook: "", instagram: "", whatsapp: "", placement: "header" },
     channels: [],
     chat: { responseMode: "ai_employee", workflowId: null, anchor: "fixed", side: "end" },
@@ -472,6 +509,8 @@ export function defaultWebsiteContent(): WebsiteContent {
       primary: null,
       secondary: null,
       background: null,
+      backgroundId: null,
+      backgroundImageUrl: null,
       text: null,
       heading: null,
       button: "solid",
@@ -558,11 +597,13 @@ export function sanitizeWebsiteContent(value: unknown): WebsiteContent {
     },
     products: {
       mode: products.mode === "selected" ? "selected" : "all",
-      ids: (Array.isArray(products.ids) ? products.ids : []).filter((id) => typeof id === "string" && UUID.test(id)).slice(0, 24),
+      ids: (Array.isArray(products.ids) ? products.ids : []).filter((id) => typeof id === "string" && UUID.test(id)).slice(0, WEBSITE_PRODUCT_LIMIT),
       images: readServiceImages(products.images),
       descriptions: readProductDescriptions(products.descriptions),
       showPrice: products.showPrice !== false,
+      showOnSite: products.showOnSite !== false,
     },
+    shop: readCommerceButton(source.shop),
     social: readSocial(social, source.channels),
     channels: readChannels(source.channels, social),
     chat: readChatResponse(chat),
@@ -579,6 +620,8 @@ export function sanitizeWebsiteContent(value: unknown): WebsiteContent {
       primary: hex(appearance.primary),
       secondary: hex(appearance.secondary),
       background: hex(appearance.background),
+      backgroundId: readBackgroundId(appearance.backgroundId),
+      backgroundImageUrl: readImageUrl(appearance.backgroundImageUrl),
       text: hex(appearance.text),
       heading: hex(appearance.heading),
       button: appearance.button === "soft" ? "soft" : "solid",
@@ -589,8 +632,31 @@ export function sanitizeWebsiteContent(value: unknown): WebsiteContent {
   };
 }
 
+export function defaultWebsiteCommerceButton(): WebsiteCommerceButton {
+  return { enabled: false, label: "", placement: "header", style: "solid" };
+}
+
+function readCommerceButton(value: unknown): WebsiteCommerceButton {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return {
+    enabled: source.enabled === true,
+    label: clip(source.label, 40),
+    placement: source.placement === "hero" ? "hero" : "header",
+    style: source.style === "soft" ? "soft" : "solid",
+  };
+}
+
+const WEBSITE_BACKGROUND_IDS = new Set([
+  "ember-table", "olive-linen", "saffron-night", "gallery-retail", "midnight-boutique", "soft-commerce",
+  "clinic-air", "studio-stone", "boardroom", "paper-grid", "aurora-mesh", "sand-wave",
+]);
+
+function readBackgroundId(value: unknown): string | null {
+  return typeof value === "string" && WEBSITE_BACKGROUND_IDS.has(value) ? value : null;
+}
+
 export function defaultWebsiteRestaurant(): WebsiteRestaurantContent {
-  return { layout: "grid", showPrices: true, showImages: true, showBranchPicker: false };
+  return { layout: "grid", showPrices: true, showImages: true, showBranchPicker: false, showOnSite: true, homepageMode: "all", homepageIds: [], homepageFrame: "shelf", menuTitle: "", orderButton: defaultWebsiteCommerceButton() };
 }
 
 function readWebsiteRestaurant(value: unknown): WebsiteRestaurantContent {
@@ -600,7 +666,151 @@ function readWebsiteRestaurant(value: unknown): WebsiteRestaurantContent {
     showPrices: source.showPrices !== false,
     showImages: source.showImages !== false,
     showBranchPicker: false,
+    showOnSite: source.showOnSite !== false,
+    homepageMode: source.homepageMode === "selected" ? "selected" : "all",
+    homepageIds: (Array.isArray(source.homepageIds) ? source.homepageIds : []).filter((id) => typeof id === "string" && UUID.test(id)).slice(0, WEBSITE_RESTAURANT_HOMEPAGE_LIMIT),
+    homepageFrame: WEBSITE_PRODUCT_FRAMES.includes(source.homepageFrame as WebsiteProductFrame) ? source.homepageFrame as WebsiteProductFrame : "shelf",
+    menuTitle: typeof source.menuTitle === "string" ? source.menuTitle.trim().slice(0, 80) : "",
+    orderButton: readCommerceButton(source.orderButton),
   };
+}
+
+export function websiteActionHref(action: WebsiteCtaAction, slug: string | null | undefined, itemId?: string | null): string | null {
+  if (!slug) return null;
+  if (action === "products") return itemId ? `/site/${slug}/shop?product=${encodeURIComponent(itemId)}` : `/site/${slug}/shop`;
+  if (action === "restaurant") return itemId ? `/site/${slug}/order?item=${encodeURIComponent(itemId)}` : `/site/${slug}/order`;
+  return null;
+}
+
+export function websiteShopOpen(content: WebsiteContent, productsVisible: boolean): boolean {
+  return productsVisible
+    || content.shop.enabled
+    || content.hero.primaryAction === "products"
+    || content.hero.secondaryAction === "products"
+    || content.header.items.some((item) => item.action === "products");
+}
+
+export function websiteRestaurantOrderOpen(content: WebsiteContent, restaurantVisible: boolean): boolean {
+  return restaurantVisible
+    || content.restaurant.orderButton.enabled
+    || content.hero.primaryAction === "restaurant"
+    || content.hero.secondaryAction === "restaurant"
+    || content.header.items.some((item) => item.action === "restaurant");
+}
+
+function catalogOptionCount(item: { variants?: unknown[]; modifiers?: unknown[] }): number {
+  const groups = [...(item.variants ?? []), ...(item.modifiers ?? [])];
+  return groups.reduce<number>((sum, group) => {
+    if (!group || typeof group !== "object" || !("options" in group) || !Array.isArray(group.options)) return sum + 1;
+    return sum + group.options.length;
+  }, 0);
+}
+
+function mergedCatalogImages(chosen: { imageUrls?: string[] | null }, copies: Array<{ id: string; imageUrls?: string[] | null }>): string[] {
+  const images: string[] = [];
+  const push = (urls: string[] | null | undefined) => {
+    for (const url of urls ?? []) {
+      if (!url || images.includes(url)) continue;
+      images.push(url);
+      if (images.length >= 5) return;
+    }
+  };
+  push(chosen.imageUrls);
+  for (const copy of copies) {
+    if (images.length >= 5) break;
+    push(copy.imageUrls);
+  }
+  return images;
+}
+
+/** One card per dish name. A homepage selection keeps its own row; otherwise the copy with photos wins. Photos from the other copies stay available. */
+export function dedupeWebsiteCatalogItems<T extends { id: string; name: string; imageUrls?: string[] | null; variants?: unknown[]; modifiers?: unknown[] }>(
+  items: T[],
+  preferredIds: string[] = [],
+): T[] {
+  const preferred = new Set(preferredIds);
+  const chosen = new Map<string, T>();
+  for (const item of items) {
+    const key = item.name.trim().toLowerCase();
+    if (!key) continue;
+    const current = chosen.get(key);
+    if (!current) {
+      chosen.set(key, item);
+      continue;
+    }
+    if (preferred.has(item.id) && !preferred.has(current.id)) {
+      chosen.set(key, item);
+      continue;
+    }
+    if (preferred.has(current.id)) continue;
+    const currentOptions = catalogOptionCount(current);
+    const nextOptions = catalogOptionCount(item);
+    if (nextOptions !== currentOptions) {
+      if (nextOptions > currentOptions) chosen.set(key, item);
+      continue;
+    }
+    const currentImages = current.imageUrls?.filter(Boolean).length ?? 0;
+    const nextImages = item.imageUrls?.filter(Boolean).length ?? 0;
+    if (nextImages > currentImages) chosen.set(key, item);
+  }
+  return items.flatMap((item) => {
+    const key = item.name.trim().toLowerCase();
+    const picked = chosen.get(key);
+    if (!picked || picked.id !== item.id) return [];
+    const copies = items.filter((copy) => copy.name.trim().toLowerCase() === key && copy.id !== item.id);
+    const imageUrls = mergedCatalogImages(picked, copies);
+    if (!("imageUrls" in picked) && imageUrls.length === 0) return [item];
+    return [{ ...item, imageUrls }];
+  });
+}
+
+export function visibleWebsiteRestaurantItems<T extends { id: string }>(items: T[], restaurant: WebsiteRestaurantContent): T[] {
+  if (restaurant.homepageMode !== "selected") return items.slice(0, WEBSITE_RESTAURANT_HOMEPAGE_LIMIT);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return restaurant.homepageIds.flatMap((id) => {
+    const item = byId.get(id);
+    return item ? [item] : [];
+  }).slice(0, WEBSITE_RESTAURANT_HOMEPAGE_LIMIT);
+}
+
+/** Homepage cards follow the chosen order, including when a duplicate dish id was kept instead of the saved one. */
+export function homepageWebsiteRestaurantItems<T extends { id: string; name: string; imageUrls?: string[] | null; variants?: unknown[]; modifiers?: unknown[] }>(
+  items: T[],
+  restaurant: WebsiteRestaurantContent,
+): T[] {
+  const deduped = dedupeWebsiteCatalogItems(items, restaurant.homepageIds);
+  if (restaurant.homepageMode !== "selected") return deduped.slice(0, WEBSITE_RESTAURANT_HOMEPAGE_LIMIT);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const survivorByName = new Map(deduped.map((item) => [item.name.trim().toLowerCase(), item]));
+  const picked: T[] = [];
+  const seen = new Set<string>();
+  for (const id of restaurant.homepageIds) {
+    const source = byId.get(id);
+    const survivor = source
+      ? survivorByName.get(source.name.trim().toLowerCase())
+      : deduped.find((item) => item.id === id);
+    if (!survivor || seen.has(survivor.id)) continue;
+    seen.add(survivor.id);
+    picked.push(survivor);
+    if (picked.length >= WEBSITE_RESTAURANT_HOMEPAGE_LIMIT) break;
+  }
+  return picked;
+}
+
+/** Keeps the dishes already on the homepage when one dish is added or removed. */
+export function toggleWebsiteRestaurantHomepageItem<T extends { id: string; name: string; imageUrls?: string[] | null; variants?: unknown[]; modifiers?: unknown[] }>(
+  items: T[],
+  restaurant: WebsiteRestaurantContent,
+  id: string,
+  checked: boolean,
+): WebsiteRestaurantContent {
+  const current = homepageWebsiteRestaurantItems(items, restaurant).map((item) => item.id);
+  const homepageIds = checked
+    ? current.includes(id) || current.length >= WEBSITE_RESTAURANT_HOMEPAGE_LIMIT
+      ? current
+      : [...current, id]
+    : current.filter((itemId) => itemId !== id);
+  return { ...restaurant, homepageMode: "selected", homepageIds };
 }
 
 export function defaultWebsiteFrames(): WebsiteFrames {
@@ -844,7 +1054,7 @@ export function applyWebsiteTemplate(content: WebsiteContent, template: WebsiteT
 }
 
 export function visibleWebsiteProducts<T extends { id: string }>(products: T[], content: WebsiteContent): T[] {
-  const selection = content.products ?? { mode: "all" as const, ids: [], images: {}, descriptions: {}, showPrice: true };
+  const selection = content.products ?? { mode: "all" as const, ids: [], images: {}, descriptions: {}, showPrice: true, showOnSite: true };
   const byId = new Map(products.map((product) => [product.id, product]));
   const picked = selection.ids.flatMap((id) => {
     const product = byId.get(id);
@@ -857,7 +1067,7 @@ export function visibleWebsiteProducts<T extends { id: string }>(products: T[], 
 }
 
 export function reorderWebsiteProducts(content: WebsiteContent, catalogIds: string[], fromId: string, toId: string): WebsiteContent["products"] {
-  const selection = content.products ?? { mode: "all" as const, ids: [], images: {}, descriptions: {}, showPrice: true };
+  const selection = content.products ?? { mode: "all" as const, ids: [], images: {}, descriptions: {}, showPrice: true, showOnSite: true };
   const known = new Set(catalogIds);
   const current = selection.ids.filter((id) => known.has(id));
   const base = selection.mode === "selected" ? current : [...current, ...catalogIds.filter((id) => !current.includes(id))];
@@ -893,7 +1103,12 @@ export function websiteProductDisplayImages(
   return websiteCatalogImages(catalogUrls);
 }
 
-export function parseWebsiteProducts(value: unknown): WebsitePreviewProduct[] {
+function normalizeWebsiteVariants(value: unknown): WebsitePreviewProduct["variants"] {
+  const variants = normalizeProductVariants(value);
+  return variants.colors.length || variants.sizes.length ? variants : undefined;
+}
+
+export function parseWebsiteProducts(value: unknown, limit = WEBSITE_PRODUCT_LIMIT): WebsitePreviewProduct[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
@@ -901,6 +1116,7 @@ export function parseWebsiteProducts(value: unknown): WebsitePreviewProduct[] {
     const id = typeof row.id === "string" ? row.id : "";
     const name = typeof row.name === "string" ? row.name.trim() : "";
     if (!id || !name) return [];
+    if (typeof row.currency !== "string" || !/^[A-Za-z]{3}$/.test(row.currency.trim())) return [];
     const price = typeof row.price === "number" ? row.price : Number(row.price);
     const imageUrls = Array.isArray(row.imageUrls)
       ? row.imageUrls.map((url) => readImageUrl(url)).filter((url): url is string => Boolean(url)).slice(0, 5)
@@ -911,11 +1127,16 @@ export function parseWebsiteProducts(value: unknown): WebsitePreviewProduct[] {
       name: name.slice(0, 120),
       description: typeof row.description === "string" ? row.description.trim().slice(0, WEBSITE_PRODUCT_DESCRIPTION_MAX) : "",
       price: Number.isFinite(price) ? price : 0,
-      currency: typeof row.currency === "string" && row.currency.trim() ? row.currency.trim().slice(0, 8) : "USD",
+      originalPrice: row.originalPrice == null || row.originalPrice === "" ? null : Number(row.originalPrice),
+      offerEnabled: row.offerEnabled === true,
+      currency: typeof row.currency === "string" && /^[A-Za-z]{3}$/.test(row.currency.trim()) ? row.currency.trim().toUpperCase() : "",
       imageUrl,
       imageUrls: imageUrls.length ? imageUrls : imageUrl ? [imageUrl] : [],
+      categoryId: typeof row.categoryId === "string" ? row.categoryId : null,
+      categoryName: typeof row.categoryName === "string" ? row.categoryName.trim().slice(0, 80) : null,
+      variants: catalogTypeSupportsVariants(row.productType) ? normalizeWebsiteVariants(row.variants) : undefined,
     }];
-  }).slice(0, WEBSITE_PRODUCT_LIMIT);
+  }).slice(0, limit);
 }
 
 export function visibleWebsiteServices<T extends { id: string }>(services: T[], content: WebsiteContent): T[] {
@@ -1069,7 +1290,7 @@ export function resolveWebsiteSlugFromHostname(
 export function isPublicCompanyWebsitePath(path: string): boolean {
   const pathname = (path.split("?")[0] ?? path).split("#")[0] ?? path;
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  return /^\/site\/[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(normalized);
+  return /^\/site\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/(?:shop|order))?$/i.test(normalized);
 }
 
 export function planWebsiteSave(
@@ -1244,7 +1465,7 @@ export function parsePublicWebsite(data: unknown): PublicWebsite | null {
           description: readString(service.description) ?? "",
           durationMinutes: typeof service.durationMinutes === "number" ? service.durationMinutes : 0,
           priceCents: typeof service.priceCents === "number" ? service.priceCents : 0,
-          currency: readString(service.currency) ?? "USD",
+          currency: readString(service.currency)?.toUpperCase() ?? "",
         }];
       })
     : [];

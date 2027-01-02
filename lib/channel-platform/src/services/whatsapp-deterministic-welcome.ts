@@ -48,7 +48,7 @@ export function isGreetingOnlyInboundText(text: string | null | undefined): bool
   if (!trimmed || trimmed.length > 48) return false;
   // Strip tashkeel/tanween first so WhatsApp "مساءً الخير" is greeting-only.
   // Optional trailing ا covers stripped tanween forms like "صباحًا" → "صباحا".
-  return /^(?:(?:مساء|صباح)ا?\s*(?:الخير|النور|الفل|الورد)|السلام\s*عليكم(?:\s*ورحمة\s*الله(?:\s*وبركاته)?)?|سلام|أهلاً?(?:\s*بك)?|اهلا(?:\s*بيك)?|مرحبا(?:ً)?|هاي|hello|hi|hey)[!!.؟?\s]*$/iu.test(
+  return /^(?:(?:مساء|صباح)ا?\s*(?:الخير|النور|الفل|الورد)|السلام\s*عليكم(?:\s*ورحمة\s*الله(?:\s*وبركاته)?)?|سلام|أهلاً?(?:\s*بك)?|اهلا(?:\s*بيك)?|مرحبا(?:ً)?|هاي|hello|hi|hey|ازيك|إزيك|عامل(?:ة)?\s+ايه|كيفك|كيف\s+حالك|اخبارك|أخبارك)[!!.؟?\s]*$/iu.test(
     trimmed,
   );
 }

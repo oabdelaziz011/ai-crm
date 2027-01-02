@@ -19,6 +19,7 @@ import { AUTH_CONTROL_CLASS } from "@/lib/auth/auth-field-styles";
 import { resolveAuthErrorKey } from "@/lib/auth-errors";
 import { PasswordStrengthMeter } from "@/components/auth/password-strength-meter";
 import { CompanyAcquisitionSourceField } from "@/components/companies/company-acquisition-source-field";
+import { PaymentGatewayRecommendation } from "@/components/payments/payment-gateway-recommendation";
 import { OnboardingBranchesStep } from "@/components/companies/onboarding-branches-step";
 import { OnboardingPhoneField } from "@/components/companies/onboarding-phone-field";
 import { persistPreferredLanguage } from "@/lib/i18n/persist-preferred-language";
@@ -1172,6 +1173,9 @@ export default function Register() {
                   })
                 }
               />
+              <div className="mt-3">
+                <PaymentGatewayRecommendation country={values.country} />
+              </div>
             </div>
             <div>
               <Label htmlFor="reg-city">

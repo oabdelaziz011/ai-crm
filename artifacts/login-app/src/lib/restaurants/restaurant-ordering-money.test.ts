@@ -108,5 +108,7 @@ describe("restaurant ordering money", () => {
     assert.equal(resolveRestaurantCartTtlMinutes(-5), 60);
     assert.equal(resolveRestaurantCartTtlMinutes(15.5), 60);
     assert.equal(resolveRestaurantCartTtlMinutes(45), 45);
+    assert.equal(resolveRestaurantCartTtlMinutes(60), 60);
+    assert.equal(resolveRestaurantCartTtlMinutes(90), 60);
   });
 });

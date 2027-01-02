@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { WebsiteProductShowcase } from "@/components/website/website-product-showcase";
-import type { WebsiteProductFrame } from "@/lib/website/website-model";
+import type { WebsitePreviewProduct, WebsiteProductFrame } from "@/lib/website/website-model";
 
 const products = [
   { id: "p1", name: "Alpha", description: "First product", price: 120, currency: "USD", imageUrl: "https://cdn.example/a.jpg", imageUrls: ["https://cdn.example/a.jpg"] },
@@ -14,7 +14,7 @@ const products = [
 
 const frames: WebsiteProductFrame[] = ["shelf", "catalog", "spotlight", "list", "tiles"];
 
-function render(frame: WebsiteProductFrame, extra: { list?: typeof products; showPrice?: boolean; onSelect?: (id: string) => void } = {}) {
+function render(frame: WebsiteProductFrame, extra: { list?: WebsitePreviewProduct[]; showPrice?: boolean; onSelect?: (id: string) => void } = {}) {
   return renderToStaticMarkup(
     createElement(WebsiteProductShowcase, {
       products: extra.list ?? products,
@@ -58,6 +58,28 @@ describe("website product showcase", () => {
     assert.match(render("shelf"), /\$120/);
     assert.doesNotMatch(render("shelf", { showPrice: false }), /\$120/);
     assert.doesNotMatch(render("shelf"), /\$0/);
+  });
+
+  it("shows the offer price and the original price on every frame", () => {
+    const offered: WebsitePreviewProduct[] = [
+      { id: "offer", name: "Clinic", description: "", price: 250, originalPrice: 300, offerEnabled: true, currency: "EGP", imageUrl: null, imageUrls: [] },
+    ];
+    for (const frame of frames) {
+      const html = render(frame, { list: offered });
+      assert.match(html, /250/, `${frame}: offer price`);
+      assert.match(html, /300/, `${frame}: original price`);
+      assert.match(html, /line-through/, `${frame}: original price is struck through`);
+    }
+  });
+
+  it("shows meal sizes and extras on the homepage card", () => {
+    const html = render("spotlight", {
+      list: [{ id: "burger", name: "Burger", description: "Crispy", price: 50, currency: "USD", imageUrl: null, imageUrls: [], sizes: [{ name: "Regular", priceLabel: "$50" }, { name: "Large", priceLabel: "$65" }], extras: [{ name: "Cheese", priceLabel: "+$8" }, { name: "Sauce", priceLabel: "+$3" }] }],
+    });
+    assert.match(html, /Regular/);
+    assert.match(html, /Large/);
+    assert.match(html, /Cheese/);
+    assert.match(html, /Sauce/);
   });
 
   it("marks cards as opening a dialog only when a click handler is wired", () => {

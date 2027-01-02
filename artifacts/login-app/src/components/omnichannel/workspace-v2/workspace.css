@@ -407,6 +407,17 @@ html:has(.agent-workspace) {
   overflow: hidden;
 }
 
+/* Each line keeps its own direction so mixed Arabic, SKUs, and prices stay readable. */
+.agent-workspace .ws-message-line {
+  unicode-bidi: isolate;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.agent-workspace .agent-desk-queue-card__preview {
+  unicode-bidi: plaintext;
+}
+
 /* Compact conversation chrome — reclaim vertical space for the message timeline. */
 .agent-workspace .ws-conversation-pane .ws-conversation-toolbar .ws-btn {
   padding: 0.12rem 0.4rem;

@@ -2,6 +2,7 @@ import { Minus, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { formatRestaurantAmount } from "@/lib/restaurants/restaurant-phase7";
+import { OfferPriceText } from "@/components/products/product-offer-fields";
 import { RestaurantMenuFoodImage } from "./restaurant-menu-food-image";
 
 export type PosCardOption = {
@@ -24,6 +25,8 @@ export type PosCardItem = {
   name: string;
   description: string;
   basePrice: number;
+  originalPrice?: number | null;
+  offerEnabled?: boolean;
   currency: string;
   imageUrls: string[];
   variants: PosCardGroup[];
@@ -124,7 +127,12 @@ export function RestaurantPosItemCard({
         <div className="grid gap-1">
           <h3 className="font-medium leading-snug">{item.name}</h3>
           <p className="text-sm font-semibold text-primary">
-            {formatRestaurantAmount(price, item.currency)}
+            <OfferPriceText
+              price={price}
+              originalPrice={item.originalPrice == null ? null : item.originalPrice + (selected?.price ?? 0)}
+              offerEnabled={item.offerEnabled}
+              format={(amount) => formatRestaurantAmount(amount, item.currency)}
+            />
           </p>
           <div className="flex items-center gap-2">
             <Button

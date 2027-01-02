@@ -34,6 +34,16 @@ const BRANCHES: RestaurantBranch[] = [
     pickupEnabled: true,
     deliveryEnabled: true,
     acceptingOrders: true,
+    timezone: "Africa/Cairo",
+    hours: {
+      monday: { open: "00:00", close: "23:59", closed: false },
+      tuesday: { open: "00:00", close: "23:59", closed: false },
+      wednesday: { open: "00:00", close: "23:59", closed: false },
+      thursday: { open: "00:00", close: "23:59", closed: false },
+      friday: { open: "00:00", close: "23:59", closed: false },
+      saturday: { open: "00:00", close: "23:59", closed: false },
+      sunday: { open: "00:00", close: "23:59", closed: false },
+    },
     deliveryZones: [{ id: "zone-1", name: "Zone 1", fee: 20 }],
   },
 ];
@@ -212,6 +222,20 @@ function createPorts(channel: RestaurantSourceChannel, ordering: RestaurantChann
     async loadOrderSnapshot({ orderId }) {
       return orders.get(orderId) ?? null;
     },
+    async resolvePickupBranch({ branchId }) {
+      if (!context) return { success: false, branchResolved: false };
+      context = {
+        ...context,
+        branchId,
+        branchResolved: true,
+        fulfillmentZoneId: null,
+      };
+      if (context.cartId) {
+        const cart = carts.get(context.cartId);
+        if (cart) cart.branchId = branchId;
+      }
+      return { success: true, branchResolved: true, branchId };
+    },
     async routePickup({ location }) {
       const latitude = Number(location.latitude);
       const longitude = Number(location.longitude);
@@ -289,11 +313,17 @@ async function runFlow(channel: RestaurantSourceChannel) {
 
   const added = await call("restaurant_cart_add_item", { productId: "item-1", quantity: 1 });
   assert.equal(added.success, true);
-  await call("restaurant_set_fulfillment", {
+  const missingBranch = await call("restaurant_set_fulfillment", {
     method: "pickup",
     deliveryLatitude: 30.05,
     deliveryLongitude: 31.23,
   });
+  assert.equal(missingBranch.success, false);
+  assert.equal(missingBranch.code, "restaurant_pickup_branch_required");
+  const selectedBranch = await call("restaurant_select_branch", { branchName: "Downtown" });
+  assert.equal(selectedBranch.success, true);
+  const pickup = await call("restaurant_set_fulfillment", { method: "pickup" });
+  assert.equal(pickup.success, true);
   await call("restaurant_set_guest_contact", { name: "Guest", phone: "01000000000" });
   const summary = await call("restaurant_cart_summary");
   assert.equal((summary.cart as { total: number }).total, 40);
@@ -303,6 +333,7 @@ async function runFlow(channel: RestaurantSourceChannel) {
 
   const presented = await call("restaurant_present_order_summary", { paymentMethod: "cash" });
   assert.equal(presented.success, true);
+  ctx.trustedConversationTexts = channel === "whatsapp" ? ["عايز كشري", "أيوه"] : ["I want koshari", "yes"];
   const confirmed = await call("restaurant_confirm_order", { customerConfirmed: true, paymentMethod: "cash" });
   assert.equal(confirmed.success, true);
   assert.equal((confirmed.order as { paymentStatus: string }).paymentStatus, "cod_pending");

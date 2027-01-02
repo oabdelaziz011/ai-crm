@@ -23,6 +23,7 @@ import { RestaurantNotificationsPage } from "./restaurant-notifications-page";
 import { registrationSuccessLoginUrl } from "@/lib/platform/registration-success-url";
 import { supabase } from "@/lib/supabase";
 import { RestaurantPageFrame } from "./restaurant-ui";
+import { ModuleOnlinePaymentSetting } from "@/components/payments/module-online-payment-setting";
 import {
   emptyRestaurantDay,
   readRestaurantHours,
@@ -262,6 +263,7 @@ export function RestaurantSettingsPage() {
         <p className="mt-1 text-xs text-muted-foreground">{t("restaurantSettings.subtitle")}</p>
       </div>
       <div className="space-y-4 p-5">
+        <ModuleOnlinePaymentSetting module="restaurant" />
       {settingsQuery.error ? (
         <Alert variant="destructive"><AlertDescription>{settingsQuery.error.message}</AlertDescription></Alert>
       ) : null}
@@ -397,7 +399,7 @@ export function RestaurantSettingsPage() {
       <section className="grid gap-4 rounded-2xl border border-border/60 bg-card p-4">
         <div className="grid gap-2">
           <Label htmlFor="restaurant-ttl">{t("restaurantSettings.cartTtl")}</Label>
-          <Input id="restaurant-ttl" value={cartTtl} disabled={!canManage} onChange={(event) => setCartTtl(event.target.value)} />
+          <Input id="restaurant-ttl" type="number" min={1} max={60} value={cartTtl} disabled={!canManage} onChange={(event) => setCartTtl(event.target.value)} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="restaurant-description">{t("restaurantSettings.description")}</Label>

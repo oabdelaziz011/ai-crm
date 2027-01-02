@@ -34,6 +34,12 @@ export type RestaurantMenuProductRow = {
   name: string;
   description: string | null;
   base_price: number | string;
+  offer_enabled?: boolean | null;
+  offerEnabled?: boolean | null;
+  offer_original_price?: number | string | null;
+  offerOriginalPrice?: number | string | null;
+  offer_price?: number | string | null;
+  offerPrice?: number | string | null;
   currency: string;
   image_urls: string[] | null;
   metadata?: { restaurant_menu_image?: string | null } | null;
@@ -45,7 +51,11 @@ export type RestaurantMenuItem = {
   name: string;
   description: string;
   basePrice: number;
+  offerEnabled: boolean;
+  offerOriginalPrice: number | null;
+  offerPrice: number | null;
   currency: string;
+  storedCurrency?: string;
   imageUrls: string[];
   imageCleared?: boolean;
   sortOrder: number;
@@ -139,7 +149,15 @@ export function mergeRestaurantMenuItems(
       name: product.name,
       description: product.description ?? "",
       basePrice: Number(product.base_price),
+      offerEnabled: product.offer_enabled === true || product.offerEnabled === true,
+      offerOriginalPrice: product.offer_original_price == null && product.offerOriginalPrice == null
+        ? null
+        : Number(product.offer_original_price ?? product.offerOriginalPrice),
+      offerPrice: product.offer_price == null && product.offerPrice == null
+        ? null
+        : Number(product.offer_price ?? product.offerPrice),
       currency: product.currency,
+      storedCurrency: product.currency,
       imageUrls: product.image_urls ?? [],
       imageCleared: product.metadata?.restaurant_menu_image === "cleared",
       sortOrder: profile.sort_order,

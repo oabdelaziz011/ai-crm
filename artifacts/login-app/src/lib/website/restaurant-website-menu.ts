@@ -1,3 +1,5 @@
+import { readIsoCurrency } from "./module-currency";
+
 /** Shapes returned by the public restaurant website API. Prices are display-only copies of server fields. */
 
 export type RestaurantWebsiteBranch = {
@@ -9,6 +11,8 @@ export type RestaurantWebsiteBranch = {
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   acceptingOrders: boolean;
+  onlinePaymentEnabled?: boolean;
+  currency: string | null;
   deliveryZones: RestaurantWebsiteZone[];
 };
 
@@ -49,6 +53,8 @@ export type RestaurantWebsiteMenuItem = {
   name: string;
   description: string;
   price: number | null;
+  originalPrice?: number | null;
+  offerEnabled?: boolean;
   currency: string;
   imageUrls: string[];
   availableAtBranch: boolean | null;
@@ -189,7 +195,7 @@ function groups(value: unknown, kind: "variant" | "modifier"): RestaurantWebsite
   }).slice(0, 12);
 }
 
-export function parseRestaurantWebsiteMenu(value: unknown): RestaurantWebsiteMenu {
+export function parseRestaurantWebsiteMenu(value: unknown): RestaurantWebsiteMenu | null {
   const row = record(value) ?? {};
   const branches = (Array.isArray(row.branches) ? row.branches : []).flatMap((entry) => {
     const branch = record(entry);
@@ -220,6 +226,8 @@ export function parseRestaurantWebsiteMenu(value: unknown): RestaurantWebsiteMen
       pickupEnabled: flag(branch.pickupEnabled),
       deliveryEnabled: flag(branch.deliveryEnabled),
       acceptingOrders: flag(branch.acceptingOrders),
+      onlinePaymentEnabled: flag(branch.onlinePaymentEnabled),
+      currency: readIsoCurrency(branch.currency),
       deliveryZones,
     }];
   }).slice(0, 40);
@@ -235,6 +243,8 @@ export function parseRestaurantWebsiteMenu(value: unknown): RestaurantWebsiteMen
       sortOrder: count(category.sortOrder),
     }];
   }).slice(0, 80);
+  const menuCurrency = readIsoCurrency(row.currency);
+  if (!menuCurrency) return null;
   const items = (Array.isArray(row.items) ? row.items : []).flatMap((entry) => {
     const item = record(entry);
     const id = text(item?.id, 80);
@@ -252,16 +262,19 @@ export function parseRestaurantWebsiteMenu(value: unknown): RestaurantWebsiteMen
       name,
       description: text(item.description, 1000),
       price: money(item.price),
-      currency: text(item.currency, 8) || text(row.currency, 8) || "USD",
+      originalPrice: item.originalPrice == null ? null : money(item.originalPrice),
+      offerEnabled: item.offerEnabled === true,
+      currency: readIsoCurrency(item.currency) ?? menuCurrency,
       imageUrls,
       availableAtBranch: typeof item.availableAtBranch === "boolean" ? item.availableAtBranch : null,
       variants: groups(item.variants, "variant"),
       modifiers: groups(item.modifiers, "modifier"),
     }];
   }).slice(0, 400);
+  if (items.some((item) => !readIsoCurrency(item.currency))) return null;
   return {
     companyName: text(row.companyName, 160),
-    currency: text(row.currency, 8) || "USD",
+    currency: menuCurrency,
     branches,
     categories,
     items,

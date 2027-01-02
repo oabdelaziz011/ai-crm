@@ -19,6 +19,8 @@ export function isMetaChannelPlaceholderName(value: string | null | undefined): 
   const trimmed = value?.trim();
   if (!trimmed) return true;
   if (/^(messenger|instagram|facebook)\s+\d{8,}$/i.test(trimmed)) return true;
+  // Short digit-only CRM labels such as "0101" are not a person name and hide the full WhatsApp number.
+  if (/^\+?\d{1,9}$/.test(trimmed.replace(/[\s-]/g, ""))) return true;
   if (/^\d{10,20}$/.test(trimmed)) return true;
   if (/^\+\d{10,20}$/.test(trimmed) && trimmed.replace(/\D/g, "").length >= 15) return true;
   return false;

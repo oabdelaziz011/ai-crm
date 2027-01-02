@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadPublicPortalProfile } from "@/lib/customer-portal/public-portal-api";
 import type { PortalBranding, PortalPublicProfile } from "@/lib/customer-portal/types";
 
 type PortalSettingsRow = {
@@ -47,7 +48,13 @@ export class PortalSettingsRepository {
       .eq("enabled", true)
       .maybeSingle();
 
-    if (error) throw new Error(error.message);
+    if (error) {
+      try {
+        return await loadPublicPortalProfile(slug);
+      } catch {
+        return null;
+      }
+    }
     if (!data) return null;
     return mapProfile(data as PortalSettingsRow);
   }

@@ -54,7 +54,7 @@ export function createSchedulingServices(client: SupabaseClient = supabase) {
     const holidayRepo = new SchedulingHolidayRepository(client);
     const serviceCatalogRepo = new SchedulingServiceCatalogRepository(client);
     const servicePricingRepo = new ServicePricingRepository(client);
-    const servicePricing = new ServicePricingService(servicePricingRepo, serviceCatalogRepo);
+    const servicePricing = new ServicePricingService(servicePricingRepo, serviceCatalogRepo, client);
     const mappingRepo = new ResourceServiceMappingRepository(client);
     const bookingDomain = BookingFactory.create(client);
 

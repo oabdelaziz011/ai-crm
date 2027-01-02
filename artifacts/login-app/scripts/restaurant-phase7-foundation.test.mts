@@ -14,7 +14,6 @@ const root = resolve(here, "../../..");
 const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
 
 const ROUTES = [
-  ["restaurant-payments", "restaurant.payments.view"],
   ["restaurant-pos", "restaurant.pos.manage"],
   ["restaurant-tables", "restaurant.tables.view"],
   ["restaurant-kitchen", "restaurant.kitchen.view"],
@@ -47,7 +46,7 @@ describe("restaurant phase 7 wiring", () => {
       const catalog = JSON.parse(read(`artifacts/login-app/src/locales/${locale}/permission-catalog.json`)) as {
         codes: Record<string, { group: string }>;
       };
-      for (const key of ["restaurantPayments", "restaurantPos", "restaurantTables", "restaurantKitchen", "restaurantDrivers", "restaurantReports"]) {
+      for (const key of ["restaurantPos", "restaurantTables", "restaurantKitchen", "restaurantDrivers", "restaurantReports"]) {
         assert.ok(common[key]?.title, `${locale} ${key}`);
       }
       for (const code of [
@@ -176,10 +175,11 @@ describe("restaurant phase 7 wiring", () => {
 
   it("keeps the payment UI write-only and away from sales and SaaS billing data", () => {
     const app = "artifacts/login-app/src";
-    const page = read(`${app}/pages/dashboard/restaurants/restaurant-payments-page.tsx`);
+    const page = read(`${app}/pages/dashboard/settings/company/company-payments-page.tsx`);
     const api = read(`${app}/lib/restaurants/restaurant-payments-api.ts`);
+    const redirect = read(`${app}/pages/dashboard/restaurants/restaurant-payments-redirect.tsx`);
     assert.doesNotMatch(page + api, /sales_orders|billing_|payment_intents/);
-    assert.equal(page.match(/type="password"/g)?.length, 3);
+    assert.match(redirect, /\/workspace\?tab=payments/);
     assert.doesNotMatch(page, /account\.(api_key|hmac_secret|webhook_secret|credentials)/);
     assert.match(read(`${app}/lib/restaurants/restaurant-print.ts`), /payment\.status === "paid" \? `<div class="paid">/);
   });

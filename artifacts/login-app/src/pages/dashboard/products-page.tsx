@@ -33,6 +33,18 @@ import {
   useProductCommands,
 } from "@/hooks/products/use-product-commands";
 import { useAuthUser } from "@/hooks/use-rbac";
+import { useCompanyLocaleContext } from "@/context/company-locale-context";
+import { readIsoCurrency, requireIsoCurrency } from "@/lib/website/module-currency";
+import { ProductVariantFields } from "@/components/products/product-variant-fields";
+import {
+  OfferPriceText,
+  ProductOfferFields,
+  emptyProductOfferDraft,
+  readProductOfferDraft,
+  type ProductOfferDraft,
+} from "@/components/products/product-offer-fields";
+import { catalogCustomerOriginalPrice } from "@workspace/product-platform";
+import { catalogTypeSupportsVariants, emptyProductVariants, type ProductVariants } from "@workspace/product-platform";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolveApplicationErrorMessage } from "@/lib/application-layer/application-layer-result";
@@ -90,6 +102,7 @@ type CreateFormState = {
   productType: string;
   categoryId: string;
   basePrice: string;
+  offer: ProductOfferDraft;
   currency: string;
   priceTaxMode: ProductPriceTaxMode;
   taxPercent: string;
@@ -102,6 +115,7 @@ type CreateFormState = {
   stockQuantity: string;
   aliasesText: string;
   imageUrls: string[];
+  variants: ProductVariants;
 };
 
 const EMPTY_CREATE: CreateFormState = {
@@ -110,6 +124,7 @@ const EMPTY_CREATE: CreateFormState = {
   productType: "product",
   categoryId: "",
   basePrice: "",
+  offer: emptyProductOfferDraft(),
   currency: "EGP",
   priceTaxMode: "inclusive",
   taxPercent: "",
@@ -122,7 +137,24 @@ const EMPTY_CREATE: CreateFormState = {
   stockQuantity: "",
   aliasesText: "",
   imageUrls: [],
+  variants: emptyProductVariants(),
 };
+
+function uniqueSku(name: string, taken: ReadonlySet<string>): string {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const sku = suggestSku(name);
+    if (!taken.has(sku)) return sku;
+  }
+  return `${suggestSku(name)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
+
+function productSaveError(error: unknown, fallback: string): string {
+  const message = resolveApplicationErrorMessage(error, fallback);
+  if (message.includes("catalog_products_company_id_sku_key") || message.includes("duplicate key")) {
+    return "sku-duplicate";
+  }
+  return message;
+}
 
 export function ProductsPage() {
   const { t, i18n } = useTranslation("common");
@@ -133,6 +165,7 @@ export function ProductsPage() {
   const catalog = useProductCatalog({ activeOnly: false });
   const categories = useProductCategories();
   const commands = useProductCommands();
+  const { currency: companyCurrency } = useCompanyLocaleContext();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -151,21 +184,27 @@ export function ProductsPage() {
     subscriptionPrice: number | null;
     priceTaxMode?: ProductPriceTaxMode;
     taxPercent?: number;
+    offerEnabled?: boolean;
+    offerOriginalPrice?: number | null;
+    offerPrice?: number | null;
   }) => {
-    const money = formatSalesMoney(
-      catalogCustomerUnitPrice(product),
-      product.currency,
-      i18n.language,
-    );
-    if (product.subscriptionPrice != null && product.subscriptionInterval) {
+    const amount = catalogCustomerUnitPrice(product);
+    if (product.subscriptionPrice != null && product.subscriptionInterval && !product.offerEnabled) {
       return t("products.billing.pricePer", {
-        price: money,
+        price: formatSalesMoney(amount, product.currency, i18n.language),
         interval: t(`products.billing.intervals.${product.subscriptionInterval}`, {
           defaultValue: product.subscriptionInterval,
         }),
       });
     }
-    return money;
+    return (
+      <OfferPriceText
+        price={amount}
+        originalPrice={catalogCustomerOriginalPrice(product)}
+        offerEnabled={product.offerEnabled}
+        format={(value) => formatSalesMoney(value, product.currency, i18n.language)}
+      />
+    );
   };
 
   const setProductActive = (productId: string, isActive: boolean) => {
@@ -215,10 +254,14 @@ export function ProductsPage() {
     });
   }, [catalog.data?.items, search, statusFilter, typeFilter]);
 
+  const takenSkus = () => new Set((catalog.data?.items ?? []).map((product) => product.sku));
+
   const openCreate = () => {
     setForm({
       ...EMPTY_CREATE,
-      sku: suggestSku(""),
+      currency: readIsoCurrency(companyCurrency) ?? EMPTY_CREATE.currency,
+      sku: uniqueSku("", takenSkus()),
+      variants: emptyProductVariants(),
     });
     setCreateOpen(true);
   };
@@ -227,13 +270,14 @@ export function ProductsPage() {
     setForm((prev) => {
       const next = { ...prev, [key]: value };
       if (key === "name" && !prev.sku.trim()) {
-        next.sku = suggestSku(String(value));
+        next.sku = uniqueSku(String(value), takenSkus());
       }
       if (key === "productType") {
         const type = String(value);
         if (type === "subscription") next.billingMode = "month";
         else if (!supportsBilling(type)) next.billingMode = "one_time";
         else if (prev.billingMode === "one_time" && type === "service") next.billingMode = "one_time";
+        if (!catalogTypeSupportsVariants(type)) next.variants = emptyProductVariants();
       }
       return next;
     });
@@ -266,6 +310,7 @@ export function ProductsPage() {
     Boolean(form.sku.trim()) &&
     form.basePrice.trim() !== "" &&
     Number(form.basePrice) >= 0 &&
+    readProductOfferDraft(form.offer, Number(form.basePrice) || 0) != null &&
     parsedTaxPercent != null &&
     !commands.create.isPending &&
     !createSubmitting;
@@ -609,7 +654,7 @@ export function ProductsPage() {
                     <button
                       type="button"
                       className="text-[11px] font-medium text-primary hover:underline"
-                      onClick={() => patchForm("sku", suggestSku(form.name))}
+                      onClick={() => patchForm("sku", uniqueSku(form.name, takenSkus()))}
                     >
                       {t("products.actions.generateSku")}
                     </button>
@@ -670,6 +715,26 @@ export function ProductsPage() {
                     rows={6}
                   />
                 </div>
+                <ProductAliasesField
+                  id="p-aliases"
+                  value={form.aliasesText}
+                  onChange={(value) => patchForm("aliasesText", value)}
+                  disabled={commands.create.isPending || createSubmitting}
+                  createMode
+                  generationStatus={aliasPreviewStatus}
+                  canGenerate={form.name.trim().length >= 3}
+                  onGenerate={() => {
+                    void aliasPreview.generateNow();
+                  }}
+                />
+                {catalogTypeSupportsVariants(form.productType) ? (
+                  <ProductVariantFields
+                    value={form.variants}
+                    imageUrls={form.imageUrls}
+                    disabled={commands.create.isPending || createSubmitting}
+                    onChange={(variants) => patchForm("variants", variants)}
+                  />
+                ) : null}
               </div>
             </section>
 
@@ -749,6 +814,14 @@ export function ProductsPage() {
                     className="mt-1.5"
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <ProductOfferFields
+                    draft={form.offer}
+                    basePrice={Number(form.basePrice) || 0}
+                    currency={form.currency}
+                    onChange={(offer) => patchForm("offer", offer)}
+                  />
+                </div>
                 <div>
                   <Label>{t("products.fields.currency")}</Label>
                   <Select
@@ -761,7 +834,7 @@ export function ProductsPage() {
                     <SelectContent>
                       {CURRENCIES.map((code) => (
                         <SelectItem key={code} value={code}>
-                          {code}
+                          {code} · {t(`sales.currency.${code}`, { defaultValue: code })}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -785,14 +858,7 @@ export function ProductsPage() {
                     className="mt-1.5"
                   />
                 </div>
-                <ProductAliasesField
-                  id="p-aliases"
-                  value={form.aliasesText}
-                  onChange={(value) => patchForm("aliasesText", value)}
-                  disabled={commands.create.isPending || createSubmitting || aliasPreview.status === "pending"}
-                  createMode
-                  generationStatus={aliasPreviewStatus}
-                />
+                <p className="sm:col-span-2 text-[11px] text-muted-foreground">{t("products.hints.currency")}</p>
                 <div>
                   <Label htmlFor="p-cost">{t("products.fields.cost")}</Label>
                   <Input
@@ -896,15 +962,25 @@ export function ProductsPage() {
                       supportsBilling(form.productType) && form.billingMode !== "one_time"
                         ? (form.billingMode as BillingInterval)
                         : null;
+                    const sku = form.sku.trim();
+                    if (takenSkus().has(sku)) {
+                      toast({
+                        title: t("products.createFailed"),
+                        description: t("products.skuDuplicate"),
+                        variant: "destructive",
+                      });
+                      return;
+                    }
                     const product = await commands.create.mutateAsync({
                       name: form.name.trim(),
-                      sku: form.sku.trim(),
+                      sku,
                       productType: form.productType,
                       categoryId: form.categoryId || null,
                       description: form.description.trim() || undefined,
                       brand: form.brand.trim() || undefined,
                       basePrice: amount,
-                      currency: form.currency,
+                      ...readProductOfferDraft(form.offer, amount)!,
+                      currency: requireIsoCurrency(form.currency),
                       priceTaxMode: form.priceTaxMode,
                       taxPercent: parsedTaxPercent ?? 0,
                       cost: form.cost.trim() === "" ? null : Number(form.cost),
@@ -919,6 +995,7 @@ export function ProductsPage() {
                         : null,
                       aliases,
                       imageUrls: form.imageUrls,
+                      variants: catalogTypeSupportsVariants(form.productType) ? form.variants : emptyProductVariants(),
                     });
                     setCreateOpen(false);
                     setForm(EMPTY_CREATE);
@@ -927,7 +1004,9 @@ export function ProductsPage() {
                   } catch (error) {
                     toast({
                       title: t("products.createFailed"),
-                      description: resolveApplicationErrorMessage(error),
+                      description: productSaveError(error, t("products.createFailed")) === "sku-duplicate"
+                        ? t("products.skuDuplicate")
+                        : resolveApplicationErrorMessage(error),
                       variant: "destructive",
                     });
                   } finally {

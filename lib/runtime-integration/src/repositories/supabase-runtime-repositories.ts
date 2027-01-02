@@ -328,7 +328,8 @@ export function createSupabaseRuntimeStepRepository(client: SupabaseClient): Run
         .update({
           step_status: "completed",
           duration_ms: input.durationMs,
-          metadata: input.metadata,
+          // Local Postgres binds omitted jsonb as null, which violates the not-null default.
+          metadata: input.metadata ?? {},
         })
         .eq("id", stepId)
         .select("*")
@@ -342,7 +343,7 @@ export function createSupabaseRuntimeStepRepository(client: SupabaseClient): Run
         .update({
           step_status: "skipped",
           duration_ms: 0,
-          metadata: input?.metadata,
+          metadata: input?.metadata ?? {},
         })
         .eq("id", stepId)
         .select("*")
@@ -356,7 +357,7 @@ export function createSupabaseRuntimeStepRepository(client: SupabaseClient): Run
         .update({
           step_status: "failed",
           duration_ms: input.durationMs,
-          metadata: input.metadata,
+          metadata: input.metadata ?? {},
         })
         .eq("id", stepId)
         .select("*")

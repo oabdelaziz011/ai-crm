@@ -263,6 +263,9 @@ export class ChannelRouter {
   }
 
   private assertCompanyAccess(ctx: ServiceContext, companyId: string): void {
+    // Webhook platform context is super-admin with no active company. Dashboard
+    // super admins keep a companyId and stay inside that company.
+    if (ctx.isSuperAdmin && !ctx.companyId) return;
     if (!ctx.companyId || ctx.companyId !== companyId) {
       throw new PermissionDeniedError(CHANNEL_PLATFORM_PERMISSIONS.route);
     }

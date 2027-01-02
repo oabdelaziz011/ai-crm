@@ -1,4 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  buildCompanyLoginOrigin,
+  normalizeCompanySubdomain,
+} from "@login-app/lib/platform/company-subdomain";
 
 export const META_OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 
@@ -137,6 +141,46 @@ export function resolveLoginAppBaseUrl(): string {
     String(process.env.FRONTEND_ORIGIN ?? "").trim() ||
     "http://localhost:5180";
   return raw.replace(/\/$/, "");
+}
+
+export type CompanyLoginAppClient = {
+  from: (relation: string) => {
+    select: (columns: string) => {
+      eq: (column: string, value: string) => {
+        maybeSingle: () => PromiseLike<{
+          data: { subdomain?: string | null } | null;
+          error?: unknown;
+        }>;
+      };
+    };
+  };
+};
+
+/** Tenant login origin for a company, falling back to the platform login app URL. */
+export async function resolveCompanyLoginAppBaseUrl(
+  client: CompanyLoginAppClient,
+  companyId: string,
+): Promise<string> {
+  const fallback = resolveLoginAppBaseUrl();
+  const id = String(companyId ?? "").trim();
+  if (!id) return fallback;
+
+  const { data, error } = await client.from("companies").select("subdomain").eq("id", id).maybeSingle();
+  if (error) return fallback;
+
+  const subdomain = normalizeCompanySubdomain(data?.subdomain ?? null);
+  if (!subdomain) return fallback;
+
+  try {
+    const base = new URL(fallback);
+    return buildCompanyLoginOrigin(subdomain, {
+      protocol: base.protocol,
+      hostname: base.hostname,
+      port: base.port,
+    });
+  } catch {
+    return fallback;
+  }
 }
 
 export function sanitizeGraphVersion(version: string | undefined | null): string {

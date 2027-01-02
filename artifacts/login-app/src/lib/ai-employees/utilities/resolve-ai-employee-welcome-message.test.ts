@@ -55,6 +55,21 @@ describe("resolveAiEmployeeWelcomeMessage", () => {
     assert.doesNotMatch(personalized, /عمر مجدي/);
   });
 
+  it("does not greet with a phone fragment stored as the CRM name", () => {
+    const personalized = resolvePersonalizedWelcomeMessage({
+      storedWelcome: "اهلا وسهلا بيك انا المساعد الذكي لمطاعم النور",
+      trustedCustomerName: "0101",
+    });
+    assert.equal(personalized, "اهلا وسهلا بيك انا المساعد الذكي لمطاعم النور");
+    assert.doesNotMatch(personalized, /0101/);
+    const labeled = resolvePersonalizedWelcomeMessage({
+      storedWelcome: "اهلا وسهلا بيك انا المساعد الذكي لمطاعم النور",
+      trustedCustomerName: "WhatsApp +201011404109",
+    });
+    assert.equal(labeled, "اهلا وسهلا بيك انا المساعد الذكي لمطاعم النور");
+    assert.doesNotMatch(labeled, /201011404109/);
+  });
+
   it("unknown welcome stays generic / configured", () => {
     const personalized = resolvePersonalizedWelcomeMessage({
       storedWelcome: "",

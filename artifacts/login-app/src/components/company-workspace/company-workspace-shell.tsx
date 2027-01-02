@@ -6,6 +6,7 @@ import {
   GitBranch,
   Inbox,
   Layers,
+  Wallet,
   Palette,
   Pencil,
   UserPlus,
@@ -223,4 +224,5 @@ export const COMPANY_WORKSPACE_DEFAULT_TABS: CompanyWorkspaceShellTab[] = [
   { id: "subscription", labelKey: "companyWorkspace.tabs.subscription", icon: CreditCard },
   { id: "invoices", labelKey: "companyWorkspace.tabs.invoices", icon: FileText },
   { id: "requests", labelKey: "companyWorkspace.tabs.requests", icon: Inbox },
+  { id: "payments", labelKey: "companyWorkspace.tabs.payments", icon: Wallet },
 ];

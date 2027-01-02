@@ -18,6 +18,7 @@ import { BranchRepository } from "@/lib/company/branches/repositories/branch-rep
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/context/auth-context";
 import { useCompanyPermissionAuth } from "@/hooks/billing/use-company-permission-auth";
+import { useCompanyFeature } from "@/hooks/billing/use-company-feature";
 import { PortalSettingsRepository } from "@/lib/customer-portal/repositories/portal-settings-repository";
 import { usePortalServices } from "@/lib/customer-portal/hooks/use-customer-portal";
 import { supabase } from "@/lib/supabase";
@@ -28,9 +29,18 @@ import {
   websiteVisitorUrl,
   branchWebsiteFacts,
   websiteCatalogImages,
+  dedupeWebsiteCatalogItems,
   normalizeWebsiteSlug,
+  WEBSITE_PRODUCT_LIMIT,
 } from "@/lib/website/website-model";
-import { catalogCustomerUnitPrice } from "@workspace/product-platform";
+import type { RestaurantWebsiteMenu, RestaurantWebsiteOptionGroup } from "@/lib/website/restaurant-website-menu";
+import { loadPreviewRestaurantOptions } from "@/lib/website/website-preview-menu";
+import { catalogCustomerOriginalPrice, catalogCustomerUnitPrice } from "@workspace/product-platform";
+import {
+  resolveRestaurantMenuDisplayCurrency,
+  restaurantMenuItemDisplayCurrency,
+} from "@/lib/restaurants/restaurant-menu-display-currency";
+import { readIsoCurrency } from "@/lib/website/module-currency";
 import { commitEditorChange, emptyEditorHistory, redoEditorChange, undoEditorChange, type WebsiteEditorSlice } from "@/lib/website/website-editor-state";
 import {
   WebsiteStudioError,
@@ -49,6 +59,12 @@ export function WebsiteStudioPage() {
   const queryClient = useQueryClient();
   const companyId = company?.id ?? null;
   const canManage = hasCompanyPermission("web_presence.manage");
+  const productsFeature = useCompanyFeature("opportunities", { companyId });
+  const bookingsFeature = useCompanyFeature("bookings", { companyId });
+  const restaurantsFeature = useCompanyFeature("restaurants", { companyId });
+  const productsOn = hasCompanyPermission("products.view") && productsFeature.enabled;
+  const bookingsOn = hasCompanyPermission("bookings.view") && bookingsFeature.enabled;
+  const restaurantsOn = (hasCompanyPermission("restaurant.menu.view") || hasCompanyPermission("restaurant.settings.view")) && restaurantsFeature.enabled;
   const query = useQuery({
     queryKey: [QUERY_KEY, companyId],
     enabled: Boolean(companyId),
@@ -62,18 +78,46 @@ export function WebsiteStudioPage() {
   const servicesQuery = usePortalServices(companyId);
   const productsQuery = useQuery({
     queryKey: ["website-catalog-products", companyId],
-    enabled: Boolean(companyId),
+    enabled: Boolean(companyId && productsOn),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("catalog_products")
-        .select("id, name, description, base_price, currency, image_urls, price_tax_mode, tax_percent")
+        .select("id, name, description, base_price, offer_enabled, offer_original_price, offer_price, currency, image_urls, price_tax_mode, tax_percent, product_type")
         .eq("company_id", companyId!)
         .eq("is_active", true)
         .is("deleted_at", null)
+        .or("product_type.is.null,product_type.neq.restaurant_menu")
         .order("name")
-        .limit(24);
+        .limit(WEBSITE_PRODUCT_LIMIT);
       if (error) throw new Error(error.message);
       return data ?? [];
+    },
+  });
+  const restaurantMenuQuery = useQuery({
+    queryKey: ["website-restaurant-menu", companyId],
+    enabled: Boolean(companyId && restaurantsOn),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("catalog_products")
+        .select("id, name, description, base_price, offer_enabled, offer_original_price, offer_price, currency, image_urls, price_tax_mode, tax_percent, category_id")
+        .eq("company_id", companyId!)
+        .eq("is_active", true)
+        .eq("product_type", "restaurant_menu")
+        .is("deleted_at", null)
+        .order("name")
+        .limit(600);
+      if (error) throw new Error(error.message);
+      const options = await loadPreviewRestaurantOptions(companyId!);
+      const { data: branchSettings, error: branchError } = await supabase
+        .from("restaurant_branch_settings")
+        .select("currency")
+        .eq("company_id", companyId!);
+      if (branchError) throw new Error(branchError.message);
+      return {
+        rows: data ?? [],
+        options,
+        branchCurrencies: (branchSettings ?? []).map((row) => String((row as { currency?: string | null }).currency ?? "")),
+      };
     },
   });
   const brandQuery = useQuery({
@@ -98,6 +142,7 @@ export function WebsiteStudioPage() {
   const [previewing, setPreviewing] = useState(false);
   const historyRef = useRef(emptyEditorHistory());
   const [historyTick, setHistoryTick] = useState(0);
+  const [savedFingerprint, setSavedFingerprint] = useState("");
   const branchesQuery = useQuery({
     queryKey: ["website-branches", companyId],
     enabled: Boolean(companyId),
@@ -105,6 +150,7 @@ export function WebsiteStudioPage() {
     refetchOnMount: "always",
   });
   const normalizedSlug = normalizeWebsiteSlug(draft?.slug ?? "");
+  const companySlug = normalizeWebsiteSlug(company?.name || "");
   const slugAvailable = useQuery({
     queryKey: ["website-slug-available", companyId, normalizedSlug],
     enabled: Boolean(companyId && normalizedSlug),
@@ -121,10 +167,19 @@ export function WebsiteStudioPage() {
   useEffect(() => {
     if (query.data) {
       setDraft(query.data);
+      setSavedFingerprint(websiteStudioFingerprint(query.data));
       historyRef.current = emptyEditorHistory();
       setHistoryTick((tick) => tick + 1);
     }
   }, [query.data]);
+
+  useEffect(() => {
+    if (!companySlug) return;
+    setDraft((current) => {
+      if (!current || current.slug.trim()) return current;
+      return { ...current, slug: companySlug };
+    });
+  }, [companySlug, query.data]);
 
   if (!companyId) {
     return (
@@ -169,19 +224,22 @@ export function WebsiteStudioPage() {
   const shareUrl = websiteVisitorUrl(window.location.origin, draft.slug);
   const previewPath = shareUrl;
   const host = normalizedSlug ? reservedWebsiteHost(normalizedSlug) : null;
-  const companySlug = normalizeWebsiteSlug(company?.name || "");
   const slugTaken = Boolean(normalizedSlug) && slugAvailable.data === false;
   const slugInvalid = Boolean(draft.slug.trim()) && !normalizedSlug;
+  const slugMissing = !draft.slug.trim();
   const locked = !canManage || !draft.pageFeature;
+  const draftDirty = websiteStudioFingerprint(draft) !== savedFingerprint;
   const actionsDisabled = !canManage || saving || !draft.pageFeature || !normalizedSlug || slugTaken;
+  const draftSaveDisabled = actionsDisabled || !draftDirty;
 
   const save = async (publish: boolean) => {
     if (!canManage) return;
     setSaving(true);
     try {
+      const restaurantReady = restaurantsOn && !draft.sections.restaurant && draft.content.restaurant.orderButton.enabled !== true;
       await saveWebsiteStudio(supabase, companyId, {
         slug: draft.slug,
-        sections: draft.sections,
+        sections: restaurantReady ? { ...draft.sections, restaurant: true } : draft.sections,
         headline: draft.headline,
         description: draft.description,
         greeting: draft.greeting,
@@ -190,7 +248,15 @@ export function WebsiteStudioPage() {
           ? draft.aiEmployeeId
           : null,
         gallery: draft.gallery,
-        content: draft.content,
+        content: restaurantReady
+          ? {
+            ...draft.content,
+            restaurant: {
+              ...draft.content.restaurant,
+              orderButton: { ...draft.content.restaurant.orderButton, enabled: true },
+            },
+          }
+          : draft.content,
         publish,
         origin,
         pageFeature: draft.pageFeature,
@@ -200,6 +266,7 @@ export function WebsiteStudioPage() {
         pageId: draft.pageId,
         portalId: draft.portalId,
       });
+      setSavedFingerprint(websiteStudioFingerprint(draft));
       await queryClient.invalidateQueries({ queryKey: [QUERY_KEY, companyId] });
       toast({ title: publish ? t("websiteBuilder.published") : t("websiteBuilder.saved") });
     } catch (error) {
@@ -289,7 +356,12 @@ export function WebsiteStudioPage() {
     content: draft.content,
     headline: draft.headline,
     description: draft.description,
-    sections: draft.sections,
+    sections: {
+      ...draft.sections,
+      products: draft.sections.products && productsOn,
+      restaurant: draft.sections.restaurant && restaurantsOn,
+      booking: draft.sections.booking && bookingsOn,
+    },
     services: (servicesQuery.data ?? []).map((service) => ({
       id: service.id,
       name: service.name,
@@ -298,6 +370,10 @@ export function WebsiteStudioPage() {
       priceCents: service.priceCents,
       currency: service.currency,
     })),
+    restaurantMenu: restaurantsOn ? studioRestaurantMenu(company?.name || "", restaurantMenuQuery.data?.rows ?? [], draft.content.restaurant.homepageIds, restaurantMenuQuery.data?.options, restaurantMenuQuery.data?.branchCurrencies) : null,
+    restaurantState: !restaurantsOn ? "ready" : restaurantMenuQuery.isError ? "error" : restaurantMenuQuery.isLoading ? "loading" : "ready",
+    restaurantSlug: draft.slug,
+    restaurantCommerce: restaurantsOn,
     products: (productsQuery.data ?? []).map((product) => {
       const imageUrls = websiteCatalogImages(product.image_urls);
       return {
@@ -306,9 +382,21 @@ export function WebsiteStudioPage() {
         description: String(product.description ?? ""),
         price: catalogCustomerUnitPrice({
           basePrice: Number(product.base_price) || 0,
+          offerEnabled: product.offer_enabled === true,
+          offerOriginalPrice: product.offer_original_price == null ? null : Number(product.offer_original_price),
+          offerPrice: product.offer_price == null ? null : Number(product.offer_price),
           priceTaxMode: product.price_tax_mode,
           taxPercent: Number(product.tax_percent) || 0,
         }),
+        originalPrice: catalogCustomerOriginalPrice({
+          basePrice: Number(product.base_price) || 0,
+          offerEnabled: product.offer_enabled === true,
+          offerOriginalPrice: product.offer_original_price == null ? null : Number(product.offer_original_price),
+          offerPrice: product.offer_price == null ? null : Number(product.offer_price),
+          priceTaxMode: product.price_tax_mode,
+          taxPercent: Number(product.tax_percent) || 0,
+        }),
+        offerEnabled: product.offer_enabled === true,
         currency: String(product.currency || "USD"),
         imageUrl: imageUrls[0] ?? null,
         imageUrls,
@@ -371,6 +459,7 @@ export function WebsiteStudioPage() {
             </label>
             {slugTaken ? <p className="mt-1 text-xs text-destructive">{t("websiteBuilder.blockers.slug_taken")}</p> : null}
             {slugInvalid ? <p className="mt-1 text-xs text-destructive">{t("websiteBuilder.blockers.slug_invalid")}</p> : null}
+            {slugMissing ? <p className="mt-1 text-xs text-destructive">{t("websiteBuilder.slugRequired")}</p> : null}
           </div>
           <Button
             type="button"
@@ -411,7 +500,7 @@ export function WebsiteStudioPage() {
               {t("websiteBuilder.unpublish")}
             </Button>
           ) : (
-            <Button type="button" variant="outline" disabled={actionsDisabled} onClick={() => void save(false)}>
+            <Button type="button" variant="outline" disabled={draftSaveDisabled} onClick={() => void save(false)}>
               {t("websiteBuilder.saveDraft")}
             </Button>
           )}
@@ -435,6 +524,7 @@ export function WebsiteStudioPage() {
         hours={hours}
         selection={selection}
         viewport={viewport}
+        entitlements={{ products: productsOn, restaurant: restaurantsOn, booking: bookingsOn }}
         onSelect={setSelection}
         onChange={editDraft}
         onBook={(serviceId) => { setBookingServiceId(serviceId); setBookingOpen(true); }}
@@ -450,6 +540,70 @@ export function WebsiteStudioPage() {
       />
     </div>
   );
+}
+
+function websiteStudioFingerprint(snapshot: WebsiteStudioSnapshot) {
+  return JSON.stringify({
+    slug: normalizeWebsiteSlug(snapshot.slug) || snapshot.slug.trim(),
+    headline: snapshot.headline,
+    description: snapshot.description,
+    greeting: snapshot.greeting,
+    sections: snapshot.sections,
+    gallery: snapshot.gallery,
+    content: snapshot.content,
+    aiEmployeeId: snapshot.aiEmployeeId,
+  });
+}
+
+function studioRestaurantMenu(
+  companyName: string,
+  rows: Array<Record<string, unknown>>,
+  preferredIds: string[] = [],
+  options: Map<string, { variants: RestaurantWebsiteOptionGroup[]; modifiers: RestaurantWebsiteOptionGroup[] }> = new Map(),
+  branchCurrencies: string[] = [],
+): RestaurantWebsiteMenu {
+  const displayCurrency = resolveRestaurantMenuDisplayCurrency({
+    branchCurrencies,
+    itemCurrencies: rows.map((row) => row.currency),
+  });
+  const items = dedupeWebsiteCatalogItems(rows.map((row) => {
+    const imageUrls = websiteCatalogImages(row.image_urls);
+    return {
+      id: String(row.id ?? ""),
+      categoryId: typeof row.category_id === "string" ? row.category_id : null,
+      name: String(row.name ?? ""),
+      description: String(row.description ?? ""),
+      price: catalogCustomerUnitPrice({
+        basePrice: Number(row.base_price) || 0,
+        offerEnabled: row.offer_enabled === true,
+        offerOriginalPrice: row.offer_original_price == null ? null : Number(row.offer_original_price),
+        offerPrice: row.offer_price == null ? null : Number(row.offer_price),
+        priceTaxMode: row.price_tax_mode,
+        taxPercent: Number(row.tax_percent) || 0,
+      }),
+      originalPrice: catalogCustomerOriginalPrice({
+        basePrice: Number(row.base_price) || 0,
+        offerEnabled: row.offer_enabled === true,
+        offerOriginalPrice: row.offer_original_price == null ? null : Number(row.offer_original_price),
+        offerPrice: row.offer_price == null ? null : Number(row.offer_price),
+        priceTaxMode: row.price_tax_mode,
+        taxPercent: Number(row.tax_percent) || 0,
+      }),
+      offerEnabled: row.offer_enabled === true,
+      currency: restaurantMenuItemDisplayCurrency(row.currency, displayCurrency, branchCurrencies),
+      imageUrls,
+      availableAtBranch: true,
+      variants: options.get(String(row.id ?? ""))?.variants ?? [],
+      modifiers: options.get(String(row.id ?? ""))?.modifiers ?? [],
+    };
+  }).filter((item) => item.id && item.name), preferredIds);
+  return {
+    companyName,
+    currency: displayCurrency || readIsoCurrency(items[0]?.currency) || "",
+    branches: [],
+    categories: [],
+    items,
+  };
 }
 
 function BuilderState({ children }: { children: ReactNode }) {

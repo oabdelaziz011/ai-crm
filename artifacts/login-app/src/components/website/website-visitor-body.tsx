@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Calendar, MapPin, Pause, Play, Plus, Shield, Sparkles, Users } from "lucide-react";
+import { Calendar, MapPin, Pause, Pencil, Play, Plus, Shield, ShoppingBag, Sparkles, Users, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +14,8 @@ import {
   defaultWebsiteRestaurant,
   visibleWebsiteServices,
   visibleWebsiteProducts,
+  websiteActionHref,
+  homepageWebsiteRestaurantItems,
   websiteProductDisplayImages,
   WEBSITE_HEADER_NAV,
   type WebsitePreviewProduct,
@@ -26,6 +28,8 @@ import {
   type WebsiteHeroSlot,
   type WebsiteSections,
 } from "@/lib/website/website-model";
+import { websitePageBackground, websiteReadableColor } from "@/lib/website/website-backgrounds";
+import { rememberWebsitePreviewSnapshot } from "@/lib/website/website-storefront";
 import type { RestaurantWebsiteMenu } from "@/lib/website/restaurant-website-menu";
 
 const INNER_DRAG = new Set([
@@ -89,6 +93,8 @@ export type WebsiteVisitorModel = {
   restaurantSlug?: string;
   apiBaseUrl?: string;
   restaurantBranchId?: string | null;
+  restaurantCommerce?: boolean;
+  commerceAccess?: { restaurants: boolean; products: boolean; bookings: boolean };
   locationLine: string | null;
   branchLines?: string[];
   hours: WebsitePreviewHour[];
@@ -119,6 +125,10 @@ function HeroCtas({
   centered = false,
   bookingOn,
   onBook,
+  published,
+  slug,
+  shopUsesRestaurant,
+  onPreviewAction,
 }: {
   model: WebsiteVisitorModel;
   accent?: string;
@@ -127,6 +137,10 @@ function HeroCtas({
   centered?: boolean;
   bookingOn: boolean;
   onBook?: (serviceId: string | null) => void;
+  published: boolean;
+  slug: string;
+  shopUsesRestaurant: boolean;
+  onPreviewAction?: (action: "products" | "restaurant") => void;
 }) {
   const items = [
     { text: model.content.hero.primaryCta, action: model.content.hero.primaryAction, primary: true },
@@ -150,6 +164,19 @@ function HeroCtas({
             event.stopPropagation();
             if (item.action === "booking") {
               onBook?.(null);
+              return;
+            }
+            if (item.action === "products" || item.action === "restaurant") {
+              if (!published) {
+                onPreviewAction?.(item.action);
+                return;
+              }
+              const href = websiteActionHref(item.action, slug);
+              if (href) {
+                const preview = new URLSearchParams(window.location.search).get("preview") === "1" || !published;
+                if (preview && model.restaurantSlug) rememberWebsitePreviewSnapshot(model.restaurantSlug, model.content, model.sections);
+                window.location.assign(preview ? `${href}${href.includes("?") ? "&" : "?"}preview=1` : href);
+              }
               return;
             }
             if (item.action === "none") return;
@@ -192,6 +219,7 @@ export function WebsiteVisitorBody({
     selected: string | null;
     locked?: boolean;
     onSelect: (id: string) => void;
+    onEdit?: (id: string) => void;
     onCommitText?: (field: "headline" | "description", value: string) => void;
     onDropBlock?: (block: string, before: WebsiteBodySectionKey) => void;
     onMoveHero?: (from: WebsiteHeroSlot, to: WebsiteHeroSlot) => void;
@@ -208,11 +236,11 @@ export function WebsiteVisitorBody({
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
   const accent = safeAccent(model.content.appearance.primary) ?? safeAccent(model.primaryColor);
   const secondary = safeAccent(model.content.appearance.secondary);
-  const headingColor = safeAccent(model.content.appearance.heading) ?? safeAccent(model.content.appearance.text);
-  const textColor = safeAccent(model.content.appearance.text);
+  const headingColor = websiteReadableColor(safeAccent(model.content.appearance.heading) ?? safeAccent(model.content.appearance.text), model.content.appearance.backgroundId);
+  const textColor = websiteReadableColor(safeAccent(model.content.appearance.text), model.content.appearance.backgroundId);
   const pageStyle = {
-    background: safeAccent(model.content.appearance.background),
-    color: safeAccent(model.content.appearance.text),
+    ...websitePageBackground(model.content.appearance),
+    color: textColor,
     fontFamily: model.content.appearance.template === "editorial" ? "Georgia, 'Times New Roman', serif" : undefined,
     fontSize: model.content.appearance.bodyScale === "sm" ? "14px" : model.content.appearance.bodyScale === "lg" ? "18px" : "16px",
   };
@@ -238,6 +266,24 @@ export function WebsiteVisitorBody({
     };
   });
   const detailProduct = detailProductId ? products.find((product) => product.id === detailProductId) ?? null : null;
+  const restaurantItems = model.restaurantMenu?.items ?? [];
+  const restaurantButtonOn = model.commerceAccess?.restaurants !== false && Boolean(
+    model.content.restaurant?.orderButton?.enabled
+    || model.sections.restaurant
+    || model.restaurantCommerce
+    || model.content.hero.primaryAction === "restaurant"
+    || model.content.hero.secondaryAction === "restaurant"
+    || model.content.header.items.some((item) => item.action === "restaurant"),
+  );
+  const shopButtonOn = model.commerceAccess?.products !== false && Boolean(model.content.shop?.enabled);
+  const restaurantButtonPlacement = model.content.restaurant?.orderButton?.placement === "hero" ? "hero" : "header";
+  const openCommerce = (view: "shop" | "restaurant") => {
+    if (!model.restaurantSlug) return;
+    const page = view === "shop" ? "shop" : "order";
+    const preview = mode !== "published" || new URLSearchParams(window.location.search).get("preview") === "1";
+    if (preview) rememberWebsitePreviewSnapshot(model.restaurantSlug, model.content, model.sections);
+    window.location.assign(`/site/${model.restaurantSlug}/${page}${preview ? "?preview=1" : ""}`);
+  };
   const initial = (model.companyName || model.headline || "?").trim().charAt(0).toUpperCase();
   const title = model.headline.trim() || model.companyName;
   const filled = (key: WebsiteVisitorModel["content"]["order"][number]) => {
@@ -248,9 +294,13 @@ export function WebsiteVisitorBody({
     if (key === "hours") return model.hours.length > 0;
     if (key === "location") return Boolean(model.locationLine || model.branchLines?.length || model.content.place?.label.trim() || model.content.place?.pins.some((pin) => pin.label.trim()));
     if (key === "video") return Boolean(model.content.video?.url);
-    if (key === "products") return products.length > 0 || productsState === "loading" || productsState === "error";
+    if (key === "products") {
+      if (model.content.products?.showOnSite === false) return false;
+      return products.length > 0 || productsState === "loading" || productsState === "error";
+    }
     if (key === "restaurant") {
-      const restaurantItems = model.restaurantMenu?.items.length ?? 0;
+      if (model.content.restaurant?.showOnSite === false) return false;
+      const restaurantItems = homepageWebsiteRestaurantItems(model.restaurantMenu?.items ?? [], model.content.restaurant ?? defaultWebsiteRestaurant()).length;
       return restaurantItems > 0 || model.restaurantState === "loading" || model.restaurantState === "error";
     }
     return true;
@@ -263,13 +313,13 @@ export function WebsiteVisitorBody({
   const headerInk = headerStyle === "classic" || headerStyle === "transparent" || headerStyle === "overlay";
   const iconShape = model.content.appearance.iconShape;
   const iconFill = model.content.appearance.iconFill;
-  const bookingOn = Boolean(model.sections.booking) && model.content.header.showBooking !== false;
+  const bookingOn = model.commerceAccess?.bookings !== false && Boolean(model.sections.booking) && model.content.header.showBooking !== false;
   const bookControl = bookingOn
     ? booking ?? (
         <button
           type="button"
-          className={`inline-flex shrink-0 items-center gap-2 px-4 py-2 text-sm font-medium ${headerStyle === "minimal" ? "rounded-md bg-transparent px-2 text-foreground underline-offset-4 hover:underline" : "rounded-full"} ${headerStyle === "classic" ? "bg-white text-slate-900" : headerStyle === "transparent" || headerStyle === "overlay" ? "border border-white/80 bg-white/15 text-white" : headerStyle === "minimal" ? "" : "bg-primary text-primary-foreground"}`}
-          style={headerStyle !== "classic" && headerStyle !== "transparent" && headerStyle !== "overlay" && headerStyle !== "minimal" && accent ? { background: accent } : undefined}
+          className="inline-flex shrink-0 items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          style={accent ? { background: accent } : undefined}
           onClick={(event) => { event.stopPropagation(); onBook?.(null); }}
         >
           <Calendar className="size-4" aria-hidden />
@@ -320,11 +370,23 @@ export function WebsiteVisitorBody({
     event.stopPropagation();
     activate(id);
   };
-  /** Click + hover both open the matching side-menu inspector. */
+  /** Hover only highlights. Settings open from the section edit button. */
   const pick = (id: string) => ({
     onClick: select(id),
-    onMouseEnter: editor ? () => activate(id) : undefined,
   });
+  const editButton = (id: string) => editor ? (
+    <button
+      type="button"
+      className="absolute right-2 top-2 z-30 inline-flex size-8 items-center justify-center rounded-full border bg-background/95 text-foreground shadow-sm"
+      aria-label={t("websiteBuilder.commerce.editSection")}
+      onClick={(event) => {
+        event.stopPropagation();
+        (editor.onEdit ?? editor.onSelect)(id);
+      }}
+    >
+      <Pencil className="size-3.5" />
+    </button>
+  ) : null;
   const nudge = (kind: "hero" | "feature" | "service" | "slide" | "channel", token: string, direction: -1 | 1) => {
     if (kind === "hero") {
       const stack = heroStack;
@@ -417,7 +479,19 @@ export function WebsiteVisitorBody({
       <MoveSlot key={slot} tag="div" {...moveProps("hero", "application/x-website-hero", slot, t("websiteBuilder.builder.visual.slot.buttons"))}>
         {float("hero-buttons")}
         <div {...pick("hero-buttons")} className={chosen("hero-buttons")}>
-          <HeroCtas model={model} accent={accent} secondary={secondary} radius={radius} centered={centered && variant === "plain"} bookingOn={bookingOn} onBook={onBook} />
+          <HeroCtas model={model} accent={accent} secondary={secondary} radius={radius} centered={centered && variant === "plain"} bookingOn={bookingOn} onBook={onBook} published={mode === "published"} slug={model.restaurantSlug ?? ""} shopUsesRestaurant={false} onPreviewAction={(action) => openCommerce(action === "products" ? "shop" : "restaurant")} />
+          {shopButtonOn && model.content.shop.placement === "hero" ? (
+            <a href={mode === "published" && model.restaurantSlug ? (`/site/${model.restaurantSlug}/shop${typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "1" ? "?preview=1" : ""}`) : undefined} className={`mt-3 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium ${model.content.shop.style === "soft" ? "rounded-full border" : "rounded-full bg-primary text-primary-foreground"}`} onClick={(event) => { event.stopPropagation(); if (mode !== "published") { event.preventDefault(); openCommerce("shop"); } }}>
+              <ShoppingBag className="size-4" aria-hidden />
+              {model.content.shop.label || t("websiteShop.button")}
+            </a>
+          ) : null}
+          {restaurantButtonOn && restaurantButtonPlacement === "hero" ? (
+            <a href={mode === "published" && model.restaurantSlug ? `/site/${model.restaurantSlug}/order${typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "1" ? "?preview=1" : ""}` : undefined} className={`mt-3 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium ${model.content.restaurant?.orderButton?.style === "soft" ? "rounded-full border" : "rounded-full bg-primary text-primary-foreground"}`} onClick={(event) => { event.stopPropagation(); if (mode !== "published") { event.preventDefault(); openCommerce("restaurant"); } }}>
+              <UtensilsCrossed className="size-4" aria-hidden />
+              {model.content.restaurant?.orderButton?.label || t("websiteOrder.button")}
+            </a>
+          ) : null}
         </div>
       </MoveSlot>
     );
@@ -429,10 +503,11 @@ export function WebsiteVisitorBody({
   return (
     <div className="@container relative min-h-full bg-background text-foreground" style={pageStyle}>
       <header
-        className={`${overlayHero || headerStyle === "transparent" || headerStyle === "overlay" ? "absolute inset-x-0 top-0 z-20" : headerStyle === "classic" ? "sticky top-0 z-20 bg-primary text-white" : headerStyle === "minimal" || headerStyle === "modern" || headerStyle === "pill" ? "sticky top-0 z-20" : "sticky top-0 z-20 border-b border-border/70 bg-background/95 backdrop-blur"} ${chosen("header")}`}
+        className={`${overlayHero || headerStyle === "transparent" || headerStyle === "overlay" ? "absolute inset-x-0 top-0 z-20" : headerStyle === "classic" ? "sticky top-0 z-20 bg-primary text-white relative" : headerStyle === "minimal" || headerStyle === "modern" || headerStyle === "pill" ? "sticky top-0 z-20" : "sticky top-0 z-20 border-b border-border/70 bg-background/95 backdrop-blur"} ${chosen("header")}`}
         style={headerStyle === "classic" && accent ? { background: accent } : undefined}
         {...pick("header")}
       >
+        {editButton("header")}
         <div className={headerStyle === "pill" ? "mx-auto mt-3 mb-1 flex min-h-12 max-w-3xl flex-wrap items-center gap-2 rounded-full border bg-background/95 px-3 text-foreground shadow-lg backdrop-blur" : headerStyle === "modern" ? "mx-auto mt-3 mb-1 flex min-h-14 max-w-6xl flex-wrap items-center gap-3 rounded-2xl border bg-background/95 px-4 text-foreground shadow-md backdrop-blur" : headerStyle === "center" ? "mx-auto flex max-w-6xl flex-col items-center gap-2 px-4 py-3" : headerStyle === "overlay" ? "mx-auto mt-3 flex min-h-14 max-w-6xl flex-wrap items-center gap-3 rounded-2xl bg-slate-950/55 px-4 py-2 text-white shadow-lg backdrop-blur" : headerStyle === "transparent" ? "mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-3 px-4 py-2 text-white @md:px-6" : headerStyle === "minimal" ? "mx-auto flex min-h-12 max-w-6xl flex-wrap items-center gap-4 px-4 py-2 @md:px-6" : "mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-3 px-4 py-2 @md:px-6"}>
           <div className="flex min-w-0 items-center gap-2" data-fixed={editor ? "true" : undefined} title={editor ? t("websiteBuilder.builder.visual.fixed") : undefined}>
             {editor ? <FixedChip label={t("websiteBuilder.builder.visual.fixed")} /> : null}
@@ -446,7 +521,7 @@ export function WebsiteVisitorBody({
             <span className="truncate text-sm font-semibold">{model.companyName}</span>
           </div>
           <nav className={headerStyle === "center" ? "flex flex-wrap items-center justify-center gap-1" : "flex min-w-0 flex-1 flex-wrap items-center justify-center gap-1"}>
-            <button type="button" className={`rounded-full px-3 py-1.5 text-sm font-medium ${headerInk ? "text-white" : ""}`} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+            <button type="button" className={`rounded-full px-3 py-1.5 text-sm font-medium ${headerInk ? "text-white" : ""}`} onClick={() => { if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "1") { window.location.assign("/dashboard/website"); return; } window.scrollTo({ top: 0, behavior: "smooth" }); }}>
               {t("websiteBuilder.builder.homeTitle")}
             </button>
             {WEBSITE_HEADER_NAV.filter((key) => model.sections[key] && !(model.content.header.hiddenNav ?? []).includes(key)).map((key) => (
@@ -460,16 +535,29 @@ export function WebsiteVisitorBody({
               </button>
             ))}
             {model.content.header.items.map((item) => (
-              <HeaderItem key={item.id} item={item} bookingOn={bookingOn} onBook={onBook} />
+              <HeaderItem key={item.id} item={item} bookingOn={bookingOn} onBook={onBook} published={mode === "published"} slug={model.restaurantSlug ?? ""} shopUsesRestaurant={false} onPreviewAction={(action) => openCommerce(action === "products" ? "shop" : "restaurant")} />
             ))}
           </nav>
           {showSocial("header") ? <SocialRow links={socialLinks} shape={model.content.appearance.iconShape} fill={model.content.appearance.iconFill} onSelect={editor ? () => editor.onSelect("social") : undefined} reorder={channelReorder} /> : null}
+          {shopButtonOn && model.content.shop.placement !== "hero" ? (
+            <a href={mode === "published" && model.restaurantSlug ? (`/site/${model.restaurantSlug}/shop${typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "1" ? "?preview=1" : ""}`) : undefined} className={`inline-flex shrink-0 items-center gap-2 px-4 py-2 text-sm font-medium ${model.content.shop.style === "soft" ? "rounded-full border" : "rounded-full bg-primary text-primary-foreground"}`} onClick={(event) => { if (mode !== "published") { event.preventDefault(); openCommerce("shop"); } }}>
+              <ShoppingBag className="size-4" aria-hidden />
+              {model.content.shop.label || t("websiteShop.button")}
+            </a>
+          ) : null}
+          {restaurantButtonOn && restaurantButtonPlacement !== "hero" ? (
+            <a href={mode === "published" && model.restaurantSlug ? `/site/${model.restaurantSlug}/order${typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "1" ? "?preview=1" : ""}` : undefined} className={`inline-flex shrink-0 items-center gap-2 px-4 py-2 text-sm font-medium ${model.content.restaurant?.orderButton?.style === "soft" ? "rounded-full border" : "rounded-full bg-primary text-primary-foreground"}`} onClick={(event) => { if (mode !== "published") { event.preventDefault(); openCommerce("restaurant"); } }}>
+              <UtensilsCrossed className="size-4" aria-hidden />
+              {model.content.restaurant?.orderButton?.label || t("websiteOrder.button")}
+            </a>
+          ) : null}
           {bookControl}
         </div>
       </header>
 
       {overlayHero ? (
         <section className={`relative min-h-[32rem] overflow-hidden border-b border-border/60 ${chosen("hero")}`} {...pick("hero")}>
+          {editButton("hero")}
           {heroPicture && !heroHidden.has("image") ? (
             <img src={heroPicture} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: heroImagePosition }} />
           ) : (
@@ -538,10 +626,11 @@ export function WebsiteVisitorBody({
           <section
             key={key}
             id={`website-${key}`}
-            className={`${sectionFrame(model.content.layout.sizes[key], Boolean(headingColor))} ${chosen(`section:${key}`)} ${dropHint === `section:${key}` ? "rounded-xl outline outline-2 outline-primary" : ""}`}
+            className={`relative ${sectionFrame(model.content.layout.sizes[key], Boolean(headingColor))} ${chosen(`section:${key}`)} ${dropHint === `section:${key}` ? "rounded-xl outline outline-2 outline-primary" : ""}`}
             style={headingColor ? ({ "--website-heading": headingColor } as CSSProperties) : undefined}
             draggable={Boolean(onReorder) && !editor}
             {...pick(`section:${key}`)}
+           
             onDragStart={(event) => event.dataTransfer.setData("text/plain", key)}
             onDragOver={(event) => {
               if ([...event.dataTransfer.types].some((type) => INNER_DRAG.has(type))) return;
@@ -565,6 +654,7 @@ export function WebsiteVisitorBody({
               onReorder(from as WebsiteBodySectionKey, key);
             }}
           >
+            {editButton(`section:${key}`)}
             {float(`section:${key}`)}
             {dropHint === `section:${key}` ? <span data-drop-indicator="true" className="mb-2 block h-1 rounded-full bg-primary" /> : null}
             {editor && onReorder && editor.selected === `section:${key}` ? (
@@ -617,7 +707,8 @@ export function WebsiteVisitorBody({
               <WebsiteRestaurantSection
                 presentation={model.content.restaurant ?? defaultWebsiteRestaurant()}
                 mode={mode}
-                menu={model.restaurantMenu ?? null}
+                browseOnly
+                menu={model.restaurantMenu ? { ...model.restaurantMenu, items: homepageWebsiteRestaurantItems(model.restaurantMenu.items, model.content.restaurant ?? defaultWebsiteRestaurant()) } : null}
                 menuState={model.restaurantState ?? "ready"}
                 slug={model.restaurantSlug ?? ""}
                 apiBaseUrl={model.apiBaseUrl ?? ""}
@@ -625,6 +716,10 @@ export function WebsiteVisitorBody({
                 onBranchChange={onRestaurantBranch}
                 onRetry={onRestaurantRetry}
                 accent={accent}
+                onBrowseItem={model.restaurantSlug ? (id) => {
+                  const preview = mode !== "published" || new URLSearchParams(window.location.search).get("preview") === "1";
+                  window.location.assign(`/site/${model.restaurantSlug}/order?item=${encodeURIComponent(id)}${preview ? "&preview=1" : ""}`);
+                } : undefined}
               />
             ) : null}
             {key === "products" ? (
@@ -638,7 +733,7 @@ export function WebsiteVisitorBody({
                   title={t("websiteBuilder.section.products")}
                   empty={products.length > 0 ? "" : productsState === "error" ? t("websiteBuilder.visitor.productsError") : productsState === "loading" ? t("websiteBuilder.visitor.productsLoading") : t("websiteBuilder.builder.emptyProducts")}
                   selectedId={editor?.selected?.startsWith("product:") ? editor.selected.slice("product:".length) : null}
-                  onSelect={editor ? (id) => editor.onSelect(`product:${id}`) : setDetailProductId}
+                  onSelect={editor ? (id) => editor.onSelect(`product:${id}`) : mode === "published" && model.restaurantSlug ? (id) => window.location.assign(`/site/${model.restaurantSlug}/shop?product=${encodeURIComponent(id)}${new URLSearchParams(window.location.search).get("preview") === "1" ? "&preview=1" : ""}`) : setDetailProductId}
                 />
               </div>
             ) : null}
@@ -823,12 +918,21 @@ export function WebsiteVisitorBody({
   );
 }
 
-function HeaderItem({ item, bookingOn, onBook }: { item: WebsiteHeaderItem; bookingOn: boolean; onBook?: (serviceId: string | null) => void }) {
+function HeaderItem({ item, bookingOn, onBook, published, slug, shopUsesRestaurant = false, onPreviewAction }: { item: WebsiteHeaderItem; bookingOn: boolean; onBook?: (serviceId: string | null) => void; published: boolean; slug: string; shopUsesRestaurant?: boolean; onPreviewAction?: (action: "products" | "restaurant") => void }) {
   const [open, setOpen] = useState(false);
   if (item.action === "booking" && !bookingOn) return null;
   const scroll = () => {
     if (item.action === "booking") {
       onBook?.(null);
+      setOpen(false);
+      return;
+    }
+    if (item.action === "products" || item.action === "restaurant") {
+      if (!published) onPreviewAction?.(item.action);
+      else {
+        const href = websiteActionHref(item.action, slug);
+        if (href) window.location.assign(new URLSearchParams(window.location.search).get("preview") === "1" ? `${href}${href.includes("?") ? "&" : "?"}preview=1` : href);
+      }
       setOpen(false);
       return;
     }
@@ -1077,7 +1181,6 @@ function SocialRow({
     <div
       className={stacked ? "flex flex-col gap-2" : "flex flex-wrap items-center gap-2"}
       onClick={(event) => { event.stopPropagation(); onSelect?.(); }}
-      onMouseEnter={() => onSelect?.()}
     >
       {links.map((link) => {
         const mark = <BrandIcon name={link.id} radius={fill === "outline" ? 14 : radius} className={`size-11 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${fill === "outline" ? "opacity-90" : ""}`} />;
@@ -1133,7 +1236,6 @@ function HeroStill({
       data-fixed={editor ? "true" : undefined}
       title={editor ? fixedLabel : undefined}
       onClick={onSelect}
-      onMouseEnter={editor ? () => onSelect({ stopPropagation() {} }) : undefined}
     >
       {editor ? <FixedChip label={fixedLabel} /> : null}
       {cover ? (

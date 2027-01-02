@@ -13,6 +13,7 @@ import {
   RESTAURANT_COLLECT_LOCATION_TOOL_KEY,
   RESTAURANT_CONFIRM_ORDER_TOOL_KEY,
   RESTAURANT_FIND_CUSTOMER_ORDERS_TOOL_KEY,
+  RESTAURANT_GET_MENU_IMAGES_TOOL_KEY,
   RESTAURANT_GET_MENU_ITEM_TOOL_KEY,
   RESTAURANT_GET_ORDER_STATUS_TOOL_KEY,
   RESTAURANT_GET_ORDERING_CONTEXT_TOOL_KEY,
@@ -30,6 +31,12 @@ import {
   RESTAURANT_SET_FULFILLMENT_TOOL_KEY,
   RESTAURANT_SET_GUEST_CONTACT_TOOL_KEY,
   RESTAURANT_SET_LANGUAGE_TOOL_KEY,
+  RESTAURANT_LIST_SAVED_ADDRESSES_TOOL_KEY,
+  RESTAURANT_SELECT_SAVED_ADDRESS_TOOL_KEY,
+  RESTAURANT_SAVE_CUSTOMER_ADDRESS_TOOL_KEY,
+  RESTAURANT_UPDATE_CUSTOMER_ADDRESS_TOOL_KEY,
+  RESTAURANT_SET_DEFAULT_ADDRESS_TOOL_KEY,
+  RESTAURANT_REORDER_PREVIOUS_ORDER_TOOL_KEY,
 } from "./restaurant-order-tool-definitions.js";
 import {
   addRestaurantCartItem,
@@ -41,6 +48,13 @@ import {
   confirmRestaurantOrder,
   createRestaurantPaymentLink,
   findRestaurantCustomerOrders,
+  listRestaurantSavedAddresses,
+  selectRestaurantSavedAddress,
+  saveRestaurantCustomerAddress,
+  updateRestaurantCustomerAddress,
+  setRestaurantDefaultAddress,
+  reorderRestaurantPreviousOrder,
+  getRestaurantMenuImages,
   getRestaurantMenuItem,
   getRestaurantOrderStatus,
   getRestaurantOrderingContext,
@@ -172,24 +186,31 @@ export function createRestaurantOrderAgentTools(
       listRestaurantBranches(ports, ref),
     ),
     [RESTAURANT_SELECT_BRANCH_TOOL_KEY]: restaurantTool(
-      { branchId: { type: "string" }, customerConfirmedSwitch: { type: "boolean" } },
-      ["branchId"],
+      { branchId: { type: "string" }, branchName: { type: "string" }, branchNumber: { type: "number" }, customerConfirmedSwitch: { type: "boolean" } },
+      [],
       (ref, input) =>
         selectRestaurantBranch(ports, {
           ...ref,
-          branchId: text(input.branchId),
+          branchId: optionalText(input.branchId),
+          branchName: optionalText(input.branchName),
+          branchNumber: typeof input.branchNumber === "number" ? input.branchNumber : null,
           customerConfirmedSwitch: input.customerConfirmedSwitch === true,
         }),
     ),
     [RESTAURANT_BROWSE_MENU_TOOL_KEY]: restaurantTool(
-      { categoryId: { type: "string" }, query: { type: "string" } },
+      { categoryId: { type: "string" }, query: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } },
       [],
       (ref, input) =>
         browseRestaurantMenu(ports, {
           ...ref,
           categoryId: optionalText(input.categoryId),
           query: optionalText(input.query),
+          offset: typeof input.offset === "number" ? input.offset : null,
+          limit: typeof input.limit === "number" ? input.limit : null,
         }),
+    ),
+    [RESTAURANT_GET_MENU_IMAGES_TOOL_KEY]: restaurantTool({}, [], (ref) =>
+      getRestaurantMenuImages(ports, ref),
     ),
     [RESTAURANT_GET_MENU_ITEM_TOOL_KEY]: restaurantTool(
       { productId: { type: "string" } },
@@ -263,7 +284,7 @@ export function createRestaurantOrderAgentTools(
       },
     ),
     [RESTAURANT_SET_GUEST_CONTACT_TOOL_KEY]: restaurantTool(
-      { name: { type: "string" }, phone: { type: "string" }, email: { type: "string" } },
+      { name: { type: "string" }, phone: { type: "string" }, email: { type: "string" }, deliveryAddress: { type: "string" } },
       [],
       (ref, input) =>
         setRestaurantGuestContact(ports, {
@@ -271,6 +292,7 @@ export function createRestaurantOrderAgentTools(
           name: optionalText(input.name),
           phone: optionalText(input.phone),
           email: optionalText(input.email),
+          deliveryAddress: optionalText(input.deliveryAddress),
         }),
     ),
     [RESTAURANT_SET_LANGUAGE_TOOL_KEY]: restaurantTool(
@@ -314,6 +336,82 @@ export function createRestaurantOrderAgentTools(
     [RESTAURANT_FIND_CUSTOMER_ORDERS_TOOL_KEY]: restaurantTool({}, [], (ref) =>
       findRestaurantCustomerOrders(ports, ref),
     ),
+    [RESTAURANT_LIST_SAVED_ADDRESSES_TOOL_KEY]: restaurantTool({}, [], (ref) =>
+      listRestaurantSavedAddresses(ports, ref),
+    ),
+    [RESTAURANT_SELECT_SAVED_ADDRESS_TOOL_KEY]: restaurantTool(
+      { addressId: { type: "string" } },
+      ["addressId"],
+      (ref, input) => selectRestaurantSavedAddress(ports, { ...ref, addressId: text(input.addressId) }),
+    ),
+    [RESTAURANT_SAVE_CUSTOMER_ADDRESS_TOOL_KEY]: restaurantTool(
+      {
+        saveForFuture: { type: "boolean" },
+        makeDefault: { type: "boolean" },
+        customerConfirmedDefault: { type: "boolean" },
+        country: { type: "string" },
+        city: { type: "string" },
+        area: { type: "string" },
+        street: { type: "string" },
+        buildingNumber: { type: "string" },
+        floor: { type: "string" },
+        apartment: { type: "string" },
+        landmark: { type: "string" },
+        label: { type: "string" },
+        addressLine: { type: "string" },
+        latitude: { type: "number" },
+        longitude: { type: "number" },
+      },
+      ["saveForFuture"],
+      (ref, input) => saveRestaurantCustomerAddress(ports, {
+        ...ref,
+        saveForFuture: input.saveForFuture === true,
+        makeDefault: input.makeDefault === true,
+        customerConfirmedDefault: input.customerConfirmedDefault === true,
+        address: {
+          country: optionalText(input.country),
+          city: optionalText(input.city),
+          area: optionalText(input.area),
+          street: optionalText(input.street),
+          buildingNumber: optionalText(input.buildingNumber),
+          floor: optionalText(input.floor),
+          apartment: optionalText(input.apartment),
+          landmark: optionalText(input.landmark),
+          label: optionalText(input.label),
+          addressLine: optionalText(input.addressLine),
+          latitude: typeof input.latitude === "number" ? input.latitude : null,
+          longitude: typeof input.longitude === "number" ? input.longitude : null,
+        },
+      }),
+    ),
+    [RESTAURANT_UPDATE_CUSTOMER_ADDRESS_TOOL_KEY]: restaurantTool(
+      { addressId: { type: "string" }, street: { type: "string" }, latitude: { type: "number" }, longitude: { type: "number" } },
+      ["addressId"],
+      (ref, input) => updateRestaurantCustomerAddress(ports, {
+        ...ref,
+        addressId: text(input.addressId),
+        address: input,
+      }),
+    ),
+    [RESTAURANT_SET_DEFAULT_ADDRESS_TOOL_KEY]: restaurantTool(
+      { addressId: { type: "string" }, customerConfirmed: { type: "boolean" } },
+      ["addressId", "customerConfirmed"],
+      (ref, input) => setRestaurantDefaultAddress(ports, {
+        ...ref,
+        addressId: text(input.addressId),
+        customerConfirmed: input.customerConfirmed === true,
+      }),
+    ),
+    [RESTAURANT_REORDER_PREVIOUS_ORDER_TOOL_KEY]: restaurantTool(
+      { orderId: { type: "string" }, replaceCartConfirmed: { type: "boolean" }, keepAvailableOnly: { type: "boolean" } },
+      [],
+      (ref, input) => reorderRestaurantPreviousOrder(ports, {
+        ...ref,
+        orderId: optionalText(input.orderId),
+        replaceCartConfirmed: input.replaceCartConfirmed === true,
+        keepAvailableOnly: input.keepAvailableOnly === true,
+      }),
+    ),
     [RESTAURANT_CANCEL_ORDER_TOOL_KEY]: restaurantTool(
       { orderId: { type: "string" }, customerConfirmed: { type: "boolean" } },
       ["orderId", "customerConfirmed"],
@@ -335,7 +433,13 @@ export function createRestaurantOrderAgentTools(
       (ref, input) => checkRestaurantItemAvailability(ports, { ...ref, productId: text(input.productId) }),
     ),
     [RESTAURANT_COLLECT_LOCATION_TOOL_KEY]: restaurantTool(
-      { latitude: { type: "number" }, longitude: { type: "number" }, address: { type: "string" } },
+      {
+        latitude: { type: "number" },
+        longitude: { type: "number" },
+        address: { type: "string" },
+        confirmLocation: { type: "boolean" },
+        rejectLocation: { type: "boolean" },
+      },
       [],
       (ref, input) =>
         collectRestaurantLocation(ports, {
@@ -343,6 +447,8 @@ export function createRestaurantOrderAgentTools(
           latitude: typeof input.latitude === "number" ? input.latitude : null,
           longitude: typeof input.longitude === "number" ? input.longitude : null,
           address: optionalText(input.address),
+          confirmLocation: input.confirmLocation === true,
+          rejectLocation: input.rejectLocation === true,
         }),
     ),
     [RESTAURANT_READ_CUSTOMER_PROFILE_TOOL_KEY]: restaurantTool({}, [], (ref) =>

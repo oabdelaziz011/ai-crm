@@ -90,6 +90,20 @@ describe("ai employee engagement session", () => {
     assert.equal(result.isNewEngagement, true);
   });
 
+  it("starts a new engagement when a prior inbound exists without engagement metadata", () => {
+    const result = resolveAiEmployeeEngagement({
+      previousLastInboundAt: "2026-08-24T11:30:00.000Z",
+      now,
+      sessionTimeoutMinutes: 1440,
+      aiEmployeeId: employeeId,
+      previousEngagement: null,
+    });
+    assert.equal(result.isNewEngagement, true);
+    assert.equal(result.engagement.startedAt, now.toISOString());
+    assert.equal(result.engagement.aiEmployeeId, employeeId);
+    assert.equal(result.engagement.welcomeDeliveredAt, null);
+  });
+
   it("starts a new engagement when the AI employee changes", () => {
     const result = resolveAiEmployeeEngagement({
       previousLastInboundAt: "2026-08-24T11:59:00.000Z",

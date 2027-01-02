@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { loadRestaurantMenuFoodImage } from "@/lib/restaurants/restaurant-menu-auto-image";
-import { uploadRestaurantMenuFoodImage } from "@/lib/restaurants/restaurant-menu-save-food-images";
+import { resolveRestaurantMenuStoredImageUrl, restaurantMenuImageUrlLoads, uploadRestaurantMenuFoodImage } from "@/lib/restaurants/restaurant-menu-save-food-images";
 import { supabase } from "@/lib/supabase";
 import { RestaurantMenuFoodImage } from "./restaurant-menu-food-image";
 
@@ -85,7 +85,8 @@ export async function saveMissingRestaurantMenuSizePhotos(input: {
   for (const item of input.items) {
     const sizes = input.sizesByItem[item.id] ?? [];
     for (const size of sizes) {
-      if (size.imageUrl) continue;
+      const stored = resolveRestaurantMenuStoredImageUrl(size.imageUrl);
+      if (stored && await restaurantMenuImageUrlLoads(stored)) continue;
       const categoryName = input.categories.find((category) => category.id === item.categoryId)?.name ?? "";
       const photoName = `${item.name} ${size.name}`.trim();
       const dataUrl = await loadRestaurantMenuFoodImage(input.companyId, photoName, categoryName, size.id);
@@ -154,6 +155,7 @@ export function RestaurantMenuExtras({
 
 export function RestaurantMenuSizeCarousel({
   companyId,
+  productId = "",
   itemName,
   category,
   uploadedSrc,
@@ -164,6 +166,7 @@ export function RestaurantMenuSizeCarousel({
   currency,
 }: {
   companyId: string;
+  productId?: string;
   itemName: string;
   category: string;
   uploadedSrc?: string | null;
@@ -180,10 +183,10 @@ export function RestaurantMenuSizeCarousel({
           ? size.name
           : `${size.name} · ${restaurantMenuSizePrice(basePrice, size.priceDelta).toFixed(2)}${currency ? ` ${currency}` : ""}`,
         name: `${itemName} ${size.name}`.trim(),
-        uploadedSrc: size.imageUrl || null,
-        fallbackSrc: uploadedSrc,
+        uploadedSrc: resolveRestaurantMenuStoredImageUrl(size.imageUrl),
+        fallbackSrc: resolveRestaurantMenuStoredImageUrl(uploadedSrc),
       }))
-    : [{ id: "item", label: itemName, name: itemName, uploadedSrc, fallbackSrc: null }];
+    : [{ id: "item", label: itemName, name: itemName, uploadedSrc: resolveRestaurantMenuStoredImageUrl(uploadedSrc), fallbackSrc: null }];
   const [index, setIndex] = useState(0);
   const current = slides[index % slides.length] ?? slides[0];
 
@@ -208,6 +211,7 @@ export function RestaurantMenuSizeCarousel({
           companyId={companyId}
           name={current.name}
           category={category}
+          productId={current.id === "item" || sizes.length === 0 ? productId : ""}
           uploadedSrc={current.uploadedSrc}
           fallbackSrc={current.fallbackSrc}
           cleared={cleared && !current.uploadedSrc && !current.fallbackSrc}

@@ -36,6 +36,12 @@ export class ParticipantService {
   private async assertConversationAccess(ctx: ServiceContext, conversationId: string): Promise<void> {
     const conversation = await this.conversationRepository.findById(conversationId);
     if (!conversation) throw new ConversationNotFoundError(conversationId);
+    // Webhook platform context is super-admin with no active company. Dashboard
+    // super admins keep a companyId and stay inside that company.
+    if (ctx.isSuperAdmin && !ctx.companyId) {
+      assertConversationReadable(ctx, conversation);
+      return;
+    }
     if (!ctx.companyId || conversation.company_id !== ctx.companyId) {
       throw new PermissionDeniedError(CONVERSATION_PERMISSIONS.view);
     }

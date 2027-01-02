@@ -944,7 +944,9 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
     } = await import("../services/evolution-whatsapp/evolution-whatsapp-service.js");
     const {
       parseEvolutionInboundMessages,
+      parseEvolutionDeliveryStatuses,
       buildMetaShapedWhatsAppWebhook,
+      buildMetaShapedWhatsAppStatusWebhook,
       isEvolutionConnectionUpdate,
     } = await import("../services/evolution-whatsapp/evolution-to-meta-webhook.js");
 
@@ -1056,7 +1058,8 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
 
     const ownerPhone = settings.phoneNumber?.replace(/\D/g, "") || null;
     const inbound = parseEvolutionInboundMessages(payload, { ownerPhoneDigits: ownerPhone });
-    if (inbound.length === 0) {
+    const statuses = parseEvolutionDeliveryStatuses(payload);
+    if (inbound.length === 0 && statuses.length === 0) {
       res.status(200).json({ ok: true, ignored: "no_inbound_messages" });
       return;
     }
@@ -1094,6 +1097,22 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
       (settings.instanceName ? `evolution:${settings.instanceName}` : `evolution:${companyId}`);
 
     const platform = getWebhookPlatform();
+    for (const status of statuses) {
+      const metaPayload = {
+        ...buildMetaShapedWhatsAppStatusWebhook({
+          status,
+          phoneNumberId,
+          displayPhoneNumber: settings.phoneNumber,
+        }),
+        whatsappProvider: "evolution",
+        whatsappConnectionId: evolutionConnectionId,
+      };
+      await platform.whatsAppHandler.handlePost({
+        companyChannelId,
+        rawPayload: metaPayload,
+        executeAi: false,
+      });
+    }
     for (const message of inbound) {
       const metaPayload = {
         ...buildMetaShapedWhatsAppWebhook({
@@ -1111,7 +1130,11 @@ router.post("/evolution-whatsapp/:companyId", async (req: Request, res: Response
       });
     }
 
-    res.status(200).json({ ok: true, processed: inbound.length });
+    res.status(200).json({
+      ok: true,
+      processed: inbound.length,
+      statuses: statuses.length,
+    });
   } catch (error) {
     logger.error({ err: error, companyId }, "Evolution WhatsApp webhook failed");
     res.status(500).json({ error: "evolution_webhook_failed" });

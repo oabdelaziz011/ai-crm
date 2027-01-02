@@ -13,6 +13,7 @@ import { getCustomerPortalServices } from "@/lib/customer-portal/services/custom
 import { loadWebsiteBookingCatalog, serviceIdsForBranch } from "@/lib/website/website-booking-catalog";
 import { loadWebsiteServicePricing } from "@/lib/website/website-service-pricing";
 import { pricingTypeLabel } from "@/lib/scheduling/pricing-type-label";
+import { loadPublicPaymentOptions, startPublicCompanyCheckout } from "@/lib/payments/company-payments-api";
 
 type Gender = "male" | "female";
 
@@ -190,7 +191,7 @@ export function WebsiteServiceBooking({
       visitLabel ? `${t("websiteBuilder.visitor.visitType")}: ${visitLabel}` : "",
     ].filter(Boolean).join("\n");
     try {
-      await createBooking.mutateAsync({
+      const booked = await createBooking.mutateAsync({
         companyId,
         serviceId,
         resourceId,
@@ -216,6 +217,30 @@ export function WebsiteServiceBooking({
       invalidateBookingQueries(queryClient, { companyId, resourceId, serviceId, date: selected.date });
       setTime("");
       setDone(true);
+      const slug = window.location.pathname.match(/^\/site\/([^/]+)/)?.[1] ?? "";
+      if (slug && booked.bookingId) {
+        const options = await loadPublicPaymentOptions(slug).catch(() => null);
+        if (options?.reservations) {
+          try {
+            const checkoutUrl = await startPublicCompanyCheckout({
+              path: "booking-checkout",
+              slug,
+              targetId: booked.bookingId,
+              phone: phoneCheck.identity?.phone_e164 ?? phone.trim(),
+            });
+            window.location.assign(checkoutUrl);
+            return;
+          } catch (paymentError) {
+            if (!(paymentError instanceof Error) || paymentError.message !== "nothing_to_pay") {
+              setError(
+                paymentError instanceof Error && paymentError.message === "currency_unsupported"
+                  ? t("websiteBuilder.visitor.currencyUnsupported")
+                  : t("websiteBuilder.visitor.onlinePaymentUnavailable"),
+              );
+            }
+          }
+        }
+      }
     } catch (err) {
       setError(
         err instanceof Error && err.message === "INVALID_PHONE"
@@ -237,7 +262,7 @@ export function WebsiteServiceBooking({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[90vh] max-w-xl">
         <DialogHeader>
           <DialogTitle>{serviceName || t("websiteBuilder.section.booking")}</DialogTitle>
         </DialogHeader>

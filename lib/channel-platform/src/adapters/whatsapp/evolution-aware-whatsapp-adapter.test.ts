@@ -100,6 +100,34 @@ describe("EvolutionAwareWhatsAppAdapter — no silent Meta fallback", () => {
     assert.equal(metaCalls.length, 0);
   });
 
+  it("sends a published menu image through Evolution media without calling Meta", async () => {
+    const metaCalls: unknown[] = [];
+    const bodies: unknown[] = [];
+    const adapter = createEvolutionAwareWhatsAppAdapter({
+      meta: stubMeta(metaCalls) as never,
+      resolveActiveProvider: async () => "evolution_api",
+      resolveEvolutionCredentials: async () => ({
+        baseUrl: "http://evo.test",
+        apiKey: "k",
+        instanceName: "inst",
+      }),
+      fetchFn: async (url, init) => {
+        bodies.push({ url: String(url), body: JSON.parse(String(init?.body ?? "{}")) });
+        return new Response(JSON.stringify({ key: { id: "evo-media-1" } }), { status: 200 });
+      },
+    });
+    const result = await adapter.sendOutbound(ctx, {
+      payload: {
+        to: "201000000000",
+        type: "image",
+        image: { link: "https://cdn.example/menu.jpg", caption: "Menu page 1" },
+      },
+    });
+    assert.equal(metaCalls.length, 0);
+    assert.equal(result.externalMessageId, "evo-media-1");
+    assert.match(String((bodies[0] as { url: string }).url), /sendMedia/);
+  });
+
   it("never dual-sends template/media via Meta while Evolution is active", async () => {
     const metaCalls: unknown[] = [];
     const adapter = createEvolutionAwareWhatsAppAdapter({

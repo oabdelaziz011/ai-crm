@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   restaurantCoverageContains,
+  readRestaurantCoverage,
   restaurantDistanceUnit,
   restaurantMetersFromDisplay,
   restaurantCountryCode,
@@ -22,6 +23,14 @@ describe("restaurant geo coverage", () => {
     const circle = { kind: "circle" as const, lat: 52.52, lng: 13.405, radius_m: 2000 };
     assert.equal(restaurantCoverageContains(circle, { lat: 52.521, lng: 13.406 }), true);
     assert.equal(restaurantCoverageContains(circle, { lat: 52.6, lng: 13.5 }), false);
+  });
+
+  it("does not treat a stored Nasr City circle as covering Cairo or a real Nasr City sample", () => {
+    const stored = { kind: "circle" as const, lat: 26.16705138539085, lng: 11.111656245704495, radius_m: 3000 };
+    assert.equal(restaurantCoverageContains(stored, { lat: 26.16705138539085, lng: 11.111656245704495 }), true);
+    assert.equal(restaurantCoverageContains(stored, { lat: 30.07152, lng: 31.33642 }), false);
+    assert.equal(restaurantCoverageContains(stored, { lat: 30.0561, lng: 31.33 }), false);
+    assert.equal(readRestaurantCoverage(null, null), null);
   });
 
   it("matches a point inside a polygon", () => {

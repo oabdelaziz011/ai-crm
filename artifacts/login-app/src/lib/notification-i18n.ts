@@ -360,6 +360,11 @@ function formatNotificationParams(
     resolved.detail = resolved.taskName.trim();
   }
 
+  if (messageKey?.includes("modulePayment") && resolved.module) {
+    const moduleKey = `notifications.defaults.paymentModule.${resolved.module}`;
+    if (i18n.exists(moduleKey)) resolved.module = t(moduleKey);
+  }
+
   if (isBlankDetail(resolved.amount, [unknown])) {
     const cents = Number(resolved.amountCents);
     if (Number.isFinite(cents) && cents > 0) {

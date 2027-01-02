@@ -4,7 +4,10 @@ import {
   AI_ASSISTANT_FEATURE_CODE,
   AI_TOKENS_USAGE_METRIC_CODE,
 } from "@workspace/ai-execution-engine";
-import { createAiTokensCommercialPort } from "./ai-tokens-commercial-adapter.js";
+import {
+  createAiTokensCommercialPort,
+  resolvePlatformSuperAdminQuotaExemption,
+} from "./ai-tokens-commercial-adapter.js";
 import type { EffectiveQuotaPolicy } from "../lib/quota/effective-quota-policy.js";
 
 type RpcCall = { fn: string; args: Record<string, unknown> };
@@ -204,5 +207,194 @@ describe("createAiTokensCommercialPort", () => {
     assert.equal(a.allowed, true);
     assert.equal(b.allowed, false);
     assert.equal(b.reason, "quota_exceeded");
+  });
+
+  it("Super Admin company remains allowed after exceeding the Basic 50,000-token quota", async () => {
+    const port = createAiTokensCommercialPort(entitledClient(), {
+      resolvePlatformSuperAdminExemption: async ({ companyId }) => companyId === "super-admin-co",
+      resolveQuotaPolicy: async () => planPolicy(50_000),
+      resolveMonthlyUsage: async () => 122_410,
+    });
+    const result = await port.checkAccess({ companyId: "super-admin-co" });
+    assert.deepEqual(result, { allowed: true, reason: "entitled" });
+  });
+
+  it("Basic company remains blocked when usage exceeds 50,000 tokens", async () => {
+    const port = createAiTokensCommercialPort(entitledClient(), {
+      resolvePlatformSuperAdminExemption: async () => false,
+      resolveQuotaPolicy: async () => planPolicy(50_000),
+      resolveMonthlyUsage: async () => 50_000,
+    });
+    const result = await port.checkAccess({ companyId: "basic-co", actorUserId: "company-admin" });
+    assert.equal(result.allowed, false);
+    assert.equal(result.reason, "quota_exceeded");
+  });
+
+  it("higher-tier company keeps its configured limit", async () => {
+    const port = createAiTokensCommercialPort(entitledClient(), {
+      resolvePlatformSuperAdminExemption: async () => false,
+      resolveQuotaPolicy: async () => planPolicy(250_000),
+      resolveMonthlyUsage: async () => 122_410,
+    });
+    const allowed = await port.checkAccess({ companyId: "pro-co" });
+    assert.equal(allowed.allowed, true);
+
+    const blocked = createAiTokensCommercialPort(entitledClient(), {
+      resolvePlatformSuperAdminExemption: async () => false,
+      resolveQuotaPolicy: async () => planPolicy(250_000),
+      resolveMonthlyUsage: async () => 250_000,
+    });
+    const denied = await blocked.checkAccess({ companyId: "pro-co" });
+    assert.equal(denied.allowed, false);
+    assert.equal(denied.reason, "quota_exceeded");
+  });
+
+  it("company admin actor cannot obtain the Super Admin exemption", async () => {
+    const port = createAiTokensCommercialPort(entitledClient(), {
+      resolvePlatformSuperAdminExemption: async ({ actorUserId }) => actorUserId === "platform-super-admin",
+      resolveQuotaPolicy: async () => planPolicy(50_000),
+      resolveMonthlyUsage: async () => 122_410,
+    });
+    const result = await port.checkAccess({
+      companyId: "basic-co",
+      actorUserId: "company-admin",
+    });
+    assert.equal(result.allowed, false);
+    assert.equal(result.reason, "quota_exceeded");
+  });
+
+  it("changing company id does not bypass a regular company quota", async () => {
+    const port = createAiTokensCommercialPort(entitledClient(), {
+      resolvePlatformSuperAdminExemption: async ({ companyId }) => companyId === "super-admin-co",
+      resolveQuotaPolicy: async () => planPolicy(50_000),
+      resolveMonthlyUsage: async (companyId) => (companyId === "basic-co" ? 122_410 : 0),
+    });
+    const spoofed = await port.checkAccess({
+      companyId: "basic-co",
+      actorUserId: "ordinary-user",
+    });
+    assert.equal(spoofed.allowed, false);
+    assert.equal(spoofed.reason, "quota_exceeded");
+  });
+
+  it("WhatsApp company context for the Super Admin company skips the monthly quota", async () => {
+    const port = createAiTokensCommercialPort(entitledClient(), {
+      resolvePlatformSuperAdminExemption: async ({ companyId, actorUserId }) =>
+        companyId === "super-admin-co" && actorUserId === "company-admin",
+      resolveQuotaPolicy: async () => planPolicy(50_000),
+      resolveMonthlyUsage: async () => 122_410,
+    });
+    const result = await port.checkAccess({
+      companyId: "super-admin-co",
+      actorUserId: "company-admin",
+    });
+    assert.deepEqual(result, { allowed: true, reason: "entitled" });
+  });
+
+  it("exempt Super Admin requests still record usage", async () => {
+    const { client, calls } = mockClient((call) => {
+      if (call.fn === "ingest_usage_event") return { data: "usage-exempt", error: null };
+      return { data: null, error: null };
+    });
+    const port = createAiTokensCommercialPort(client as never, {
+      resolvePlatformSuperAdminExemption: async () => true,
+    });
+    const recorded = await port.recordUsage({
+      companyId: "super-admin-co",
+      executionId: "exec-exempt",
+      quantity: 1735,
+    });
+    assert.equal(recorded.recorded, true);
+    assert.equal(calls[0]?.fn, "ingest_usage_event");
+    assert.equal(calls[0]?.args.p_company_id, "super-admin-co");
+    assert.equal(calls[0]?.args.p_quantity, 1735);
+  });
+});
+
+describe("resolvePlatformSuperAdminQuotaExemption", () => {
+  function profileClient(rows: {
+    byId?: Record<string, unknown> | null;
+    byUserId?: Record<string, unknown> | null;
+    companyRows?: Array<Record<string, unknown>>;
+  }) {
+    return {
+      from(table: string) {
+        assert.equal(table, "profiles");
+        const filters: Record<string, unknown> = {};
+        const builder = {
+          select() {
+            return builder;
+          },
+          eq(column: string, value: unknown) {
+            filters[column] = value;
+            return builder;
+          },
+          limit() {
+            return Promise.resolve({ data: rows.companyRows ?? [], error: null });
+          },
+          async maybeSingle() {
+            if (filters.id) return { data: rows.byId ?? null, error: null };
+            if (filters.user_id) return { data: rows.byUserId ?? null, error: null };
+            return { data: null, error: null };
+          },
+        };
+        return builder;
+      },
+    };
+  }
+
+  it("grants exemption only for an active platform Super Admin profile", async () => {
+    const client = profileClient({
+      byId: { id: "sa-1", is_super_admin: true, is_active: true },
+    });
+    assert.equal(
+      await resolvePlatformSuperAdminQuotaExemption(client as never, {
+        companyId: "basic-co",
+        actorUserId: "sa-1",
+      }),
+      true,
+    );
+  });
+
+  it("does not grant exemption to a company admin", async () => {
+    const client = profileClient({
+      byId: { id: "admin-1", is_super_admin: false, is_active: true, company_id: "basic-co" },
+      companyRows: [],
+    });
+    assert.equal(
+      await resolvePlatformSuperAdminQuotaExemption(client as never, {
+        companyId: "basic-co",
+        actorUserId: "admin-1",
+      }),
+      false,
+    );
+  });
+
+  it("does not grant exemption to an inactive Super Admin", async () => {
+    const client = profileClient({
+      byId: { id: "sa-1", is_super_admin: true, is_active: false },
+      companyRows: [],
+    });
+    assert.equal(
+      await resolvePlatformSuperAdminQuotaExemption(client as never, {
+        companyId: "other-co",
+        actorUserId: "sa-1",
+      }),
+      false,
+    );
+  });
+
+  it("grants company exemption for WhatsApp when the company has an active Super Admin profile", async () => {
+    const client = profileClient({
+      byId: { id: "admin-1", is_super_admin: false, is_active: true },
+      companyRows: [{ id: "sa-1" }],
+    });
+    assert.equal(
+      await resolvePlatformSuperAdminQuotaExemption(client as never, {
+        companyId: "super-admin-co",
+        actorUserId: "admin-1",
+      }),
+      true,
+    );
   });
 });

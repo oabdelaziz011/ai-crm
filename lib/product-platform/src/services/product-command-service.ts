@@ -27,6 +27,12 @@ import {
   type ProductType,
 } from "../types.js";
 import { normalizeProductAliases } from "../product-aliases.js";
+import {
+  catalogTypeSupportsVariants,
+  emptyProductVariants,
+  normalizeProductVariants,
+  productVariantsAreEmpty,
+} from "../product-variants.js";
 import { isProductAliasGenerationEnabled } from "../product-alias-generation-flag.js";
 import {
   productAliasContentFingerprint,
@@ -60,6 +66,26 @@ function aliasContentFields(input: {
     brand: input.brand,
     tags: input.tags,
   };
+}
+
+function normalizeOfferInput(
+  input: { offerEnabled?: boolean; offerOriginalPrice?: number | null; offerPrice?: number | null },
+  basePrice: number,
+): { offerEnabled: boolean; offerOriginalPrice: number | null; offerPrice: number | null } {
+  const enabled = input.offerEnabled === true;
+  const original = input.offerOriginalPrice == null ? (enabled ? basePrice : null) : Number(input.offerOriginalPrice);
+  const offer = input.offerPrice == null ? null : Number(input.offerPrice);
+  if (!enabled) {
+    return {
+      offerEnabled: false,
+      offerOriginalPrice: original != null && Number.isFinite(original) ? original : null,
+      offerPrice: offer != null && Number.isFinite(offer) ? offer : null,
+    };
+  }
+  if (original == null || offer == null || !Number.isFinite(original) || !Number.isFinite(offer) || original < 0 || offer < 0 || offer >= original) {
+    throw new ProductValidationError("Offer price must be lower than the original price.");
+  }
+  return { offerEnabled: true, offerOriginalPrice: original, offerPrice: offer };
 }
 
 function resolvedTaxPercent(value: unknown, fallback = 0): number {
@@ -236,6 +262,9 @@ export class ProductCommandService {
       brand?: string;
       description?: string;
       basePrice?: number;
+      offerEnabled?: boolean;
+      offerOriginalPrice?: number | null;
+      offerPrice?: number | null;
       currency?: string;
       taxClass?: string;
       priceTaxMode?: ProductPriceTaxMode;
@@ -249,6 +278,7 @@ export class ProductCommandService {
       tags?: string[];
       aliases?: string[];
       imageUrls?: string[];
+      variants?: unknown;
     },
   ): Promise<{ product: CatalogProductRecord }> {
     const actor = assertActor(ctx);
@@ -262,6 +292,7 @@ export class ProductCommandService {
     if (!input.sku.trim()) throw new ProductValidationError("SKU is required.");
 
     const basePrice = input.basePrice ?? 0;
+    const offer = normalizeOfferInput(input, basePrice);
     const marginPercent = computeMarginPercent(basePrice, input.cost ?? null);
     const priceTaxMode = normalizePriceTaxMode(input.priceTaxMode);
     const taxPercent = resolvedTaxPercent(input.taxPercent);
@@ -283,12 +314,17 @@ export class ProductCommandService {
       }),
     );
     const requestedAt = new Date().toISOString();
+    const variants = catalogTypeSupportsVariants(productType)
+      ? input.variants === undefined
+        ? null
+        : normalizeProductVariants(input.variants)
+      : emptyProductVariants();
+    const baseMetadata = variants && !productVariantsAreEmpty(variants) ? { variants } : {};
     const metadata = shouldGenerateAliases
-      ? withAliasGenerationMeta(
-          {},
-          { status: "pending", fingerprint, requestedAt },
-        )
-      : undefined;
+      ? withAliasGenerationMeta(baseMetadata, { status: "pending", fingerprint, requestedAt })
+      : Object.keys(baseMetadata).length > 0
+        ? baseMetadata
+        : undefined;
 
     const product = await this.deps.products.createProduct({
       companyId: input.companyId,
@@ -299,6 +335,9 @@ export class ProductCommandService {
       brand,
       description,
       basePrice,
+      offerEnabled: offer.offerEnabled,
+      offerOriginalPrice: offer.offerOriginalPrice,
+      offerPrice: offer.offerPrice,
       currency: input.currency ?? "USD",
       taxClass: input.taxClass,
       priceTaxMode,
@@ -358,6 +397,9 @@ export class ProductCommandService {
       brand?: string;
       description?: string;
       basePrice?: number;
+      offerEnabled?: boolean;
+      offerOriginalPrice?: number | null;
+      offerPrice?: number | null;
       currency?: string;
       taxClass?: string;
       priceTaxMode?: ProductPriceTaxMode;
@@ -374,6 +416,7 @@ export class ProductCommandService {
       aliases?: string[];
       documentUrls?: string[];
       imageUrls?: string[];
+      variants?: unknown;
     },
   ): Promise<{ product: CatalogProductRecord }> {
     const actor = assertActor(ctx);
@@ -387,10 +430,21 @@ export class ProductCommandService {
       input.basePrice !== undefined ||
       input.cost !== undefined ||
       input.priceTaxMode !== undefined ||
-      input.taxPercent !== undefined;
+      input.taxPercent !== undefined ||
+      input.offerEnabled !== undefined ||
+      input.offerOriginalPrice !== undefined ||
+      input.offerPrice !== undefined;
     if (needsPricing) assertPermission(ctx, PRODUCT_PERMISSIONS.pricing);
 
     const basePrice = input.basePrice ?? existing.basePrice;
+    const offer = normalizeOfferInput(
+      {
+        offerEnabled: input.offerEnabled ?? existing.offerEnabled,
+        offerOriginalPrice: input.offerOriginalPrice !== undefined ? input.offerOriginalPrice : existing.offerOriginalPrice,
+        offerPrice: input.offerPrice !== undefined ? input.offerPrice : existing.offerPrice,
+      },
+      basePrice,
+    );
     const cost = input.cost !== undefined ? input.cost : existing.cost;
     const marginPercent = computeMarginPercent(basePrice, cost);
     const priceTaxMode =
@@ -416,13 +470,28 @@ export class ProductCommandService {
       nextIsActive &&
       Boolean(nextContent.name.trim());
     const requestedAt = new Date().toISOString();
-    const metadata = shouldGenerateAliases
-      ? withAliasGenerationMeta(existing.metadata, {
-          status: "pending",
-          fingerprint: nextFingerprint,
-          requestedAt,
-        })
-      : undefined;
+    const nextProductType = input.productType ?? existing.productType;
+    const variants = !catalogTypeSupportsVariants(nextProductType)
+      ? emptyProductVariants()
+      : input.variants === undefined
+        ? null
+        : normalizeProductVariants(input.variants);
+    const metadataBase =
+      variants === null
+        ? existing.metadata
+        : productVariantsAreEmpty(variants)
+          ? Object.fromEntries(Object.entries(existing.metadata ?? {}).filter(([key]) => key !== "variants"))
+          : { ...(existing.metadata ?? {}), variants };
+    const metadata =
+      variants !== null || shouldGenerateAliases
+        ? shouldGenerateAliases
+          ? withAliasGenerationMeta(metadataBase, {
+              status: "pending",
+              fingerprint: nextFingerprint,
+              requestedAt,
+            })
+          : metadataBase
+        : undefined;
 
     const product = await this.deps.products.updateProduct({
       companyId: input.companyId,
@@ -434,6 +503,15 @@ export class ProductCommandService {
       brand: input.brand,
       description: input.description,
       basePrice: input.basePrice,
+      offerEnabled: input.offerEnabled !== undefined || input.offerOriginalPrice !== undefined || input.offerPrice !== undefined
+        ? offer.offerEnabled
+        : undefined,
+      offerOriginalPrice: input.offerEnabled !== undefined || input.offerOriginalPrice !== undefined || input.offerPrice !== undefined
+        ? offer.offerOriginalPrice
+        : undefined,
+      offerPrice: input.offerEnabled !== undefined || input.offerOriginalPrice !== undefined || input.offerPrice !== undefined
+        ? offer.offerPrice
+        : undefined,
       currency: input.currency,
       taxClass: input.taxClass,
       priceTaxMode,
@@ -731,9 +809,11 @@ export class ProductCommandService {
     const regional = await this.deps.products.listRegionalPrices(input.companyId, product.id);
     const priced = resolveEffectivePrice({
       basePrice:
-        product.productType === "subscription" && product.subscriptionPrice != null
-          ? product.subscriptionPrice
-          : product.basePrice,
+        product.offerEnabled
+          ? (product.offerPrice ?? product.basePrice)
+          : product.productType === "subscription" && product.subscriptionPrice != null
+            ? product.subscriptionPrice
+            : product.basePrice,
       currency: product.currency,
       regionalPrices: regional,
       country: input.country,

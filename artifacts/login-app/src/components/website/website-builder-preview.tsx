@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
-import { MessageCircle, X } from "lucide-react";
+import { MessageCircle, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WebsiteVisitorBody, type WebsiteVisitorModel } from "@/components/website/website-visitor-body";
 import type { WebsiteBodySectionKey } from "@/lib/website/website-model";
@@ -42,9 +42,7 @@ export function WebsiteBuilderPreview({ model, onBook, onReorder, editor, viewpo
             className={`absolute bottom-4 z-10 flex flex-col gap-2 ${model.content.chat.side === "start" ? "start-4 items-start" : "end-4 items-end"}`}
             onClick={(event) => {
               event.stopPropagation();
-              editor?.onSelect("chat");
             }}
-            onMouseEnter={() => editor?.onSelect("chat")}
           >
             {chatOpen ? (
               <section className="w-[min(100vw-2rem,22rem)] overflow-hidden rounded-3xl border bg-card text-card-foreground shadow-xl">
@@ -69,15 +67,30 @@ export function WebsiteBuilderPreview({ model, onBook, onReorder, editor, viewpo
                 </p>
               </section>
             ) : null}
-            <Button
-              type="button"
-              size="icon"
-              className="size-14 rounded-full shadow-lg"
-              onClick={() => setChatOpen((open) => !open)}
-              aria-label={t("websiteBuilder.visitor.chatTitle")}
-            >
-              <MessageCircle className="size-6" />
-            </Button>
+            <div className="flex items-center gap-2">
+              {editor ? (
+                <button
+                  type="button"
+                  className="inline-flex size-8 items-center justify-center rounded-full border bg-background/95 shadow-sm"
+                  aria-label={t("websiteBuilder.commerce.editSection")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    (editor.onEdit ?? editor.onSelect)("chat");
+                  }}
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+              ) : null}
+              <Button
+                type="button"
+                size="icon"
+                className="size-14 rounded-full shadow-lg"
+                onClick={() => setChatOpen((open) => !open)}
+                aria-label={t("websiteBuilder.visitor.chatTitle")}
+              >
+                <MessageCircle className="size-6" />
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>

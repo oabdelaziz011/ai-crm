@@ -99,7 +99,10 @@ export class AIExecutionService {
 
     try {
       if (this.aiTokensCommercial) {
-        const access = await this.aiTokensCommercial.checkAccess({ companyId: input.companyId });
+        const access = await this.aiTokensCommercial.checkAccess({
+          companyId: input.companyId,
+          actorUserId: ctx.userId,
+        });
         if (!access.allowed) {
           throw new AICommercialDeniedError(access.reason);
         }

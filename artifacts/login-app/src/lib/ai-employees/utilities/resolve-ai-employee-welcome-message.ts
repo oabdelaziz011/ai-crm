@@ -37,6 +37,10 @@ export function resolvePersonalizedWelcomeMessage(options: {
   if (!raw) return base;
   const name = sanitizeTrustedCustomerNameForWelcome(raw);
   if (!name) return base;
+  // Phone fragments, full numbers, and channel phone labels are not a customer name.
+  const digits = name.replace(/[\s+\-()]/g, "");
+  if (/^\d{1,20}$/.test(digits)) return base;
+  if (/^(whatsapp|sms)\s+\+?\d{6,20}$/i.test(name)) return base;
 
   const knownGreeting = `أهلاً يا ${name} 👋`;
   const lines = base.split("\n");

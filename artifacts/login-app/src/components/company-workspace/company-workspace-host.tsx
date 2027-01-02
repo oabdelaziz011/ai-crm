@@ -13,6 +13,7 @@ import { CompanyOverviewTab } from "@/components/company-workspace/tabs/company-
 import { CompanyInvoicesTab } from "@/components/company-workspace/tabs/company-invoices-tab";
 import { CompanySubscriptionTab } from "@/components/company-workspace/tabs/company-subscription-tab";
 import { CompanyRequestsTab } from "@/components/company-workspace/tabs/company-requests-tab";
+import { CompanyPaymentsPage } from "@/pages/dashboard/settings/company/company-payments-page";
 import { InviteManagedUserDialog } from "@/components/users/invite-managed-user-dialog";
 import { DashboardErrorBanner } from "@/components/dashboard/ui";
 import { DashboardPageFallback } from "@/components/dashboard/dashboard-page-fallback";
@@ -36,6 +37,7 @@ const TAB_IDS: CompanyWorkspaceTabId[] = [
   "subscription",
   "invoices",
   "requests",
+  "payments",
 ];
 
 function parseTab(raw: string | null): CompanyWorkspaceTabId | null {
@@ -178,6 +180,7 @@ function CompanyWorkspaceContent() {
         {activeTab === "subscription" ? <CompanySubscriptionTab /> : null}
         {activeTab === "invoices" ? <CompanyInvoicesTab /> : null}
         {activeTab === "requests" ? <CompanyRequestsTab /> : null}
+        {activeTab === "payments" ? <CompanyPaymentsPage /> : null}
       </CompanyWorkspaceShell>
 
       {canInviteEmployee ? (

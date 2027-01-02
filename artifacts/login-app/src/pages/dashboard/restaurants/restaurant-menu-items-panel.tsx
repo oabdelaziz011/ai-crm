@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RestaurantMenuCategoryRow, RestaurantMenuItem } from "@/lib/restaurants/restaurant-menu";
+import { OfferPriceText } from "@/components/products/product-offer-fields";
+import { catalogOfferOriginalPrice, catalogOfferSellingPrice } from "@workspace/product-platform";
 import { MENU_ITEM_GRID_CLASS, menuPublicationCardClass } from "./restaurant-menu-card";
 import { RestaurantMenuPager, restaurantMenuPageSlice } from "./restaurant-menu-pager";
 import {
@@ -69,12 +71,15 @@ export function RestaurantMenuItemsPanel({
   });
   const extrasByItem = extrasQuery.data ?? {};
 
-  const missingSizeSignature = items.flatMap((item) => (
-    (sizesByItem[item.id] ?? []).filter((size) => !size.imageUrl).map((size) => `${item.id}:${size.id}`)
+  const sizePhotoAttemptRef = useRef("");
+  const sizePhotoSignature = items.flatMap((item) => (
+    (sizesByItem[item.id] ?? []).map((size) => `${item.id}:${size.id}:${size.imageUrl ?? ""}`)
   )).join("|");
 
   useEffect(() => {
-    if (!canEdit || !companyId || !missingSizeSignature) return;
+    if (!canEdit || !companyId || sizesQuery.isPending || !sizePhotoSignature) return;
+    if (sizePhotoAttemptRef.current === sizePhotoSignature) return;
+    sizePhotoAttemptRef.current = sizePhotoSignature;
     let active = true;
     void (async () => {
       try {
@@ -92,7 +97,7 @@ export function RestaurantMenuItemsPanel({
     return () => {
       active = false;
     };
-  }, [canEdit, companyId, missingSizeSignature]);
+  }, [canEdit, categories, companyId, items, sizePhotoSignature, sizesByItem, sizesQuery.isPending, sizesQuery.refetch]);
   const filtersActive = search.trim() !== "" || categoryFilter !== "all" || sortKey !== "menu";
   const showUncategorized = items.some((item) => !item.categoryId) || categoryFilter === "none";
   const visibleCategories = categories.filter((category) => (
@@ -364,13 +369,14 @@ function MenuItemCard({
       <div className="relative aspect-[4/3] w-full bg-muted/45">
         <RestaurantMenuSizeCarousel
           companyId={companyId}
+          productId={item.id}
           itemName={item.name}
           category={imageCategory}
           uploadedSrc={item.imageUrls[0]}
           cleared={item.imageCleared}
           enabled={canEdit}
           sizes={sizes}
-          basePrice={item.basePrice}
+          basePrice={catalogOfferSellingPrice(item.basePrice, item)}
           currency={item.currency}
         />
         {item.imageUrls[0] ? null : <span className="sr-only">{t("restaurantMenu.itemsNoImage")}</span>}
@@ -381,14 +387,17 @@ function MenuItemCard({
           {item.description.trim() ? (
             <p className="line-clamp-3 text-sm leading-5 text-muted-foreground">{item.description}</p>
           ) : null}
+          <p className="flex items-baseline gap-2 text-lg font-semibold tabular-nums tracking-tight text-foreground" dir="ltr">
+            <OfferPriceText
+              price={catalogOfferSellingPrice(item.basePrice, item)}
+              originalPrice={catalogOfferOriginalPrice(item.basePrice, item)}
+              offerEnabled={item.offerEnabled}
+              format={(amount) => `${amount.toFixed(2)} ${item.currency}`.trim()}
+            />
+          </p>
           {sizes.length > 0 ? (
-            <RestaurantMenuSizePrices sizes={sizes} basePrice={item.basePrice} currency={item.currency} />
-          ) : (
-            <p className="flex items-baseline gap-2 text-lg font-semibold tabular-nums tracking-tight text-foreground" dir="ltr">
-              <span>{item.basePrice.toFixed(2)}</span>
-              <span className="text-xs font-medium text-muted-foreground">{item.currency}</span>
-            </p>
-          )}
+            <RestaurantMenuSizePrices sizes={sizes} basePrice={catalogOfferSellingPrice(item.basePrice, item)} currency={item.currency} />
+          ) : null}
           <RestaurantMenuExtras extras={extras} currency={item.currency} />
         </div>
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2">

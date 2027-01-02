@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  catalogCustomerOriginalPrice,
   catalogCustomerUnitPrice,
+  catalogOfferDiscountPercent,
+  catalogOfferSellingPrice,
   computeProductTaxBreakdown,
   normalizePriceTaxMode,
   parseTaxPercentInput,
@@ -97,5 +100,31 @@ describe("product tax breakdown", () => {
       }),
       100,
     );
+  });
+});
+
+describe("catalog offers", () => {
+  const offer = {
+    basePrice: 100,
+    offerEnabled: true,
+    offerOriginalPrice: 100,
+    offerPrice: 80,
+    priceTaxMode: "inclusive",
+    taxPercent: 0,
+  };
+
+  it("uses the offer price and reports the discount percent", () => {
+    assert.equal(catalogCustomerUnitPrice(offer), 80);
+    assert.equal(catalogCustomerOriginalPrice(offer), 100);
+    assert.equal(catalogOfferDiscountPercent(offer), 20);
+  });
+
+  it("keeps the regular price when the offer is disabled", () => {
+    assert.equal(catalogCustomerUnitPrice({ ...offer, offerEnabled: false }), 100);
+    assert.equal(catalogCustomerOriginalPrice({ ...offer, offerEnabled: false }), null);
+  });
+
+  it("does not apply the base offer amount to a different regular price", () => {
+    assert.equal(catalogOfferSellingPrice(120, offer), 96);
   });
 });

@@ -47,16 +47,377 @@ export type RestaurantReceiptTemplateSender = (input: {
   currency: string;
 }) => Promise<{ sent: boolean; reason?: string; messageId?: string | null }>;
 
+type ReceiptLine = {
+  quantity?: number;
+  name?: string;
+  variant?: string | null;
+  addOns?: string[];
+  originalPrice?: number | null;
+  offerPrice?: number | null;
+  discount?: number | null;
+  lineTotal?: number;
+};
+
+export type ReceiptDetails = {
+  restaurantName?: string | null;
+  branchName?: string | null;
+  branchAddress?: string | null;
+  orderedAt?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  fulfillment?: string | null;
+  deliveryAddress?: string | null;
+  pickupInstructions?: string | null;
+  paymentMethod?: string | null;
+  paymentStatus?: string | null;
+  discountAmount?: number | null;
+  subtotal?: number | null;
+  deliveryFee?: number | null;
+  taxAmount?: number | null;
+  paymentReference?: string | null;
+  lines?: ReceiptLine[];
+};
+
+export function frozenReceiptLanguage(orderLanguage: unknown, cartLanguage: unknown): "ar" | "en" | "de" {
+  if (orderLanguage === "ar" || orderLanguage === "en" || orderLanguage === "de") return orderLanguage;
+  if (cartLanguage === "ar" || cartLanguage === "en" || cartLanguage === "de") return cartLanguage;
+  return "en";
+}
+
+function receiptLocale(language: unknown): string {
+  if (language === "ar") return "ar-EG";
+  if (language === "de") return "de-DE";
+  return "en-EG";
+}
+
+function receiptMoney(amount: number, currency: string, language: unknown): string {
+  try {
+    return new Intl.NumberFormat(receiptLocale(language), { style: "currency", currency }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
+function receiptDate(value: string | null | undefined, language: unknown): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat(receiptLocale(language), { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function receiptLabels(language: unknown) {
+  if (language === "ar") {
+    return {
+      paidIntro: "تم استلام الدفع.",
+      restaurant: "المطعم",
+      branch: "الفرع",
+      branchAddress: "عنوان الفرع",
+      order: "الطلب",
+      date: "التاريخ",
+      customer: "العميل",
+      fulfillment: "طريقة الاستلام",
+      pickup: "استلام من الفرع",
+      delivery: "توصيل",
+      deliveryAddress: "عنوان التوصيل",
+      pickupInstructions: "تعليمات الاستلام",
+      original: "السعر الأصلي",
+      offer: "سعر العرض",
+      discount: "الخصم",
+      subtotal: "المجموع الفرعي",
+      deliveryFee: "رسوم التوصيل",
+      tax: "الضريبة",
+      total: "الإجمالي المدفوع",
+      paymentMethod: "طريقة الدفع",
+      cash: "الدفع عند الاستلام",
+      online: "دفع إلكتروني",
+      terminal: "بطاقة",
+      paymentStatus: "حالة الدفع",
+      paid: "مدفوع",
+      reference: "مرجع الدفع",
+    };
+  }
+  if (language === "de") {
+    return {
+      paidIntro: "Zahlung erhalten.",
+      restaurant: "Restaurant",
+      branch: "Filiale",
+      branchAddress: "Filialadresse",
+      order: "Bestellung",
+      date: "Datum",
+      customer: "Kunde",
+      fulfillment: "Erfüllung",
+      pickup: "Abholung",
+      delivery: "Lieferung",
+      deliveryAddress: "Lieferadresse",
+      pickupInstructions: "Abholhinweise",
+      original: "Originalpreis",
+      offer: "Angebotspreis",
+      discount: "Rabatt",
+      subtotal: "Zwischensumme",
+      deliveryFee: "Liefergebühr",
+      tax: "Steuer",
+      total: "Bezahlter Betrag",
+      paymentMethod: "Zahlungsart",
+      cash: "Zahlung bei Abholung",
+      online: "Online-Zahlung",
+      terminal: "Karte",
+      paymentStatus: "Zahlungsstatus",
+      paid: "bezahlt",
+      reference: "Zahlungsreferenz",
+    };
+  }
+  return {
+    paidIntro: "Payment received.",
+    restaurant: "Restaurant",
+    branch: "Branch",
+    branchAddress: "Branch address",
+    order: "Order",
+    date: "Date",
+    customer: "Customer",
+    fulfillment: "Fulfillment",
+    pickup: "Pickup",
+    delivery: "Delivery",
+    deliveryAddress: "Delivery address",
+    pickupInstructions: "Pickup instructions",
+    original: "Original price",
+    offer: "Offer price",
+    discount: "Discount",
+    subtotal: "Subtotal",
+    deliveryFee: "Delivery fee",
+    tax: "Tax",
+    total: "Amount paid",
+    paymentMethod: "Payment method",
+    cash: "Pay at branch",
+    online: "Online payment",
+    terminal: "Card",
+    paymentStatus: "Payment status",
+    paid: "paid",
+    reference: "Payment reference",
+  };
+}
+
+function fulfillmentLabel(language: unknown, value: string | null | undefined): string {
+  const labels = receiptLabels(language);
+  if (value === "pickup") return labels.pickup;
+  if (value === "delivery") return labels.delivery;
+  return "";
+}
+
+function paymentMethodLabel(language: unknown, value: string | null | undefined): string {
+  const labels = receiptLabels(language);
+  if (value === "cash") return labels.cash;
+  if (value === "online") return labels.online;
+  if (value === "terminal") return labels.terminal;
+  return "";
+}
+
+function withDocumentDirection(language: unknown, text: string): string {
+  if (language === "ar") return `\u202B${text}\u202C`;
+  return `\u202A${text}\u202C`;
+}
+
 export function restaurantReceiptText(
   language: unknown,
   orderNumber: string,
   amount: number,
   currency: string,
+  details?: ReceiptDetails,
 ): string {
-  const total = `${amount.toFixed(2)} ${currency}`;
-  if (language === "ar") return `تم استلام الدفع. الطلب ${orderNumber}: تم دفع ${total}. شكرًا لك!`;
-  if (language === "de") return `Zahlung erhalten. Bestellung ${orderNumber}: ${total} bezahlt. Vielen Dank!`;
-  return `Payment received. Order ${orderNumber}: ${total} paid. Thank you!`;
+  const labels = receiptLabels(language);
+  const total = receiptMoney(amount, currency, language);
+  const branch = details?.branchName?.trim() ? details.branchName.trim() : "";
+  const branchAddress = details?.branchAddress?.trim() ? details.branchAddress.trim() : "";
+  const restaurant = details?.restaurantName?.trim() ? details.restaurantName.trim() : "";
+  const orderedAt = receiptDate(details?.orderedAt, language);
+  const customer = [details?.customerName?.trim(), details?.customerPhone?.trim()].filter(Boolean).join(" · ");
+  const fulfillment = fulfillmentLabel(language, details?.fulfillment);
+  const deliveryAddress = details?.deliveryAddress?.trim() ? details.deliveryAddress.trim() : "";
+  const pickupInstructions = details?.pickupInstructions?.trim() ? details.pickupInstructions.trim() : "";
+  const paymentMethod = paymentMethodLabel(language, details?.paymentMethod);
+  const paymentStatus = !details?.paymentStatus || details.paymentStatus === "paid" ? labels.paid : "";
+  const reference = details?.paymentReference?.trim() ? details.paymentReference.trim() : "";
+  const lines = (details?.lines ?? []).map((line) => {
+    const size = line.variant ? ` (${line.variant})` : "";
+    const extras = line.addOns?.length ? ` + ${line.addOns.join(" + ")}` : "";
+    const original = typeof line.originalPrice === "number" ? ` · ${labels.original}: ${receiptMoney(line.originalPrice, currency, language)}` : "";
+    const offer = typeof line.offerPrice === "number" ? ` · ${labels.offer}: ${receiptMoney(line.offerPrice, currency, language)}` : "";
+    const discount = typeof line.discount === "number" && line.discount > 0 ? ` · ${labels.discount}: ${receiptMoney(line.discount, currency, language)}` : "";
+    const lineTotal = typeof line.lineTotal === "number" ? ` — ${receiptMoney(line.lineTotal, currency, language)}` : "";
+    return `- ${line.quantity ?? 1} × ${line.name ?? ""}${size}${extras}${original}${offer}${discount}${lineTotal}`;
+  });
+  const moneyLine = (label: string, value: number | null | undefined) =>
+    typeof value === "number" ? `${label}: ${receiptMoney(value, currency, language)}` : "";
+  return withDocumentDirection(language, [
+    labels.paidIntro,
+    restaurant ? `${labels.restaurant}: ${restaurant}` : "",
+    branch ? `${labels.branch}: ${branch}` : "",
+    branchAddress ? `${labels.branchAddress}: ${branchAddress}` : "",
+    `${labels.order}: ${orderNumber}`,
+    orderedAt ? `${labels.date}: ${orderedAt}` : "",
+    customer ? `${labels.customer}: ${customer}` : "",
+    fulfillment ? `${labels.fulfillment}: ${fulfillment}` : "",
+    details?.fulfillment === "delivery" && deliveryAddress ? `${labels.deliveryAddress}: ${deliveryAddress}` : "",
+    details?.fulfillment === "pickup" && branchAddress ? `${labels.branchAddress}: ${branchAddress}` : "",
+    details?.fulfillment === "pickup" && pickupInstructions ? `${labels.pickupInstructions}: ${pickupInstructions}` : "",
+    ...lines,
+    moneyLine(labels.discount, details?.discountAmount),
+    moneyLine(labels.subtotal, details?.subtotal),
+    moneyLine(labels.deliveryFee, details?.deliveryFee),
+    moneyLine(labels.tax, details?.taxAmount),
+    `${labels.total}: ${total}.`,
+    paymentMethod ? `${labels.paymentMethod}: ${paymentMethod}` : "",
+    paymentStatus ? `${labels.paymentStatus}: ${paymentStatus}.` : "",
+    reference ? `${labels.reference}: ${reference}` : "",
+  ].filter(Boolean).join("\n"));
+}
+
+function moneyValue(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+function addressText(value: unknown): string | null {
+  if (!value || typeof value !== "object") return typeof value === "string" && value.trim() ? value.trim() : null;
+  const row = value as Record<string, unknown>;
+  const parts = [
+    row.area, row.city, row.line1, row.street, row.building, row.floor, row.apartment, row.landmark, row.line2,
+  ].map((part) => (typeof part === "string" ? part.trim() : "")).filter(Boolean);
+  return parts.length > 0 ? [...new Set(parts)].join(", ") : null;
+}
+
+export function receiptLineFromOrderSnapshot(
+  item: {
+    product_name?: unknown;
+    quantity?: unknown;
+    unit_price?: unknown;
+    original_unit_price?: unknown;
+    discount_amount?: unknown;
+    line_subtotal?: unknown;
+    variant_snapshot?: { name?: unknown; price_delta?: unknown } | null;
+    modifiers_snapshot?: Array<{ name?: unknown; price?: unknown; quantity?: unknown; line_total?: unknown }>;
+  },
+  currency: string,
+  language: unknown,
+): ReceiptLine {
+  const original = moneyValue(item.original_unit_price);
+  const selling = moneyValue(item.unit_price);
+  const discount = moneyValue(item.discount_amount);
+  const variantDelta = moneyValue(item.variant_snapshot?.price_delta);
+  const variantName = item.variant_snapshot?.name ? String(item.variant_snapshot.name) : null;
+  return {
+    quantity: typeof item.quantity === "number" ? item.quantity : 1,
+    name: String(item.product_name ?? ""),
+    variant: variantName
+      ? (variantDelta != null ? `${variantName} (${receiptMoney(variantDelta, currency, language)})` : variantName)
+      : null,
+    addOns: Array.isArray(item.modifiers_snapshot)
+      ? item.modifiers_snapshot.map((addon) => {
+          const name = String(addon.name ?? "").trim();
+          const price = moneyValue(addon.line_total ?? addon.price);
+          return name ? (price != null ? `${name} (${receiptMoney(price, currency, language)})` : name) : "";
+        }).filter(Boolean)
+      : [],
+    originalPrice: original,
+    offerPrice: original != null && selling != null && original !== selling ? selling : null,
+    discount: discount != null && discount > 0 ? discount : null,
+    lineTotal: moneyValue(item.line_subtotal) ?? undefined,
+  };
+}
+
+function branchAddressText(branch: { address_line1?: unknown; address_line2?: unknown; city?: unknown } | null): string | null {
+  if (!branch) return null;
+  return [branch.address_line1, branch.address_line2, branch.city]
+    .map((part) => (typeof part === "string" ? part.trim() : ""))
+    .filter(Boolean)
+    .join(", ") || null;
+}
+
+async function receiptDetails(
+  db: SupabaseClient,
+  companyId: string,
+  language: unknown,
+  currency: string,
+  order: {
+    id?: unknown;
+    branch_id?: unknown;
+    created_at?: unknown;
+    confirmed_at?: unknown;
+    guest_contact?: unknown;
+    fulfillment_method?: unknown;
+    delivery_address_snapshot?: unknown;
+    payment_method?: unknown;
+    payment_status?: unknown;
+    subtotal?: unknown;
+    delivery_fee?: unknown;
+    tax_amount?: unknown;
+    pricing_breakdown?: unknown;
+  },
+): Promise<ReceiptDetails> {
+  const branchId = String(order.branch_id ?? "");
+  const orderId = String(order.id ?? "");
+  const [{ data: branch }, { data: company }, { data: settings }, itemsResult, paymentResult] = await Promise.all([
+    branchId
+      ? db.from("branches").select("name, address_line1, address_line2, city").eq("company_id", companyId).eq("id", branchId).maybeSingle()
+      : Promise.resolve({ data: null }),
+    db.from("companies").select("name").eq("id", companyId).maybeSingle(),
+    db.from("restaurant_settings").select("ordering_instructions").eq("company_id", companyId).maybeSingle(),
+    orderId
+      ? db.from("restaurant_order_items").select("product_name, quantity, unit_price, original_unit_price, discount_amount, line_subtotal, variant_snapshot, modifiers_snapshot").eq("company_id", companyId).eq("order_id", orderId)
+      : Promise.resolve({ data: [] }),
+    orderId
+      ? db.from("restaurant_payment_attempts").select("provider_txn_ref, provider_order_ref, status").eq("company_id", companyId).eq("order_id", orderId).eq("status", "paid").order("paid_at", { ascending: false }).limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  let items = itemsResult && typeof itemsResult === "object" && "data" in itemsResult ? (itemsResult as { data?: unknown }).data : null;
+  if (itemsResult && typeof itemsResult === "object" && "error" in itemsResult && (itemsResult as { error?: { message?: string } }).error) {
+    const message = String((itemsResult as { error?: { message?: string } }).error?.message ?? "");
+    if (/original_unit_price|discount_amount/i.test(message) && orderId) {
+      const fallback = await db.from("restaurant_order_items").select("product_name, quantity, unit_price, line_subtotal, variant_snapshot, modifiers_snapshot").eq("company_id", companyId).eq("order_id", orderId);
+      items = fallback && typeof fallback === "object" && "data" in fallback ? (fallback as { data?: unknown }).data : null;
+    }
+  }
+  const payment = paymentResult && typeof paymentResult === "object" && "data" in paymentResult ? (paymentResult as { data?: { provider_txn_ref?: unknown; provider_order_ref?: unknown } | null }).data : null;
+  const guest = order.guest_contact && typeof order.guest_contact === "object" ? order.guest_contact as { name?: unknown; phone?: unknown } : null;
+  const breakdown = order.pricing_breakdown && typeof order.pricing_breakdown === "object"
+    ? order.pricing_breakdown as { discount_amount?: unknown }
+    : null;
+  return {
+    restaurantName: company && typeof company === "object" && "name" in company ? String((company as { name?: unknown }).name ?? "") : null,
+    branchName: branch && typeof branch === "object" && "name" in branch ? String((branch as { name?: unknown }).name ?? "") : null,
+    branchAddress: branchAddressText(branch && typeof branch === "object" ? branch as { address_line1?: unknown; address_line2?: unknown; city?: unknown } : null),
+    orderedAt: String(order.confirmed_at ?? order.created_at ?? "") || null,
+    customerName: guest?.name ? String(guest.name) : null,
+    customerPhone: guest?.phone ? String(guest.phone) : null,
+    fulfillment: order.fulfillment_method ? String(order.fulfillment_method) : null,
+    deliveryAddress: addressText(order.delivery_address_snapshot),
+    pickupInstructions: settings && typeof settings === "object" && "ordering_instructions" in settings
+      ? String((settings as { ordering_instructions?: unknown }).ordering_instructions ?? "").trim() || null
+      : null,
+    paymentMethod: order.payment_method ? String(order.payment_method) : null,
+    paymentStatus: order.payment_status ? String(order.payment_status) : null,
+    discountAmount: moneyValue(breakdown?.discount_amount),
+    subtotal: moneyValue(order.subtotal),
+    deliveryFee: moneyValue(order.delivery_fee),
+    taxAmount: moneyValue(order.tax_amount),
+    paymentReference: payment?.provider_txn_ref ? String(payment.provider_txn_ref) : payment?.provider_order_ref ? String(payment.provider_order_ref) : null,
+    lines: Array.isArray(items)
+      ? items.map((item) => receiptLineFromOrderSnapshot(
+          item as {
+            product_name?: unknown;
+            quantity?: unknown;
+            unit_price?: unknown;
+            original_unit_price?: unknown;
+            discount_amount?: unknown;
+            line_subtotal?: unknown;
+            variant_snapshot?: { name?: unknown; price_delta?: unknown } | null;
+            modifiers_snapshot?: Array<{ name?: unknown; price?: unknown; quantity?: unknown; line_total?: unknown }>;
+          },
+          currency,
+          language,
+        ))
+      : [],
+  };
 }
 
 function safeFailureReason(error: unknown, fallback: string): string {
@@ -92,22 +453,17 @@ async function defaultSendWhatsAppTemplate(input: {
     return { sent: false, reason: "local_outbound_blocked" };
   }
   const { getWebhookPlatform } = await import("../../platform/create-webhook-platform.js");
-  const { createWebhookRestaurantOrderPorts } = await import("../../platform/webhook-restaurant-order-ports.js");
-  const ports = createWebhookRestaurantOrderPorts(getWebhookPlatform().client);
-  if (!ports.trySendWhatsAppOrderTemplate) return { sent: false, reason: "template_not_approved" };
+  const { sendApprovedRestaurantWhatsAppPurpose, PAYMENT_CONFIRMED_PURPOSE } = await import(
+    "../../platform/webhook-restaurant-order-ports.js"
+  );
   const language = input.language === "ar" || input.language === "de" ? input.language : "en";
-  const result = await ports.trySendWhatsAppOrderTemplate({
+  const result = await sendApprovedRestaurantWhatsAppPurpose(getWebhookPlatform().client, {
     companyId: input.companyId,
     conversationId: input.conversationId,
     language,
-    order: {
-      id: input.conversationId,
-      orderNumber: input.orderNumber,
-      status: "confirmed",
-      paymentStatus: "paid",
-      currency: input.currency,
-      total: input.total,
-    } as never,
+    purpose: PAYMENT_CONFIRMED_PURPOSE,
+    params: { orderNumber: input.orderNumber },
+    outboundAction: "restaurant-payment-receipt-template",
   });
   return result.sent
     ? { sent: true, messageId: result.messageId ?? null }
@@ -159,12 +515,22 @@ export function createRestaurantReceiptSender(options: {
   const nowMs = options.nowMs ?? Date.now;
 
   return async ({ companyId, orderId }) => {
-    const { data: order, error } = await db
+    const orderSelect = "id, order_number, cart_id, branch_id, source_channel, idempotency_key, total, currency, payment_status, payment_method, created_at, confirmed_at, guest_contact, fulfillment_method, delivery_address_snapshot, subtotal, delivery_fee, tax_amount, pricing_breakdown";
+    let orderQuery = await db
       .from("restaurant_orders")
-      .select("id, order_number, cart_id, source_channel, idempotency_key, total, currency, payment_status")
+      .select(`${orderSelect}, receipt_language`)
       .eq("company_id", companyId)
       .eq("id", orderId)
       .maybeSingle();
+    if (orderQuery.error && /receipt_language/i.test(orderQuery.error.message)) {
+      orderQuery = await db
+        .from("restaurant_orders")
+        .select(orderSelect)
+        .eq("company_id", companyId)
+        .eq("id", orderId)
+        .maybeSingle();
+    }
+    const { data: order, error } = orderQuery;
     if (error) throw new Error(error.message);
     if (!order) return { sent: false, reason: "order_not_found" };
     if (order.payment_status !== "paid") return { sent: false, reason: "order_not_paid" };
@@ -203,7 +569,7 @@ export function createRestaurantReceiptSender(options: {
 
     const { data: cart, error: cartError } = await db
       .from("restaurant_carts")
-      .select("session_key")
+      .select("session_key, content_language")
       .eq("company_id", companyId)
       .eq("id", order.cart_id)
       .maybeSingle();
@@ -248,7 +614,10 @@ export function createRestaurantReceiptSender(options: {
       return skip("notifications_disabled");
     }
 
-    const language = context.content_language;
+    const language = frozenReceiptLanguage(
+      (order as { receipt_language?: unknown }).receipt_language,
+      (cart as { content_language?: unknown }).content_language,
+    );
     const lastInboundAt = session.last_inbound_at;
     const insideWindow = isInsideMetaCustomerCareWindow({
       lastCustomerMessageAt: lastInboundAt,
@@ -348,6 +717,7 @@ export function createRestaurantReceiptSender(options: {
           String(order.order_number),
           Number(order.total),
           String(order.currency).trim(),
+          await receiptDetails(db, companyId, language, String(order.currency).trim(), order),
         ),
         metadata: { source: "restaurant_payment_receipt", restaurantOrderId: orderId },
         persistConversationMessage: true,

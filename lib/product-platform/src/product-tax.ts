@@ -62,20 +62,85 @@ export function computeProductTaxBreakdown(input: {
   return { mode, taxPercent, entered, net, taxAmount, gross };
 }
 
-/** What the customer pays. Subscription amount wins when both are set. */
+export type CatalogOfferFields = {
+  basePrice: number;
+  offerEnabled?: boolean | null;
+  offerOriginalPrice?: number | null;
+  offerPrice?: number | null;
+};
+
+export function catalogOfferActive(product: CatalogOfferFields): boolean {
+  const original = product.offerOriginalPrice;
+  const offer = product.offerPrice;
+  return product.offerEnabled === true
+    && original != null
+    && offer != null
+    && Number.isFinite(original)
+    && Number.isFinite(offer)
+    && offer < original;
+}
+
+export function catalogOfferDiscountPercent(product: CatalogOfferFields): number | null {
+  if (!catalogOfferActive(product) || !product.offerOriginalPrice) return null;
+  return roundCatalogMoney(((product.offerOriginalPrice - (product.offerPrice ?? 0)) / product.offerOriginalPrice) * 100);
+}
+
+/** Selling base before tax. Branch overrides keep their own amount, scaled by the same offer ratio. */
+export function catalogOfferSellingPrice(regularPrice: number, product: CatalogOfferFields): number {
+  const regular = roundCatalogMoney(regularPrice);
+  if (!catalogOfferActive(product)) return regular;
+  if (regular === roundCatalogMoney(product.basePrice)) return roundCatalogMoney(product.offerPrice ?? regular);
+  const original = product.offerOriginalPrice ?? 0;
+  if (original <= 0) return roundCatalogMoney(product.offerPrice ?? regular);
+  return roundCatalogMoney(regular * ((product.offerPrice ?? regular) / original));
+}
+
+export function catalogOfferOriginalPrice(regularPrice: number, product: CatalogOfferFields): number | null {
+  if (!catalogOfferActive(product)) return null;
+  const regular = roundCatalogMoney(regularPrice);
+  if (regular === roundCatalogMoney(product.basePrice)) return roundCatalogMoney(product.offerOriginalPrice ?? regular);
+  return regular;
+}
+
+/** What the customer pays. Subscription amount wins when both are set and no offer is active. */
 export function catalogCustomerUnitPrice(product: {
   basePrice: number;
   subscriptionPrice?: number | null;
   subscriptionInterval?: string | null;
   priceTaxMode?: unknown;
   taxPercent?: unknown;
+  offerEnabled?: boolean | null;
+  offerOriginalPrice?: number | null;
+  offerPrice?: number | null;
+  regularPrice?: number | null;
 }): number {
-  const entered =
-    product.subscriptionPrice != null && product.subscriptionInterval
-      ? product.subscriptionPrice
-      : product.basePrice;
+  const regular = product.regularPrice ?? product.basePrice;
+  const subscription = product.subscriptionPrice != null && product.subscriptionInterval;
+  const entered = catalogOfferActive(product)
+    ? catalogOfferSellingPrice(regular, product)
+    : subscription
+      ? product.subscriptionPrice ?? regular
+      : regular;
   return computeProductTaxBreakdown({
     enteredPrice: entered,
+    taxMode: product.priceTaxMode,
+    taxPercent: product.taxPercent,
+  }).gross;
+}
+
+export function catalogCustomerOriginalPrice(product: {
+  basePrice: number;
+  priceTaxMode?: unknown;
+  taxPercent?: unknown;
+  offerEnabled?: boolean | null;
+  offerOriginalPrice?: number | null;
+  offerPrice?: number | null;
+  regularPrice?: number | null;
+}): number | null {
+  const original = catalogOfferOriginalPrice(product.regularPrice ?? product.basePrice, product);
+  if (original == null) return null;
+  return computeProductTaxBreakdown({
+    enteredPrice: original,
     taxMode: product.priceTaxMode,
     taxPercent: product.taxPercent,
   }).gross;

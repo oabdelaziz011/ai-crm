@@ -6,6 +6,7 @@ import {
   loadRestaurantMenuFoodImage,
   peekRestaurantMenuFoodImage,
 } from "@/lib/restaurants/restaurant-menu-auto-image";
+import { persistGeneratedRestaurantMenuImage, resolveRestaurantMenuStoredImageUrl } from "@/lib/restaurants/restaurant-menu-save-food-images";
 import { MenuCardImage } from "./restaurant-menu-card";
 
 export function RestaurantMenuFoodImage({
@@ -32,12 +33,14 @@ export function RestaurantMenuFoodImage({
   const { t } = useTranslation("common");
   const [uploadedFailed, setUploadedFailed] = useState(false);
   const [fallbackFailed, setFallbackFailed] = useState(false);
-  const keepUploaded = Boolean(uploadedSrc) && !uploadedFailed && !isGeneratedMenuPlaceholderUrl(uploadedSrc, name, productId);
+  const resolvedUploaded = resolveRestaurantMenuStoredImageUrl(uploadedSrc);
+  const resolvedFallback = resolveRestaurantMenuStoredImageUrl(fallbackSrc);
+  const keepUploaded = Boolean(resolvedUploaded) && !uploadedFailed && !isGeneratedMenuPlaceholderUrl(resolvedUploaded, name, productId);
   const keepFallback = !keepUploaded
-    && Boolean(fallbackSrc)
-    && fallbackSrc !== uploadedSrc
+    && Boolean(resolvedFallback)
+    && resolvedFallback !== resolvedUploaded
     && !fallbackFailed
-    && !isGeneratedMenuPlaceholderUrl(fallbackSrc, name, productId);
+    && !isGeneratedMenuPlaceholderUrl(resolvedFallback, name, productId);
   const [generatedSrc, setGeneratedSrc] = useState<string | null>(() => (
     companyId && name ? peekRestaurantMenuFoodImage(companyId, name, category, productId) : null
   ));
@@ -45,7 +48,7 @@ export function RestaurantMenuFoodImage({
 
   useEffect(() => {
     setUploadedFailed(false);
-    if (!uploadedSrc || isGeneratedMenuPlaceholderUrl(uploadedSrc, name, productId)) return;
+    if (!resolvedUploaded || isGeneratedMenuPlaceholderUrl(resolvedUploaded, name, productId)) return;
     let active = true;
     const probe = new Image();
     probe.onload = () => {
@@ -54,15 +57,15 @@ export function RestaurantMenuFoodImage({
     probe.onerror = () => {
       if (active) setUploadedFailed(true);
     };
-    probe.src = uploadedSrc;
+    probe.src = resolvedUploaded;
     return () => {
       active = false;
     };
-  }, [name, productId, uploadedSrc]);
+  }, [name, productId, resolvedUploaded]);
 
   useEffect(() => {
     setFallbackFailed(false);
-    if (keepUploaded || !fallbackSrc || fallbackSrc === uploadedSrc || isGeneratedMenuPlaceholderUrl(fallbackSrc, name, productId)) return;
+    if (keepUploaded || !resolvedFallback || resolvedFallback === resolvedUploaded || isGeneratedMenuPlaceholderUrl(resolvedFallback, name, productId)) return;
     let active = true;
     const probe = new Image();
     probe.onload = () => {
@@ -71,11 +74,11 @@ export function RestaurantMenuFoodImage({
     probe.onerror = () => {
       if (active) setFallbackFailed(true);
     };
-    probe.src = fallbackSrc;
+    probe.src = resolvedFallback;
     return () => {
       active = false;
     };
-  }, [fallbackSrc, keepUploaded, name, productId, uploadedSrc]);
+  }, [keepUploaded, name, productId, resolvedFallback, resolvedUploaded]);
 
   useEffect(() => {
     if (cleared || keepUploaded || keepFallback || !enabled || !companyId || !name.trim()) {
@@ -96,6 +99,9 @@ export function RestaurantMenuFoodImage({
         if (!active) return;
         setGeneratedSrc(src);
         setLoading(false);
+        if (productId) {
+          void persistGeneratedRestaurantMenuImage({ companyId, productId, name, dataUrl: src });
+        }
       })
       .catch(() => {
         if (!active) return;
@@ -105,9 +111,9 @@ export function RestaurantMenuFoodImage({
     return () => {
       active = false;
     };
-  }, [category, cleared, companyId, enabled, keepFallback, keepUploaded, name, productId, uploadedSrc]);
+  }, [category, cleared, companyId, enabled, keepFallback, keepUploaded, name, productId, resolvedUploaded]);
 
-  const src = cleared ? null : keepUploaded ? uploadedSrc : keepFallback ? fallbackSrc : generatedSrc || fallbackSrc || null;
+  const src = cleared ? null : keepUploaded ? resolvedUploaded : keepFallback ? resolvedFallback : generatedSrc || resolvedFallback || null;
 
   return (
     <>

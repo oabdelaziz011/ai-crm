@@ -524,7 +524,7 @@ describe("product and policy replies", () => {
       price: { status: "listed", amount: 99, currency: "EGP" },
     };
     const listed = await ask("ايه المنتجات", [noSku]);
-    assert.match(listed.text, /- منتج بدون رمز — 99 EGP$/m);
+    assert.match(listed.text, /- منتج بدون رمز\n {2}السعر: 99 EGP/);
     assert.doesNotMatch(listed.text, /\(\s*\)/);
 
     // Name in the price ask (history without parseable SKU must not invent parentheses).

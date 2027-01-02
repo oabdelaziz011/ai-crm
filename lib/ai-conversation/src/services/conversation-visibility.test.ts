@@ -588,6 +588,23 @@ describe("ConversationService visibility", () => {
     assert.equal(row.id, "conv-b");
   });
 
+  it("N1. Webhook platform context can read a company conversation", async () => {
+    const service = new ConversationService({
+      findById: async () => conversation({ id: "conv-hook", assigned_user_id: "agent-b" }),
+    } as never);
+
+    const row = await service.getConversation(
+      {
+        userId: null,
+        companyId: null,
+        isSuperAdmin: true,
+        hasPermission: () => true,
+      },
+      "conv-hook",
+    );
+    assert.equal(row.id, "conv-hook");
+  });
+
   it("N2. Super Admin cannot read another company's conversation", async () => {
     const service = new ConversationService({
       findById: async () => conversation({ id: "conv-x", company_id: "company-2", assigned_user_id: "agent-b" }),

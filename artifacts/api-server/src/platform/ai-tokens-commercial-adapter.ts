@@ -12,7 +12,74 @@ import type { EffectiveQuotaPolicy } from "../lib/quota/effective-quota-policy.j
 export type AiTokensCommercialAdapterOptions = {
   resolveQuotaPolicy?: (companyId: string) => Promise<EffectiveQuotaPolicy>;
   resolveMonthlyUsage?: (companyId: string) => Promise<number | null>;
+  resolvePlatformSuperAdminExemption?: (input: {
+    companyId: string;
+    actorUserId?: string | null;
+  }) => Promise<boolean>;
 };
+
+type ProfileExemptionRow = {
+  id?: string | null;
+  user_id?: string | null;
+  company_id?: string | null;
+  is_super_admin?: boolean | null;
+  is_active?: boolean | null;
+};
+
+function isActivePlatformSuperAdmin(row: ProfileExemptionRow | null | undefined): boolean {
+  return row?.is_super_admin === true && row?.is_active === true;
+}
+
+async function lookupProfileByActor(
+  client: SupabaseClient,
+  actorUserId: string,
+): Promise<ProfileExemptionRow | null> {
+  const byId = await client
+    .from("profiles")
+    .select("id, user_id, company_id, is_super_admin, is_active")
+    .eq("id", actorUserId)
+    .maybeSingle();
+  if (byId.error) throw new Error(byId.error.message);
+  if (byId.data) return byId.data as ProfileExemptionRow;
+
+  const byUserId = await client
+    .from("profiles")
+    .select("id, user_id, company_id, is_super_admin, is_active")
+    .eq("user_id", actorUserId)
+    .maybeSingle();
+  if (byUserId.error) throw new Error(byUserId.error.message);
+  return (byUserId.data as ProfileExemptionRow | null) ?? null;
+}
+
+/**
+ * Server-side Super Admin exemption.
+ * Trusts only profiles.is_super_admin loaded by the service client.
+ * Does not trust request flags, company role, or webhook SYSTEM_CONTEXT.isSuperAdmin.
+ */
+export async function resolvePlatformSuperAdminQuotaExemption(
+  client: SupabaseClient,
+  input: { companyId: string; actorUserId?: string | null },
+): Promise<boolean> {
+  const companyId = input.companyId.trim();
+  const actorUserId = input.actorUserId?.trim() || "";
+
+  if (actorUserId) {
+    const actor = await lookupProfileByActor(client, actorUserId);
+    if (isActivePlatformSuperAdmin(actor)) return true;
+  }
+
+  if (!companyId) return false;
+
+  const { data, error } = await client
+    .from("profiles")
+    .select("id")
+    .eq("company_id", companyId)
+    .eq("is_super_admin", true)
+    .eq("is_active", true)
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) && data.length > 0;
+}
 
 /**
  * Commercial gate + usage metering for AI Assistant tokens.
@@ -32,6 +99,7 @@ export function createAiTokensCommercialPort(
   return {
     async checkAccess(input) {
       const companyId = input.companyId?.trim();
+      const actorUserId = input.actorUserId?.trim() || null;
       if (!companyId) {
         return { allowed: false, reason: "entitlement_unavailable" };
       }
@@ -52,6 +120,19 @@ export function createAiTokensCommercialPort(
       }
 
       try {
+        let exempt = false;
+        try {
+          exempt = options.resolvePlatformSuperAdminExemption
+            ? await options.resolvePlatformSuperAdminExemption({ companyId, actorUserId })
+            : await resolvePlatformSuperAdminQuotaExemption(client, { companyId, actorUserId });
+        } catch {
+          // Exemption is fail-closed: an unverified lookup never grants Super Admin access.
+          exempt = false;
+        }
+        if (exempt) {
+          return { allowed: true, reason: "entitled" };
+        }
+
         const policy = options.resolveQuotaPolicy
           ? await options.resolveQuotaPolicy(companyId)
           : await resolveEffectiveQuotaPolicy(client, {

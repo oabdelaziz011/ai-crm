@@ -22,24 +22,23 @@ function fakeDb(options: {
   const paymentStatus = options.paymentStatus ?? { value: "pending" };
   const db = {
     async rpc(name: string, args: Record<string, unknown>) {
-      if (name === "restaurant_payment_credentials_for_provider") {
+      if (name === "restaurant_payment_credentials_for_provider" || name === "restaurant_payment_credentials_resolve" || name === "restaurant_payment_credentials_list") {
         if (args.p_company_id !== options.companyId) return { data: null, error: null };
-        return {
-          data: {
-            account_id: "acct",
-            company_id: options.companyId,
-            provider: "sandbox",
-            mode: "test",
-            connection_status: "verified",
-            enabled_methods: options.enabledMethods ?? ["card"],
-            public_config: {},
-            api_key: null,
-            hmac_secret: null,
-            webhook_secret: options.secret,
-            updated_at: "2026-12-22T00:00:00.000Z",
-          },
-          error: null,
+        const account = {
+          account_id: "acct",
+          company_id: options.companyId,
+          provider: "sandbox",
+          mode: "test",
+          connection_status: "verified",
+          enabled_methods: options.enabledMethods ?? ["card"],
+          public_config: {},
+          api_key: null,
+          hmac_secret: null,
+          webhook_secret: options.secret,
+          updated_at: "2026-12-22T00:00:00.000Z",
+          priority: 1,
         };
+        return { data: name === "restaurant_payment_credentials_list" ? [account] : account, error: null };
       }
       if (name === "restaurant_payment_attempt_create") {
         return {
@@ -251,6 +250,77 @@ describe("restaurant payment service (mocked)", () => {
     assert.equal(paymentStatus.value, "pending");
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(receipts, []);
+  });
+
+  it("does not mark an order paid or send a receipt when the currency does not match", async () => {
+    const paymentStatus = { value: "pending" };
+    const receipts: string[] = [];
+    const service = createRestaurantPaymentService({
+      db: fakeDb({ companyId: COMPANY_A, secret: "secret-a", paymentStatus }),
+      sendReceipt: async (input) => {
+        receipts.push(input.orderId);
+        return { sent: true };
+      },
+    });
+    const rawBody = Buffer.from(JSON.stringify({
+      eventId: "evt-currency",
+      status: "paid",
+      attemptId: ATTEMPT_A,
+      amountCents: 4000,
+      currency: "EUR",
+      transactionId: "txn-currency",
+    }));
+    const outcome = await service.handleWebhook({
+      provider: "sandbox",
+      companyId: COMPANY_A,
+      rawBody,
+      headers: { [SANDBOX_SIGNATURE_HEADER]: hmacHex("sha256", "secret-a", rawBody) },
+      query: {},
+    });
+    assert.equal(outcome.httpStatus, 200);
+    assert.equal(paymentStatus.value, "pending");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(receipts, []);
+  });
+
+  it("does not create an attempt when the connected provider cannot take the order currency", async () => {
+    let attempts = 0;
+    const db = fakeDb({ companyId: COMPANY_A, secret: "secret-a" });
+    const originalRpc = db.rpc.bind(db);
+    db.rpc = (async (name: string, args: Record<string, unknown>) => {
+      if (name === "restaurant_payment_credentials_list" || name === "restaurant_payment_credentials_resolve" || name === "restaurant_payment_credentials_for_provider") {
+        const account = {
+          account_id: "acct",
+          company_id: COMPANY_A,
+          provider: "paymob",
+          mode: "test",
+          connection_status: "verified",
+          enabled_methods: ["card"],
+          public_config: { integration_id: "11", iframe_id: "22" },
+          api_key: "merchant-key",
+          hmac_secret: "hmac",
+          webhook_secret: null,
+          updated_at: "2026-12-22T00:00:00.000Z",
+          country_code: "EG",
+          verified_currency: "EGP",
+          priority: 1,
+        };
+        return { data: name === "restaurant_payment_credentials_list" ? [account] : account, error: null };
+      }
+      if (name === "restaurant_payment_attempt_create") attempts += 1;
+      return originalRpc(name, args);
+    }) as unknown as typeof db.rpc;
+    const service = createRestaurantPaymentService({
+      db,
+      registry: createRestaurantPaymentProviderRegistry({ publicBaseUrl: "http://127.0.0.1:3000" }),
+      publicBaseUrl: "http://127.0.0.1:3000",
+      sendReceipt: async () => ({ sent: true }),
+    });
+    await assert.rejects(
+      service.createPaymentLink({ companyId: COMPANY_A, orderId: ORDER_A }),
+      /currency_unsupported/,
+    );
+    assert.equal(attempts, 0);
   });
 
   it("does not open card checkout when the merchant account has card payments disabled", async () => {

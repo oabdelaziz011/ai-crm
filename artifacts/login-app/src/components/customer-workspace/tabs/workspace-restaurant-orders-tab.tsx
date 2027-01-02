@@ -10,6 +10,7 @@ import {
 import { DashboardErrorBanner } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
 import { callRestaurantRpc } from "@/pages/dashboard/restaurants/restaurant-ops-shared";
+import { supabase } from "@/lib/supabase";
 import {
   restaurantFulfillmentMethodLabelKey,
   restaurantFulfillmentStatusLabelKey,
@@ -332,6 +333,23 @@ export function WorkspaceRestaurantOrdersTab({ customerId }: { customerId: strin
 
   const orders = query.data ?? [];
   const selectedId = expandedId === null ? (orders[0]?.id ?? null) : expandedId === "none" ? null : expandedId;
+  const profileQuery = useQuery({
+    queryKey: ["customer-restaurant-profile", customerId],
+    enabled: Boolean(customerId),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customers")
+        .select("name, phone, delivery_address")
+        .eq("id", customerId)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return {
+        name: typeof data?.name === "string" ? data.name : "",
+        phone: typeof data?.phone === "string" ? data.phone : "",
+        deliveryAddress: typeof data?.delivery_address === "string" ? data.delivery_address : "",
+      };
+    },
+  });
 
   return (
     <WorkspaceTabFrame
@@ -352,6 +370,22 @@ export function WorkspaceRestaurantOrdersTab({ customerId }: { customerId: strin
         </div>
       ) : (
         <div className="space-y-4 p-4">
+          {profileQuery.data && (profileQuery.data.name || profileQuery.data.phone || profileQuery.data.deliveryAddress) ? (
+            <dl className="grid gap-2 rounded-xl border border-border/60 px-3 py-3 text-sm">
+              <div>
+                <dt className="text-[11px] text-muted-foreground">{t("dashboard.customerWorkspace.restaurantOrders.customerName")}</dt>
+                <dd className="font-medium">{profileQuery.data.name || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted-foreground">{t("dashboard.customerWorkspace.restaurantOrders.customerPhone")}</dt>
+                <dd className="font-medium" dir="ltr">{profileQuery.data.phone || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted-foreground">{t("dashboard.customerWorkspace.restaurantOrders.deliveryAddress")}</dt>
+                <dd className="font-medium">{profileQuery.data.deliveryAddress || "—"}</dd>
+              </div>
+            </dl>
+          ) : null}
           {orders.length === 0 ? (
             <WorkspaceInlineEmpty
               icon={UtensilsCrossed}

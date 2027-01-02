@@ -55,6 +55,7 @@ export * from "./product-alias-generation-flag.js";
 export * from "./product-alias-language.js";
 export * from "./product-alias-generation.js";
 export * from "./types.js";
+export * from "./product-variants.js";
 export type { ProductRepository } from "./repositories/product-repository-port.js";
 export { createSupabaseProductRepository } from "./repositories/supabase-product-repositories.js";
 export { ProductCommandService } from "./services/product-command-service.js";

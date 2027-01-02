@@ -1,12 +1,13 @@
 import React from "react";
 import type { WebsitePreviewProduct, WebsiteProductFrame } from "@/lib/website/website-model";
 import { ProductImageStage } from "@/components/products/product-image-stage";
+import { OfferPriceText } from "@/components/products/product-offer-fields";
 
 export function formatMoney(price: number, currency: string, language: string): string {
   try {
     return new Intl.NumberFormat(language, {
       style: "currency",
-      currency: currency || "USD",
+      currency: /^[A-Z]{3}$/i.test(currency) ? currency.toUpperCase() : "",
       maximumFractionDigits: Number.isInteger(price) ? 0 : 2,
     }).format(price);
   } catch {
@@ -44,12 +45,66 @@ export function ProductPhoto({
   );
 }
 
-function Price({ price, currency, language, accent }: { price: number; currency: string; language: string; accent?: string }) {
+function Price({ price, originalPrice, offerEnabled, currency, language, accent, tone }: { price: number; originalPrice?: number | null; offerEnabled?: boolean; currency: string; language: string; accent?: string; tone?: "default" | "light" }) {
   if (!(price > 0)) return null;
+  const showOffer = offerEnabled && originalPrice != null && originalPrice > price;
   return (
-    <p className="text-sm font-semibold tabular-nums" style={{ color: accent }}>
-      {formatMoney(price, currency, language)}
+    <p className="text-sm font-semibold tabular-nums" style={tone === "light" ? undefined : { color: accent }}>
+      <OfferPriceText
+        price={price}
+        originalPrice={originalPrice}
+        offerEnabled={showOffer}
+        tone={tone}
+        format={(amount) => formatMoney(amount, currency, language)}
+      />
     </p>
+  );
+}
+
+function choiceLabels(language: string): { sizes: string; extras: string } {
+  const lang = language.slice(0, 2);
+  if (lang === "ar") return { sizes: "الأحجام", extras: "الإضافات" };
+  if (lang === "de") return { sizes: "Größen", extras: "Extras" };
+  return { sizes: "Sizes", extras: "Extras" };
+}
+
+function MealChoices({
+  product,
+  language,
+  tone = "muted",
+  compact = false,
+}: {
+  product: WebsitePreviewProduct;
+  language: string;
+  tone?: "muted" | "light";
+  compact?: boolean;
+}) {
+  const sizes = product.sizes?.filter((choice) => choice.name.trim()) ?? [];
+  const extras = product.extras?.filter((choice) => choice.name.trim()) ?? [];
+  if (sizes.length === 0 && extras.length === 0) return null;
+  const labels = choiceLabels(language);
+  const chip = tone === "light"
+    ? "border-white/30 bg-white/10 text-white"
+    : "border-border bg-muted/60 text-card-foreground";
+  const priceColor = tone === "light" ? "text-white/75" : "text-muted-foreground";
+  const group = (title: string, choices: NonNullable<WebsitePreviewProduct["sizes"]>) => (
+    <span className="block">
+      <span className={`mb-1.5 block text-[11px] font-semibold tracking-wide ${tone === "light" ? "text-white/80" : "text-muted-foreground"}`}>{title}</span>
+      <span className="flex flex-wrap gap-1.5">
+        {choices.map((choice) => (
+          <span key={`${title}-${choice.name}-${choice.priceLabel ?? ""}`} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${chip}`}>
+            <span className="font-medium">{choice.name}</span>
+            {!compact && choice.priceLabel ? <span className={`tabular-nums ${priceColor}`}>{choice.priceLabel}</span> : null}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+  return (
+    <span className="block space-y-2.5">
+      {sizes.length > 0 ? group(labels.sizes, sizes) : null}
+      {extras.length > 0 ? group(labels.extras, extras) : null}
+    </span>
   );
 }
 
@@ -75,7 +130,7 @@ export function WebsiteProductShowcase({
   onSelect?: (id: string) => void;
 }) {
   const price = (product: WebsitePreviewProduct) =>
-    showPrice ? <Price price={product.price} currency={product.currency} language={language} accent={accent} /> : null;
+    showPrice ? <Price price={product.price} originalPrice={product.originalPrice} offerEnabled={product.offerEnabled} currency={product.currency} language={language} accent={accent} /> : null;
   const choose = (id: string) => (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
     onSelect?.(id);
@@ -89,7 +144,7 @@ export function WebsiteProductShowcase({
       </div>
       {products.length === 0 ? <p className="mt-6 text-center text-sm text-muted-foreground">{empty}</p> : null}
       {products.length > 0 && frame === "catalog" ? (
-        <ul className="mx-auto mt-8 max-w-3xl divide-y divide-border rounded-2xl border border-border bg-card">
+        <ul className="mx-auto mt-8 max-w-3xl divide-y divide-border rounded-2xl border border-border bg-card text-card-foreground">
           {products.map((product) => (
             <li key={product.id}>
               <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`grid w-full gap-4 p-4 text-start @md:grid-cols-[7.5rem_minmax(0,1fr)_auto] @md:items-center ${ring(product.id)}`} onClick={choose(product.id)}>
@@ -97,6 +152,7 @@ export function WebsiteProductShowcase({
                 <span>
                   <span className="block font-medium">{product.name}</span>
                   {product.description ? <span className="mt-1 block line-clamp-2 text-sm text-muted-foreground">{product.description}</span> : null}
+                  <MealChoices product={product} language={language} />
                 </span>
                 {price(product)}
               </button>
@@ -108,11 +164,12 @@ export function WebsiteProductShowcase({
         <ul className="mx-auto mt-8 max-w-2xl space-y-2">
           {products.map((product) => (
             <li key={product.id}>
-              <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-start ${ring(product.id)}`} onClick={choose(product.id)}>
+              <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-start text-card-foreground ${ring(product.id)}`} onClick={choose(product.id)}>
                 <ProductPhoto name={product.name} images={productPhotos(product)} accent={accent} className="size-14 shrink-0 overflow-hidden rounded-xl bg-muted" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{product.name}</span>
                   {product.description ? <span className="block truncate text-sm text-muted-foreground">{product.description}</span> : null}
+                  <MealChoices product={product} language={language} />
                 </span>
                 {price(product)}
               </button>
@@ -129,7 +186,8 @@ export function WebsiteProductShowcase({
                 <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 text-start text-white">
                   <span className="block truncate text-sm font-medium">{product.name}</span>
                   {product.description ? <span className="mt-0.5 block truncate text-xs text-white/80">{product.description}</span> : null}
-                  {showPrice && product.price > 0 ? <span className="mt-0.5 block text-xs tabular-nums">{formatMoney(product.price, product.currency, language)}</span> : null}
+                  <MealChoices product={product} language={language} tone="light" compact />
+                  {showPrice && product.price > 0 ? <span className="mt-0.5 block text-xs tabular-nums"><Price price={product.price} originalPrice={product.originalPrice} offerEnabled={product.offerEnabled} currency={product.currency} language={language} tone="light" /></span> : null}
                 </span>
               </button>
             </li>
@@ -138,11 +196,12 @@ export function WebsiteProductShowcase({
       ) : null}
       {products.length > 0 && frame === "spotlight" ? (
         <div className="mt-8 space-y-4">
-          <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`grid w-full overflow-hidden rounded-3xl border border-border bg-card text-start @3xl:grid-cols-2 ${ring(products[0].id)}`} onClick={choose(products[0].id)}>
+          <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`grid w-full overflow-hidden rounded-3xl border border-border bg-card text-start text-card-foreground @3xl:grid-cols-2 ${ring(products[0].id)}`} onClick={choose(products[0].id)}>
             <ProductPhoto name={products[0].name} images={productPhotos(products[0])} accent={accent} className="aspect-[4/3] w-full bg-muted @3xl:aspect-auto @3xl:min-h-72" />
-            <span className="flex flex-col justify-center gap-3 p-6 @3xl:p-10">
+            <span className="flex flex-col justify-center gap-4 p-6 @3xl:p-10">
               <span className="text-2xl font-semibold">{products[0].name}</span>
               {products[0].description ? <span className="line-clamp-5 text-sm leading-7 text-muted-foreground">{products[0].description}</span> : null}
+              <MealChoices product={products[0]} language={language} />
               {price(products[0])}
             </span>
           </button>
@@ -150,11 +209,12 @@ export function WebsiteProductShowcase({
             <ul className="grid gap-3 @md:grid-cols-3">
               {products.slice(1).map((product) => (
                 <li key={product.id} className="h-full">
-                  <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-start ${ring(product.id)}`} onClick={choose(product.id)}>
+                  <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-start text-card-foreground ${ring(product.id)}`} onClick={choose(product.id)}>
                     <ProductPhoto name={product.name} images={productPhotos(product)} accent={accent} className="aspect-[4/3] w-full shrink-0 bg-muted" />
                     <span className="block space-y-1 p-3">
                       <span className="block truncate font-medium">{product.name}</span>
                       {product.description ? <span className="block truncate text-sm text-muted-foreground">{product.description}</span> : null}
+                      <MealChoices product={product} language={language} />
                       {price(product)}
                     </span>
                   </button>
@@ -168,11 +228,12 @@ export function WebsiteProductShowcase({
         <ul className="mt-8 grid gap-5 @md:grid-cols-2 @3xl:grid-cols-3">
           {products.map((product) => (
             <li key={product.id} className="h-full">
-              <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`flex h-full w-full flex-col overflow-hidden rounded-3xl border border-border bg-card text-start shadow-sm ${ring(product.id)}`} onClick={choose(product.id)}>
+              <button type="button" aria-haspopup={onSelect ? "dialog" : undefined} className={`flex h-full w-full flex-col overflow-hidden rounded-3xl border border-border bg-card text-start text-card-foreground shadow-sm ${ring(product.id)}`} onClick={choose(product.id)}>
                 <ProductPhoto name={product.name} images={productPhotos(product)} accent={accent} className="aspect-[4/3] w-full shrink-0 bg-muted" />
                 <span className="flex flex-1 flex-col gap-2 p-5">
                   <span className="block line-clamp-2 text-lg font-semibold">{product.name}</span>
                   {product.description ? <span className="block line-clamp-2 text-sm leading-6 text-muted-foreground">{product.description}</span> : null}
+                  <MealChoices product={product} language={language} />
                   <span className="mt-auto block pt-1">{price(product)}</span>
                 </span>
               </button>

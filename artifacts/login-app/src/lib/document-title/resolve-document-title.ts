@@ -40,12 +40,15 @@ const STATIC_TITLE_RULES: readonly StaticTitleRule[] = [
     descriptionKey: "documentMeta.terms",
   },
   { match: (path) => path === "/debug/workflow-builder", titleKey: "documentTitle.workflowDebug" },
+  { match: (path) => /^\/site\/[^/]+\/shop$/.test(path), titleKey: "websiteShop.title" },
+  { match: (path) => /^\/site\/[^/]+\/order$/.test(path), titleKey: "websiteOrder.title" },
   { match: (path) => /^\/site\/[^/]+$/.test(path), titleKey: "documentTitle.website" },
   { match: (path) => /^\/book\/[^/]+\/flow$/.test(path), titleKey: "documentTitle.bookingFlow" },
   { match: (path) => /^\/book\/[^/]+$/.test(path), titleKey: "documentTitle.booking" },
   { match: (path) => /^\/portal\/[^/]+\/login$/.test(path), titleKey: "documentTitle.portalLogin" },
   { match: (path) => /^\/portal\/[^/]+/.test(path), titleKey: "documentTitle.portal" },
   { match: (path) => /^\/check-in\/[^/]+$/.test(path), titleKey: "documentTitle.checkIn" },
+  { match: (path) => path === "/payment-return", titleKey: "paymentReturn.title" },
 ];
 
 function normalizePathname(pathname: string): string {

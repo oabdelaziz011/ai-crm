@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { NEST_INDEX } from "@/lib/routing";
 import { SchedulingResourceProfilePage } from "@/pages/dashboard/settings/scheduling/scheduling-resource-profile-page";
 import { SchedulingServiceProfilePage } from "@/pages/dashboard/settings/scheduling/scheduling-service-profile-page";
+import { ModuleOnlinePaymentSetting } from "@/components/payments/module-online-payment-setting";
 
 function GuardedRoute({ route }: { route: (typeof SCHEDULING_ROUTE_REGISTRY)[number] }) {
   const Page = route.Page;
@@ -41,6 +42,8 @@ export function SchedulingLayout() {
           </>
         }
       />
+
+      <ModuleOnlinePaymentSetting module="reservations" />
 
       <SchedulingSubNav />
 

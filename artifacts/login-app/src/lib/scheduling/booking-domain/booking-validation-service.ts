@@ -58,6 +58,7 @@ export class BookingValidationService {
     this.pricingService = new ServicePricingService(
       new ServicePricingRepository(client),
       this.serviceRepo,
+      client,
     );
   }
 

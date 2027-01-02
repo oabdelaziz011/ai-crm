@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ToolCallLoopService } from "./tool-call-loop-service.js";
+import {
+  ToolCallLoopService,
+  customerSuppliesDeliveryAddress,
+  looksLikeDeliveryCoverageQuestion,
+} from "./tool-call-loop-service.js";
 import type { RuntimeGatewayPort } from "../ports/runtime-ports.js";
 
 function cairoCalendarYmd(offsetDays = 0): string {
@@ -10769,6 +10773,14 @@ describe("help questions and the model's own booking searches", () => {
 describe("delivery coverage uses company zones", () => {
   const ctx = { userId: "user-1", companyId: "company-1", isSuperAdmin: false, hasPermission: () => true };
 
+  it("does not treat coverage questions as a supplied delivery address", () => {
+    assert.equal(looksLikeDeliveryCoverageQuestion("بتوصلو في اسيوط؟"), true);
+    assert.equal(looksLikeDeliveryCoverageQuestion("بتوصلوا للقاهرة؟"), true);
+    assert.equal(customerSuppliesDeliveryAddress("بتوصلو في اسيوط؟"), false);
+    assert.equal(customerSuppliesDeliveryAddress("بتوصلوا للقاهرة؟"), false);
+    assert.equal(customerSuppliesDeliveryAddress("التوصيل لشارع التحرير"), true);
+  });
+
   it("بتوصلو في اسيوط answers from validate_delivery_zone when unsupported", async () => {
     const routed: Array<{ toolKey: string; input?: Record<string, unknown> }> = [];
     const gateway: RuntimeGatewayPort = {
@@ -11178,6 +11190,74 @@ describe("agent identity asks are never catalog products", () => {
       assert.doesNotMatch(result.response.text, /ملقتش|مش لاقي المنتج|LOCAL-E2E-CHAIR|مفيش «مين»/, ask);
       assert.match(result.response.text, /أقدر أساعدك في:/, ask);
     }
+  });
+
+  it("مين انت uses the configured welcome and lists restaurant services with the other enabled tools", async () => {
+    const gateway: RuntimeGatewayPort = {
+      async chatCompletion() {
+        throw new Error("agent identity must not call the model");
+      },
+    };
+    const loop = new ToolCallLoopService({
+      gateway,
+      tools: {
+        allowedToolKeys: () => [
+          "restaurant_browse_menu",
+          "restaurant_cart_add_item",
+          "restaurant_confirm_order",
+          "restaurant_get_order_status",
+          "search_products",
+          "create_booking",
+        ],
+        route: async (_ctx, request) => {
+          throw new Error(`identity ask must not route ${request.toolKey}`);
+        },
+      },
+    });
+    const result = await loop.run({
+      ctx,
+      conversationId: "conversation-identity-restaurant",
+      gatewayRequest: {
+        messages: [
+          {
+            role: "system",
+            content: [
+              "RESTAURANT BRIEFING",
+              "Configured welcome message:",
+              "اهلا وسهلا بيك انا المساعد الذكي لمطاعم النور",
+            ].join("\n"),
+          },
+          { role: "user", content: "مين انت" },
+        ],
+        providerKey: "mock",
+        model: "mock-gpt",
+        context: {
+          companyId: "company-1",
+          conversationId: "conversation-identity-restaurant",
+          userId: "user-1",
+        },
+      },
+      tools: [
+        { type: "function", function: { name: "restaurant_browse_menu" } },
+        { type: "function", function: { name: "restaurant_confirm_order" } },
+        { type: "function", function: { name: "search_products" } },
+        { type: "function", function: { name: "create_booking" } },
+      ],
+      allowedToolKeys: [
+        "restaurant_browse_menu",
+        "restaurant_cart_add_item",
+        "restaurant_confirm_order",
+        "restaurant_get_order_status",
+        "search_products",
+        "create_booking",
+      ],
+    });
+    assert.match(result.response.text, /اهلا وسهلا بيك انا المساعد الذكي لمطاعم النور/);
+    assert.match(result.response.text, /تصفح منيو المطعم/);
+    assert.match(result.response.text, /طلب أكل من المطعم/);
+    assert.match(result.response.text, /متابعة طلبات المطعم/);
+    assert.match(result.response.text, /معرفة المنتجات بالاسم أو الرمز/);
+    assert.match(result.response.text, /حجز موعد جديد/);
   });
 });
 

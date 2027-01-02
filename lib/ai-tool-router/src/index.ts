@@ -120,6 +120,13 @@ export * from "./adapters/supabase-sales-order-ports.js";
 export * from "./tools/restaurant-order-tool-definitions.js";
 export * from "./tools/restaurant-order-ports.js";
 export * from "./tools/restaurant-order-from-conversation.js";
+export * from "./tools/restaurant-hours.js";
+export * from "./tools/restaurant-menu-images.js";
+export * from "./tools/restaurant-customer-intent.js";
+export * from "./tools/restaurant-menu-presentation.js";
+export * from "./tools/restaurant-menu-selection.js";
+export * from "./tools/restaurant-address-geocode.js";
+export * from "./tools/restaurant-published-menu-images.js";
 export * from "./tools/restaurant-order-agent-tools.js";
 export * from "./adapters/supabase-restaurant-order-tool-ports.js";
 export {

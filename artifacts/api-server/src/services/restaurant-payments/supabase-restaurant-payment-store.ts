@@ -56,7 +56,7 @@ function readCredentials(value: unknown): RestaurantMerchantCredentials | null {
   const row = asRow(value);
   if (!row || typeof row.company_id !== "string") return null;
   const provider = str(row.provider);
-  if (provider !== "paymob" && provider !== "sandbox") return null;
+  if (provider !== "paymob" && provider !== "sandbox" && provider !== "stripe") return null;
   const methods = Array.isArray(row.enabled_methods)
     ? row.enabled_methods.map((item) => String(item))
     : [];
@@ -72,6 +72,8 @@ function readCredentials(value: unknown): RestaurantMerchantCredentials | null {
     hmacSecret: typeof row.hmac_secret === "string" && row.hmac_secret ? row.hmac_secret : null,
     webhookSecret: typeof row.webhook_secret === "string" && row.webhook_secret ? row.webhook_secret : null,
     updatedAt: row.updated_at == null ? null : String(row.updated_at),
+    countryCode: row.country_code == null ? null : String(row.country_code),
+    verifiedCurrency: row.verified_currency == null ? null : String(row.verified_currency).trim(),
   };
 }
 

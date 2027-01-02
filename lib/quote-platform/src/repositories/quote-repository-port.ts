@@ -192,6 +192,9 @@ export interface QuoteRepository {
     sku: string;
     productType: string;
     basePrice: number;
+    offerEnabled?: boolean;
+    offerOriginalPrice?: number | null;
+    offerPrice?: number | null;
     currency: string;
     subscriptionPrice: number | null;
     isActive: boolean;

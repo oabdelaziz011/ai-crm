@@ -7,6 +7,9 @@ import { describe, it } from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   createRestaurantReceiptSender,
+  frozenReceiptLanguage,
+  receiptLineFromOrderSnapshot,
+  restaurantReceiptText,
   type RestaurantReceiptMessage,
 } from "./restaurant-payment-receipt.js";
 
@@ -46,6 +49,12 @@ function fakeDb(rpcs: Record<string, (args: Row) => unknown>, tables: Record<str
             )[0] ?? null,
           error: null,
         }),
+        then(resolve: (value: { data: Row[]; error: null }) => unknown) {
+          const rows = (tables[table] ?? []).filter((row) =>
+            filters.every(([column, value]) => (row[column] ?? null) === value),
+          );
+          return Promise.resolve({ data: rows, error: null }).then(resolve);
+        },
       };
       return query;
     },
@@ -99,7 +108,7 @@ function tables(over: {
         content_language: "en",
       },
     ],
-    restaurant_carts: [{ id: CART, company_id: companyId, session_key: "session-own" }],
+    restaurant_carts: [{ id: CART, company_id: companyId, session_key: "session-own", content_language: "en" }],
     channel_sessions: [
       {
         company_id: companyId,
@@ -330,6 +339,213 @@ describe("restaurant payment receipt reliability (mocked)", () => {
       dispatch: async (message) => void sent.push(message),
     })({ companyId: COMPANY_B, orderId: ORDER });
     assert.deepEqual(result, { sent: false, reason: "order_not_found" });
+    assert.equal(sent.length, 0);
+  });
+
+  it("builds a paid receipt in Arabic, English, and German", () => {
+    const details = { branchName: "Nasr City", lines: [{ quantity: 1, name: "Burger", variant: "Large", addOns: ["Cheese"], lineTotal: 120 }] };
+    assert.match(restaurantReceiptText("ar", "R-1", 120, "EGP", details), /مدفوع/);
+    assert.match(restaurantReceiptText("en", "R-1", 120, "EGP", details), /Payment status: paid/);
+    assert.match(restaurantReceiptText("de", "R-1", 120, "EGP", details), /bezahlt/);
+    assert.match(restaurantReceiptText("en", "R-1", 120, "EGP", details), /Cheese/);
+    assert.match(restaurantReceiptText("en", "R-1", 120, "EGP", { ...details, restaurantName: "ValueOR Kitchen", subtotal: 120, deliveryFee: 0, taxAmount: 0 }), /ValueOR Kitchen/);
+  });
+
+  it("formats Arabic receipts RTL and English and German receipts LTR", () => {
+    const details = {
+      fulfillment: "pickup",
+      paymentMethod: "cash",
+      paymentStatus: "paid",
+      branchName: "Nasr City",
+      branchAddress: "Abbas El Akkad",
+    };
+    const arabic = restaurantReceiptText("ar", "R-1", 120, "EGP", details);
+    const english = restaurantReceiptText("en", "R-1", 120, "EGP", details);
+    const german = restaurantReceiptText("de", "R-1", 120, "EGP", details);
+    assert.equal(arabic.startsWith("\u202B"), true);
+    assert.match(arabic, /استلام من الفرع/);
+    assert.doesNotMatch(arabic, /\bpickup\b/);
+    assert.equal(english.startsWith("\u202A"), true);
+    assert.match(english, /Fulfillment: Pickup/);
+    assert.equal(german.startsWith("\u202A"), true);
+    assert.match(german, /Erfüllung: Abholung/);
+    assert.doesNotMatch(english, /cod_pending/);
+  });
+
+  it("includes offer prices, modifiers, delivery address, and translated payment labels", () => {
+    const text = restaurantReceiptText("en", "R-9", 150, "EGP", {
+      restaurantName: "ValueOR Kitchen",
+      branchName: "Nasr City",
+      branchAddress: "Abbas El Akkad, Cairo",
+      customerName: "Mona",
+      customerPhone: "01000000000",
+      fulfillment: "delivery",
+      deliveryAddress: "Nasr City, 12 Tahrir, building 4, floor 2, apartment 8, beside the pharmacy",
+      paymentMethod: "online",
+      paymentStatus: "paid",
+      paymentReference: "txn-9",
+      subtotal: 140,
+      deliveryFee: 10,
+      taxAmount: 0,
+      discountAmount: 10,
+      lines: [{
+        quantity: 2,
+        name: "Burger",
+        variant: "Large",
+        addOns: ["Cheese (10.00)"],
+        originalPrice: 50,
+        offerPrice: 40,
+        discount: 10,
+        lineTotal: 140,
+      }],
+    });
+    assert.match(text, /Delivery address: Nasr City, 12 Tahrir/);
+    assert.match(text, /Original price/);
+    assert.match(text, /Offer price/);
+    assert.match(text, /Cheese/);
+    assert.match(text, /Payment method: Online payment/);
+    assert.match(text, /Payment status: paid/);
+    assert.doesNotMatch(text, /\bdelivered\b/i);
+  });
+
+  it("keeps the frozen order language after the conversation language changes", async () => {
+    const sent: RestaurantReceiptMessage[] = [];
+    const rows = tables();
+    rows.restaurant_orders![0]!.receipt_language = "ar";
+    rows.restaurant_orders![0]!.fulfillment_method = "pickup";
+    rows.restaurant_orders![0]!.payment_method = "cash";
+    rows.restaurant_social_order_contexts![0]!.content_language = "de";
+    rows.restaurant_carts![0]!.content_language = "en";
+    const result = await createRestaurantReceiptSender({
+      db: fakeDb(
+        {
+          restaurant_payment_receipt_claim: () => ({ claimed: true, id: "note-1" }),
+          restaurant_order_customer_notification_mark: () => null,
+        },
+        rows,
+      ).db,
+      dispatch: async (message) => void sent.push(message),
+    })({ companyId: COMPANY_A, orderId: ORDER });
+    assert.deepEqual(result, { sent: true });
+    assert.match(String(sent[0]?.text), /مدفوع/);
+    assert.doesNotMatch(String(sent[0]?.text), /Zahlungsstatus/);
+    assert.equal(frozenReceiptLanguage(null, "fr"), "en");
+  });
+
+  it("does not send a paid receipt for unpaid or cash-pending orders", async () => {
+    const sent: RestaurantReceiptMessage[] = [];
+    for (const paymentStatus of ["pending", "cod_pending", "unpaid"]) {
+      const rows = tables();
+      rows.restaurant_orders![0]!.payment_status = paymentStatus;
+      const result = await createRestaurantReceiptSender({
+        db: fakeDb({ restaurant_payment_receipt_claim: () => ({ claimed: true, id: "note-1" }) }, rows).db,
+        dispatch: async (message) => void sent.push(message),
+      })({ companyId: COMPANY_A, orderId: ORDER });
+      assert.deepEqual(result, { sent: false, reason: "order_not_paid" });
+    }
+    assert.equal(sent.length, 0);
+  });
+
+  it("builds offered, regular, variant, and modifier lines from the order snapshot only", () => {
+    const offered = receiptLineFromOrderSnapshot({
+      product_name: "Burger",
+      quantity: 2,
+      unit_price: 70,
+      original_unit_price: 80,
+      discount_amount: 20,
+      line_subtotal: 140,
+      variant_snapshot: { name: "Large", price_delta: 20 },
+      modifiers_snapshot: [{ name: "Cheese", price: 10, quantity: 1, line_total: 10 }],
+    }, "EGP", "en");
+    const regular = receiptLineFromOrderSnapshot({
+      product_name: "Soup",
+      quantity: 1,
+      unit_price: 30,
+      original_unit_price: 30,
+      discount_amount: 0,
+      line_subtotal: 30,
+      variant_snapshot: null,
+      modifiers_snapshot: [],
+    }, "EGP", "en");
+    const historical = receiptLineFromOrderSnapshot({
+      product_name: "Burger",
+      quantity: 1,
+      unit_price: 70,
+      line_subtotal: 70,
+      variant_snapshot: { name: "Large", price_delta: 20 },
+      modifiers_snapshot: [{ name: "Cheese", price: 10 }],
+    }, "EGP", "en");
+    assert.equal(offered.originalPrice, 80);
+    assert.equal(offered.offerPrice, 70);
+    assert.equal(offered.discount, 20);
+    assert.match(String(offered.variant), /Large/);
+    assert.match(String(offered.addOns?.[0]), /Cheese/);
+    assert.equal(regular.originalPrice, 30);
+    assert.equal(regular.offerPrice, null);
+    assert.equal(regular.discount, null);
+    assert.equal(historical.originalPrice, null);
+    assert.equal(historical.offerPrice, null);
+    const frozen = restaurantReceiptText("en", "R-8", 140, "EGP", { lines: [offered] });
+    const laterCatalogWouldHaveChanged = restaurantReceiptText("en", "R-8", 140, "EGP", { lines: [offered] });
+    assert.equal(frozen, laterCatalogWouldHaveChanged);
+    assert.match(frozen, /Original price/);
+    assert.match(frozen, /Offer price/);
+  });
+
+  it("sends historical receipt prices from the confirmed order snapshot after the catalog changes", async () => {
+    const sent: RestaurantReceiptMessage[] = [];
+    const rows = tables();
+    rows.restaurant_orders![0]!.total = "140.00";
+    rows.restaurant_orders![0]!.subtotal = "140.00";
+    rows.restaurant_orders![0]!.fulfillment_method = "pickup";
+    rows.restaurant_orders![0]!.payment_method = "online";
+    rows.restaurant_order_items = [{
+      company_id: COMPANY_A,
+      order_id: ORDER,
+      product_name: "Burger",
+      quantity: 2,
+      unit_price: 70,
+      original_unit_price: 80,
+      discount_amount: 20,
+      line_subtotal: 140,
+      variant_snapshot: { name: "Large", price_delta: 20 },
+      modifiers_snapshot: [{ name: "Cheese", price: 10, quantity: 1, line_total: 10 }],
+    }];
+    rows.catalog_products = [{
+      company_id: COMPANY_A,
+      name: "Burger",
+      base_price: 999,
+    }];
+    const result = await createRestaurantReceiptSender({
+      db: fakeDb(
+        {
+          restaurant_payment_receipt_claim: () => ({ claimed: true, id: "note-1" }),
+          restaurant_order_customer_notification_mark: () => null,
+        },
+        rows,
+      ).db,
+      dispatch: async (message) => void sent.push(message),
+    })({ companyId: COMPANY_A, orderId: ORDER });
+    assert.deepEqual(result, { sent: true });
+    assert.match(String(sent[0]?.text), /Original price/);
+    assert.match(String(sent[0]?.text), /Offer price/);
+    assert.match(String(sent[0]?.text), /Large/);
+    assert.match(String(sent[0]?.text), /Cheese/);
+    assert.doesNotMatch(String(sent[0]?.text), /999/);
+  });
+
+  it("does not resend a receipt after the claim reports it was already sent", async () => {
+    const sent: RestaurantReceiptMessage[] = [];
+    const result = await createRestaurantReceiptSender({
+      db: fakeDb(
+        {
+          restaurant_payment_receipt_claim: () => ({ claimed: false, reason: "already_sent", id: "note-1" }),
+        },
+        tables(),
+      ).db,
+      dispatch: async (message) => void sent.push(message),
+    })({ companyId: COMPANY_A, orderId: ORDER });
+    assert.deepEqual(result, { sent: false, reason: "already_sent" });
     assert.equal(sent.length, 0);
   });
 });

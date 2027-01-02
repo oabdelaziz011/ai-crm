@@ -8,8 +8,8 @@ import {
   isLocalApiServiceTarget,
   isLocalExternalOutboundExplicitlyAllowed,
   isLocalIntegrationEnabled,
-  LOCAL_API_ORIGIN,
   parseCloudflaredConfigSummary,
+  resolveLocalApiPort,
   resolveLocalBrowserApiOrigin,
   resolveLocalPublicWebhookBase,
   resolvePublicWebhookBaseForMode,
@@ -91,17 +91,35 @@ describe("local-integration tunnel safety", () => {
   it("rejects production hostname and tunnel name", () => {
     assert.equal(isForbiddenProductionWebhookHost("https://webhook.valueor.org"), true);
     assert.equal(isForbiddenProductionTunnelName("vaultos-webhook"), true);
-    assert.equal(isLocalApiServiceTarget("http://localhost:3001"), true);
-    assert.equal(isLocalApiServiceTarget("http://127.0.0.1:3001"), true);
-    assert.equal(isLocalApiServiceTarget("http://localhost:3000"), false);
+    assert.equal(isLocalApiServiceTarget("http://localhost:3001", 3001), true);
+    assert.equal(isLocalApiServiceTarget("http://127.0.0.1:3001", 3001), true);
+    assert.equal(isLocalApiServiceTarget("http://localhost:3012", 3012), true);
+    assert.equal(isLocalApiServiceTarget("http://localhost:3000", 3001), false);
+  });
+
+  it("resolves this checkout local API port from PORT and keeps 3001 as the default", () => {
+    assert.equal(resolveLocalApiPort({}), 3001);
+    assert.equal(resolveLocalApiPort({ PORT: "3012" }), 3012);
+    assert.equal(resolveLocalApiPort({ VALUEOR_LOCAL_API_PORT: "3012", PORT: "3001" }), 3012);
   });
 
   it("resolves Local browser API origin to :3001 and rewrites stale :3000", () => {
-    assert.equal(resolveLocalBrowserApiOrigin(""), LOCAL_API_ORIGIN);
-    assert.equal(resolveLocalBrowserApiOrigin(undefined), LOCAL_API_ORIGIN);
-    assert.equal(resolveLocalBrowserApiOrigin("http://localhost:3000"), LOCAL_API_ORIGIN);
-    assert.equal(resolveLocalBrowserApiOrigin("http://127.0.0.1:3000"), LOCAL_API_ORIGIN);
-    assert.equal(resolveLocalBrowserApiOrigin("http://localhost:3001"), "http://localhost:3001");
+    const previousPort = process.env.PORT;
+    const previousOverride = process.env.VALUEOR_LOCAL_API_PORT;
+    delete process.env.PORT;
+    delete process.env.VALUEOR_LOCAL_API_PORT;
+    try {
+      assert.equal(resolveLocalBrowserApiOrigin(""), "http://localhost:3001");
+      assert.equal(resolveLocalBrowserApiOrigin(undefined), "http://localhost:3001");
+      assert.equal(resolveLocalBrowserApiOrigin("http://localhost:3000"), "http://localhost:3001");
+      assert.equal(resolveLocalBrowserApiOrigin("http://127.0.0.1:3000"), "http://localhost:3001");
+      assert.equal(resolveLocalBrowserApiOrigin("http://localhost:3001"), "http://localhost:3001");
+    } finally {
+      if (previousPort == null) delete process.env.PORT;
+      else process.env.PORT = previousPort;
+      if (previousOverride == null) delete process.env.VALUEOR_LOCAL_API_PORT;
+      else process.env.VALUEOR_LOCAL_API_PORT = previousOverride;
+    }
     assert.equal(
       resolveLocalBrowserApiOrigin("https://webhook.valueor.org"),
       "https://webhook.valueor.org",
@@ -149,6 +167,27 @@ ingress:
     });
     assert.equal(result.publicBase, "https://webhook-alice.example.test");
     assert.match(result.configPath.replace(/\\/g, "/"), /config\.alice\.yml$/);
+  });
+
+  it("accepts a checkout override that targets :3012", () => {
+    const yaml = `
+tunnel: valueor-local-alice
+ingress:
+  - hostname: webhook-alice.example.test
+    service: http://localhost:3012
+  - service: http_status:404
+`;
+    const result = assertLocalDeveloperTunnelSafety({
+      projectRoot: "/tmp/valueor",
+      env: {
+        VALUEOR_ENV: "local",
+        PORT: "3012",
+        CLOUDFLARE_TUNNEL_CONFIG: "infra/cloudflare/config.alice.yml",
+        PUBLIC_WEBHOOK_BASE_URL: "https://webhook-alice.example.test",
+      },
+      configText: yaml,
+    });
+    assert.equal(result.publicBase, "https://webhook-alice.example.test");
   });
 
   it("parses cloudflared config summary", () => {

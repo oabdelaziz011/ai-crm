@@ -141,4 +141,26 @@ describe("notification localization fixes", () => {
     assert.equal(result.message, "TKT-000200 — استفسار فاتورة");
     assert.doesNotMatch(result.title, /System notification|ticket_assigned/i);
   });
+
+  it("translates a failed restaurant payment notice", () => {
+    const t = i18n.getFixedT("ar", "common");
+    const result = localizeNotification(t, {
+      title_key: "notifications.events.modulePaymentFailed.title",
+      message: JSON.stringify({
+        messageKey: "notifications.events.modulePaymentFailed.message",
+        params: {
+          module: "restaurant",
+          reference: "R-20261231-8BE92C7D",
+          amount: "50.00",
+          currency: "SAR",
+          status: "failed",
+        },
+      }),
+    });
+    assert.equal(result.title, "فشل الدفع");
+    assert.match(result.message, /المطعم/);
+    assert.match(result.message, /R-20261231-8BE92C7D/);
+    assert.match(result.message, /50\.00/);
+    assert.match(result.message, /SAR/);
+  });
 });

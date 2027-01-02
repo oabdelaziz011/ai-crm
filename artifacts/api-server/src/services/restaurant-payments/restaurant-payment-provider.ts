@@ -8,7 +8,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export type RestaurantPaymentProviderKey = "paymob" | "sandbox";
+export type RestaurantPaymentProviderKey = "paymob" | "sandbox" | "stripe";
 export type RestaurantPaymentProviderCode = RestaurantPaymentProviderKey;
 
 /** Decrypted by restaurant_payment_credentials_for_provider. Server memory only. */
@@ -26,6 +26,14 @@ export type RestaurantMerchantCredentials = {
   webhookSecret: string | null;
   /** Kept as the database string so microseconds survive the round trip. */
   updatedAt: string | null;
+  /** Merchant country from the company payment account. Used for Paymob hosts. */
+  countryCode?: string | null;
+  /** Integration currency confirmed after a successful provider lookup. */
+  verifiedCurrency?: string | null;
+  /** Lower numbers win when more than one connected account can take the currency. */
+  priority?: number | null;
+  /** Company country derived from the company operational currency, when known. */
+  companyCountry?: string | null;
 };
 
 export type RestaurantCheckoutRequest = {
@@ -40,6 +48,24 @@ export type RestaurantCheckoutRequest = {
 export type RestaurantCheckoutResult = {
   providerOrderRef: string | null;
   checkoutUrl: string;
+};
+
+export type RestaurantCheckoutCancelResult = {
+  cancelled: boolean;
+  reason: string;
+};
+
+export type RestaurantCheckoutReconcileResult = {
+  outcome: "open" | "paid" | "none" | "unknown";
+  providerOrderRef: string | null;
+  checkoutUrl: string | null;
+  providerTxnRef: string | null;
+};
+
+export type RestaurantCheckoutReconcileRequest = {
+  attemptId: string;
+  providerOrderRef: string | null;
+  checkoutUrl: string | null;
 };
 
 export type RestaurantWebhookRequest = {
@@ -101,10 +127,22 @@ export interface RestaurantPaymentProvider {
   verifyAccount(
     credentials: RestaurantMerchantCredentials,
   ): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Paymob looks up the integration currency. Sandbox has no remote lookup. */
+  readVerifiedCurrency?(credentials: RestaurantMerchantCredentials): Promise<string | null>;
   createCheckout(
     credentials: RestaurantMerchantCredentials,
     request: RestaurantCheckoutRequest,
   ): Promise<RestaurantCheckoutResult>;
+  /** Invalidate an unpaid hosted session when the provider supports it. */
+  cancelCheckout?(
+    credentials: RestaurantMerchantCredentials,
+    request: RestaurantCheckoutReconcileRequest,
+  ): Promise<RestaurantCheckoutCancelResult>;
+  /** Look up a checkout by provider reference or the attempt idempotency key. */
+  reconcileCheckout?(
+    credentials: RestaurantMerchantCredentials,
+    request: RestaurantCheckoutReconcileRequest,
+  ): Promise<RestaurantCheckoutReconcileResult>;
   verifyWebhook(
     credentials: RestaurantMerchantCredentials,
     request: RestaurantWebhookRequest,

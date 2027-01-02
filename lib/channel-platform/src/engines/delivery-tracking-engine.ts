@@ -101,10 +101,13 @@ export class DeliveryTrackingEngine {
       errorMessage: update.errorMessage ?? null,
     };
 
-    if (update.status === "sent") input.sentAt = now;
-    if (update.status === "delivered") input.deliveredAt = now;
-    if (update.status === "read") input.readAt = now;
-    if (update.status === "failed") input.failedAt = now;
+    if (update.status === "sent" && !existing.sent_at) input.sentAt = now;
+    if (update.status === "delivered" && !existing.delivered_at) input.deliveredAt = now;
+    if (update.status === "read") {
+      if (!existing.delivered_at) input.deliveredAt = existing.sent_at ?? now;
+      if (!existing.read_at) input.readAt = now;
+    }
+    if (update.status === "failed" && !existing.failed_at) input.failedAt = now;
 
     return this.update(input);
   }

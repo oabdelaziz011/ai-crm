@@ -9,10 +9,20 @@ import { resolve } from "node:path";
 import pg from "../lib/db/node_modules/pg/lib/index.js";
 import { resolveProjectRoot } from "./lib/supabase-env.mjs";
 
-export async function applyLocalMigration({ version, migrationFile, verifySql }) {
-  const root = resolveProjectRoot(import.meta.url);
-  const connectionString =
-    process.env.DATABASE_URL?.trim() || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const UTF8_BOM = 0xfeff;
+
+/** Strip only a leading UTF-8 BOM. Leave all other SQL content unchanged. */
+export function stripLeadingUtf8Bom(sql) {
+  if (typeof sql !== "string" || sql.length === 0) return sql;
+  return sql.charCodeAt(0) === UTF8_BOM ? sql.slice(1) : sql;
+}
+
+/** Read a UTF-8 SQL file and remove a leading BOM if present. */
+export function readMigrationSql(filePath) {
+  return stripLeadingUtf8Bom(readFileSync(filePath, "utf8"));
+}
+
+function assertLocalConnectionString(version, connectionString) {
   if (!/127\.0\.0\.1|localhost/.test(connectionString) || /supabase\.co|pooler\.supabase/i.test(connectionString)) {
     throw new Error(`Refusing to apply migration ${version} against a production DATABASE_URL.`);
   }
@@ -23,10 +33,30 @@ export async function applyLocalMigration({ version, migrationFile, verifySql })
   if (parsed.port && parsed.port !== "54322") {
     throw new Error(`Refusing non-local Postgres port: ${parsed.port}`);
   }
+}
 
-  const sql = readFileSync(resolve(root, "supabase/migrations", migrationFile), "utf8");
-  const c = new pg.Client({ connectionString });
-  await c.connect();
+export async function applyLocalMigration({
+  version,
+  migrationFile,
+  verifySql,
+  client,
+  migrationsDir,
+  root: rootOverride,
+} = {}) {
+  const root = rootOverride ?? resolveProjectRoot(import.meta.url);
+  const connectionString =
+    process.env.DATABASE_URL?.trim() || "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  const ownsClient = !client;
+  if (ownsClient) {
+    assertLocalConnectionString(version, connectionString);
+  }
+
+  const sqlDir = migrationsDir ?? resolve(root, "supabase/migrations");
+  const sql = readMigrationSql(resolve(sqlDir, migrationFile));
+  const c = client ?? new pg.Client({ connectionString });
+  if (ownsClient) {
+    await c.connect();
+  }
   const report = { migration: migrationFile, version, applied: false };
   try {
     const existing = await c.query(
@@ -54,6 +84,8 @@ export async function applyLocalMigration({ version, migrationFile, verifySql })
     }
     throw error;
   } finally {
-    await c.end();
+    if (ownsClient) {
+      await c.end();
+    }
   }
 }

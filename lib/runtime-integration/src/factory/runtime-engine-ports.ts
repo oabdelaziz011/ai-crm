@@ -20,6 +20,12 @@ import {
  * Prefer stamped WhatsApp channel identity over a possibly-stale conversation.customer_id.
  * Kept local to avoid a runtime-integration ↔ ai-tool-router dependency cycle.
  */
+function toIsoTimestamp(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
+  if (typeof value === "string") return value;
+  return value == null ? "" : String(value);
+}
+
 function readTrustedCustomerIdFromConversation(input: {
   customerId: string | null | undefined;
   metadata?: Record<string, unknown> | null;
@@ -50,6 +56,16 @@ export type RuntimeEnginePortOptions = {
   /** Dashboard chat uses conversation orchestration + tools; webhooks use template-only builds. */
   promptMode?: "webhook" | "dashboard";
   /** Load prior scheduling tool executions for cross-turn booking slot binding. */
+  loadRestaurantEmployeeBriefing?: (input: {
+    companyId: string;
+    conversationId: string;
+    messageText: string;
+  }) => Promise<string | null>;
+  loadRestaurantMenuReplyImages?: (input: {
+    companyId: string;
+    conversationId: string;
+    messageText?: string;
+  }) => Promise<Array<{ url: string; caption: string }>>;
   loadConversationSchedulingToolSeed?: (
     conversationId: string,
   ) => Promise<
@@ -127,7 +143,7 @@ export function createRuntimeEnginePorts(deps: RuntimeEngineDependencies): Runti
           id: message.id,
           role: "customer",
           content: message.content,
-          createdAt: message.created_at,
+          createdAt: toIsoTimestamp(message.created_at),
         };
       },
       async addOutgoingMessage(ctx, input) {
@@ -155,7 +171,7 @@ export function createRuntimeEnginePorts(deps: RuntimeEngineDependencies): Runti
           id: message.id,
           role: "assistant",
           content: message.content,
-          createdAt: message.created_at,
+          createdAt: toIsoTimestamp(message.created_at),
         };
       },
     },
@@ -404,7 +420,7 @@ export function createRuntimeEnginePortsWithContext(
                 ? "assistant"
                 : "system",
           content: message.content,
-          createdAt: message.created_at,
+          createdAt: toIsoTimestamp(message.created_at),
         }));
       },
     },
@@ -511,7 +527,21 @@ export function createRuntimeEnginePortsWithContext(
             : "",
           retrieval: input.retrieval,
         });
-        const systemInstructions = assembledPrompt.systemInstructions;
+        const systemInstructions = [...assembledPrompt.systemInstructions];
+        if (options.loadRestaurantEmployeeBriefing) {
+          try {
+            const briefing = await options.loadRestaurantEmployeeBriefing({
+              companyId: input.companyId,
+              conversationId: input.conversationId,
+              messageText: input.messageText,
+            });
+            if (briefing?.trim()) systemInstructions.push(briefing.trim());
+          } catch {
+            systemInstructions.push(
+              "RESTAURANT BRIEFING\nRestaurant configuration could not be loaded. Tell the customer the restaurant information is temporarily unavailable. Do not invent services, hours, menu items, or prices.",
+            );
+          }
+        }
 
         const built = await runtime.buildPrompt(asConversationContext(promptCtx), {
           companyId: input.companyId,
@@ -594,9 +624,14 @@ export function createRuntimeEnginePortsWithContext(
             customerId: conversationRecord.customer_id,
             metadata: meta,
           });
+          const stampedName =
+            typeof meta.trustedCustomerName === "string" ? meta.trustedCustomerName.trim() : "";
+          const stampedDigits = stampedName.replace(/[\s+\-()]/g, "");
           trustedCustomerName =
-            typeof meta.trustedCustomerName === "string" && meta.trustedCustomerName.trim()
-              ? meta.trustedCustomerName.trim()
+            stampedName &&
+            !/^\d{1,20}$/.test(stampedDigits) &&
+            !/^(whatsapp|sms)\s+\+?\d{6,20}$/i.test(stampedName)
+              ? stampedName
               : null;
         } catch {
           // Fail closed — no trusted identity if conversation cannot be loaded.
@@ -663,9 +698,25 @@ export function createRuntimeEnginePortsWithContext(
           },
           responseContent: result.responseText,
           ...(result.deliveryOutcome ? { deliveryOutcome: result.deliveryOutcome } : {}),
-          ...(result.replyImages?.length ? { replyImages: result.replyImages } : {}),
+          ...(await restaurantReplyImages(options, input, result.replyImages)),
         };
       },
     },
   };
+}
+
+async function restaurantReplyImages(
+  options: RuntimeEnginePortOptions,
+  input: { companyId: string; conversationId: string; messageText?: string },
+  existing: ReadonlyArray<{ url: string; caption: string }> | undefined,
+): Promise<{ replyImages?: Array<{ url: string; caption: string }> }> {
+  const images = [...(existing ?? [])];
+  if (options.loadRestaurantMenuReplyImages) {
+    try {
+      images.push(...(await options.loadRestaurantMenuReplyImages(input)));
+    } catch {
+      // Text reply still goes out when menu images cannot be prepared.
+    }
+  }
+  return images.length ? { replyImages: images.slice(0, 5) } : {};
 }

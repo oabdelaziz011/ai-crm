@@ -29,6 +29,17 @@ describe("resolveContactDisplayName — new WhatsApp sender", () => {
     assert.equal(name, "عميل تجريبي");
   });
 
+  it("shows the full WhatsApp number when the CRM label is a short digit stub", () => {
+    const name = resolveContactDisplayName({
+      name: "0101",
+      channel: "whatsapp",
+      phone: "201099988877",
+      metadataPhone: "201099988877",
+      visitorLabel: "Visitor",
+    });
+    assert.equal(name, "+201099988877");
+  });
+
   it("formats local 010… as +20…", () => {
     assert.equal(formatPhoneForDisplay("01099988877"), "+201099988877");
   });

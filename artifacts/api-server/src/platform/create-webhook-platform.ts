@@ -62,6 +62,12 @@ import { createEnterpriseRuntimeIntegrations } from "@workspace/ai-execution-eng
 import { createPlatformAIProviderServices } from "@workspace/platform-ai-provider";
 import { resolveCompanyActorUserId } from "@workspace/automation-platform";
 import { createWebhookToolRouterIntegrations } from "./create-webhook-tool-router-integrations.js";
+import { createWebhookRestaurantOrderPorts } from "./webhook-restaurant-order-ports.js";
+import {
+  buildRestaurantEmployeeBriefing,
+  collectRestaurantMenuReplyImages,
+  customerRequestedRestaurantMenuImage,
+} from "@workspace/ai-tool-router";
 import { createWebhookWorkflowTransferPorts, buildWebhookWorkflowTransferServiceContext } from "./webhook-workflow-transfer-ports.js";
 import { createWebhookPlatformFeatureResolver } from "./webhook-ai-workflow-bridge.js";
 import { createWebhookEmployeeRuntimePort } from "./webhook-employee-runtime-port.js";
@@ -271,6 +277,44 @@ export function getWebhookPlatform(): WebhookPlatform {
       knowledgeRuntimeProvider,
       resolveActorUserId: (companyId) => resolveCompanyActorUserId(client, companyId),
       promptMode: "webhook",
+      loadRestaurantEmployeeBriefing: async ({ companyId, conversationId, messageText }) => {
+        const ports = createWebhookRestaurantOrderPorts(client);
+        const channel = await ports.loadConversationChannel({ companyId, conversationId });
+        if (!channel.companyChannelId || !channel.sourceChannel) return null;
+        const ordering = await ports.getChannelOrdering({ companyId, companyChannelId: channel.companyChannelId });
+        if (!ordering?.enabled) return null;
+        const { data: conversation } = await client
+          .from("conversations")
+          .select("metadata")
+          .eq("id", conversationId)
+          .maybeSingle();
+        const metadata = conversation?.metadata && typeof conversation.metadata === "object"
+          ? conversation.metadata as Record<string, unknown>
+          : null;
+        const employeeId = typeof metadata?.aiEmployeeId === "string" ? metadata.aiEmployeeId : "";
+        const { data: employee } = employeeId
+          ? await client.from("ai_employees").select("welcome_message").eq("id", employeeId).maybeSingle()
+          : { data: null };
+        const welcomeMessage = typeof employee?.welcome_message === "string" ? employee.welcome_message : null;
+        return buildRestaurantEmployeeBriefing(ports, { companyId, conversationId }, messageText, welcomeMessage);
+      },
+      loadRestaurantMenuReplyImages: async ({ companyId, conversationId, messageText }) => {
+        if (!customerRequestedRestaurantMenuImage(messageText ?? "")) return [];
+        const ports = createWebhookRestaurantOrderPorts(client);
+        const channel = await ports.loadConversationChannel({ companyId, conversationId });
+        if (!channel.companyChannelId || !channel.sourceChannel) return [];
+        const ordering = await ports.getChannelOrdering({ companyId, companyChannelId: channel.companyChannelId });
+        if (!ordering?.enabled || !ports.listPublishedMenuImages) return [];
+        const images = await ports.listPublishedMenuImages({ companyId });
+        return collectRestaurantMenuReplyImages(
+          messageText ?? "",
+          (images ?? []).map((image) => ({
+            page: image.page,
+            url: image.url,
+            caption: `Menu page ${image.page}`,
+          })),
+        );
+      },
       loadConversationSchedulingToolSeed: async (conversationId) => {
         const { data, error } = await client
           .from("tool_executions")
@@ -407,6 +451,14 @@ export function getWebhookPlatform(): WebhookPlatform {
     campaignDeliveryReconciler: createCampaignDeliveryReconcilePort(client),
     whatsAppCredentialsLoader,
     whatsAppCredentialLifecycle,
+    whatsAppFetchFn: async (input, init) => {
+      const { isLocalExternalOutboundPermitted } = await import("../lib/local-outbound-guard.js");
+      const mode = String(process.env.VALUEOR_ENV ?? "").trim().toLowerCase();
+      if ((mode === "local" || mode === "localstack" || mode === "development") && !isLocalExternalOutboundPermitted()) {
+        throw new Error("LOCAL_OUTBOUND_BLOCKED");
+      }
+      return fetch(input, init);
+    },
     whatsAppOutboundDiagnostic: (detail) => logger.info({ ...detail, event: "whatsapp.outbound" }, "WhatsApp outbound diagnostic"),
     resolveWhatsAppActiveProvider: async (companyId) => {
       const { listCompanyWhatsAppConnections } = await import(

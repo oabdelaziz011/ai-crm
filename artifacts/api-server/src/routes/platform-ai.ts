@@ -34,8 +34,11 @@ function readString(value: unknown, fallback = ""): string {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
 }
 
-async function assertAiTokenQuota(companyId: string) {
-  const access = await createAiTokensCommercialPort(getServiceClient()).checkAccess({ companyId });
+async function assertAiTokenQuota(companyId: string, actorUserId: string | null) {
+  const access = await createAiTokensCommercialPort(getServiceClient()).checkAccess({
+    companyId,
+    actorUserId,
+  });
   if (!access.allowed && access.reason === "quota_exceeded") {
     throw new HttpError(429, "AI token quota exceeded", "AI_QUOTA_EXCEEDED");
   }
@@ -108,7 +111,7 @@ router.post("/chat-completion", async (req, res, next) => {
   try {
     const effectiveCompanyId = resolveEffectiveCompanyId(req);
     await assertRouteCommercialFeature(effectiveCompanyId, "ai_assistant");
-    await assertAiTokenQuota(effectiveCompanyId);
+    await assertAiTokenQuota(effectiveCompanyId, req.supabaseUser?.id ?? null);
 
     const providerKey = readString(req.body?.providerKey, "openai");
     const useCase = readString(req.body?.useCase, "chat") as "chat" | "tool_calling" | "embeddings";
@@ -180,7 +183,7 @@ router.post("/embeddings", async (req, res, next) => {
   try {
     const effectiveCompanyId = resolveEffectiveCompanyId(req);
     await assertRouteCommercialFeature(effectiveCompanyId, "ai_assistant");
-    await assertAiTokenQuota(effectiveCompanyId);
+    await assertAiTokenQuota(effectiveCompanyId, req.supabaseUser?.id ?? null);
 
     const providerKey = readString(req.body?.providerKey, "openai");
     const model = readString(req.body?.model) || undefined;
@@ -249,7 +252,7 @@ router.post("/restaurant-menu-import/extract", async (req, res, next) => {
     if (!jobId) throw new HttpError(400, "jobId required", "validation_error");
 
     await assertRouteCommercialFeature(effectiveCompanyId, "restaurants");
-    await assertAiTokenQuota(effectiveCompanyId);
+    await assertAiTokenQuota(effectiveCompanyId, req.supabaseUser?.id ?? null);
     await requireRequestAnyCompanyPermission(req, effectiveCompanyId, [
       "restaurant.menu.import",
       "restaurant.menu.edit",
@@ -283,7 +286,7 @@ router.post("/restaurant-menu-translate", async (req, res, next) => {
   try {
     const effectiveCompanyId = resolveEffectiveCompanyId(req);
     await assertRouteCommercialFeature(effectiveCompanyId, "restaurants");
-    await assertAiTokenQuota(effectiveCompanyId);
+    await assertAiTokenQuota(effectiveCompanyId, req.supabaseUser?.id ?? null);
     await requireRequestAnyCompanyPermission(req, effectiveCompanyId, [
       "restaurant.menu.import",
       "restaurant.menu.edit",
@@ -316,7 +319,7 @@ router.post("/restaurant-menu-item-image", async (req, res, next) => {
   try {
     const effectiveCompanyId = resolveEffectiveCompanyId(req);
     await assertRouteCommercialFeature(effectiveCompanyId, "restaurants");
-    await assertAiTokenQuota(effectiveCompanyId);
+    await assertAiTokenQuota(effectiveCompanyId, req.supabaseUser?.id ?? null);
     await requireRequestAnyCompanyPermission(req, effectiveCompanyId, [
       "restaurant.menu.import",
       "restaurant.menu.edit",

@@ -15,6 +15,8 @@ export function ProductAliasesField({
   generationStatus,
   onRetryGeneration,
   retryPending,
+  onGenerate,
+  canGenerate = true,
   /** Create dialog: no product id yet — never claim aliases are ready. */
   createMode = false,
 }: {
@@ -25,6 +27,8 @@ export function ProductAliasesField({
   generationStatus?: ProductAliasGenerationStatusView;
   onRetryGeneration?: () => void;
   retryPending?: boolean;
+  onGenerate?: () => void;
+  canGenerate?: boolean;
   createMode?: boolean;
 }) {
   const { t } = useTranslation("common");
@@ -77,7 +81,24 @@ export function ProductAliasesField({
           {statusHint}
         </p>
       ) : null}
-      {!createMode && generationStatus === "failed" && onRetryGeneration ? (
+      {createMode && onGenerate ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          disabled={disabled || !canGenerate || generationStatus === "pending"}
+          onClick={onGenerate}
+          data-testid="product-alias-generation-create"
+        >
+          {generationStatus === "pending"
+            ? t("products.aliasGeneration.pending")
+            : generationStatus === "failed"
+              ? t("products.aliasGeneration.retry")
+              : t("products.aliasGeneration.generate")}
+        </Button>
+      ) : null}
+      {!createMode && onRetryGeneration && (generationStatus === "failed" || generationStatus !== "pending") ? (
         <Button
           type="button"
           variant="outline"
@@ -89,7 +110,9 @@ export function ProductAliasesField({
         >
           {retryPending
             ? t("products.aliasGeneration.retrying")
-            : t("products.aliasGeneration.retry")}
+            : generationStatus === "failed"
+              ? t("products.aliasGeneration.retry")
+              : t("products.aliasGeneration.generate")}
         </Button>
       ) : null}
     </div>

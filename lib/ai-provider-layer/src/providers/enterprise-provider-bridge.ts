@@ -54,6 +54,7 @@ export function wrapLegacyProviderAsEnterprise(
         prompt: messagesToPrompt(input),
         model: input.model,
         metadata: {
+          ...input.metadata,
           temperature: input.temperature,
           max_tokens: input.maxTokens,
           top_p: input.topP,
@@ -76,7 +77,6 @@ export function wrapLegacyProviderAsEnterprise(
           })),
           tools: input.tools,
           toolChoice: input.tools?.length ? "auto" : undefined,
-          ...input.metadata,
         },
       });
       return {

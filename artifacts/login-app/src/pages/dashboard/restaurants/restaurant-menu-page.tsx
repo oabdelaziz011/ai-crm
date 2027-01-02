@@ -3,6 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { DeleteDialog } from "@/components/dashboard/delete-dialog";
 import { ProductImageEditor } from "@/components/products/product-image-editor";
+import {
+  OfferPriceText,
+  ProductOfferFields,
+  emptyProductOfferDraft,
+  productOfferDraftFromProduct,
+  readProductOfferDraft,
+  type ProductOfferDraft,
+} from "@/components/products/product-offer-fields";
+import { catalogOfferOriginalPrice, catalogOfferSellingPrice } from "@workspace/product-platform";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +56,8 @@ import {
 } from "@/lib/restaurants/restaurant-settings";
 import { RESTAURANT_MENU_IMPORT } from "@/lib/restaurants/restaurant-menu-import";
 import { loadRestaurantMenuFoodImage } from "@/lib/restaurants/restaurant-menu-auto-image";
-import { restaurantMenuItemNeedsFoodImage, saveRestaurantMenuFoodImages, uploadRestaurantMenuFoodImage } from "@/lib/restaurants/restaurant-menu-save-food-images";
+import { resolveRestaurantMenuDisplayCurrency, withRestaurantMenuDisplayCurrency } from "@/lib/restaurants/restaurant-menu-display-currency";
+import { saveRestaurantMenuFoodImages, uploadRestaurantMenuFoodImage } from "@/lib/restaurants/restaurant-menu-save-food-images";
 import { platformAiRestaurantMenuTranslate } from "@/lib/platform-ai/platform-ai-api-client";
 import { uploadCompanyBrandAsset } from "@/lib/company-workspace/services/company-brand-upload";
 import { supabase } from "@/lib/supabase";
@@ -225,6 +235,7 @@ export function RestaurantMenuPage() {
   const [menuTab, setMenuTab] = useState("items");
   const [archiveItem, setArchiveItem] = useState<RestaurantMenuItem | null>(null);
   const [imagePending, setImagePending] = useState(false);
+  const [itemSaving, setItemSaving] = useState(false);
   const autoImageAttemptRef = useRef("");
   const archiveAction = useMenuAction({ success: "restaurantMenu.saved", failure: "restaurantMenu.saveFailed" });
   const { toast } = useToast();
@@ -267,14 +278,15 @@ export function RestaurantMenuPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("restaurant_settings")
-        .select("default_content_language")
+        .select("default_content_language, default_currency")
         .eq("company_id", companyId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      const row = data as { default_content_language?: string | null } | null;
+      const row = data as { default_content_language?: string | null; default_currency?: string | null } | null;
       const language = row?.default_content_language;
       return {
         language: isRestaurantContentLanguage(language) ? language : null,
+        currency: typeof row?.default_currency === "string" ? row.default_currency : null,
       };
     },
   });
@@ -315,23 +327,18 @@ export function RestaurantMenuPage() {
     },
   });
   const branchCurrencies = branchCurrencyQuery.data ?? [];
-  const restaurantCurrency = branchCurrencies.length === 1 ? branchCurrencies[0]! : "";
-  const draftItems = (itemsQuery.data ?? []).map((item) => ({ ...item, currency: restaurantCurrency || item.currency }));
+  const restaurantCurrency = resolveRestaurantMenuDisplayCurrency({
+    branchCurrencies,
+    settingsCurrency: settingsQuery.data?.currency,
+    itemCurrencies: (itemsQuery.data ?? []).map((item) => item.currency),
+  }) ?? "";
+  const draftItems = (itemsQuery.data ?? []).map((item) => withRestaurantMenuDisplayCurrency(item, restaurantCurrency, branchCurrencies));
   const draftCategories = categoriesQuery.data ?? [];
 
   const saveMissingFoodImages = async (announceEmpty = true) => {
     if (!companyId || !draftId || !canEdit) return;
-    const missing = draftItems.filter(restaurantMenuItemNeedsFoodImage);
-    if (missing.length === 0) {
-      if (announceEmpty) toast({ title: t("restaurantMenu.import.autoImagesNone") });
-      return;
-    }
     setImagePending(true);
     try {
-      for (const item of missing) {
-        const categoryName = draftCategories.find((category) => category.id === item.categoryId)?.name ?? "";
-        await loadRestaurantMenuFoodImage(companyId, item.name, categoryName, item.id);
-      }
       const saved = await saveRestaurantMenuFoodImages({
         companyId,
         draftId,
@@ -355,9 +362,8 @@ export function RestaurantMenuPage() {
 
   useEffect(() => {
     if (!companyId || !canEdit || !draftId || imagePending || itemsQuery.isPending) return;
-    const missingIds = draftItems.filter(restaurantMenuItemNeedsFoodImage).map((item) => item.id);
-    if (missingIds.length === 0) return;
-    const signature = `${draftId}:${missingIds.join(",")}`;
+    if (draftItems.length === 0) return;
+    const signature = `${draftId}:${draftItems.map((item) => item.id).join(",")}`;
     if (autoImageAttemptRef.current === signature) return;
     autoImageAttemptRef.current = signature;
     void saveMissingFoodImages(false);
@@ -374,8 +380,8 @@ export function RestaurantMenuPage() {
   const draft = draftQuery.data ?? null;
   const published = publishedQuery.data ?? null;
   const categories = categoriesQuery.data ?? [];
-  const items = (itemsQuery.data ?? []).map((item) => ({ ...item, currency: restaurantCurrency || item.currency }));
-  const publishedItems = (publishedItemsQuery.data ?? []).map((item) => ({ ...item, currency: restaurantCurrency || item.currency }));
+  const items = (itemsQuery.data ?? []).map((item) => withRestaurantMenuDisplayCurrency(item, restaurantCurrency, branchCurrencies));
+  const publishedItems = (publishedItemsQuery.data ?? []).map((item) => withRestaurantMenuDisplayCurrency(item, restaurantCurrency, branchCurrencies));
   const selectedItem = items.find((item) => item.id === selectedId) ?? null;
   const defaultLanguage = settingsQuery.data?.language ?? null;
   const loading = draftQuery.isPending || categoriesQuery.isPending || publishedQuery.isPending;
@@ -535,6 +541,7 @@ export function RestaurantMenuPage() {
                         return sizesSaved && extrasSaved;
                       }}
                       onClose={() => setSelectedId(null)}
+                      onSavingChange={setItemSaving}
                     />
                     {selectedItem ? (
                       <div key={selectedItem.id} className="grid min-w-0 gap-5">
@@ -553,12 +560,12 @@ export function RestaurantMenuPage() {
                   </div>
                 </div>
                 <DialogFooter className="shrink-0 border-t border-border/70 bg-background px-5 py-3 sm:justify-end">
-                  <Button type="button" variant="outline" onClick={() => setSelectedId(null)}>
+                  <Button type="button" variant="outline" disabled={itemSaving} onClick={() => setSelectedId(null)}>
                     {t("restaurantMenu.cancel")}
                   </Button>
                   {canEdit ? (
-                    <Button type="submit" form="restaurant-menu-item-form">
-                      {t("restaurantMenu.save")}
+                    <Button type="submit" form="restaurant-menu-item-form" disabled={itemSaving}>
+                      {itemSaving ? t("restaurantMenu.saving") : t("restaurantMenu.save")}
                     </Button>
                   ) : null}
                 </DialogFooter>
@@ -605,7 +612,14 @@ function ItemList({
                 {categories.find((category) => category.id === item.categoryId)?.name ?? t("restaurantMenu.noCategory")}
               </p>
             </div>
-            <p className="shrink-0 tabular-nums text-sm">{item.basePrice.toFixed(2)} {item.currency}</p>
+            <p className="ms-auto shrink-0 text-sm">
+              <OfferPriceText
+                price={catalogOfferSellingPrice(item.basePrice, item)}
+                originalPrice={catalogOfferOriginalPrice(item.basePrice, item)}
+                offerEnabled={item.offerEnabled}
+                format={(amount) => `${amount.toFixed(2)} ${item.currency}`}
+              />
+            </p>
             <RestaurantStatusBadge
               status={item.isPublished ? "ready" : "unpaid"}
               label={t(item.isPublished ? "restaurantMenu.included" : "restaurantMenu.excluded")}
@@ -630,6 +644,7 @@ function ItemForm({
   canEdit,
   onFlushPending,
   onClose,
+  onSavingChange,
 }: {
   companyId: string | null;
   item: RestaurantMenuItem | null;
@@ -641,6 +656,7 @@ function ItemForm({
   canEdit: boolean;
   onFlushPending: () => Promise<boolean>;
   onClose: () => void;
+  onSavingChange?: (saving: boolean) => void;
 }) {
   const { t, i18n } = useTranslation("common");
   const action = useMenuAction();
@@ -649,7 +665,8 @@ function ItemForm({
   const [description, setDescription] = useState(item?.description ?? "");
   const [categoryId, setCategoryId] = useState(item?.categoryId ?? "");
   const [price, setPrice] = useState(item ? String(item.basePrice) : "");
-  const [currency, setCurrency] = useState(restaurantCurrency || item?.currency || "");
+  const [offer, setOffer] = useState<ProductOfferDraft>(item ? productOfferDraftFromProduct(item) : emptyProductOfferDraft());
+  const [currency, setCurrency] = useState(item?.currency || restaurantCurrency || "");
   const [sortOrder, setSortOrder] = useState(String(item?.sortOrder ?? nextSortOrder));
   const [language, setLanguage] = useState<RestaurantContentLanguage>(
     restaurantMenuWritingLanguage(item?.sourceLanguage, defaultLanguage, i18n.language),
@@ -666,6 +683,8 @@ function ItemForm({
   const [translating, setTranslating] = useState(false);
   const [translated, setTranslated] = useState<Record<RestaurantContentLanguage, TranslatedCopy> | null>(null);
   const [translateError, setTranslateError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const itemCurrency = (item?.currency || currency || restaurantCurrency).trim();
 
   const createCategory = async () => {
     const nextName = newCategoryName.trim();
@@ -745,59 +764,99 @@ function ItemForm({
   };
 
   const save = async () => {
+    if (saving) return;
     const amount = parseRestaurantPrice(price);
     const nextNameError = name.trim() ? null : t("restaurantMenu.errors.invalidName");
     const nextPriceError = amount == null ? t("restaurantMenu.errors.invalidPrice") : null;
     setNameError(nextNameError);
     setPriceError(nextPriceError);
-    if (nextNameError || nextPriceError || amount == null) return;
-    const pendingSaved = await onFlushPending();
-    if (!pendingSaved) return;
-    const copies = translated ?? await translateCopy();
-    if (!copies) action.showError("provider_unavailable");
-    const parsedSort = Number(sortOrder);
-    const nextSort = Number.isInteger(parsedSort) && parsedSort >= 0 ? parsedSort : (item?.sortOrder ?? nextSortOrder);
-    const { data, error } = await supabase.rpc("restaurant_menu_item_save", {
-      p_product_id: item?.id ?? null,
-      p_menu_version_id: versionId,
-      p_category_id: categoryId || null,
-      p_name: name.trim(),
-      p_description: description,
-      p_base_price: amount,
-      p_currency: restaurantCurrency || currency.trim() || null,
-      p_image_urls: images.length > 0 ? images : imagesCleared ? [] : null,
-      // Active catalog rows are visible to other catalog readers, so items left out of the menu stay inactive.
-      p_is_active: included,
-      p_sort_order: nextSort,
-      p_source_language: language,
-      p_is_published: included,
-    });
-    if (error) {
-      action.showError(error.message);
+    const offerSave = readProductOfferDraft(offer, amount ?? 0);
+    if (nextNameError || nextPriceError || amount == null || !offerSave) {
+      if (!offerSave) action.showError(t("products.offer.invalid"));
       return;
     }
-    const saved = data && typeof data === "object" ? data as { product?: { id?: string } } : null;
-    const productId = item?.id ?? saved?.product?.id ?? null;
-    if (productId && (images.length > 0 || imagesCleared)) {
-      const imageSave = await supabase.rpc("restaurant_menu_item_image_save", {
-        p_product_id: productId,
-        p_image_urls: images.length > 0 ? images : [],
+    const copyChanged = !item || item.name !== name.trim() || item.description !== description;
+    const pendingCopies = translated;
+    const translateCompanyId = companyId;
+    const translateLanguage = language;
+    const translateName = name.trim();
+    const translateDescription = description.trim();
+    setSaving(true);
+    onSavingChange?.(true);
+    try {
+      const pendingSaved = await onFlushPending();
+      if (!pendingSaved) return;
+      const parsedSort = Number(sortOrder);
+      const nextSort = Number.isInteger(parsedSort) && parsedSort >= 0 ? parsedSort : (item?.sortOrder ?? nextSortOrder);
+      const { data, error } = await supabase.rpc("restaurant_menu_item_save", {
+        p_product_id: item?.id ?? null,
+        p_menu_version_id: versionId,
+        p_category_id: categoryId || null,
+        p_name: name.trim(),
+        p_description: description,
+        p_base_price: amount,
+        p_currency: (item?.storedCurrency || restaurantCurrency || itemCurrency) || null,
+        p_image_urls: images.length > 0 ? images : imagesCleared ? [] : null,
+        // Active catalog rows are visible to other catalog readers, so items left out of the menu stay inactive.
+        p_is_active: included,
+        p_sort_order: nextSort,
+        p_source_language: language,
+        p_is_published: included,
       });
-      if (imageSave.error) {
-        action.showError(imageSave.error.message);
+      if (error) {
+        action.showError(error.message);
         return;
       }
-    }
-    if (copies && productId) {
-      try {
-        await saveTranslations(productId, copies);
-      } catch (translationError) {
-        action.showError(translationError instanceof Error ? translationError.message : "provider_unavailable");
+      const saved = data && typeof data === "object" ? data as { product?: { id?: string } } : null;
+      const productId = item?.id ?? saved?.product?.id ?? null;
+      if (productId) {
+        const offerResult = await supabase.rpc("catalog_product_offer_save", {
+          p_product_id: productId,
+          p_enabled: offerSave.offerEnabled,
+          p_original_price: offerSave.offerOriginalPrice,
+          p_offer_price: offerSave.offerPrice,
+        });
+        if (offerResult.error) {
+          action.showError(offerResult.error.message);
+          return;
+        }
       }
+      const imagesChanged = !item
+        || imagesCleared !== Boolean(item.imageCleared)
+        || images.join("\n") !== (item.imageUrls ?? []).join("\n");
+      if (productId && imagesChanged && (images.length > 0 || imagesCleared)) {
+        const imageSave = await supabase.rpc("restaurant_menu_item_image_save", {
+          p_product_id: productId,
+          p_image_urls: images.length > 0 ? images : [],
+        });
+        if (imageSave.error) {
+          action.showError(imageSave.error.message);
+          return;
+        }
+      }
+      await queryClient.invalidateQueries({ queryKey: [MENU_KEY] });
+      await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
+      onClose();
+      if (productId && translateCompanyId && (pendingCopies || copyChanged)) {
+        void (async () => {
+          try {
+            const copies = pendingCopies ?? (await platformAiRestaurantMenuTranslate({
+              companyId: translateCompanyId,
+              sourceLanguage: translateLanguage,
+              name: translateName,
+              description: translateDescription,
+            })).translations;
+            await saveTranslations(productId, copies);
+            await queryClient.invalidateQueries({ queryKey: [MENU_KEY] });
+          } catch (translationError) {
+            action.showError(translationError instanceof Error ? translationError.message : "provider_unavailable");
+          }
+        })();
+      }
+    } finally {
+      setSaving(false);
+      onSavingChange?.(false);
     }
-    await queryClient.invalidateQueries({ queryKey: [MENU_KEY] });
-    await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
-    onClose();
   };
 
   return (
@@ -806,7 +865,7 @@ function ItemForm({
       className="grid min-w-0 gap-5"
       onSubmit={(event) => {
         event.preventDefault();
-        if (canEdit) void save();
+        if (canEdit && !saving) void save();
       }}
     >
       <h3 className="sr-only">{item ? (canEdit ? t("restaurantMenu.editItem") : item.name) : t("restaurantMenu.newItem")}</h3>
@@ -928,9 +987,16 @@ function ItemForm({
             />
           </Field>
           <Field id="menu-item-currency" label={t("restaurantMenu.currency")} hint={t("restaurantMenu.currencyHint")}>
-            <Input id="menu-item-currency" maxLength={3} value={restaurantCurrency || currency} disabled readOnly />
+            <Input id="menu-item-currency" maxLength={3} value={itemCurrency} disabled readOnly />
           </Field>
         </div>
+        <ProductOfferFields
+          draft={offer}
+          basePrice={Number(price) || 0}
+          currency={itemCurrency}
+          disabled={!canEdit}
+          onChange={setOffer}
+        />
       </EditorSection>
       <EditorSection title={t("restaurantMenu.itemsSectionOrder")}>
         <Field id="menu-item-sort" label={t("restaurantMenu.sortOrder")} hint={t("restaurantMenu.sortOrderHint")}>

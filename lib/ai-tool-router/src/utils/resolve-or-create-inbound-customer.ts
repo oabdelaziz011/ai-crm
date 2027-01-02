@@ -12,6 +12,7 @@
 
 import { buildCustomerPhoneIdentityColumns } from "./customer-phone-identity-dual-write.js";
 import { resolvePhoneIdentity } from "./phone-identity-resolver.js";
+import { isMetaChannelPlaceholderCustomerName } from "./customer-placeholder-name.js";
 import {
   normalizeMetaChannelExternalId,
   normalizeTrustedEmailSender,
@@ -20,6 +21,8 @@ import {
   type ResolveTrustedChannelCustomerInput,
   type ResolveTrustedChannelCustomerResult,
 } from "./resolve-trusted-channel-customer.js";
+
+export { isMetaChannelPlaceholderCustomerName };
 
 type InboundAcquisitionSource = "whatsapp" | "email" | "sms" | "messenger" | "instagram";
 
@@ -87,17 +90,6 @@ function trimDisplayName(value: string | null | undefined): string | null {
   if (!trimmed || trimmed.length > 120) return null;
   if (/^(unknown|n\/a|null|undefined)$/i.test(trimmed)) return null;
   return trimmed;
-}
-
-/** Auto-created labels like "Messenger 29316…" — safe to overwrite once Graph returns a real name. */
-export function isMetaChannelPlaceholderCustomerName(value: string | null | undefined): boolean {
-  const trimmed = typeof value === "string" ? value.trim() : "";
-  if (!trimmed) return true;
-  if (/^(messenger|instagram|facebook)\s+\d{8,}$/i.test(trimmed)) return true;
-  // Diagnostic Graph probes stored the sender token as the display name.
-  if (/^(messenger|instagram|facebook)\s+diag\.sender\.\S+$/i.test(trimmed)) return true;
-  if (/^\d{10,20}$/.test(trimmed)) return true;
-  return false;
 }
 
 function emailLocalPart(email: string): string {

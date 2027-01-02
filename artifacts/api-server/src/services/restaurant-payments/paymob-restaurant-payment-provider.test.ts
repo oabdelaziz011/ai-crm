@@ -71,6 +71,7 @@ describe("restaurant payment providers (mocked)", () => {
       fetchImpl: async (url, init) => {
         bodies.push(String(init?.body ?? ""));
         if (String(url).endsWith("/auth/tokens")) return Response.json({ token: "auth" });
+        if (String(url).includes("/ecommerce/integrations/")) return Response.json({ currency: "EGP" });
         if (String(url).endsWith("/ecommerce/orders")) return Response.json({ id: 77 });
         if (String(url).endsWith("/acceptance/payment_keys")) return Response.json({ token: "pay-token" });
         return new Response("no", { status: 404 });
@@ -89,6 +90,63 @@ describe("restaurant payment providers (mocked)", () => {
     assert.equal(bodies.some((body) => body.includes("merchant-key")), true);
     assert.equal(bodies.some((body) => /card_number|cvv/i.test(body)), false);
     assert.equal(bodies.some((body) => /notification_url|redirection_url|returnUrl/i.test(body)), false);
+  });
+
+  it("refuses an unsupported Paymob currency before creating an order", async () => {
+    const urls: string[] = [];
+    const provider = createPaymobRestaurantPaymentProvider({
+      fetchImpl: async (url) => {
+        urls.push(String(url));
+        if (String(url).endsWith("/auth/tokens")) return Response.json({ token: "auth" });
+        if (String(url).includes("/ecommerce/integrations/")) return Response.json({ currency: "EGP" });
+        return new Response("no", { status: 404 });
+      },
+    });
+    await assert.rejects(
+      () => provider.createCheckout(credentials("hmac"), {
+        attemptId: "22222222-2222-4222-8222-222222222222",
+        orderNumber: "R-1",
+        amountCents: 2500,
+        currency: "SAR",
+        expiresInSeconds: 1800,
+        customer: { name: "Ada", phone: "+201000000000", email: "a@example.com" },
+      }),
+      (error: unknown) => error instanceof Error && error.message === "paymob_currency_unsupported",
+    );
+    assert.equal(urls.some((url) => url.endsWith("/ecommerce/orders")), false);
+    assert.equal(urls.some((url) => url.endsWith("/acceptance/payment_keys")), false);
+  });
+
+  it("uses the Saudi Paymob host and keeps the original SAR amount", async () => {
+    const urls: string[] = [];
+    const provider = createPaymobRestaurantPaymentProvider({
+      fetchImpl: async (url, init) => {
+        urls.push(String(url));
+        if (String(url).endsWith("/auth/tokens")) return Response.json({ token: "auth" });
+        if (String(url).includes("/ecommerce/integrations/")) return Response.json({ currency: "SAR" });
+        if (String(url).endsWith("/ecommerce/orders")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { amount_cents?: string; currency?: string };
+          assert.equal(body.amount_cents, "2500");
+          assert.equal(body.currency, "SAR");
+          return Response.json({ id: 77 });
+        }
+        if (String(url).endsWith("/acceptance/payment_keys")) return Response.json({ token: "pay-token" });
+        return new Response("no", { status: 404 });
+      },
+    });
+    const checkout = await provider.createCheckout(
+      { ...credentials("hmac"), countryCode: "SA", verifiedCurrency: "SAR" },
+      {
+        attemptId: "22222222-2222-4222-8222-222222222222",
+        orderNumber: "R-1",
+        amountCents: 2500,
+        currency: "SAR",
+        expiresInSeconds: 1800,
+        customer: { name: "Ada", phone: "+966500000000", email: "a@example.com" },
+      },
+    );
+    assert.equal(urls.every((url) => url.startsWith("https://ksa.paymob.com/api")), true);
+    assert.match(checkout.checkoutUrl, /^https:\/\/ksa\.paymob\.com\/api\/acceptance\/iframes\/22/);
   });
 
   it("refuses Paymob verification when the card method or HMAC secret is missing", async () => {
@@ -182,5 +240,18 @@ describe("restaurant payment providers (mocked)", () => {
     });
     assert.equal(bad.ok, false);
     assert.equal(good.ok, true);
+  });
+
+  it("does not claim an unpaid Paymob session was cancelled", async () => {
+    const provider = createPaymobRestaurantPaymentProvider({
+      fetchImpl: async () => new Response("{}", { status: 500 }),
+    });
+    const cancelled = await provider.cancelCheckout?.(credentials("merchant-a"), {
+      attemptId: "22222222-2222-4222-8222-222222222222",
+      providerOrderRef: "77",
+      checkoutUrl: "https://accept.paymob.com/api/acceptance/iframes/22?payment_token=old",
+    });
+    assert.equal(cancelled?.cancelled, false);
+    assert.equal(cancelled?.reason, "paymob_unpaid_session_cancel_unsupported");
   });
 });

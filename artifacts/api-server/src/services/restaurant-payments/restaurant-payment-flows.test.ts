@@ -81,6 +81,11 @@ const credentialsRpc = (args: Row) =>
     ? credentialsRow(String(args.p_company_id))
     : null;
 
+const credentialsListRpc = (args: Row) => {
+  const row = credentialsRpc(args);
+  return row ? [row] : [];
+};
+
 function orderRow(companyId: string, over: Row = {}): Row {
   return {
     id: ORDER,
@@ -114,6 +119,7 @@ function paymobFetch(requests: Array<{ url: string; body: Row }>): typeof fetch 
   return (async (url: unknown, init?: RequestInit) => {
     const target = String(url);
     requests.push({ url: target, body: JSON.parse(String(init?.body ?? "{}")) as Row });
+    if (target.includes("/ecommerce/integrations/")) return Response.json({ currency: "EGP" });
     if (target.endsWith("/auth/tokens")) return Response.json({ token: "auth" });
     if (target.endsWith("/ecommerce/orders")) return Response.json({ id: 77 });
     if (target.endsWith("/acceptance/payment_keys")) return Response.json({ token: "pay" });
@@ -160,6 +166,8 @@ describe("restaurant payment flows (mocked)", () => {
     const { db, calls } = fakeDb(
       {
         restaurant_payment_credentials_for_provider: credentialsRpc,
+        restaurant_payment_credentials_resolve: credentialsRpc,
+        restaurant_payment_credentials_list: credentialsListRpc,
         restaurant_payment_attempt_create: (args) => attemptRow(args),
         restaurant_payment_attempt_set_checkout: () => ({ id: ATTEMPT }),
       },
@@ -173,7 +181,7 @@ describe("restaurant payment flows (mocked)", () => {
 
     assert.equal(requests[0]?.body.api_key, `key-${COMPANY_B}`);
     assert.equal(JSON.stringify(requests).includes(`key-${COMPANY_A}`), false);
-    assert.equal(requests[1]?.body.amount_cents, "2500");
+    assert.equal(requests.find((request) => request.url.endsWith("/ecommerce/orders"))?.body.amount_cents, "2500");
     assert.ok(calls.every((call) => call.args.p_company_id === undefined || call.args.p_company_id === COMPANY_B));
     await assert.rejects(service.createPaymentLink({ companyId: COMPANY_A, orderId: ORDER }), /order_not_found/);
   });
@@ -183,6 +191,8 @@ describe("restaurant payment flows (mocked)", () => {
     const { db } = fakeDb(
       {
         restaurant_payment_credentials_for_provider: credentialsRpc,
+        restaurant_payment_credentials_resolve: credentialsRpc,
+        restaurant_payment_credentials_list: credentialsListRpc,
         restaurant_payment_attempt_create: (args) => {
           keys.push(String(args.p_idempotency_key));
           return keys.length === 1
@@ -218,6 +228,8 @@ describe("restaurant payment flows (mocked)", () => {
     const receipts: string[] = [];
     const { db, calls } = fakeDb({
       restaurant_payment_credentials_for_provider: credentialsRpc,
+        restaurant_payment_credentials_resolve: credentialsRpc,
+        restaurant_payment_credentials_list: credentialsListRpc,
       restaurant_payment_apply_webhook: () => ({ applied: false, reason: "amount_mismatch" }),
     });
     const service = createRestaurantPaymentService({
@@ -238,7 +250,11 @@ describe("restaurant payment flows (mocked)", () => {
   });
 
   it("refuses a Paymob webhook tampered after signing or signed by another merchant", async () => {
-    const { db, calls } = fakeDb({ restaurant_payment_credentials_for_provider: credentialsRpc });
+    const { db, calls } = fakeDb({
+      restaurant_payment_credentials_for_provider: credentialsRpc,
+      restaurant_payment_credentials_resolve: credentialsRpc,
+      restaurant_payment_credentials_list: credentialsListRpc,
+    });
     const service = createRestaurantPaymentService({ db });
     const genuine = signed(transaction(), `hmac-${COMPANY_A}`);
     const tampered = {
@@ -253,7 +269,11 @@ describe("restaurant payment flows (mocked)", () => {
   });
 
   it("rejects a sandbox signature for a company whose account uses Paymob", async () => {
-    const { db } = fakeDb({ restaurant_payment_credentials_for_provider: credentialsRpc });
+    const { db } = fakeDb({
+      restaurant_payment_credentials_for_provider: credentialsRpc,
+      restaurant_payment_credentials_resolve: credentialsRpc,
+      restaurant_payment_credentials_list: credentialsListRpc,
+    });
     const rawBody = Buffer.from(JSON.stringify({ eventId: "e", status: "paid", attemptId: ATTEMPT }));
     const outcome = await createRestaurantPaymentService({ db }).handleWebhook({
       provider: "sandbox",
@@ -268,6 +288,8 @@ describe("restaurant payment flows (mocked)", () => {
   it("marks a failed Paymob verification as not verified", async () => {
     const { db, calls } = fakeDb({
       restaurant_payment_credentials_for_provider: credentialsRpc,
+        restaurant_payment_credentials_resolve: credentialsRpc,
+        restaurant_payment_credentials_list: credentialsListRpc,
       restaurant_payment_account_mark_verified: () => ({ connection_status: "failed" }),
     });
     const service = createRestaurantPaymentService({
@@ -301,13 +323,15 @@ describe("restaurant payment flows (mocked)", () => {
     const { db } = fakeDb(
       {
         restaurant_payment_credentials_for_provider: credentialsRpc,
+        restaurant_payment_credentials_resolve: credentialsRpc,
+        restaurant_payment_credentials_list: credentialsListRpc,
         restaurant_payment_refund_complete: (args) => ({ ...refund, status: args.p_success ? "succeeded" : "failed" }),
       },
       {
         restaurant_orders: [orderRow(COMPANY_A, { payment_status: "paid" })],
         restaurant_payment_refunds: [refund],
         restaurant_payment_attempts: [
-          { id: ATTEMPT, company_id: COMPANY_A, provider: "paymob", provider_txn_ref: "99" },
+          { id: ATTEMPT, company_id: COMPANY_A, provider: "paymob", provider_txn_ref: "99", account_id: `account-${COMPANY_A}` },
         ],
       },
     );
@@ -345,6 +369,8 @@ describe("restaurant payment flows (mocked)", () => {
     const { db, calls } = fakeDb(
       {
         restaurant_payment_credentials_for_provider: credentialsRpc,
+        restaurant_payment_credentials_resolve: credentialsRpc,
+        restaurant_payment_credentials_list: credentialsListRpc,
         restaurant_payment_refund_complete: (args) => ({ ...refund, status: args.p_success ? "succeeded" : "failed" }),
       },
       { restaurant_payment_refunds: [refund] },
@@ -433,6 +459,62 @@ describe("restaurant payment flows (mocked)", () => {
     assert.equal(sent.length, 1);
     assert.deepEqual(await run(tables({})), { sent: false, reason: "already_sent" });
     assert.equal(sent.length, 1);
+  });
+
+  it("notifies a failed payment without marking the order paid or sending a receipt", async () => {
+    const receipts: string[] = [];
+    const updates: string[] = [];
+    const { db } = fakeDb({
+      restaurant_payment_credentials_for_provider: credentialsRpc,
+      restaurant_payment_credentials_resolve: credentialsRpc,
+      restaurant_payment_credentials_list: credentialsListRpc,
+      restaurant_payment_apply_webhook: () => ({
+        applied: true,
+        reason: "applied",
+        order_id: ORDER,
+        order_payment_status: "failed",
+      }),
+    });
+    const service = createRestaurantPaymentService({
+      db,
+      sendReceipt: async ({ orderId }) => (receipts.push(orderId), { sent: true }),
+      sendPaymentUpdate: async ({ orderId }) => (updates.push(orderId), { sent: true }),
+    });
+    const outcome = await service.handleWebhook({
+      provider: "paymob",
+      companyId: COMPANY_A,
+      ...signed(transaction({ success: false }), `hmac-${COMPANY_A}`),
+    });
+    assert.equal(outcome.body.applied, true);
+    assert.deepEqual(receipts, []);
+    assert.deepEqual(updates, [ORDER]);
+  });
+
+  it("keeps a paid order paid when the WhatsApp receipt cannot be delivered", async () => {
+    const { db } = fakeDb({
+      restaurant_payment_credentials_for_provider: credentialsRpc,
+      restaurant_payment_credentials_resolve: credentialsRpc,
+      restaurant_payment_credentials_list: credentialsListRpc,
+      restaurant_payment_apply_webhook: () => ({
+        applied: true,
+        reason: "applied",
+        order_id: ORDER,
+        order_payment_status: "paid",
+      }),
+    });
+    const service = createRestaurantPaymentService({
+      db,
+      sendReceipt: async () => {
+        throw new Error("whatsapp_unavailable");
+      },
+    });
+    const outcome = await service.handleWebhook({
+      provider: "paymob",
+      companyId: COMPANY_A,
+      ...signed(transaction(), `hmac-${COMPANY_A}`),
+    });
+    assert.equal(outcome.httpStatus, 200);
+    assert.equal(outcome.body.applied, true);
   });
 
   it("never reads platform billing credentials", () => {

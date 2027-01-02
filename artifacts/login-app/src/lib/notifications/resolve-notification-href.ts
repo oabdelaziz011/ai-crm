@@ -148,6 +148,12 @@ export function resolveNotificationHref(notification: Notification): string {
     return "~/dashboard/ai-analytics";
   }
 
+  if (notification.category === "payment") {
+    if (p.module === "restaurant") return "~/dashboard/restaurant-orders";
+    if (p.module === "products") return "~/dashboard/sales-orders";
+    if (p.module === "reservations") return "~/dashboard/scheduling";
+  }
+
   switch (notification.category) {
     case "invoice":
     case "payment":

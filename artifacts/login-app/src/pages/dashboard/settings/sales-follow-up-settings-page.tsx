@@ -14,6 +14,7 @@ import { SalesOrderApprovalsTab } from "@/components/settings/sales/sales-order-
 import { LeadsFollowUpDraftsPage } from "@/pages/dashboard/leads/leads-follow-up-drafts-page";
 import { QuotesSendRequestsPage } from "@/pages/dashboard/quotes-send-requests-page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ModuleOnlinePaymentSetting } from "@/components/payments/module-online-payment-setting";
 
 /**
  * Recommended first-use order for selling products:
@@ -114,6 +115,7 @@ export function SettingsSalesFollowUpPage() {
       </div>
 
       <div className="space-y-4 p-5 pt-3" dir={dir}>
+        <ModuleOnlinePaymentSetting module="products" />
         <Alert
           data-testid="sales-settings-setup-order-hint"
           className="border-sky-300/70 bg-sky-50 text-sky-950 dark:border-sky-700/60 dark:bg-sky-950/40 dark:text-sky-50"

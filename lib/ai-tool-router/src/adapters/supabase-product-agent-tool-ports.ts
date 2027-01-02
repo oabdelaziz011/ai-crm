@@ -15,7 +15,7 @@ import { publicProductImageUrls } from "../tools/product-agent-tools.js";
 
 /** Explicit columns only: cost, margin_percent, stock and metadata are never read. */
 const PRODUCT_COLUMNS_BASE =
-  "id, company_id, category_id, product_type, name, sku, brand, description, base_price, currency, price_tax_mode, tax_percent, subscription_interval, subscription_price, unit, tags, image_urls, is_active, deleted_at";
+  "id, company_id, category_id, product_type, name, sku, brand, description, base_price, offer_enabled, offer_original_price, offer_price, currency, price_tax_mode, tax_percent, subscription_interval, subscription_price, unit, tags, image_urls, is_active, deleted_at";
 
 const PRODUCT_COLUMNS_WITH_ALIASES = `${PRODUCT_COLUMNS_BASE}, aliases`;
 
@@ -123,6 +123,9 @@ function mapProductRow(row: Row, categoryNames: Map<string, string>): ProductAge
     categoryId,
     categoryName: categoryId ? categoryNames.get(categoryId) ?? null : null,
     basePrice: readNumber(row.base_price),
+    offerEnabled: row.offer_enabled === true,
+    offerOriginalPrice: readNumber(row.offer_original_price),
+    offerPrice: readNumber(row.offer_price),
     currency: typeof row.currency === "string" ? row.currency : null,
     priceTaxMode:
       row.price_tax_mode === "exclusive" || row.price_tax_mode === "unspecified"

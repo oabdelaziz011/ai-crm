@@ -4,7 +4,7 @@
  * Keeps AI employee and human salesperson as separate attribution fields.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resolveEffectivePrice } from "@workspace/product-platform";
+import { catalogOfferSellingPrice, resolveEffectivePrice } from "@workspace/product-platform";
 import type { ToolCustomerServicePort } from "../tools/customer-service-port.js";
 import type {
   CatalogPricedLine,
@@ -325,7 +325,7 @@ export function createSupabaseSalesOrderPorts(
         let lookup = client
           .from("catalog_products")
           .select(
-            "id, name, sku, base_price, currency, subscription_price, product_type, is_active, deleted_at",
+            "id, name, sku, base_price, offer_enabled, offer_original_price, offer_price, currency, subscription_price, product_type, is_active, deleted_at",
           )
           .eq("company_id", companyId)
           .is("deleted_at", null);
@@ -344,10 +344,16 @@ export function createSupabaseSalesOrderPorts(
           .eq("product_id", resolvedProductId);
         if (regionalError) throw new Error(regionalError.message);
 
-        const basePrice =
+        const regularPrice =
           row.product_type === "subscription" && row.subscription_price != null
             ? Number(row.subscription_price)
             : Number(row.base_price);
+        const basePrice = catalogOfferSellingPrice(regularPrice, {
+          basePrice: Number(row.base_price),
+          offerEnabled: row.offer_enabled === true,
+          offerOriginalPrice: row.offer_original_price == null ? null : Number(row.offer_original_price),
+          offerPrice: row.offer_price == null ? null : Number(row.offer_price),
+        });
         const rowCurrency = typeof row.currency === "string" ? row.currency : "";
         if (!Number.isFinite(basePrice) || basePrice <= 0 || !rowCurrency) {
           return { ok: false, reason: `Catalog price unavailable for product ${key}` };

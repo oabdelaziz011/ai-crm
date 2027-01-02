@@ -8,6 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RestaurantFilePicker } from "./restaurant-ui";
+import { OfferPriceText } from "@/components/products/product-offer-fields";
+import { catalogOfferOriginalPrice, catalogOfferSellingPrice } from "@workspace/product-platform";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { platformAiRestaurantMenuImportExtract } from "@/lib/platform-ai/platform-ai-api-client";
@@ -1151,7 +1153,7 @@ export function RestaurantMenuImportPanel({
                             cleared={item.imageCleared}
                             enabled={canEdit}
                             sizes={sizesByItem[item.id] ?? []}
-                            basePrice={item.basePrice}
+                            basePrice={catalogOfferSellingPrice(item.basePrice, item)}
                             currency={item.currency}
                           />
                           <label className="absolute start-2 top-2 flex items-center gap-2 rounded-full bg-background/90 px-2 py-1 text-xs shadow-sm">
@@ -1174,17 +1176,21 @@ export function RestaurantMenuImportPanel({
                           {item.description.trim() ? (
                             <p className="line-clamp-2 text-sm text-muted-foreground">{item.description}</p>
                           ) : null}
+                          <p className="text-lg font-semibold tabular-nums" dir="ltr">
+                            <OfferPriceText
+                              price={catalogOfferSellingPrice(item.basePrice, item)}
+                              originalPrice={catalogOfferOriginalPrice(item.basePrice, item)}
+                              offerEnabled={item.offerEnabled}
+                              format={(amount) => `${amount.toFixed(2)} ${item.currency}`.trim()}
+                            />
+                          </p>
                           {(sizesByItem[item.id] ?? []).length > 0 ? (
                             <RestaurantMenuSizePrices
                               sizes={sizesByItem[item.id] ?? []}
-                              basePrice={item.basePrice}
+                              basePrice={catalogOfferSellingPrice(item.basePrice, item)}
                               currency={item.currency}
                             />
-                          ) : (
-                            <p className="text-lg font-semibold tabular-nums" dir="ltr">
-                              {item.basePrice.toFixed(2)} <span className="text-xs font-medium text-muted-foreground">{item.currency}</span>
-                            </p>
-                          )}
+                          ) : null}
                           <RestaurantMenuExtras extras={extrasByItem[item.id] ?? []} currency={item.currency} />
                           <p className="truncate text-xs text-muted-foreground">{group.name}</p>
                           <button

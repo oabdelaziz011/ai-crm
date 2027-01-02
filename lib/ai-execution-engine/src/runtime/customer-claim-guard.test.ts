@@ -63,4 +63,70 @@ describe("customer claim guard", () => {
     const kept = reconcileUnverifiedCustomerClaims("Noise cancelling is not listed for Aurora Buds.", []);
     assert.equal(kept.text, "Noise cancelling is not listed for Aurora Buds.");
   });
+
+  it("rejects restaurant pickup, branch, cart, and payment claims without a successful tool", () => {
+    const pickup = reconcileUnverifiedCustomerClaims(
+      "تمام، هنوفر لك خدمة الاستلام (Pickup) من فرع القاهرة.",
+      [],
+    );
+    assert.equal(pickup.adjusted, true);
+    assert.match(pickup.text, /could not confirm that pickup or delivery was set/);
+
+    const cart = reconcileUnverifiedCustomerClaims("تم إضافة 2 Validation Burger للسلة.", []);
+    assert.equal(cart.adjusted, true);
+    assert.match(cart.text, /could not confirm that the cart was updated/);
+
+    const payment = reconcileUnverifiedCustomerClaims("طريقة الدفع: كاش.", []);
+    assert.equal(payment.adjusted, true);
+    assert.match(payment.text, /could not confirm that a payment method was selected/);
+  });
+
+  it("keeps available payment methods phrased as information", () => {
+    const result = reconcileUnverifiedCustomerClaims(
+      "التوصيل والاستلام متاحين، والدفع كاش أو أونلاين.",
+      [],
+    );
+    assert.equal(result.adjusted, false);
+    assert.match(result.text, /الدفع كاش أو أونلاين/);
+  });
+
+  it("keeps restaurant mutation claims after the matching tool succeeds", () => {
+    const pickup = reconcileUnverifiedCustomerClaims(
+      "تم إعداد الطلب للاستلام (Pickup) من فرع القاهرة.",
+      [{
+        toolKey: "restaurant_set_fulfillment",
+        status: "succeeded",
+        output: { success: true, branchAssigned: true, currency: "EGP" },
+      }],
+    );
+    assert.equal(pickup.adjusted, false);
+
+    const cart = reconcileUnverifiedCustomerClaims("تم إضافة 2 Validation Burger للسلة.", [{
+      toolKey: "restaurant_cart_add_item",
+      status: "succeeded",
+      output: { success: true, cart: { currency: "EGP" } },
+    }]);
+    assert.equal(cart.adjusted, false);
+
+    const payment = reconcileUnverifiedCustomerClaims("طريقة الدفع: كاش.", [{
+      toolKey: "restaurant_present_order_summary",
+      status: "succeeded",
+      output: { success: true, paymentMethod: "cash", currency: "EGP" },
+    }]);
+    assert.equal(payment.adjusted, false);
+  });
+
+  it("rewrites a mismatched menu currency to the tool currency", () => {
+    const result = reconcileUnverifiedCustomerClaims(
+      "Validation Burger سعره 50 ريال سعودي / SAR.",
+      [{
+        toolKey: "restaurant_browse_menu",
+        status: "succeeded",
+        output: { success: true, currency: "EGP", items: [{ name: "Validation Burger", price: 50, currency: "EGP" }] },
+      }],
+    );
+    assert.equal(result.adjusted, true);
+    assert.match(result.text, /EGP|جنيه مصري/);
+    assert.doesNotMatch(result.text, /SAR|ريال/);
+  });
 });

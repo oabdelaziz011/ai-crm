@@ -3,7 +3,7 @@ import { lazy } from "react";
 
 export const COMPANY_BASE_NESTED_PATH = "/company";
 
-export type CompanyRouteId = "overview" | "branches";
+export type CompanyRouteId = "overview" | "branches" | "payments";
 
 export type CompanyRouteDefinition = {
   id: CompanyRouteId;
@@ -42,6 +42,16 @@ export const COMPANY_ROUTE_REGISTRY: readonly CompanyRouteDefinition[] = [
     Page: lazyNamed(
       () => import("@/pages/dashboard/settings/company/branches-list-page"),
       "BranchesListPage",
+    ),
+  },
+  {
+    id: "payments",
+    nestedPath: "/payments",
+    titleKey: "companyPayments.nav",
+    permission: "settings.edit",
+    Page: lazyNamed(
+      () => import("@/pages/dashboard/settings/company/company-payments-page"),
+      "CompanyPaymentsPage",
     ),
   },
 ];

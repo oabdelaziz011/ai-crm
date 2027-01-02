@@ -59,6 +59,14 @@ describe("contabo query compiler", () => {
       "branch_id",
     );
     assert.equal(
+      resolveEmbedForeignKey({ service_id: "svc-1" }, { relation: "scheduling_services", foreignKey: null }),
+      "service_id",
+    );
+    assert.equal(
+      resolveEmbedForeignKey({ resource_id: "res-1" }, { relation: "scheduling_resources", foreignKey: null }),
+      "resource_id",
+    );
+    assert.equal(
       resolveEmbedForeignKey(
         { id: "conn-1", provider_id: "prov-1" },
         { relation: "ai_provider_definitions", foreignKey: null },
@@ -305,12 +313,25 @@ describe("contabo query compiler", () => {
               return { rows: [] };
             }
             if (text.includes("information_schema.columns")) {
+              if (text.includes("conversation_messages") || (values ?? []).includes("conversation_messages")) {
+                return {
+                  rows: [
+                    { column_name: "id", udt_name: "uuid" },
+                    { column_name: "conversation_id", udt_name: "uuid" },
+                    { column_name: "content", udt_name: "text" },
+                  ],
+                };
+              }
               return {
                 rows: [
+                  { column_name: "company_id", udt_name: "uuid" },
                   { column_name: "allowed_tool_keys", udt_name: "jsonb" },
                   { column_name: "runtime_configuration", udt_name: "jsonb" },
                 ],
               };
+            }
+            if (text.includes('from public."conversation_messages"')) {
+              return { rows: [{ id: "msg-1", conversation_id: "conv-1", content: "Hi" }] };
             }
             if (text.includes('from public."company_channels"')) {
               return {
@@ -415,5 +436,21 @@ describe("contabo query compiler", () => {
       queries.some((entry) => (entry.values ?? []).includes("co-1")),
       true,
     );
+
+    const messages = await executeDataQuery(
+      pool,
+      {
+        table: "conversation_messages",
+        action: "select",
+        columns: "*",
+        filters: [{ op: "eq", column: "conversation_id", value: "conv-1" }],
+      },
+      context,
+    );
+    assert.equal(messages.error, null);
+    assert.deepEqual(messages.data, [{ id: "msg-1", conversation_id: "conv-1", content: "Hi" }]);
+    const messageQuery = queries.find((entry) => entry.sql.includes('from public."conversation_messages"'));
+    assert.ok(messageQuery);
+    assert.equal(messageQuery?.sql.includes("company_id"), false);
   });
 });

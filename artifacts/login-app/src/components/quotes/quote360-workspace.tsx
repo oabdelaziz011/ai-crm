@@ -31,6 +31,8 @@ import { useAuth } from "@/context/auth-context";
 import { useResolvedCompanyLogos } from "@/hooks/company-workspace/use-company-brand-logos";
 import { useCompanyIdentity } from "@/hooks/company-workspace/use-company-identity";
 import { useProductCatalog, useProductCommands } from "@/hooks/products/use-product-commands";
+import { OfferPriceText } from "@/components/products/product-offer-fields";
+import { catalogCustomerOriginalPrice, catalogCustomerUnitPrice } from "@workspace/product-platform";
 import {
   useOpportunityQuotes,
   useQuote360,
@@ -805,7 +807,15 @@ export function Quote360Workspace({
                             onClick={() => addExistingProduct(p.id)}
                           >
                             <span className="font-medium">{p.name}</span>
-                            <Plus className="size-3.5 text-muted-foreground" />
+                            <span className="flex items-center gap-2">
+                              <OfferPriceText
+                                price={catalogCustomerUnitPrice(p)}
+                                originalPrice={catalogCustomerOriginalPrice(p)}
+                                offerEnabled={p.offerEnabled}
+                                format={(amount) => money(amount, p.currency)}
+                              />
+                              <Plus className="size-3.5 text-muted-foreground" />
+                            </span>
                           </button>
                         ))}
                         {!filteredProducts.length ? (

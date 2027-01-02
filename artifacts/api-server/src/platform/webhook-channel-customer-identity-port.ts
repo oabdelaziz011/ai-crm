@@ -10,6 +10,7 @@ import {
   isMetaChannelPlaceholderCustomerName,
   resolveOrCreateCustomerFromInbound,
   resolveTrustedChannelCustomer,
+  resolveWhatsAppSenderPhoneE164,
 } from "@workspace/ai-tool-router";
 import type { ChannelCustomerIdentityPort } from "@workspace/channel-platform";
 
@@ -299,11 +300,17 @@ export function createWebhookChannelCustomerIdentityPort(
         let trustedName = resolved.trustedCustomerName || null;
         const graphName =
           typeof input.senderDisplayName === "string" ? input.senderDisplayName.trim() : "";
-        // Upgrade auto-created "Messenger {PSID}" / "Instagram {IGSID}" once Graph returns a real name.
+        const existing = await getCustomerById({
+          companyId,
+          customerId: resolved.customerId,
+        });
+        // Upgrade placeholder CRM names, including phone fragments like "0101",
+        // once the channel returns a real person name. Keep the existing phone.
         if (
+          existing &&
           graphName &&
           !isMetaChannelPlaceholderCustomerName(graphName) &&
-          isMetaChannelPlaceholderCustomerName(trustedName)
+          isMetaChannelPlaceholderCustomerName(existing.name)
         ) {
           const { error: renameError } = await client
             .from("customers")
@@ -312,6 +319,20 @@ export function createWebhookChannelCustomerIdentityPort(
             .eq("company_id", companyId);
           if (!renameError) {
             trustedName = graphName;
+          }
+        }
+        if (isMetaChannelPlaceholderCustomerName(trustedName)) {
+          trustedName = null;
+        }
+        const hasPhone = Boolean(existing?.phone?.trim() || existing?.phoneE164?.trim());
+        if (existing && !hasPhone && input.channelKey === "whatsapp") {
+          const phoneE164 = resolveWhatsAppSenderPhoneE164(input.senderExternalId);
+          if (phoneE164) {
+            await client
+              .from("customers")
+              .update({ phone: phoneE164, phone_e164: phoneE164 })
+              .eq("id", resolved.customerId)
+              .eq("company_id", companyId);
           }
         }
         return {

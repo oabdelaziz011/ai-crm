@@ -7,17 +7,19 @@ import {
 export const CONVERSATION_EXPANDED_STORAGE_KEY = "desk.conversation.expanded";
 
 function loadExpanded(): boolean {
+  // The inbox list is the way back to WhatsApp, Messenger, and Instagram threads.
+  // A previously expanded conversation must not hide that list on the next visit.
   try {
-    const raw = localStorage.getItem(CONVERSATION_EXPANDED_STORAGE_KEY);
-    return raw === "1" || raw === "true";
+    localStorage.removeItem(CONVERSATION_EXPANDED_STORAGE_KEY);
   } catch {
-    return false;
+    /* ignore */
   }
+  return false;
 }
 
-function persistExpanded(expanded: boolean): void {
+function persistExpanded(_expanded: boolean): void {
   try {
-    localStorage.setItem(CONVERSATION_EXPANDED_STORAGE_KEY, expanded ? "1" : "0");
+    localStorage.removeItem(CONVERSATION_EXPANDED_STORAGE_KEY);
   } catch {
     /* ignore */
   }

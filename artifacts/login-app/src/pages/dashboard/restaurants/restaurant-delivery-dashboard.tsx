@@ -26,13 +26,23 @@ type TripRow = {
   trip_status: string | null;
   trip_opened_at?: string | null;
   waiting_minutes: number;
-  address?: string | { line1?: string | null } | null;
+  address?: string | {
+    line1?: string | null;
+    latitude?: number | string | null;
+    longitude?: number | string | null;
+    lat?: number | string | null;
+    lng?: number | string | null;
+  } | null;
   created_at?: string | null;
 };
 
 function addressLine(address: TripRow["address"]): string {
   if (typeof address === "string") return address;
-  return address?.line1?.trim() || "";
+  const line = address?.line1?.trim() || "";
+  const lat = address?.lat ?? address?.latitude;
+  const lng = address?.lng ?? address?.longitude;
+  if (lat == null || lng == null || lat === "" || lng === "") return line;
+  return [line, `(${lat}, ${lng})`].filter(Boolean).join(" ");
 }
 
 function tripLabel(

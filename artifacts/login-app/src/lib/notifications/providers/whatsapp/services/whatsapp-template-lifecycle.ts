@@ -34,6 +34,14 @@ const WORKFLOWS: Record<string, string[]> = {
   restaurant_driver_ready_for_pickup: ["Restaurant driver pickup"],
   restaurant_driver_trip_started: ["Restaurant driver trip start"],
   restaurant_driver_delivery_completed: ["Restaurant driver delivery completed"],
+  restaurant_order_receipt: ["Restaurant order receipt"],
+  restaurant_order_preparing: ["Restaurant order preparing"],
+  restaurant_order_ready: ["Restaurant order ready"],
+  restaurant_order_driver_assigned: ["Restaurant driver assigned"],
+  restaurant_order_out_for_delivery: ["Restaurant order out for delivery"],
+  restaurant_order_delivered: ["Restaurant order delivered"],
+  restaurant_order_cancelled: ["Restaurant order cancelled"],
+  restaurant_driver_assignment_cancelled: ["Restaurant driver assignment cancelled"],
 };
 
 export function whatsappTemplateWorkflows(purposeKey: string): string[] {

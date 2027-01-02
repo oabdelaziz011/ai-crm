@@ -57,5 +57,9 @@ export function restaurantDriverNotificationEventEnabled(
   config: RestaurantDriverNotificationConfig,
   eventKey: string,
 ): boolean {
-  return config?.[eventKey]?.enabled === true;
+  if (config?.[eventKey]?.enabled === true) return true;
+  if (eventKey === "assignment_cancelled" && config?.assignment_cancelled?.enabled == null) {
+    return config?.driver_assigned?.enabled === true;
+  }
+  return false;
 }

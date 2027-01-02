@@ -72,6 +72,7 @@ const SELECT_CLASS = "h-10 rounded-md border bg-background px-3";
 type RpcCall = { name: string; args: Record<string, unknown> };
 type OptionKind = "variant" | "modifier";
 type PendingEditorHandle = { flush: () => Promise<boolean> };
+type DraftOptionsHandle<T> = { flush: () => Promise<T[] | null> };
 type TranslatedCopy = { name: string; description: string };
 
 function useMenuErrorText() {
@@ -554,9 +555,7 @@ export function RestaurantMenuPage() {
                           </div>
                         </details>
                       </div>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">{t("restaurantMenu.saveBeforeOptions")}</p>
-                    )}
+                    ) : null}
                   </div>
                 </div>
                 <DialogFooter className="shrink-0 border-t border-border/70 bg-background px-5 py-3 sm:justify-end">
@@ -685,6 +684,12 @@ function ItemForm({
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const itemCurrency = (item?.currency || currency || restaurantCurrency).trim();
+  const [draftSizes, setDraftSizes] = useState<Array<{ name: string; price: number }>>([]);
+  const [draftExtras, setDraftExtras] = useState<Array<{ name: string; price: number }>>([]);
+  const draftSizesRef = useRef<Array<{ name: string; price: number }>>([]);
+  const draftExtrasRef = useRef<Array<{ name: string; price: number }>>([]);
+  const draftSizesEditorRef = useRef<DraftOptionsHandle<{ name: string; price: number }>>(null);
+  const draftExtrasEditorRef = useRef<DraftOptionsHandle<{ name: string; price: number }>>(null);
 
   const createCategory = async () => {
     const nextName = newCategoryName.trim();
@@ -775,6 +780,15 @@ function ItemForm({
       if (!offerSave) action.showError(t("products.offer.invalid"));
       return;
     }
+    if (!item) {
+      const nextSizes = draftSizesEditorRef.current ? await draftSizesEditorRef.current.flush() : draftSizesRef.current;
+      const nextExtras = draftExtrasEditorRef.current ? await draftExtrasEditorRef.current.flush() : draftExtrasRef.current;
+      if (!nextSizes || !nextExtras) return;
+      draftSizesRef.current = nextSizes;
+      draftExtrasRef.current = nextExtras;
+      setDraftSizes(nextSizes);
+      setDraftExtras(nextExtras);
+    }
     const copyChanged = !item || item.name !== name.trim() || item.description !== description;
     const pendingCopies = translated;
     const translateCompanyId = companyId;
@@ -834,6 +848,15 @@ function ItemForm({
           return;
         }
       }
+      if (!item && productId) {
+        try {
+          await saveDraftItemOptions(productId, amount, name.trim());
+        } catch (optionsError) {
+          action.showError(optionsError instanceof Error ? optionsError.message : "invalid_name");
+          await queryClient.invalidateQueries({ queryKey: [MENU_KEY] });
+          return;
+        }
+      }
       await queryClient.invalidateQueries({ queryKey: [MENU_KEY] });
       await queryClient.invalidateQueries({ queryKey: ["restaurant-pos"] });
       onClose();
@@ -856,6 +879,77 @@ function ItemForm({
     } finally {
       setSaving(false);
       onSavingChange?.(false);
+    }
+  };
+
+  const saveDraftItemOptions = async (productId: string, basePrice: number, itemName: string) => {
+    const sizes = draftSizesRef.current;
+    const extras = draftExtrasRef.current;
+    if (sizes.length > 0) {
+      const { data, error } = await supabase.rpc("restaurant_variant_group_save", {
+        p_id: null,
+        p_product_id: productId,
+        p_name: t("restaurantMenu.sizesGroup"),
+        p_required: true,
+        p_min_select: 1,
+        p_max_select: 1,
+        p_sort_order: 0,
+      });
+      if (error) throw new Error(error.message);
+      const groupId = restaurantRpcRows<{ id?: string }>(data)[0]?.id;
+      if (!groupId) throw new Error("invalid_name");
+      for (const [index, size] of sizes.entries()) {
+        const priceDelta = Math.round((size.price - basePrice) * 100) / 100;
+        const savedSize = await supabase.rpc("restaurant_variant_save", {
+          p_id: null,
+          p_group_id: groupId,
+          p_name: size.name,
+          p_price_delta: priceDelta,
+          p_is_available: true,
+          p_sort_order: index,
+          p_image_url: null,
+        });
+        if (savedSize.error) throw new Error(savedSize.error.message);
+        const sizeId = restaurantRpcRows<{ id?: string }>(savedSize.data)[0]?.id;
+        if (sizeId && companyId) {
+          void loadRestaurantMenuFoodImage(companyId, `${itemName} ${size.name}`.trim(), "", sizeId)
+            .then((dataUrl) => uploadRestaurantMenuFoodImage(companyId, dataUrl, `${itemName} ${size.name}`.trim(), sizeId))
+            .then((imageUrl) => supabase.rpc("restaurant_variant_save", {
+              p_id: sizeId,
+              p_group_id: groupId,
+              p_name: size.name,
+              p_price_delta: priceDelta,
+              p_is_available: true,
+              p_sort_order: null,
+              p_image_url: imageUrl,
+            }))
+            .catch(() => undefined);
+        }
+      }
+    }
+    if (extras.length > 0) {
+      const { data, error } = await supabase.rpc("restaurant_modifier_group_save", {
+        p_id: null,
+        p_product_id: productId,
+        p_name: t("restaurantMenu.extrasGroup"),
+        p_min_select: 0,
+        p_max_select: 20,
+        p_sort_order: 0,
+      });
+      if (error) throw new Error(error.message);
+      const groupId = restaurantRpcRows<{ id?: string }>(data)[0]?.id;
+      if (!groupId) throw new Error("invalid_name");
+      for (const [index, extra] of extras.entries()) {
+        const savedExtra = await supabase.rpc("restaurant_modifier_save", {
+          p_id: null,
+          p_group_id: groupId,
+          p_name: extra.name,
+          p_price: extra.price,
+          p_is_available: true,
+          p_sort_order: index,
+        });
+        if (savedExtra.error) throw new Error(savedExtra.error.message);
+      }
     }
   };
 
@@ -1032,6 +1126,28 @@ function ItemForm({
             action.run([{ name: "restaurant_menu_item_archive", args: { p_product_id: item.id } }], { onSuccess: onClose })
           }
         />
+      ) : canEdit ? (
+        <>
+          <DraftSizesSection
+            ref={draftSizesEditorRef}
+            basePrice={parseRestaurantPrice(price)}
+            currency={restaurantCurrency || currency}
+            sizes={draftSizes}
+            onChange={(next) => {
+              draftSizesRef.current = next;
+              setDraftSizes(next);
+            }}
+          />
+          <DraftExtrasSection
+            ref={draftExtrasEditorRef}
+            currency={restaurantCurrency || currency}
+            extras={draftExtras}
+            onChange={(next) => {
+              draftExtrasRef.current = next;
+              setDraftExtras(next);
+            }}
+          />
+        </>
       ) : null}
     </form>
   );
@@ -1097,6 +1213,208 @@ function SizePhotoButton({
     </>
   );
 }
+
+const DraftSizesSection = forwardRef<DraftOptionsHandle<{ name: string; price: number }>, {
+  basePrice: number | null;
+  currency: string;
+  sizes: Array<{ name: string; price: number }>;
+  onChange: (sizes: Array<{ name: string; price: number }>) => void;
+}>(function DraftSizesSection({
+  basePrice,
+  currency,
+  sizes,
+  onChange,
+}, ref) {
+  const { t } = useTranslation("common");
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState(basePrice == null ? "" : String(basePrice));
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [priceError, setPriceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!name.trim() && basePrice != null) setPrice(String(basePrice));
+  }, [basePrice, name]);
+
+  const addSize = (quietEmpty = false): Array<{ name: string; price: number }> | null => {
+    const amount = parseRestaurantPrice(price);
+    if (!name.trim()) {
+      if (quietEmpty) return sizes;
+      setNameError(t("restaurantMenu.sizeNameRequired"));
+      return null;
+    }
+    if (amount == null) {
+      setPriceError(t("restaurantMenu.errors.invalidPrice"));
+      return null;
+    }
+    const next = [...sizes, { name: name.trim(), price: amount }];
+    onChange(next);
+    setName("");
+    setNameError(null);
+    setPrice(basePrice == null ? "" : String(basePrice));
+    setPriceError(null);
+    return next;
+  };
+
+  useImperativeHandle(ref, () => ({
+    flush: async () => addSize(true),
+  }));
+
+  return (
+    <div className="grid min-w-0 gap-3 border-b border-border/70 pb-5">
+      <div>
+        <h3 className="text-sm font-semibold">{t("restaurantMenu.sizes")}</h3>
+        <p className="text-sm text-muted-foreground">{t("restaurantMenu.sizesHint")}</p>
+      </div>
+      {sizes.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("restaurantMenu.sizesEmpty")}</p>
+      ) : null}
+      {sizes.map((size, index) => (
+        <div key={`${size.name}-${index}`} className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 p-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{size.name}</p>
+            <p className="text-xs text-muted-foreground" dir="ltr">{size.price.toFixed(2)} {currency}</p>
+          </div>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange(sizes.filter((_, current) => current !== index))}>
+            {t("restaurantMenu.deleteOption")}
+          </Button>
+        </div>
+      ))}
+      <div className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+        <Field id="menu-draft-size-name" label={t("restaurantMenu.sizeName")} error={nameError}>
+          <Input
+            id="menu-draft-size-name"
+            value={name}
+            placeholder={t("restaurantMenu.sizeNamePlaceholder")}
+            aria-invalid={Boolean(nameError)}
+            onChange={(event) => {
+              setName(event.target.value);
+              if (nameError) setNameError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                addSize();
+              }
+            }}
+          />
+        </Field>
+        <Field id="menu-draft-size-price" label={t("restaurantMenu.sizePrice")} error={priceError}>
+          <Input
+            id="menu-draft-size-price"
+            inputMode="decimal"
+            value={price}
+            aria-invalid={Boolean(priceError)}
+            onChange={(event) => {
+              setPrice(event.target.value);
+              if (priceError) setPriceError(null);
+            }}
+          />
+        </Field>
+        <Button type="button" onClick={() => { addSize(); }}>
+          {t("restaurantMenu.addSize")}
+        </Button>
+      </div>
+    </div>
+  );
+});
+
+const DraftExtrasSection = forwardRef<DraftOptionsHandle<{ name: string; price: number }>, {
+  currency: string;
+  extras: Array<{ name: string; price: number }>;
+  onChange: (extras: Array<{ name: string; price: number }>) => void;
+}>(function DraftExtrasSection({
+  currency,
+  extras,
+  onChange,
+}, ref) {
+  const { t } = useTranslation("common");
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("0");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [priceError, setPriceError] = useState<string | null>(null);
+
+  const addExtra = (quietEmpty = false): Array<{ name: string; price: number }> | null => {
+    const amount = parseRestaurantPrice(price);
+    if (!name.trim()) {
+      if (quietEmpty) return extras;
+      setNameError(t("restaurantMenu.extraNameRequired"));
+      return null;
+    }
+    if (amount == null) {
+      setPriceError(t("restaurantMenu.errors.invalidPrice"));
+      return null;
+    }
+    const next = [...extras, { name: name.trim(), price: amount }];
+    onChange(next);
+    setName("");
+    setNameError(null);
+    setPrice("0");
+    setPriceError(null);
+    return next;
+  };
+
+  useImperativeHandle(ref, () => ({
+    flush: async () => addExtra(true),
+  }));
+
+  return (
+    <div className="grid min-w-0 gap-3 border-b border-border/70 pb-5">
+      <div>
+        <h3 className="text-sm font-semibold">{t("restaurantMenu.extras")}</h3>
+        <p className="text-sm text-muted-foreground">{t("restaurantMenu.extrasHint")}</p>
+      </div>
+      {extras.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("restaurantMenu.extrasEmpty")}</p>
+      ) : null}
+      {extras.map((extra, index) => (
+        <div key={`${extra.name}-${index}`} className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 p-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{extra.name}</p>
+            <p className="text-xs text-muted-foreground" dir="ltr">+{extra.price.toFixed(2)} {currency}</p>
+          </div>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange(extras.filter((_, current) => current !== index))}>
+            {t("restaurantMenu.deleteOption")}
+          </Button>
+        </div>
+      ))}
+      <div className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+        <Field id="menu-draft-extra-name" label={t("restaurantMenu.extraName")} error={nameError}>
+          <Input
+            id="menu-draft-extra-name"
+            value={name}
+            placeholder={t("restaurantMenu.extraNamePlaceholder")}
+            aria-invalid={Boolean(nameError)}
+            onChange={(event) => {
+              setName(event.target.value);
+              if (nameError) setNameError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                addExtra();
+              }
+            }}
+          />
+        </Field>
+        <Field id="menu-draft-extra-price" label={t("restaurantMenu.extraPrice")} error={priceError}>
+          <Input
+            id="menu-draft-extra-price"
+            inputMode="decimal"
+            value={price}
+            aria-invalid={Boolean(priceError)}
+            onChange={(event) => {
+              setPrice(event.target.value);
+              if (priceError) setPriceError(null);
+            }}
+          />
+        </Field>
+        <Button type="button" onClick={() => { addExtra(); }}>
+          {t("restaurantMenu.addExtra")}
+        </Button>
+      </div>
+    </div>
+  );
+});
 
 const SizesSection = forwardRef<PendingEditorHandle, {
   companyId: string;

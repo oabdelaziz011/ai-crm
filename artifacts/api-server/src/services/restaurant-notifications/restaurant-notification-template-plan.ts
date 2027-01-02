@@ -14,19 +14,30 @@ import {
 export const RESTAURANT_TEMPLATE_LANGUAGE_CODES = ["en_US", "ar", "de"] as const;
 
 export const RESTAURANT_CUSTOMER_EVENT_PURPOSES: Record<string, string> = {
-  order_confirmed: "restaurant_order_confirmation",
+  order_confirmed: "restaurant_order_receipt",
   payment_confirmed: "restaurant_customer_payment_confirmed",
   payment_failed: "restaurant_customer_order_status",
-  kitchen_preparing: "restaurant_customer_order_status",
-  order_ready: "restaurant_customer_pickup_ready",
-  order_cancelled: "restaurant_customer_order_status",
-  driver_assigned: "restaurant_customer_delivery_update",
-  delivery_started: "restaurant_customer_delivery_update",
-  delivery_delivered: "restaurant_customer_delivery_update",
+  kitchen_preparing: "restaurant_order_preparing",
+  order_ready: "restaurant_order_ready",
+  order_cancelled: "restaurant_order_cancelled",
+  driver_assigned: "restaurant_order_driver_assigned",
+  delivery_started: "restaurant_order_out_for_delivery",
+  delivery_delivered: "restaurant_order_delivered",
   delivery_failed: "restaurant_customer_delivery_update",
   payment_refunded: "restaurant_customer_payment_refunded",
   payment_partially_refunded: "restaurant_customer_payment_partially_refunded",
   delivery_returned: "restaurant_customer_delivery_returned",
+};
+
+/** Approved short templates stay sendable until the professional replacements are APPROVED. */
+export const RESTAURANT_CUSTOMER_LEGACY_PURPOSES: Record<string, string> = {
+  restaurant_order_receipt: "restaurant_order_confirmation",
+  restaurant_order_preparing: "restaurant_customer_order_status",
+  restaurant_order_ready: "restaurant_customer_pickup_ready",
+  restaurant_order_cancelled: "restaurant_customer_order_status",
+  restaurant_order_driver_assigned: "restaurant_customer_delivery_update",
+  restaurant_order_out_for_delivery: "restaurant_customer_delivery_update",
+  restaurant_order_delivered: "restaurant_customer_delivery_update",
 };
 
 const NEW_CUSTOMER_EVENTS_DEFAULT_OFF = new Set([
@@ -40,11 +51,15 @@ export const RESTAURANT_DRIVER_EVENT_PURPOSES: Record<string, string> = {
   order_ready_for_pickup: "restaurant_driver_ready_for_pickup",
   delivery_trip_started: "restaurant_driver_trip_started",
   delivery_completed: "restaurant_driver_delivery_completed",
+  assignment_cancelled: "restaurant_driver_assignment_cancelled",
 };
 
 const RESTAURANT_PURPOSES = new Set([
   ...Object.values(RESTAURANT_CUSTOMER_EVENT_PURPOSES),
+  ...Object.values(RESTAURANT_CUSTOMER_LEGACY_PURPOSES),
   ...Object.values(RESTAURANT_DRIVER_EVENT_PURPOSES),
+  "restaurant_order_confirmation",
+  "restaurant_customer_pickup_ready",
 ]);
 
 export type RestaurantNotificationTemplateSettings = {
@@ -71,8 +86,10 @@ function selectedCustomerPurpose(
   eventKey: string,
 ): string {
   const selected = String(config?.templates?.[eventKey] ?? "").trim();
-  if (selected && RESTAURANT_PURPOSES.has(selected)) return selected;
-  return RESTAURANT_CUSTOMER_EVENT_PURPOSES[eventKey] ?? "";
+  const preferred = RESTAURANT_CUSTOMER_EVENT_PURPOSES[eventKey] ?? "";
+  const legacy = RESTAURANT_CUSTOMER_LEGACY_PURPOSES[preferred] ?? "";
+  if (selected && RESTAURANT_PURPOSES.has(selected) && selected !== legacy) return selected;
+  return preferred;
 }
 
 export function requiredRestaurantNotificationPurposes(
@@ -84,6 +101,8 @@ export function requiredRestaurantNotificationPurposes(
       if (!customerEventEnabled(settings.customerConfig, eventKey)) continue;
       const purpose = selectedCustomerPurpose(settings.customerConfig, eventKey);
       if (purpose) purposes.add(purpose);
+      const legacy = RESTAURANT_CUSTOMER_LEGACY_PURPOSES[purpose];
+      if (legacy) purposes.add(legacy);
     }
   }
   if (settings.driverEnabled) {

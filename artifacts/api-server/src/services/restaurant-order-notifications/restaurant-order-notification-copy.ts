@@ -1,3 +1,10 @@
+import {
+  buildRestaurantCustomerNotificationTemplateParams,
+  type RestaurantCustomerNotificationOrderFacts,
+} from "./restaurant-customer-notification-template-params.js";
+import { RESTAURANT_CUSTOMER_EVENT_PURPOSES } from "../restaurant-notifications/restaurant-notification-template-plan.js";
+import { renderPurposeTemplateText } from "@login-app/lib/notifications/providers/whatsapp/templates/whatsapp-purpose-templates";
+
 export type RestaurantNotificationLanguage = "ar" | "en" | "de";
 
 export function normalizeRestaurantNotificationLanguage(value: unknown): RestaurantNotificationLanguage {
@@ -7,13 +14,38 @@ export function normalizeRestaurantNotificationLanguage(value: unknown): Restaur
   return "en";
 }
 
+const PROFESSIONAL_PURPOSES = new Set([
+  "restaurant_order_receipt",
+  "restaurant_order_preparing",
+  "restaurant_order_ready",
+  "restaurant_order_driver_assigned",
+  "restaurant_order_out_for_delivery",
+  "restaurant_order_delivered",
+  "restaurant_order_cancelled",
+]);
+
 export function restaurantOrderNotificationText(
   language: unknown,
   eventKey: string,
   orderNumber: string,
+  facts?: RestaurantCustomerNotificationOrderFacts,
 ): string {
   const lang = normalizeRestaurantNotificationLanguage(language);
   const event = eventKey.split(":")[0] ?? eventKey;
+  const purpose = RESTAURANT_CUSTOMER_EVENT_PURPOSES[event];
+  if (facts && purpose && PROFESSIONAL_PURPOSES.has(purpose)) {
+    const params = buildRestaurantCustomerNotificationTemplateParams({
+      purpose,
+      eventKey,
+      language: lang,
+      order: { ...facts, orderNumber: facts.orderNumber || orderNumber },
+    });
+    if (params) {
+      const rendered = renderPurposeTemplateText(purpose as never, lang, params);
+      if (lang === "ar" && event === "order_confirmed") return `${rendered} ❤️`;
+      return rendered;
+    }
+  }
   const copy = COPY[lang][event] ?? COPY[lang].order_confirmed;
   return copy.replaceAll("{{order}}", orderNumber);
 }
@@ -71,4 +103,25 @@ export function isInsideCustomerCareWindow(lastInboundAt: unknown, nowMs = Date.
   const at = Date.parse(lastInboundAt);
   if (!Number.isFinite(at)) return false;
   return nowMs - at <= 24 * 60 * 60 * 1000;
+}
+
+export function restaurantNotificationEventIsStale(input: {
+  eventKey: string;
+  orderStatus?: string | null;
+  kitchenStatus?: string | null;
+  deliveryStatus?: string | null;
+}): boolean {
+  const event = input.eventKey.split(":")[0] ?? input.eventKey;
+  const status = String(input.orderStatus ?? "").toLowerCase();
+  const kitchen = String(input.kitchenStatus ?? "").toLowerCase();
+  const delivery = String(input.deliveryStatus ?? "").toLowerCase();
+  if (status === "cancelled" && event !== "order_cancelled") return true;
+  if (event === "order_confirmed") return false;
+  if (event === "kitchen_preparing") {
+    return ["ready", "completed", "served"].includes(kitchen) || ["delivered", "completed"].includes(status) || delivery === "delivered";
+  }
+  if (event === "order_ready") return delivery === "out_for_delivery" || delivery === "delivered" || status === "delivered";
+  if (event === "driver_assigned") return delivery === "out_for_delivery" || delivery === "delivered";
+  if (event === "delivery_started") return delivery === "delivered" || status === "delivered";
+  return false;
 }

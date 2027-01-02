@@ -32,6 +32,16 @@ export type Customer = {
    * Distinct from tenant `company_id`.
    */
   company_name?: string | null;
+  secondary_phone?: string | null;
+  secondary_phone_e164?: string | null;
+  delivery_address?: string | null;
+  delivery_governorate?: string | null;
+  delivery_city_area?: string | null;
+  delivery_city?: string | null;
+  delivery_district?: string | null;
+  delivery_country?: string | null;
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
   notes: string | null;
   /** First-touch acquisition source (migration 382). Immutable after create. */
   source?: CustomerAcquisitionSource | null;

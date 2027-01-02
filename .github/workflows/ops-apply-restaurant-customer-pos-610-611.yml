@@ -1,0 +1,109 @@
+name: Ops apply restaurant customer POS 610-611
+
+# Applies customer address and POS customer update migrations after 609 is recorded.
+# Takes a fresh Production dump before any write.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect reads state only; backup writes a fresh dump; apply runs migrations 610 and 611
+        required: true
+        type: choice
+        options:
+          - inspect
+          - backup
+          - apply
+      confirm:
+        description: Type inspect-restaurant-customer-pos-610-611, backup-restaurant-customer-pos-610-611, or apply-restaurant-customer-pos-610-611
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: >
+      (github.event.inputs.mode == 'inspect' && github.event.inputs.confirm == 'inspect-restaurant-customer-pos-610-611') ||
+      (github.event.inputs.mode == 'backup' && github.event.inputs.confirm == 'backup-restaurant-customer-pos-610-611') ||
+      (github.event.inputs.mode == 'apply' && github.event.inputs.confirm == 'apply-restaurant-customer-pos-610-611')
+    runs-on: [self-hosted, linux, x64, valueor-production]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Inspect, backup, or apply migrations 610 and 611
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          set -euo pipefail
+          echo "host=$(hostname)"
+          echo "git_sha=${GITHUB_SHA}"
+          echo "mode=${MODE}"
+          if [[ "$(hostname)" != "vmi3762386" ]]; then
+            echo "refusing: unexpected host"
+            exit 2
+          fi
+          DB_CID="$(docker ps --format '{{.ID}} {{.Names}}' | awk '$2 == "supabase-db" {print $1; exit}')"
+          if [[ -z "${DB_CID}" ]]; then
+            echo "refusing: supabase-db is not running"
+            exit 3
+          fi
+          psql_admin() {
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"
+          }
+          recorded() {
+            psql_admin -c "select count(*) from supabase_migrations.schema_migrations where version = '$1';"
+          }
+          echo "has_609=$(recorded 609)"
+          echo "has_610=$(recorded 610)"
+          echo "has_611=$(recorded 611)"
+          if [[ "$(recorded 609)" != "1" ]]; then
+            echo "refusing: migration 609 is not recorded"
+            exit 6
+          fi
+          if [[ "${MODE}" == "inspect" ]]; then
+            echo "inspect_only=ok"
+            exit 0
+          fi
+          BACKUP_DIR=/opt/valueor-supabase/backups
+          if [[ -w "${BACKUP_DIR}" ]]; then
+            BACKUP_WRITE_DIR="${BACKUP_DIR}"
+          else
+            BACKUP_WRITE_DIR="/home/gha-runner/valueor-release-backups"
+            mkdir -p "${BACKUP_WRITE_DIR}"
+          fi
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          FRESH="${BACKUP_WRITE_DIR}/selfhost-pre-restaurant-610-611-${STAMP}.dump"
+          docker exec -i "${DB_CID}" pg_dump -U postgres -d postgres --format=custom --no-owner --no-acl > "${FRESH}"
+          sha256sum "${FRESH}" | tee "${FRESH}.sha256"
+          docker exec -i "${DB_CID}" pg_restore --list < "${FRESH}" > "${FRESH}.list"
+          if [[ ! -s "${FRESH}" || "$(wc -l < "${FRESH}.list")" -lt 100 ]]; then
+            echo "refusing: fresh backup failed validation"
+            exit 4
+          fi
+          echo "fresh_dump_checksum=ok"
+          if [[ "${MODE}" == "backup" ]]; then
+            echo "backup_status=ok"
+            exit 0
+          fi
+          apply_one() {
+            local version="$1"
+            local file="$2"
+            if [[ "$(recorded "${version}")" == "1" ]]; then
+              echo "apply_${version}=already_applied"
+              return
+            fi
+            docker exec -i "${DB_CID}" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction < "${file}"
+            psql_admin -c "insert into supabase_migrations.schema_migrations (version, name) values ('${version}', '$(basename "${file}")');"
+            echo "apply_${version}=applied"
+          }
+          apply_one 610 supabase/migrations/610_customer_addresses_pos_delivery.sql
+          apply_one 611 supabase/migrations/611_restaurant_pos_customer_update.sql
+          if [[ "$(recorded 610)" != "1" || "$(recorded 611)" != "1" ]]; then
+            echo "refusing: migration 610 or 611 verification failed"
+            exit 7
+          fi
+          echo "apply_status=ok"

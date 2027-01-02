@@ -38,11 +38,14 @@ describe("restaurant CRM orders phase 4 wiring", () => {
     const sql = read("supabase/migrations/580_restaurant_orders_crm_integration.sql");
     const retrySql = read("supabase/migrations/581_restaurant_website_crm_attach_retry.sql");
     const unlinkedSql = read("supabase/migrations/582_restaurant_crm_unlinked_order_filter.sql");
+    const scopeSql = read("supabase/migrations/607_restaurant_customer_orders_company_scope.sql");
     const store = read("artifacts/api-server/src/services/public-restaurant-website/supabase-restaurant-website-store.ts");
     assert.match(tab, /restaurant_customer_orders/);
     assert.match(tab, /restaurant_customer_crm_links/);
     assert.match(tab, /restaurant_crm_order_get/);
     assert.match(tab, /detail\.order\.customer_id !== customerId/);
+    assert.match(scopeSql, /restaurant_crm_customer_company/);
+    assert.match(scopeSql, /super_admin_cross_company/);
     assert.match(tab, /delivery_address_snapshot/);
     assert.match(tab, /deliveryAddressLabel/);
     assert.match(tab, /subtotal/);
@@ -69,7 +72,7 @@ describe("restaurant CRM orders phase 4 wiring", () => {
         dashboard: { customerWorkspace: { restaurantOrders: Record<string, unknown> } };
       };
       const restaurantOrders = common.dashboard.customerWorkspace.restaurantOrders;
-      for (const key of ["items", "subtotal", "deliveryFee", "tax", "total", "deliveryAddress", "detailsLoading"]) {
+      for (const key of ["items", "subtotal", "deliveryFee", "tax", "total", "deliveryAddress", "detailsLoading", "customerMissing", "forbidden"]) {
         assert.equal(typeof restaurantOrders[key], "string", `${locale}.${key}`);
       }
       keys[locale] = keyPaths(restaurantOrders);

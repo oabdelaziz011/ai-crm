@@ -60,6 +60,14 @@ const PURPOSE_OPERATIONS: Record<WhatsAppMessagePurpose, string[]> = {
   restaurant_driver_ready_for_pickup: ["restaurant_driver_whatsapp_notify"],
   restaurant_driver_trip_started: ["restaurant_driver_whatsapp_notify"],
   restaurant_driver_delivery_completed: ["restaurant_driver_whatsapp_notify"],
+  restaurant_order_receipt: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_order_preparing: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_order_ready: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_order_driver_assigned: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_order_out_for_delivery: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_order_delivered: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_order_cancelled: ["restaurant_order_whatsapp_confirmation"],
+  restaurant_driver_assignment_cancelled: ["restaurant_driver_whatsapp_notify"],
 };
 
 export function computeWhatsAppTemplateSetupReadiness(

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "wouter";
@@ -28,6 +28,7 @@ import {
   customerNotificationEventEnabled,
   customerNotificationEventsForSave,
   customerNotificationTemplatesForSave,
+  restaurantCustomerTemplateForEvent,
   driverNotificationEventEnabled,
   type RestaurantCustomerNotificationConfig,
   type RestaurantDriverNotificationConfig,
@@ -90,7 +91,7 @@ type TemplateRow = {
 };
 
 export function RestaurantNotificationsPage({ embedded = false }: { embedded?: boolean }) {
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { company } = useAuth();
@@ -120,13 +121,12 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
   const [libraryStatus, setLibraryStatus] = useState("all");
   const [selectedLibraryEntry, setSelectedLibraryEntry] = useState<string | null>(null);
   const [expandedPreview, setExpandedPreview] = useState<string | null>(null);
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(true);
   const [loadedCustomerEvents, setLoadedCustomerEvents] = useState<Record<string, boolean>>({});
   const [loadedCustomerTemplates, setLoadedCustomerTemplates] = useState<Record<string, string>>({});
   const [loadedDriverEvents, setLoadedDriverEvents] = useState<Record<string, boolean>>({});
   const [loadedDriverTemplates, setLoadedDriverTemplates] = useState<Record<string, string>>({});
   const [storedCustomerConfig, setStoredCustomerConfig] = useState<RestaurantCustomerNotificationConfig>({});
-  const previewLanguageReady = useRef(false);
 
   const settingsQuery = useQuery({
     queryKey: [SETTINGS_KEY, companyId, "notifications"],
@@ -207,8 +207,10 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
     const nextCustomerTemplates: Record<string, string> = {};
     for (const eventKey of RESTAURANT_CUSTOMER_NOTIFICATION_EVENTS) {
       nextCustomerEvents[eventKey] = customerNotificationEventEnabled(customerConfig, eventKey);
-      nextCustomerTemplates[eventKey] = customerConfig.templates?.[eventKey]
-        ?? (eventKey === "order_confirmed" ? "restaurant_order_confirmation" : "");
+      nextCustomerTemplates[eventKey] = restaurantCustomerTemplateForEvent(
+        eventKey,
+        customerConfig.templates?.[eventKey],
+      );
     }
     setCustomerEvents(nextCustomerEvents);
     setCustomerTemplates(nextCustomerTemplates);
@@ -225,17 +227,25 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
     setDriverTemplates(nextDriverTemplates);
     setLoadedDriverEvents(nextDriverEvents);
     setLoadedDriverTemplates(nextDriverTemplates);
-    if (!previewLanguageReady.current && settingsQuery.isSuccess) {
-      const restaurantLanguage = row?.default_content_language;
-      if (restaurantLanguage === "ar" || restaurantLanguage === "de" || restaurantLanguage === "en") {
-        setPreviewLanguage(restaurantLanguage);
-        setLibraryLanguage(restaurantLanguage);
-      }
-      previewLanguageReady.current = true;
-    }
   }, [settingsQuery.data, settingsQuery.isSuccess]);
 
-  const library = useMemo(() => listWhatsAppTemplateLibrary(), []);
+  const library = useMemo(() => {
+    const replaced = new Set(["restaurant_order_confirmation", "restaurant_customer_pickup_ready"]);
+    const preferred = new Set(Object.values(RESTAURANT_CUSTOMER_NOTIFICATION_PURPOSES));
+    return listWhatsAppTemplateLibrary(restaurantNotificationLibraryPurposes())
+      .filter((entry) => !replaced.has(entry.purpose))
+      .sort((left, right) => Number(preferred.has(right.purpose)) - Number(preferred.has(left.purpose)));
+  }, []);
+
+  useEffect(() => {
+    const language = i18n.language?.toLowerCase().startsWith("ar")
+      ? "ar"
+      : i18n.language?.toLowerCase().startsWith("de")
+        ? "de"
+        : "en";
+    setPreviewLanguage(language);
+    setLibraryLanguage(language);
+  }, [i18n.language]);
   const restaurantTemplateRows = (templatesQuery.data ?? []).filter((row) => RESTAURANT_PURPOSES.has(row.purpose_key as never));
   const approvedCount = restaurantTemplateRows.filter((row) => isMetaTemplateActivatable(row.meta_status)).length;
   const pendingCount = restaurantTemplateRows.filter((row) => row.meta_status === "PENDING" || row.meta_status === "IN_APPEAL").length;
@@ -312,7 +322,15 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
     mutationFn: async () => {
       const customerConfig: RestaurantCustomerNotificationConfig = {
         events: customerNotificationEventsForSave(storedCustomerConfig, customerEvents, loadedCustomerEvents),
-        templates: customerNotificationTemplatesForSave(storedCustomerConfig, customerTemplates, loadedCustomerTemplates),
+        templates: {
+          ...customerNotificationTemplatesForSave(storedCustomerConfig, customerTemplates, loadedCustomerTemplates),
+          ...Object.fromEntries(
+            RESTAURANT_CUSTOMER_NOTIFICATION_EVENTS.map((eventKey) => [
+              eventKey,
+              restaurantCustomerTemplateForEvent(eventKey, customerTemplates[eventKey]),
+            ]),
+          ),
+        },
       };
       const driverConfig: RestaurantDriverNotificationConfig = Object.fromEntries(
         RESTAURANT_DRIVER_NOTIFICATION_EVENTS.map((eventKey) => [
@@ -486,8 +504,7 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
       <div className="grid gap-1">
         <p
           className={cn(
-            "rounded-md bg-muted/40 px-2.5 py-2 text-xs",
-            expandedPreview === previewKey ? "" : "line-clamp-2",
+            "rounded-md bg-muted/40 px-2.5 py-2 text-xs whitespace-pre-wrap",
           )}
           dir={previewLanguage === "ar" ? "rtl" : "ltr"}
         >
@@ -687,7 +704,7 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
               {t(`restaurantNotifications.groups.${groupKey}`)}
             </h4>
             {eventKeys.map((eventKey) => {
-              const purpose = customerTemplates[eventKey] || "";
+              const purpose = customerTemplates[eventKey] || RESTAURANT_CUSTOMER_NOTIFICATION_PURPOSES[eventKey];
               const libraryEntry = library.find((entry) => entry.purpose === purpose && entry.language === previewLanguage);
               const previewKey = `customer:${eventKey}`;
               return (
@@ -715,7 +732,7 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
                       aria-label={t("restaurantSettings.templateLabel")}
                     >
                       <option value="">{t("restaurantSettings.templateSessionOnly")}</option>
-                      {[...new Set(["restaurant_order_confirmation", RESTAURANT_CUSTOMER_NOTIFICATION_PURPOSES[eventKey]])].map((option) => (
+                      {[...new Set([RESTAURANT_CUSTOMER_NOTIFICATION_PURPOSES[eventKey], customerTemplates[eventKey]].filter(Boolean))].map((option) => (
                         <option key={option} value={option}>
                           {WHATSAPP_PURPOSE_TEMPLATE_SPECS[option as keyof typeof WHATSAPP_PURPOSE_TEMPLATE_SPECS]?.description ?? option}
                         </option>
@@ -893,6 +910,9 @@ export function RestaurantNotificationsPage({ embedded = false }: { embedded?: b
                                 <p className="text-sm font-medium">{entry.displayName}</p>
                                 <p className="text-[11px] text-muted-foreground">
                                   {entry.language.toUpperCase()} · {entry.metaTemplateName}
+                                </p>
+                                <p className="mt-1 text-xs text-foreground" dir={entry.language === "ar" ? "rtl" : "ltr"}>
+                                  {previewWhatsAppTemplateLibraryEntry(entry, whatsappTemplateLibrarySampleValues(entry.purpose))}
                                 </p>
                               </div>
                               <StatusChip status={statusKey(entry.purpose, entry.language)} label={statusLabel(entry.purpose, entry.language)} />

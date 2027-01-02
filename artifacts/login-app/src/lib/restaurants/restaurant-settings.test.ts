@@ -5,6 +5,7 @@ import {
   customerNotificationEventEnabled,
   customerNotificationEventsForSave,
   customerNotificationTemplatesForSave,
+  restaurantCustomerTemplateForEvent,
   driverNotificationEventEnabled,
   NEW_RESTAURANT_CUSTOMER_NOTIFICATION_CONFIG,
   RESTAURANT_CUSTOMER_NOTIFICATION_EVENTS,
@@ -123,6 +124,14 @@ describe("restaurant settings phase 1", () => {
     assert.equal(isRestaurantNotificationsLocation("/restaurant"), false);
     assert.equal(restaurantSettingsTabHref("/restaurant", "notifications"), "/restaurant/notifications");
     assert.equal(restaurantSettingsTabHref("/restaurant/notifications", "activity"), "/restaurant");
+  });
+
+  it("replaces the old template for each status with the new template for that same status", () => {
+    assert.equal(restaurantCustomerTemplateForEvent("order_confirmed", "restaurant_order_confirmation"), "restaurant_order_receipt");
+    assert.equal(restaurantCustomerTemplateForEvent("kitchen_preparing", ""), "restaurant_order_preparing");
+    assert.equal(restaurantCustomerTemplateForEvent("order_ready", "restaurant_customer_pickup_ready"), "restaurant_order_ready");
+    assert.equal(restaurantCustomerTemplateForEvent("delivery_delivered", "restaurant_customer_delivery_update"), "restaurant_order_delivered");
+    assert.equal(restaurantCustomerTemplateForEvent("payment_confirmed", ""), "restaurant_customer_payment_confirmed");
   });
 
   it("does not rewrite missing customer event keys on an unchanged save", () => {

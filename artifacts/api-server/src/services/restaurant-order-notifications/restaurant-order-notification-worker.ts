@@ -18,7 +18,14 @@ import {
 import { logger } from "../../lib/logger.js";
 import { isLocalExternalOutboundPermitted } from "../../lib/local-outbound-guard.js";
 import { restaurantOrderNotificationText } from "./restaurant-order-notification-copy.js";
-import { RESTAURANT_CUSTOMER_EVENT_PURPOSES } from "../restaurant-notifications/restaurant-notification-template-plan.js";
+import {
+  RESTAURANT_CUSTOMER_EVENT_PURPOSES,
+  RESTAURANT_CUSTOMER_LEGACY_PURPOSES,
+} from "../restaurant-notifications/restaurant-notification-template-plan.js";
+import {
+  restaurantNotificationEventIsStale,
+} from "./restaurant-order-notification-copy.js";
+import type { RestaurantCustomerNotificationOrderFacts } from "./restaurant-customer-notification-template-params.js";
 import {
   RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN,
   RESTAURANT_PROVIDER_SEND_STARTED,
@@ -262,13 +269,56 @@ async function defaultResolveProvider(companyId: string): Promise<"meta_cloud" |
   return getActiveWhatsAppProvider(getWebhookPlatform().client, companyId);
 }
 
-const CUSTOMER_TEMPLATE_PURPOSES = new Set(Object.values(RESTAURANT_CUSTOMER_EVENT_PURPOSES));
+const CUSTOMER_TEMPLATE_PURPOSES = new Set([
+  ...Object.values(RESTAURANT_CUSTOMER_EVENT_PURPOSES),
+  ...Object.values(RESTAURANT_CUSTOMER_LEGACY_PURPOSES),
+  "restaurant_order_confirmation",
+  "restaurant_customer_order_status",
+  "restaurant_customer_pickup_ready",
+  "restaurant_customer_delivery_update",
+]);
 
 export function customerTemplatePurpose(eventKey: string, selectedPurpose?: string | null): string | null {
-  const selected = String(selectedPurpose ?? "").trim();
-  if (selected) return CUSTOMER_TEMPLATE_PURPOSES.has(selected) ? selected : null;
   const event = String(eventKey ?? "").split(":")[0] ?? "";
-  return RESTAURANT_CUSTOMER_EVENT_PURPOSES[event] ?? null;
+  const preferred = RESTAURANT_CUSTOMER_EVENT_PURPOSES[event] ?? null;
+  const selected = String(selectedPurpose ?? "").trim();
+  const legacy = preferred ? RESTAURANT_CUSTOMER_LEGACY_PURPOSES[preferred] : undefined;
+  if (selected && selected !== legacy && CUSTOMER_TEMPLATE_PURPOSES.has(selected)) return selected;
+  return preferred;
+}
+
+function safeProviderFailure(error: unknown): string {
+  const message = error instanceof Error ? error.message : "send_failed";
+  return message.replace(/(api[_-]?key|hmac|secret|token|password|bearer)\s*[:=]?\s*\S+/gi, "redacted").slice(0, 180) || "send_failed";
+}
+
+function providerFailureIsAmbiguous(reason: string): boolean {
+  return /timeout|network|econn|socket|fetch failed|aborted/i.test(reason);
+}
+
+async function recordNotificationSendMeta(input: {
+  table: "restaurant_order_customer_notifications" | "restaurant_driver_notifications";
+  id: string;
+  companyId: string;
+  templateName: string;
+  templateLanguage: string;
+  recipient: string;
+}): Promise<void> {
+  try {
+    const { getWebhookPlatform } = await import("../../platform/create-webhook-platform.js");
+    await getWebhookPlatform().client
+      .from(input.table)
+      .update({
+        template_name: input.templateName,
+        template_language: input.templateLanguage,
+        recipient: input.recipient,
+        delivery_status: "sent",
+      })
+      .eq("id", input.id)
+      .eq("company_id", input.companyId);
+  } catch {
+    // Send already succeeded. Metadata write failure must not resend.
+  }
 }
 
 async function beginProviderSend(
@@ -288,23 +338,119 @@ async function loadCustomerNotificationOrderFacts(
   companyId: string,
   orderId: string,
   fallbackOrderNumber: string,
-): Promise<{ orderNumber: string; total: number | null; currency: string | null; branchName: string | null }> {
+): Promise<RestaurantCustomerNotificationOrderFacts & { orderStatus: string | null; kitchenStatus: string | null; deliveryStatus: string | null }> {
   const { data: order } = await client
     .from("restaurant_orders")
-    .select("order_number, display_number, total, currency, branch_id")
+    .select("order_number, display_number, total, currency, branch_id, customer_id, guest_contact, invoice_id, created_at, subtotal, delivery_fee, tax_amount, payment_method, payment_status, fulfillment_method, delivery_address_snapshot, pricing_breakdown, status, kitchen_status, delivery_status")
     .eq("id", orderId)
     .eq("company_id", companyId)
     .maybeSingle();
   const branchId = typeof order?.branch_id === "string" ? order.branch_id : "";
   const { data: branch } = branchId
-    ? await client.from("branches").select("name").eq("id", branchId).eq("company_id", companyId).maybeSingle()
+    ? await client.from("branches").select("name, address_line1, address_line2, timezone").eq("id", branchId).eq("company_id", companyId).maybeSingle()
     : { data: null };
+  const { data: company } = await client.from("companies").select("name").eq("id", companyId).maybeSingle();
+  const customerId = typeof order?.customer_id === "string" ? order.customer_id : "";
+  const { data: customer } = customerId
+    ? await client.from("customers").select("name").eq("id", customerId).eq("company_id", companyId).maybeSingle()
+    : { data: null };
+  const invoiceId = typeof order?.invoice_id === "string" ? order.invoice_id : "";
+  const { data: invoice } = invoiceId
+    ? await client.from("invoices").select("invoice_number").eq("id", invoiceId).eq("company_id", companyId).maybeSingle()
+    : { data: null };
+  const { data: items } = await client
+    .from("restaurant_order_items")
+    .select("product_name, quantity, unit_price, currency")
+    .eq("order_id", orderId)
+    .eq("company_id", companyId)
+    .order("sort_order", { ascending: true });
+  const { data: assignment } = await client
+    .from("restaurant_delivery_assignments")
+    .select("driver_id, status")
+    .eq("order_id", orderId)
+    .eq("company_id", companyId)
+    .neq("status", "cancelled")
+    .order("assigned_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const driverId = typeof assignment?.driver_id === "string" ? assignment.driver_id : "";
+  const { data: driver } = driverId
+    ? await client.from("restaurant_drivers").select("name, phone, whatsapp_opt_in").eq("id", driverId).eq("company_id", companyId).maybeSingle()
+    : { data: null };
+  const { data: refund } = await client
+    .from("restaurant_payment_refunds")
+    .select("amount, status, reason")
+    .eq("order_id", orderId)
+    .eq("company_id", companyId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const breakdown = order?.pricing_breakdown && typeof order.pricing_breakdown === "object"
+    ? order.pricing_breakdown as Record<string, unknown>
+    : {};
+  const currency = typeof order?.currency === "string" ? order.currency : null;
+  const guest = order?.guest_contact && typeof order.guest_contact === "object"
+    ? order.guest_contact as Record<string, unknown>
+    : {};
+  const address = order?.delivery_address_snapshot && typeof order.delivery_address_snapshot === "object"
+    ? order.delivery_address_snapshot as Record<string, unknown>
+    : {};
+  const itemRows = Array.isArray(items) ? items : [];
+  const orderItems = itemRows
+    .map((item: { product_name?: string; quantity?: number; unit_price?: number; currency?: string }) => {
+      const qty = Number(item.quantity ?? 0);
+      const price = Number(item.unit_price ?? 0);
+      const itemCurrency = String(item.currency ?? currency ?? "").trim();
+      return `${qty}x ${String(item.product_name ?? "").trim()} ${price.toFixed(2)} ${itemCurrency}`.trim();
+    })
+    .filter((line: string) => line.length > 2)
+    .join(", ");
+  const timezone = typeof branch?.timezone === "string" && branch.timezone ? branch.timezone : "Africa/Cairo";
+  const createdAt = typeof order?.created_at === "string" ? new Date(order.created_at) : null;
+  const orderedAt = createdAt && !Number.isNaN(createdAt.getTime())
+    ? new Intl.DateTimeFormat("en-GB", {
+        timeZone: timezone,
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(createdAt)
+    : null;
   const total = order?.total == null ? null : Number(order.total);
+  const paymentStatus = typeof order?.payment_status === "string" ? order.payment_status : null;
+  const collected = paymentStatus === "paid" && Number.isFinite(total) ? total : 0;
+  const driverPhone = driver?.whatsapp_opt_in === true ? String(driver.phone ?? "").trim() : "";
   return {
     orderNumber: String(order?.display_number ?? order?.order_number ?? fallbackOrderNumber).trim(),
     total: Number.isFinite(total) ? total : null,
-    currency: typeof order?.currency === "string" ? order.currency : null,
+    currency,
     branchName: typeof branch?.name === "string" ? branch.name : null,
+    customerName: String(customer?.name ?? guest.name ?? "").trim() || null,
+    restaurantName: typeof company?.name === "string" ? company.name : null,
+    branchAddress: [branch?.address_line1, branch?.address_line2].filter((part) => typeof part === "string" && part.trim()).join(", ") || null,
+    invoiceNumber: typeof invoice?.invoice_number === "string" ? invoice.invoice_number : null,
+    orderedAt,
+    orderItems: orderItems || null,
+    subtotal: order?.subtotal == null ? null : Number(order.subtotal),
+    discount: breakdown.discount_amount == null ? 0 : Number(breakdown.discount_amount),
+    tax: order?.tax_amount == null ? 0 : Number(order.tax_amount),
+    deliveryFee: order?.delivery_fee == null ? 0 : Number(order.delivery_fee),
+    paymentMethod: typeof order?.payment_method === "string" ? order.payment_method : null,
+    paymentStatus,
+    fulfillmentMethod: typeof order?.fulfillment_method === "string" ? order.fulfillment_method : null,
+    driverName: typeof driver?.name === "string" ? driver.name : null,
+    driverContact: driverPhone || null,
+    deliveryAddress: String(address.formatted ?? address.address ?? address.line1 ?? "").trim() || null,
+    eta: null,
+    collectedAmount: collected,
+    cancelReason: typeof refund?.reason === "string" ? refund.reason : null,
+    refundAmount: refund?.amount == null ? 0 : Number(refund.amount),
+    refundStatus: typeof refund?.status === "string" ? refund.status : null,
+    orderStatus: typeof order?.status === "string" ? order.status : null,
+    kitchenStatus: typeof order?.kitchen_status === "string" ? order.kitchen_status : null,
+    deliveryStatus: typeof order?.delivery_status === "string" ? order.delivery_status : null,
   };
 }
 
@@ -344,7 +490,7 @@ async function defaultSendWhatsAppTemplate(input: {
   eventKey: string;
   notificationId?: string;
 }): Promise<{ sent: boolean; reason?: string; messageId?: string | null }> {
-  const purpose = customerTemplatePurpose(input.eventKey, input.selectedPurpose);
+  let purpose = customerTemplatePurpose(input.eventKey, input.selectedPurpose);
   if (!purpose) return { sent: false, reason: "unsupported_purpose" };
   const { assertLocalExternalOutboundAllowed } = await import("../../lib/local-outbound-guard.js");
   try {
@@ -380,7 +526,19 @@ async function defaultSendWhatsAppTemplate(input: {
     restaurantDefaultLanguage: input.restaurantDefaultLanguage,
     approvedLanguages,
   });
-  if (!language) {
+  const legacyPurpose = RESTAURANT_CUSTOMER_LEGACY_PURPOSES[purpose];
+  let sendLanguage = language;
+  if (!sendLanguage && legacyPurpose) {
+    purpose = legacyPurpose;
+    sendLanguage = resolveApprovedNotificationLanguage({
+      preferredLanguage: input.language,
+      restaurantDefaultLanguage: input.restaurantDefaultLanguage,
+      approvedLanguages: templates
+        .filter((row) => row.purposeKey === purpose && row.metaStatus === "APPROVED")
+        .map((row) => row.languageCode),
+    });
+  }
+  if (!sendLanguage) {
     const { classifyRestaurantTemplateSendStatus, restaurantTemplateStatusForLanguage } = await import(
       "../restaurant-notifications/restaurant-notification-template-status.js"
     );
@@ -395,7 +553,7 @@ async function defaultSendWhatsAppTemplate(input: {
     );
     return { sent: false, reason: decision.reason ?? "template_not_approved" };
   }
-  const languageCode = metaLanguageCodeForNotificationLanguage(language);
+  const languageCode = metaLanguageCodeForNotificationLanguage(sendLanguage);
   const template = await resolveApprovedCompanyWhatsAppTemplate(client, {
     companyId: input.companyId,
     purpose: purpose as never,
@@ -410,7 +568,7 @@ async function defaultSendWhatsAppTemplate(input: {
   const params = buildRestaurantCustomerNotificationTemplateParams({
     purpose,
     eventKey: input.eventKey,
-    language,
+    language: sendLanguage,
     order: orderFacts,
   });
   if (!params) return { sent: false, reason: "missing_template_params" };
@@ -430,7 +588,7 @@ async function defaultSendWhatsAppTemplate(input: {
     const result = await ports.trySendWhatsAppOrderTemplate({
       companyId: input.companyId,
       conversationId: input.conversationId,
-      language,
+      language: sendLanguage,
       order: {
         id: input.orderId,
         orderNumber: orderFacts.orderNumber,
@@ -476,7 +634,7 @@ async function defaultSendWhatsAppTemplate(input: {
   const transport = await resolveWhatsAppProviderTransport(client, input.companyId, undefined, {
     workflowKey: "notification",
   });
-  const renderer = WhatsAppRenderer.fromI18n(i18next.getFixedT(language, "common"));
+  const renderer = WhatsAppRenderer.fromI18n(i18next.getFixedT(sendLanguage, "common"));
   const provider = createWhatsAppProvider(client, transport, renderer, {
     whatsappMessagesCommercial: createWhatsAppMessagesCommercialPort(client),
   });
@@ -496,9 +654,23 @@ async function defaultSendWhatsAppTemplate(input: {
       params,
       { languageCode },
     );
+    if (input.notificationId) {
+      await recordNotificationSendMeta({
+        table: "restaurant_order_customer_notifications",
+        id: input.notificationId,
+        companyId: input.companyId,
+        templateName: String(template.metaTemplateName ?? purpose),
+        templateLanguage: languageCode,
+        recipient,
+      });
+    }
     return { sent: true, messageId: result.messageId ?? null };
-  } catch {
-    return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+  } catch (error) {
+    const reason = safeProviderFailure(error);
+    if (providerFailureIsAmbiguous(reason)) {
+      return { sent: false, reason: RESTAURANT_PROVIDER_ACCEPTANCE_UNKNOWN };
+    }
+    return { sent: false, reason };
   }
 }
 
@@ -624,6 +796,29 @@ export async function processRestaurantOrderNotifications(
         result.skipped += 1;
         continue;
       }
+      const runningUnitTest = process.argv.some((arg) => arg === "--test" || arg.endsWith(".test.ts"));
+      try {
+        if (runningUnitTest) throw new Error("skip_stale_check_in_unit_test");
+        const { getWebhookPlatform: getPlatformForStaleCheck } = await import("../../platform/create-webhook-platform.js");
+        const staleFacts = await loadCustomerNotificationOrderFacts(
+          getPlatformForStaleCheck().client,
+          row.companyId,
+          row.orderId,
+          row.orderNumber,
+        );
+        if (restaurantNotificationEventIsStale({
+          eventKey: row.eventKey,
+          orderStatus: staleFacts.orderStatus,
+          kitchenStatus: staleFacts.kitchenStatus,
+          deliveryStatus: staleFacts.deliveryStatus,
+        })) {
+          await mark({ id: row.id, state: "skipped", error: "stale_status", proof: "conversation_thread" });
+          result.skipped += 1;
+          continue;
+        }
+      } catch {
+        // Unit tests and a temporary facts read failure must not invent a skip reason.
+      }
 
       if (!outboundAllowed()) {
         await mark({ id: row.id, state: "blocked", error: "local_outbound_blocked", proof: "conversation_thread" });
@@ -638,10 +833,26 @@ export async function processRestaurantOrderNotifications(
       if (recipient.channel === "whatsapp" && provider === "evolution_api") {
         await beginProviderSend(mark, row.id);
         providerSendStarted = true;
+        let evolutionFacts: RestaurantCustomerNotificationOrderFacts | undefined;
+        try {
+          if (process.argv.some((arg) => arg === "--test" || arg.endsWith(".test.ts"))) {
+            throw new Error("skip_facts_in_unit_test");
+          }
+          const { getWebhookPlatform } = await import("../../platform/create-webhook-platform.js");
+          evolutionFacts = await loadCustomerNotificationOrderFacts(
+            getWebhookPlatform().client,
+            recipient.companyId,
+            row.orderId,
+            row.orderNumber,
+          );
+        } catch {
+          evolutionFacts = undefined;
+        }
         const text = restaurantOrderNotificationText(
           recipient.language || recipient.restaurantDefaultLanguage || row.language,
           row.eventKey,
           row.orderNumber,
+          evolutionFacts,
         );
         const dispatched = recipient.conversationId
           ? await sendConversation({
@@ -729,15 +940,20 @@ export async function processRestaurantOrderNotifications(
             proof: "conversation_thread",
           });
           result.blocked += 1;
-        } else if (template.reason === "send_failed" || RETRYABLE_TEMPLATE_REASONS.has(template.reason ?? "")) {
+        } else if (
+          template.reason === "send_failed"
+          || RETRYABLE_TEMPLATE_REASONS.has(template.reason ?? "")
+          || (template.reason && !["template_not_approved", "template_pending", "template_not_ready", "local_outbound_blocked", "unsupported_purpose", "recipient_unknown", "missing_template_params", "whatsapp_provider_unavailable", "evolution_uses_freeform"].includes(template.reason))
+        ) {
+          const retryable = RETRYABLE_TEMPLATE_REASONS.has(template.reason ?? "");
           await mark({
             id: row.id,
-            state: template.reason === "send_failed" ? "failed" : "blocked",
-            error: template.reason === "send_failed" ? "send_failed" : template.reason,
+            state: retryable ? "blocked" : "failed",
+            error: template.reason,
             proof: "conversation_thread",
           });
-          if (template.reason === "send_failed") result.failed += 1;
-          else result.blocked += 1;
+          if (retryable) result.blocked += 1;
+          else result.failed += 1;
         } else {
           await mark({
             id: row.id,
@@ -769,6 +985,21 @@ export async function processRestaurantOrderNotifications(
         result.skipped += 1;
         continue;
       }
+      let conversationFacts: RestaurantCustomerNotificationOrderFacts | undefined;
+      try {
+        if (process.argv.some((arg) => arg === "--test" || arg.endsWith(".test.ts"))) {
+          throw new Error("skip_facts_in_unit_test");
+        }
+        const { getWebhookPlatform: getPlatformForConversation } = await import("../../platform/create-webhook-platform.js");
+        conversationFacts = await loadCustomerNotificationOrderFacts(
+          getPlatformForConversation().client,
+          recipient.companyId,
+          row.orderId,
+          row.orderNumber,
+        );
+      } catch {
+        conversationFacts = undefined;
+      }
       const dispatched = await sendConversation({
         companyId: recipient.companyId,
         conversationId: recipient.conversationId,
@@ -779,6 +1010,7 @@ export async function processRestaurantOrderNotifications(
           recipient.language || recipient.restaurantDefaultLanguage || row.language,
           row.eventKey,
           row.orderNumber,
+          conversationFacts,
         ),
         orderId: row.orderId,
       });

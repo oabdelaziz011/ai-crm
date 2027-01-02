@@ -439,8 +439,8 @@ describe("restaurant order notification worker", () => {
 
   it("maps payment confirmation to the payment template when no purpose is stored", () => {
     assert.equal(customerTemplatePurpose("payment_confirmed", null), "restaurant_customer_payment_confirmed");
-    assert.equal(customerTemplatePurpose("order_ready", null), "restaurant_customer_pickup_ready");
-    assert.equal(customerTemplatePurpose("delivery_delivered:order", ""), "restaurant_customer_delivery_update");
+    assert.equal(customerTemplatePurpose("order_ready", null), "restaurant_order_ready");
+    assert.equal(customerTemplatePurpose("delivery_delivered:order", ""), "restaurant_order_delivered");
   });
 
   it("localizes Arabic, English, and German order updates", () => {

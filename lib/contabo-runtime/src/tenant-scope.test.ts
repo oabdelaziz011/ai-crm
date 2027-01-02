@@ -43,6 +43,13 @@ describe("tenant data scope", () => {
     assert.equal(scoped.filters, undefined);
   });
 
+  it("keeps global feature and WhatsApp template catalogs unscoped", () => {
+    for (const table of ["feature_definitions", "feature_definition_permissions", "whatsapp_master_templates"]) {
+      const scoped = scopeTenantDataQuery({ table, action: "select" }, context);
+      assert.equal(scoped.filters, undefined);
+    }
+  });
+
   it("rejects a restaurant search for another company", () => {
     assert.throws(
       () => assertRpcCompanyScope({ p_company_id: "company-2", p_query: "omar" }, context),

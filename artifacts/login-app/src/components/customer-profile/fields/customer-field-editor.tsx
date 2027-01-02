@@ -27,7 +27,10 @@ export type CustomerFieldKey =
   | "age"
   | "date_of_birth"
   | "gender"
-  | "notes";
+  | "notes"
+  | "secondary_phone"
+  | "delivery_address"
+  | "delivery_city_area";
 
 type Props = {
   label: string;
